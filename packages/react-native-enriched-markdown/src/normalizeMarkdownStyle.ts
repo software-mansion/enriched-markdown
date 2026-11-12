@@ -241,6 +241,7 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     marginBottom: 16,
     lineHeight: Platform.select({ ios: 20, android: 22, default: 22 })!,
     headerFontFamily: '',
+    headerFontWeight: '',
     headerBackgroundColor: normalizeColor('#F3F4F6')!,
     headerTextColor: normalizeColor('#111827')!,
     rowEvenBackgroundColor: normalizeColor('#FFFFFF')!,

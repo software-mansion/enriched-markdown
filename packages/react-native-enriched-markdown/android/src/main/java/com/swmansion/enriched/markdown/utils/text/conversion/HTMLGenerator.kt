@@ -208,13 +208,15 @@ object HTMLGenerator {
         }
       }
 
+      // The result goes into a style attribute, so only letters and digits pass through unchanged.
       fun fontWeightToCSS(fontWeight: String): String =
         when {
           fontWeight.equals("bold", ignoreCase = true) -> "700"
           fontWeight.equals("semibold", ignoreCase = true) -> "600"
           fontWeight.equals("medium", ignoreCase = true) -> "500"
           fontWeight.isEmpty() || fontWeight.equals("normal", ignoreCase = true) -> "normal"
-          else -> fontWeight
+          fontWeight.all { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' } -> fontWeight
+          else -> "normal"
         }
     }
   }
@@ -953,6 +955,7 @@ object HTMLGenerator {
     val cellPaddingVerticalPx = tableStyle.cellPaddingVertical / density
     val cellPaddingHorizontalPx = tableStyle.cellPaddingHorizontal / density
     val bodyFontWeight = CachedStyles.fontWeightToCSS(tableStyle.fontWeight)
+    val headerFontWeight = CachedStyles.fontWeightToCSS(tableStyle.headerFontWeight.ifEmpty { "bold" })
 
     return buildString(rows.size * 250) {
       append("<table style=\"border-collapse: separate; border-spacing: 0; ")
@@ -986,7 +989,7 @@ object HTMLGenerator {
             }
           val textColor = if (isHeader) colorToCSS(tableStyle.headerTextColor) else colorToCSS(tableStyle.color)
           val textAlignment = alignmentToCSS(alignment)
-          val fontWeight = if (isHeader) "bold" else bodyFontWeight
+          val fontWeight = if (isHeader) headerFontWeight else bodyFontWeight
 
           val htmlTag = if (isHeader) "th" else "td"
           append("<$htmlTag style=\"")

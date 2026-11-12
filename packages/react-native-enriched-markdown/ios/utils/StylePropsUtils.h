@@ -1084,6 +1084,11 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.table.headerFontWeight != oldStyle.table.headerFontWeight) {
+    [config setTableHeaderFontWeight:@(newStyle.table.headerFontWeight.c_str())];
+    changed = YES;
+  }
+
   if (newStyle.table.headerBackgroundColor != oldStyle.table.headerBackgroundColor) {
     RCTUIColor *color = RCTUIColorFromSharedColor(newStyle.table.headerBackgroundColor);
     [config setTableHeaderBackgroundColor:color];

@@ -11,6 +11,7 @@ data class TableStyle(
   override val marginBottom: Float,
   override val lineHeight: Float,
   val headerFontFamily: String,
+  val headerFontWeight: String,
   val headerBackgroundColor: Int,
   val headerTextColor: Int,
   val rowEvenBackgroundColor: Int,
@@ -37,6 +38,7 @@ data class TableStyle(
       val lineHeightRaw = map.getDouble("lineHeight").toFloat()
       val lineHeight = if (lineHeightRaw > 0f) parser.toPixelFromSP(lineHeightRaw) else 0f
       val headerFontFamily = parser.parseString(map, "headerFontFamily")
+      val headerFontWeight = parser.parseString(map, "headerFontWeight")
       val headerBackgroundColor = parser.parseColor(map, "headerBackgroundColor")
       val headerTextColor = parser.parseColor(map, "headerTextColor")
       val rowEvenBackgroundColor = parser.parseColor(map, "rowEvenBackgroundColor")
@@ -58,6 +60,7 @@ data class TableStyle(
         marginBottom = marginBottom,
         lineHeight = lineHeight,
         headerFontFamily = headerFontFamily,
+        headerFontWeight = headerFontWeight,
         headerBackgroundColor = headerBackgroundColor,
         headerTextColor = headerTextColor,
         rowEvenBackgroundColor = rowEvenBackgroundColor,

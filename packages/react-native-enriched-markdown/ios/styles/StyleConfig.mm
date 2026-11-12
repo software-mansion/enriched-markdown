@@ -233,6 +233,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _tableLineHeight;
   ENRMFontSlot *_tableFont;
   NSString *_tableHeaderFontFamily;
+  NSString *_tableHeaderFontWeight;
   ENRMFontSlot *_tableHeaderFont;
   RCTUIColor *_tableHeaderBackgroundColor;
   RCTUIColor *_tableHeaderTextColor;
@@ -525,6 +526,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_tableMarginBottom = _tableMarginBottom;
   copy->_tableLineHeight = _tableLineHeight;
   copy->_tableHeaderFontFamily = [_tableHeaderFontFamily copy];
+  copy->_tableHeaderFontWeight = [_tableHeaderFontWeight copy];
   copy->_tableHeaderBackgroundColor = [_tableHeaderBackgroundColor copy];
   copy->_tableHeaderTextColor = [_tableHeaderTextColor copy];
   copy->_tableRowEvenBackgroundColor = [_tableRowEvenBackgroundColor copy];
@@ -2383,12 +2385,24 @@ static const CGFloat kDefaultMinGap = 4.0;
   [_tableHeaderFont invalidate];
 }
 
+- (NSString *)tableHeaderFontWeight
+{
+  return _tableHeaderFontWeight.length > 0 ? _tableHeaderFontWeight : @"bold";
+}
+
+- (void)setTableHeaderFontWeight:(NSString *)newValue
+{
+  _tableHeaderFontWeight = newValue;
+  [_tableHeaderFont invalidate];
+}
+
 - (UIFont *)tableHeaderFont
 {
   if (_tableHeaderFont.needsRecreation || !_tableHeaderFont.cachedFont) {
     NSString *family = (_tableHeaderFontFamily.length > 0) ? _tableHeaderFontFamily : _tableFontFamily;
-    _tableHeaderFont.cachedFont = ENRMUpdateFont(nil, family, @(_tableFontSize), normalizedFontWeight(@"bold"), nil,
-                                                 [self effectiveScaleMultiplierForFontSize:_tableFontSize]);
+    _tableHeaderFont.cachedFont =
+        ENRMUpdateFont(nil, family, @(_tableFontSize), normalizedFontWeight(self.tableHeaderFontWeight), nil,
+                       [self effectiveScaleMultiplierForFontSize:_tableFontSize]);
     _tableHeaderFont.needsRecreation = NO;
   }
   return _tableHeaderFont.cachedFont;
