@@ -495,6 +495,8 @@ Table styles only apply when [`flavor="github"`](/react-native/api-reference/enr
 | `cellPaddingHorizontal`  | `number`                        | `12`                  | Horizontal padding inside cells                                                                                                                                              |
 | `cellPaddingVertical`    | `number`                        | `8`                   | Vertical padding inside cells                                                                                                                                                |
 | `horizontalOverflow`     | `number`                        | `0`                   | Extra width (points) a table may extend beyond the container edges, letting a wide table bleed into the surrounding padding as it scrolls.                                   |
+| `minColumnWidth`         | `number`                        | `60`                  | Narrowest a column can be, cell padding included. No effect on web                                                                                                           |
+| `maxColumnWidth`         | `number`                        | `300`                 | Widest a column's content can be before its text wraps, cell padding not included. No effect on web                                                                          |
 | `align`                  | `'left' \| 'center' \| 'right'` | unset                 | Horizontal alignment of the whole table within the container. Only applies when the table is narrower than the container; overflowing tables always start at their beginning |
 
 :::note

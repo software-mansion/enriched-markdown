@@ -251,6 +251,8 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     cellPaddingHorizontal: 12,
     cellPaddingVertical: 8,
     horizontalOverflow: 0,
+    minColumnWidth: 60,
+    maxColumnWidth: 300,
     align: '' as const,
   },
   math: {

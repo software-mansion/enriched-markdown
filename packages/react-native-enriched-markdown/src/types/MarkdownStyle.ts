@@ -274,6 +274,17 @@ interface TableStyle extends BaseBlockStyle {
   cellPaddingVertical?: number;
   horizontalOverflow?: number;
   /**
+   * Narrowest width a column can have, cell padding included. Defaults to 60.
+   * No effect on web.
+   */
+  minColumnWidth?: number;
+  /**
+   * Widest a column's content can grow before its text wraps, cell padding not
+   * included, so a column is at most `maxColumnWidth` plus the horizontal cell
+   * padding wide. Defaults to 300. No effect on web.
+   */
+  maxColumnWidth?: number;
+  /**
    * Horizontal alignment of the whole table within the container. Only applies
    * when the table is narrower than the container; tables that overflow and
    * scroll always start at the table's beginning. When unset, tables keep the
