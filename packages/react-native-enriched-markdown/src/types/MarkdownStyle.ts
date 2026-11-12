@@ -274,6 +274,11 @@ interface TableStyle extends BaseBlockStyle {
   cellPaddingVertical?: number;
   horizontalOverflow?: number;
   /**
+   * Whether the border around the table is drawn. When false, only the lines
+   * between cells are drawn. Defaults to true.
+   */
+  outerBorder?: boolean;
+  /**
    * Horizontal alignment of the whole table within the container. Only applies
    * when the table is narrower than the container; tables that overflow and
    * scroll always start at the table's beginning. When unset, tables keep the
