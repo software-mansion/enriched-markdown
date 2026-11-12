@@ -219,7 +219,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   // TODO: Consider making minColumnWidth / maxColumnWidth configurable via style props
   const CGFloat minimumColumnWidth = 60.0;
   const CGFloat maximumColumnWidth = 300.0;
-  const CGFloat horizontalPadding = config.tableCellPaddingHorizontal * 2;
+  const CGFloat horizontalPadding = config.tableCellPaddingStart + config.tableCellPaddingEnd;
   const CGFloat verticalPadding = config.tableCellPaddingVertical * 2;
 
   NSMutableArray<NSNumber *> *colWidths = [NSMutableArray arrayWithCapacity:colCount];
@@ -572,6 +572,19 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 #endif
 }
 
+// The start padding is on the side the cell text starts from, which is the right in a right-to-left layout.
+- (CGFloat)leftCellPadding
+{
+  return _resolvedLayoutDirection == NSWritingDirectionRightToLeft ? self.config.tableCellPaddingEnd
+                                                                   : self.config.tableCellPaddingStart;
+}
+
+- (CGFloat)rightCellPadding
+{
+  return _resolvedLayoutDirection == NSWritingDirectionRightToLeft ? self.config.tableCellPaddingStart
+                                                                   : self.config.tableCellPaddingEnd;
+}
+
 - (RCTUIColor *)backgroundColorForRowIsHeader:(BOOL)isHeader bodyRowIndex:(NSUInteger)bodyRowIndex
 {
   if (isHeader) {
@@ -613,13 +626,14 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 
   ENRMTableGridView *gridView = (ENRMTableGridView *)_gridContainer;
   [gridView updateWithRows:[rowDataArray copy]
-               columnWidths:_colWidths
-                 rowHeights:_rowHeights
-                borderColor:self.config.tableBorderColor
-                borderWidth:self.config.tableBorderWidth
-      horizontalCellPadding:self.config.tableCellPaddingHorizontal
-        verticalCellPadding:self.config.tableCellPaddingVertical
-               cornerRadius:self.config.tableBorderRadius];
+              columnWidths:_colWidths
+                rowHeights:_rowHeights
+               borderColor:self.config.tableBorderColor
+               borderWidth:self.config.tableBorderWidth
+           leftCellPadding:[self leftCellPadding]
+          rightCellPadding:[self rightCellPadding]
+       verticalCellPadding:self.config.tableCellPaddingVertical
+              cornerRadius:self.config.tableBorderRadius];
 
   __weak TableContainerView *weakSelf = self;
   ENRMTableWireImageRedraw(_rows, ^{ [weakSelf handleCellImageResolved]; });
@@ -651,13 +665,14 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 
   ENRMTableIOSGridView *gridView = (ENRMTableIOSGridView *)_gridContainer;
   [gridView updateWithRows:[rowDataArray copy]
-               columnWidths:_colWidths
-                 rowHeights:_rowHeights
-                borderColor:self.config.tableBorderColor
-                borderWidth:self.config.tableBorderWidth
-      horizontalCellPadding:self.config.tableCellPaddingHorizontal
-        verticalCellPadding:self.config.tableCellPaddingVertical
-               cornerRadius:self.config.tableBorderRadius];
+              columnWidths:_colWidths
+                rowHeights:_rowHeights
+               borderColor:self.config.tableBorderColor
+               borderWidth:self.config.tableBorderWidth
+           leftCellPadding:[self leftCellPadding]
+          rightCellPadding:[self rightCellPadding]
+       verticalCellPadding:self.config.tableCellPaddingVertical
+              cornerRadius:self.config.tableBorderRadius];
 
   __weak TableContainerView *weakSelf = self;
   ENRMTableWireImageRedraw(_rows, ^{ [weakSelf handleCellImageResolved]; });

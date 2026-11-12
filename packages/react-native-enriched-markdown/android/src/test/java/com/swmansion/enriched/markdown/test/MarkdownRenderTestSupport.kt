@@ -36,6 +36,13 @@ object MarkdownRenderTestSupport {
     elements: Map<String, Map<String, Any>> = emptyMap(),
   ): StyleConfig = StyleConfig(styleMap(list, taskList, blockquote, codeBlock, image, highlight, elements), context, false, 0f)
 
+  /** [styleConfig] with a `table` entry: the table defaults plus [table]. */
+  fun tableStyleConfig(table: Map<String, Any> = emptyMap()): StyleConfig {
+    val style = styleMap()
+    style.putMap("table", textElement().apply { putAll(defaultTable + table) })
+    return StyleConfig(style, context, false, 0f)
+  }
+
   /**
    * The style map the JS side sends, with [list], [taskList], [blockquote], [codeBlock], [image] and [highlight] entries replacing
    * the defaults, and [elements] merging entries into any other element (e.g. `"code" to mapOf("backgroundColor" to RED)`).
@@ -110,6 +117,8 @@ object MarkdownRenderTestSupport {
           "maxHeight",
           "cellPaddingHorizontal",
           "cellPaddingVertical",
+          "cellPaddingStart",
+          "cellPaddingEnd",
           "horizontalOverflow",
           "lineHeight",
           "marginTop",
@@ -215,6 +224,25 @@ object MarkdownRenderTestSupport {
       "gapWidth" to 8.0,
       "marginLeft" to 24.0,
       "itemSpacing" to 0.0,
+    )
+
+  private val defaultTable: Map<String, Any> =
+    mapOf(
+      "fontSize" to 14.0,
+      "headerFontFamily" to "",
+      "headerBackgroundColor" to Color.WHITE,
+      "headerTextColor" to Color.BLACK,
+      "rowEvenBackgroundColor" to Color.WHITE,
+      "rowOddBackgroundColor" to Color.WHITE,
+      "borderColor" to Color.BLACK,
+      "borderWidth" to 0.0,
+      "borderRadius" to 0.0,
+      "cellPaddingHorizontal" to 0.0,
+      "cellPaddingVertical" to 0.0,
+      "cellPaddingStart" to 0.0,
+      "cellPaddingEnd" to 0.0,
+      "horizontalOverflow" to 0.0,
+      "align" to "",
     )
 
   private val defaultCodeBlock: Map<String, Any> =

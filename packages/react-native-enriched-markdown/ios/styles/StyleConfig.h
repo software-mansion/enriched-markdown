@@ -441,6 +441,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setTableCellPaddingHorizontal:(CGFloat)newValue;
 - (CGFloat)tableCellPaddingVertical;
 - (void)setTableCellPaddingVertical:(CGFloat)newValue;
+- (CGFloat)tableCellPaddingStart;
+- (void)setTableCellPaddingStart:(CGFloat)newValue;
+- (CGFloat)tableCellPaddingEnd;
+- (void)setTableCellPaddingEnd:(CGFloat)newValue;
 - (CGFloat)tableHorizontalOverflow;
 - (void)setTableHorizontalOverflow:(CGFloat)newValue;
 - (NSString *)tableAlign;

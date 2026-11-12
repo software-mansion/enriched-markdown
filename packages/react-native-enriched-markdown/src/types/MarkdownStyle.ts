@@ -272,6 +272,16 @@ interface TableStyle extends BaseBlockStyle {
   borderRadius?: number;
   cellPaddingHorizontal?: number;
   cellPaddingVertical?: number;
+  /**
+   * Padding on the side of a cell where its text starts: the left, or the right
+   * in a right-to-left layout. Defaults to `cellPaddingHorizontal`.
+   */
+  cellPaddingStart?: number;
+  /**
+   * Padding on the side of a cell where its text ends. Defaults to
+   * `cellPaddingHorizontal`.
+   */
+  cellPaddingEnd?: number;
   horizontalOverflow?: number;
   /**
    * Horizontal alignment of the whole table within the container. Only applies

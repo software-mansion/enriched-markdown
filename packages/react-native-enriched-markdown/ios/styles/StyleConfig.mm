@@ -243,6 +243,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _tableBorderRadius;
   CGFloat _tableCellPaddingHorizontal;
   CGFloat _tableCellPaddingVertical;
+  CGFloat _tableCellPaddingStart;
+  CGFloat _tableCellPaddingEnd;
   CGFloat _tableHorizontalOverflow;
   NSString *_tableAlign;
   // Task list checkbox
@@ -534,6 +536,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_tableBorderRadius = _tableBorderRadius;
   copy->_tableCellPaddingHorizontal = _tableCellPaddingHorizontal;
   copy->_tableCellPaddingVertical = _tableCellPaddingVertical;
+  copy->_tableCellPaddingStart = _tableCellPaddingStart;
+  copy->_tableCellPaddingEnd = _tableCellPaddingEnd;
   copy->_tableHorizontalOverflow = _tableHorizontalOverflow;
   copy->_tableAlign = [_tableAlign copy];
   copy->_taskListCheckedColor = [_taskListCheckedColor copy];
@@ -2482,6 +2486,26 @@ static const CGFloat kDefaultMinGap = 4.0;
 - (void)setTableCellPaddingVertical:(CGFloat)newValue
 {
   _tableCellPaddingVertical = newValue;
+}
+
+- (CGFloat)tableCellPaddingStart
+{
+  return _tableCellPaddingStart;
+}
+
+- (void)setTableCellPaddingStart:(CGFloat)newValue
+{
+  _tableCellPaddingStart = newValue;
+}
+
+- (CGFloat)tableCellPaddingEnd
+{
+  return _tableCellPaddingEnd;
+}
+
+- (void)setTableCellPaddingEnd:(CGFloat)newValue
+{
+  _tableCellPaddingEnd = newValue;
 }
 
 - (CGFloat)tableHorizontalOverflow
