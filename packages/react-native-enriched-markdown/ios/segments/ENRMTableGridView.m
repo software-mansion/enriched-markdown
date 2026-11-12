@@ -82,9 +82,12 @@
     CGFloat inset = self->_borderWidth;
     *cellRect = NSMakeRect(x + inset, y + inset, [self->_columnWidths[c] doubleValue] - inset,
                            [self->_rowHeights[r] doubleValue] - inset);
-    return NSMakeRect(x + self->_horizontalCellPadding, y + self->_verticalCellPadding,
-                      [self->_columnWidths[c] doubleValue] - self->_horizontalCellPadding * 2,
-                      [self->_rowHeights[r] doubleValue] - self->_verticalCellPadding * 2);
+    return [self textRectForRow:self->_tableRows[r]
+                         column:c
+                              x:x
+                              y:y
+                          width:[self->_columnWidths[c] doubleValue]
+                         height:[self->_rowHeights[r] doubleValue]];
   }];
 }
 
@@ -109,6 +112,19 @@
 - (NSMenu *)menuForEvent:(NSEvent *)event
 {
   return _menuProvider ? _menuProvider() : [super menuForEvent:event];
+}
+
+// Where a cell's text is drawn: padded inside its cell, and raised by `cellTextShifts` to centre it in its lines.
+- (NSRect)textRectForRow:(ENRMMacOSTableRowData *)rowData
+                  column:(NSUInteger)column
+                       x:(CGFloat)x
+                       y:(CGFloat)y
+                   width:(CGFloat)width
+                  height:(CGFloat)height
+{
+  CGFloat shift = column < rowData.cellTextShifts.count ? [rowData.cellTextShifts[column] doubleValue] : 0;
+  return NSMakeRect(x + _horizontalCellPadding, y + _verticalCellPadding - shift, width - _horizontalCellPadding * 2,
+                    height - _verticalCellPadding * 2);
 }
 
 - (void)drawRect:(NSRect)dirtyRect
@@ -144,8 +160,7 @@
 
       NSAttributedString *text = rowData.cellTexts[c];
       if (text.length > 0) {
-        NSRect textRect = NSMakeRect(xOffset + _horizontalCellPadding, yOffset + _verticalCellPadding,
-                                     columnWidth - _horizontalCellPadding * 2, rowHeight - _verticalCellPadding * 2);
+        NSRect textRect = [self textRectForRow:rowData column:c x:xOffset y:yOffset width:columnWidth height:rowHeight];
         [text drawWithRect:textRect
                    options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                    context:nil];

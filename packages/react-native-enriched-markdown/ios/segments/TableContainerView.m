@@ -29,6 +29,8 @@
 @property (nonatomic, copy) NSString *markdownText;
 @property (nonatomic, assign) BOOL isHeader;
 @property (nonatomic, assign) NSTextAlignment alignment;
+// How far the grid draws the text above its text rect, to center it in its lines. See ENRMTableCellTextShift.
+@property (nonatomic, assign) CGFloat textShift;
 @end
 
 // The grids draw cell text with string drawing, which paints NSLinkAttributeName in the system link
@@ -114,6 +116,12 @@ static NSMutableAttributedString *ENRMTableRenderCellNode(MarkdownASTNode *cellN
   [context applyLinkAttributesToString:attributedText];
   [context applyImageAttributesToString:attributedText];
 
+  // A cell renders its inline children without a paragraph, so ParagraphRenderer never applies the line height
+  // to it. The text is centered in its lines by ENRMTableCellTextShift, not by a baseline offset.
+  if (attributedText.length > 0) {
+    applyLineHeight(attributedText, NSMakeRange(0, attributedText.length), cellConfig.paragraphLineHeight);
+  }
+
   ENRMPinLineMetricsToStyledFonts(attributedText, NSMakeRange(0, attributedText.length));
   ENRMApplyWritingDirectionMode(attributedText, writingDirectionMode, resolvedLayoutDirection);
 
@@ -165,6 +173,29 @@ static void ENRMTableWireImageRedraw(NSArray<NSArray<TableCellData *> *> *rows, 
   }
 }
 
+// A paragraph centers its text in a taller lineHeight with a baseline offset. The grid draws cells with
+// NSStringDrawing, which shortens every line by that offset, so a wrapped cell would drift upwards line by line
+// and measure shorter than its lines. Cells keep no baseline offset: every line is exactly lineHeight tall with
+// the extra space above the text, and the grid draws the whole cell higher by the paragraph's offset instead.
+// A block image fills its own line, so a cell with one is not moved, as applyBaselineOffset leaves it in place.
+static CGFloat ENRMTableCellTextShift(NSAttributedString *text)
+{
+  if (text.length == 0)
+    return 0;
+
+  __block BOOL hasBlockImage = NO;
+  [text enumerateAttribute:NSAttachmentAttributeName
+                   inRange:NSMakeRange(0, text.length)
+                   options:0
+                usingBlock:^(id value, __unused NSRange range, BOOL *stop) {
+                  if ([value isKindOfClass:[ENRMImageAttachment class]] && !((ENRMImageAttachment *)value).isInline) {
+                    hasBlockImage = YES;
+                    *stop = YES;
+                  }
+                }];
+  return hasBlockImage ? 0 : calculateBaselineOffset(text, NSMakeRange(0, text.length));
+}
+
 static NSArray<NSArray<TableCellData *> *> *ENRMTableBuildRows(MarkdownASTNode *tableNode, StyleConfig *config,
                                                                BOOL allowFontScaling, CGFloat maxFontSizeMultiplier,
                                                                ENRMWritingDirectionMode writingDirectionMode,
@@ -198,6 +229,7 @@ static NSArray<NSArray<TableCellData *> *> *ENRMTableBuildRows(MarkdownASTNode *
         cell.attributedText =
             ENRMTableRenderCellNode(cellNode, cellConfig, cell.alignment, allowFontScaling, maxFontSizeMultiplier,
                                     writingDirectionMode, resolvedLayoutDirection);
+        cell.textShift = ENRMTableCellTextShift(cell.attributedText);
         [rowCells addObject:cell];
       }
       colCount = MAX(colCount, rowCells.count);
@@ -590,6 +622,15 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   return [cellTexts copy];
 }
 
+- (NSArray<NSNumber *> *)textShiftsForRow:(NSArray<TableCellData *> *)rowCells
+{
+  NSMutableArray<NSNumber *> *shifts = [NSMutableArray arrayWithCapacity:_colCount];
+  for (NSUInteger columnIndex = 0; columnIndex < _colCount; columnIndex++) {
+    [shifts addObject:@(columnIndex < rowCells.count ? rowCells[columnIndex].textShift : 0)];
+  }
+  return [shifts copy];
+}
+
 #if TARGET_OS_OSX
 - (void)renderGridMacOS
 {
@@ -604,6 +645,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
     ENRMMacOSTableRowData *rowData = [[ENRMMacOSTableRowData alloc] init];
     rowData.backgroundColor = [self backgroundColorForRowIsHeader:isHeaderRow bodyRowIndex:bodyRowIndex];
     rowData.cellTexts = [self attributedTextsForRow:rowCells];
+    rowData.cellTextShifts = [self textShiftsForRow:rowCells];
     [rowDataArray addObject:rowData];
 
     if (!isHeaderRow) {
@@ -642,6 +684,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
     ENRMTableIOSRowData *rowData = [[ENRMTableIOSRowData alloc] init];
     rowData.backgroundColor = [self backgroundColorForRowIsHeader:isHeaderRow bodyRowIndex:bodyRowIndex];
     rowData.cellTexts = [self attributedTextsForRow:rowCells];
+    rowData.cellTextShifts = [self textShiftsForRow:rowCells];
     [rowDataArray addObject:rowData];
 
     if (!isHeaderRow) {

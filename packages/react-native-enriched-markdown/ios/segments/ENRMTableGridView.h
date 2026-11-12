@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface ENRMMacOSTableRowData : NSObject
 @property (nonatomic, strong) NSArray<NSAttributedString *> *cellTexts;
+/// Per cell, how far above its text rect the text is drawn to center it in its lines.
+@property (nonatomic, strong) NSArray<NSNumber *> *cellTextShifts;
 @property (nonatomic, strong) NSColor *backgroundColor;
 @end
 
