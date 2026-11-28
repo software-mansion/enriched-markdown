@@ -325,6 +325,7 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
                       view.accessibilityInfo = segment.textResult.accessibilityInfo;
                       view.accessibilityLabels = strongSelf.accessibilityLabels;
                       view.onSelectionCopy = strongSelf.onSelectionCopy;
+                      [view prepareForWidth:strongSelf.preparedContentWidth];
                       [view applyAttributedText:segment.textResult.attributedText context:segment.textResult.context];
                       if (strongSelf) {
                         [strongSelf attachLinkTapToTextView:view];
@@ -417,6 +418,7 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
                             view.nested = YES;
                             ENRMBlockquoteContainerView *strongSelf = weakSelf;
                             if (strongSelf) {
+                              view.preparedOuterWidth = strongSelf.preparedContentWidth;
                               ENRMSetWritingDirection(view, strongSelf.writingDirectionMode,
                                                       strongSelf.resolvedLayoutDirection);
                               view.allowFontScaling = strongSelf.allowFontScaling;

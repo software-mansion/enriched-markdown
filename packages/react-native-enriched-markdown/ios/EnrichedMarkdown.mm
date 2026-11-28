@@ -588,6 +588,8 @@ static const uint64_t kENRMUnknownSignature = UINT64_MAX;
       [strongSelf emitTextPress:index text:text];
   };
 
+  // Quotes are laid out at the content width: their text is sized to it, less their insets.
+  view.preparedOuterWidth = [self contentBounds].size.width;
   [view applyBlockquoteNode:blockquoteSegment.blockquoteNode taskIndexOffset:blockquoteSegment.taskIndexOffset];
   return view;
 }
@@ -1438,6 +1440,9 @@ static CGSize ENRMRoundedContentSize(CGSize contentSize, CGFloat width)
 {
   EnrichedMarkdownInternalText *view = [[EnrichedMarkdownInternalText alloc] initWithConfig:_config];
   view.visibleArea = _visibleArea;
+  // Sized to the content width, which text segments are measured at, before its first text: that text
+  // is then laid out once.
+  [view prepareForWidth:[self contentBounds].size.width];
   [self configureTextView:view withRenderedSegment:segment];
   view.onSelectionCopy = [self selectionCopyHandler];
 
