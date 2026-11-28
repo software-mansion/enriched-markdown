@@ -32,6 +32,7 @@ import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
 import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.spans.ImageSpan
 import com.swmansion.enriched.markdown.spans.LinkPillSpan
+import com.swmansion.enriched.markdown.spans.SpoilerSpan
 import com.swmansion.enriched.markdown.spans.TextBackgroundDrawer
 import com.swmansion.enriched.markdown.spoiler.SpoilerCapable
 import com.swmansion.enriched.markdown.spoiler.SpoilerOverlayDrawer
@@ -39,6 +40,7 @@ import com.swmansion.enriched.markdown.spoiler.SpoilerOverlayMode
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.styles.TableStyle
 import com.swmansion.enriched.markdown.utils.common.BoundsForWidthUtils
+import com.swmansion.enriched.markdown.utils.common.animatorDurationScale
 import com.swmansion.enriched.markdown.utils.common.findEnrichedMarkdownAncestor
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
@@ -97,7 +99,9 @@ class TableContainerView(
     durationMs: Long,
   ) {
     if (rowCount <= previousRowCount) return
-    rowFadeEndMs = AnimationUtils.currentAnimationTimeMillis() + durationMs
+    // The animator stretches the fade below by the system's animator duration scale, so it ends then.
+    rowFadeScale = animatorDurationScale(context)
+    rowFadeEndMs = AnimationUtils.currentAnimationTimeMillis() + (durationMs * rowFadeScale).toLong()
     // By row, not child index: the rows' accessibility overlays come first among the grid's children.
     for (cell in placedCells) {
       if (cell.row < previousRowCount) continue
@@ -147,6 +151,7 @@ class TableContainerView(
   // When [animateNewRows]'s last fade ends: a cell replaced part way through finishes with it. One time
   // for the table: a cell of an older row still fading finishes with the newest row's fade.
   private var rowFadeEndMs = 0L
+  private var rowFadeScale = 1f
 
   // The rows' accessibility overlays, as wide as the table: the scroll view sizes the grid to them.
   private val rowOverlays = mutableListOf<View>()
@@ -247,19 +252,39 @@ class TableContainerView(
   }
 
   fun applyTableNode(tableNode: MarkdownASTNode) {
-    val previousPool = cellPool
-    val nextPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
-    rows =
+    val cells =
       tableNode.children.flatMap { section ->
         val isSectionHead = section.type == NodeType.TableHead
         section.children.filter { it.type == NodeType.TableRow }.map { row ->
           row.children.map { cell ->
             val isHeader = isSectionHead || cell.type == NodeType.TableHeaderCell
-            val key = CellKey(SegmentSignature.signatureForNode(cell), isHeader)
-            val data = previousPool[key]?.removeFirstOrNull() ?: renderCellData(cell, isHeader)
-            nextPool.getOrPut(key) { ArrayDeque() }.addLast(data)
-            data
+            cell to CellKey(SegmentSignature.signatureForNode(cell), isHeader)
           }
+        }
+      }
+    val previousPool = cellPool
+    // First the cells that stayed where they were keep their own data, and with it what the reader did to
+    // them, such as a revealed spoiler. Otherwise a repeated cell could take another one's data. By
+    // position: when a row is inserted above, an identical cell moving into a revealed one's place takes
+    // its reveal. Streaming only appends rows.
+    val previousAt = placedCells.associate { cellPosition(it.row, it.column) to it.data }
+    val kept =
+      cells.mapIndexed { rowIndex, row ->
+        row.mapIndexed { column, (_, key) ->
+          previousAt[cellPosition(rowIndex, column)]?.takeIf { previousPool[key]?.remove(it) == true }
+        }
+      }
+    val nextPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
+    rows =
+      cells.mapIndexed { rowIndex, row ->
+        row.mapIndexed { column, (cell, key) ->
+          // The rest reuse what is left: a repeated cell, or a cell whose row moved.
+          val data =
+            kept[rowIndex][column]
+              ?: previousPool[key]?.removeFirstUntouched()
+              ?: renderCellData(cell, key.isHeader)
+          nextPool.getOrPut(key) { ArrayDeque() }.addLast(data)
+          data
         }
       }
     cellPool = nextPool
@@ -420,17 +445,30 @@ class TableContainerView(
     column: Int,
   ): Long = (row.toLong() shl 32) or column.toLong()
 
+  // The first cell that shows what a fresh render would: not one whose spoiler the reader revealed, which
+  // must not pass to another cell.
+  private fun ArrayDeque<TableCellData>.removeFirstUntouched(): TableCellData? {
+    val index =
+      indexOfFirst { data ->
+        val text = data.attributedText
+        text.getSpans(0, text.length, SpoilerSpan::class.java).none { it.revealed || it.revealing }
+      }
+    return if (index >= 0) removeAt(index) else null
+  }
+
   private fun continueRowFade(
     view: View,
     alpha: Float,
   ) {
+    val remainingMs = (rowFadeEndMs - AnimationUtils.currentAnimationTimeMillis()).coerceAtLeast(0)
     view.alpha = alpha
     view
       .animate()
       .alpha(1f)
       // Linear: the cell is replaced again on most chunks, and an easing restarted each time would lag.
       .setInterpolator(LinearInterpolator())
-      .setDuration((rowFadeEndMs - AnimationUtils.currentAnimationTimeMillis()).coerceAtLeast(0))
+      // The animator scales this duration again; at scale 0 it ends at once anyway.
+      .setDuration(if (rowFadeScale > 0f) (remainingMs / rowFadeScale).toLong() else 0L)
       .start()
   }
 

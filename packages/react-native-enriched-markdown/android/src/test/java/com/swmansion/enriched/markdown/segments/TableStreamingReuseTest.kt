@@ -1,6 +1,8 @@
 package com.swmansion.enriched.markdown.segments
 
+import android.animation.ValueAnimator
 import android.content.Context
+import android.provider.Settings
 import android.text.NoCopySpan
 import android.text.Spanned
 import android.view.View
@@ -10,9 +12,11 @@ import android.widget.TextView
 import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
+import com.swmansion.enriched.markdown.spans.SpoilerSpan
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
 import com.swmansion.enriched.markdown.test.TestAstFactory.link
+import com.swmansion.enriched.markdown.test.TestAstFactory.spoiler
 import com.swmansion.enriched.markdown.test.TestAstFactory.text
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +32,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 // A streamed table is applied again on every chunk. Cells whose content did not change keep their text
@@ -165,6 +173,74 @@ class TableStreamingReuseTest {
     assertEquals(1f, replaced.alpha)
   }
 
+  @Test
+  fun anUnchangedSpoilerCellKeepsItsOwnRevealWhenAnIdenticalCellChanges() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, SPOILER)))
+    val before = cellTexts(view)
+    spoilers(before[3]).forEach { it.markRevealed() }
+
+    // The first of the two identical cells changes: the second keeps its own, revealed, data.
+    view.applyTableNode(table(listOf("A", "B"), listOf("x", SPOILER)))
+    val after = cellTexts(view)
+
+    assertSame(before[3], after[3])
+    assertTrue(spoilers(after[3]).all { it.revealed })
+  }
+
+  @Test
+  fun aRevealedSpoilerDoesNotPassToAnIdenticalCell() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, SPOILER)))
+    val before = cellTexts(view)
+    spoilers(before[2]).forEach { it.markRevealed() }
+
+    // The revealed cell changes: the unchanged one must not take its data and show its secret.
+    view.applyTableNode(table(listOf("A", "B"), listOf("x", SPOILER)))
+    val after = cellTexts(view)
+
+    assertSame(before[3], after[3])
+    assertTrue(spoilers(after[3]).none { it.revealed })
+  }
+
+  @Test
+  fun aRevealedSpoilerDoesNotMoveWithAReusedCell() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "a")))
+    val revealed = spoilers(cellTexts(view)[2])
+    revealed.forEach { it.markRevealed() }
+
+    // The cells swap columns: the spoiler cell is rendered again, concealed, as a fresh table shows it.
+    view.applyTableNode(table(listOf("A", "B"), listOf("a", SPOILER)))
+    val moved = spoilers(cellTexts(view)[3])
+
+    assertTrue("the cell has a spoiler", moved.isNotEmpty())
+    assertTrue(moved.none { it.revealed })
+    assertTrue(moved.none { span -> revealed.any { it === span } })
+  }
+
+  @Test
+  fun aCellReplacedPartWayEndsItsFadeWithItsRowUnderASlowerAnimatorScale() {
+    setAnimatorScale(2f)
+    try {
+      val view = tableView()
+      view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+      view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
+      // At scale 2, the animator stretches this 200 ms fade to 400 ms.
+      view.animateNewRows(previousRowCount = 2, durationMs = 200)
+      // 250 ms in (the clock only: Robolectric would finish the fade on the next frame).
+      ShadowSystemClock.advanceBy(Duration.ofMillis(250))
+
+      view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "23")))
+      val replaced = cellBackgrounds(view).last()
+
+      // 150 ms of the row's fade are left, which the animator stretches from 75.
+      assertEquals(75.0, replaced.animate().duration.toDouble(), 5.0)
+    } finally {
+      setAnimatorScale(1f)
+    }
+  }
+
   private fun tableView() = TableContainerView(context, style())
 
   // The full style map JS sends, tables included.
@@ -181,7 +257,14 @@ class TableStreamingReuseTest {
     ) = MarkdownASTNode(
       type,
       attributes = align?.let { mapOf("align" to it) } ?: emptyMap(),
-      children = listOf(if (content == LINKED) link("https://example.com", text("docs")) else text(content)),
+      children =
+        listOf(
+          when (content) {
+            LINKED -> link("https://example.com", text("docs"))
+            SPOILER -> spoiler(text("secret"))
+            else -> text(content)
+          },
+        ),
     )
 
     fun row(
@@ -213,6 +296,19 @@ class TableStreamingReuseTest {
   private fun spans(text: TextView): List<Any> =
     (text.text as Spanned).let { it.getSpans(0, it.length, Any::class.java).filterNot { span -> span is NoCopySpan } }
 
+  private fun spoilers(text: TextView): List<SpoilerSpan> =
+    (text.text as Spanned).let { it.getSpans(0, it.length, SpoilerSpan::class.java).toList() }
+
+  // The scale the system stretches animations by, as the table reads it and as the animators apply it.
+  private fun setAnimatorScale(scale: Float) {
+    Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+    ReflectionHelpers.callStaticMethod<Unit>(
+      ValueAnimator::class.java,
+      "setDurationScale",
+      ClassParameter.from(Float::class.javaPrimitiveType, scale),
+    )
+  }
+
   // Where every view of the grid sits, and how large it is.
   private fun layout(view: TableContainerView): List<List<Int>> {
     val out = mutableListOf<List<Int>>()
@@ -229,6 +325,7 @@ class TableStreamingReuseTest {
 
   private companion object {
     const val LINKED = "<link>"
+    const val SPOILER = "<spoiler>"
     const val LONG = "a much longer name than before"
   }
 }
