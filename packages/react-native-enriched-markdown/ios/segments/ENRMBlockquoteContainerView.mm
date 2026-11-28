@@ -96,7 +96,7 @@ static CGFloat ENRMAdmonitionHeaderReservedHeight(StyleConfig *config, BOOL isAd
 
 static CGFloat ENRMBlockquoteLeadingInset(StyleConfig *config)
 {
-  return ceil(config.blockquoteBorderWidth + config.blockquoteGapWidth + config.blockquotePadding);
+  return ceil(config.blockquoteBorderWidth + config.blockquoteGapWidth);
 }
 
 static UIEdgeInsets ENRMBlockquoteContentInsetsForNode(StyleConfig *config, BOOL isAdmonition, BOOL isRTL)
