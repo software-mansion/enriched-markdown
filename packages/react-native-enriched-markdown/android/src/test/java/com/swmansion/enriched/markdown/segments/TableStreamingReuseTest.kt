@@ -1,0 +1,234 @@
+package com.swmansion.enriched.markdown.segments
+
+import android.content.Context
+import android.text.NoCopySpan
+import android.text.Spanned
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import com.facebook.react.uimanager.DisplayMetricsHolder
+import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
+import com.swmansion.enriched.markdown.styles.StyleConfig
+import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
+import com.swmansion.enriched.markdown.test.TestAstFactory.link
+import com.swmansion.enriched.markdown.test.TestAstFactory.text
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+
+// A streamed table is applied again on every chunk. Cells whose content did not change keep their text
+// views and measurements, instead of being rendered and measured again.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30])
+// Real text measurement, so a longer cell widens its column.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TableStreamingReuseTest {
+  private val context: Context get() = RuntimeEnvironment.getApplication()
+
+  @Before
+  fun useThisDensity() {
+    DisplayMetricsHolder.initDisplayMetrics(context)
+  }
+
+  @After
+  fun resetDensity() {
+    DisplayMetricsHolder.setScreenDisplayMetrics(null)
+  }
+
+  @Test
+  fun unchangedCellsKeepTheirViewsWhenRowsArrive() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    val before = cellTexts(view)
+
+    // The parser builds new nodes on every chunk: reuse goes by content, not node identity.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
+    val after = cellTexts(view)
+
+    assertEquals(6, after.size)
+    for (i in before.indices) assertSame("cell $i keeps its view", before[i], after[i])
+    assertEquals(listOf("b", "2"), after.drop(4).map { it.text.toString() })
+  }
+
+  @Test
+  fun aCellWhoseTextGrewRendersAgain() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    val before = cellTexts(view)
+
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "12")))
+    val after = cellTexts(view)
+
+    assertSame(before[2], after[2])
+    assertNotSame(before[3], after[3])
+    assertEquals("12", after[3].text.toString())
+  }
+
+  @Test
+  fun repeatedCellsAreReusedButNeverShareSpans() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("A", "B"), listOf(LINKED, LINKED)))
+    val before = cellTexts(view)
+
+    view.applyTableNode(table(listOf("A", "B"), listOf(LINKED, LINKED), listOf("x", "y")))
+    val after = cellTexts(view)
+
+    assertSame(before[2], after[2])
+    assertSame(before[3], after[3])
+    // A link span holds the view it draws in: two cells sharing one would draw it in only one.
+    val left = spans(after[2])
+    val right = spans(after[3])
+    assertTrue("the cells have spans", left.isNotEmpty())
+    assertTrue("no span in both cells", left.none { span -> right.any { it === span } })
+  }
+
+  @Test
+  fun aTableBuiltOverManyAppliesMatchesOneBuiltAtOnce() {
+    val steps =
+      listOf(
+        table(listOf("Name", "Value"), listOf("a much longer name than the rest", "1")),
+        // The long cell shrinks: its column narrows again.
+        table(listOf("Name", "Value"), listOf("a", "1")),
+        // A short row: its missing cell is a blank one.
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("b")),
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "22"), listOf("c", "3")),
+        // A row inserted in the middle, repeating cells of the rows around it: everything below it shifts.
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("a", "3"), listOf("b", "22"), listOf("c", "3")),
+      )
+    val streamed = tableView()
+    steps.forEach { streamed.applyTableNode(it) }
+
+    val fresh = tableView()
+    fresh.applyTableNode(steps.last())
+
+    assertEquals(fresh.shownColumnWidths, streamed.shownColumnWidths)
+    assertEquals(layout(fresh), layout(streamed))
+    assertEquals(cellTexts(fresh).map { it.text.toString() }, cellTexts(streamed).map { it.text.toString() })
+  }
+
+  @Test
+  fun aReusedCellDropsTheOffsetOfAStoppedColumnAnimation() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), align = "center"))
+    val header = cellTexts(view)[0]
+    val narrow = header.layoutParams.width
+
+    // A longer cell widens the column, and the widths start animating (Robolectric holds them at the start).
+    val widths = view.shownColumnWidths
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf(LONG, "2"), align = "center"))
+    view.animateColumnWidths(widths, 200)
+    assertNotEquals("a centred cell is offset while its column widens", 0f, header.translationX)
+
+    // The next chunk lands before the animation ends.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf(LONG, "2"), listOf("b", "3"), align = "center"))
+    val cells = cellTexts(view)
+
+    assertSame(header, cells[0])
+    assertTrue("${header.layoutParams.width} > $narrow", header.layoutParams.width > narrow)
+    assertEquals(cells[4].layoutParams.width, header.layoutParams.width)
+    assertEquals(0f, header.translationX)
+  }
+
+  @Test
+  fun aCellReplacedWhileItsRowFadesInKeepsFadingWithIt() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
+    // Robolectric holds the fade at its start.
+    view.animateNewRows(previousRowCount = 2, durationMs = 200)
+
+    val before = cellBackgrounds(view).last()
+
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "23")))
+    val (kept, replaced) = cellBackgrounds(view).takeLast(2)
+
+    assertNotSame(before, replaced)
+    assertEquals(0f, kept.alpha)
+    assertEquals(kept.alpha, replaced.alpha)
+    // And it finishes the fade with its row.
+    ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+    assertEquals(1f, kept.alpha)
+    assertEquals(1f, replaced.alpha)
+  }
+
+  private fun tableView() = TableContainerView(context, style())
+
+  // The full style map JS sends, tables included.
+  private fun style() = StyleConfig(MarkdownRenderTestSupport.exportStyleMap(), context, false, 0f)
+
+  private fun table(
+    header: List<String>,
+    vararg rows: List<String>,
+    align: String? = null,
+  ): MarkdownASTNode {
+    fun cell(
+      content: String,
+      type: NodeType,
+    ) = MarkdownASTNode(
+      type,
+      attributes = align?.let { mapOf("align" to it) } ?: emptyMap(),
+      children = listOf(if (content == LINKED) link("https://example.com", text("docs")) else text(content)),
+    )
+
+    fun row(
+      cells: List<String>,
+      type: NodeType,
+    ) = MarkdownASTNode(NodeType.TableRow, children = cells.map { cell(it, type) })
+    return MarkdownASTNode(
+      NodeType.Table,
+      children =
+        listOf(
+          MarkdownASTNode(NodeType.TableHead, children = listOf(row(header, NodeType.TableHeaderCell))),
+          MarkdownASTNode(NodeType.TableBody, children = rows.map { row(it, NodeType.TableCell) }),
+        ),
+    )
+  }
+
+  private fun grid(view: TableContainerView) = (view.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup
+
+  // The cells' backgrounds in reading order, blank cells included.
+  private fun cellBackgrounds(view: TableContainerView): List<ViewGroup> {
+    val grid = grid(view)
+    return (0 until grid.childCount).mapNotNull { grid.getChildAt(it) as? ViewGroup }
+  }
+
+  // The cells' text views in reading order: each cell's background holds its text.
+  private fun cellTexts(view: TableContainerView): List<TextView> = cellBackgrounds(view).mapNotNull { it.getChildAt(0) as? TextView }
+
+  // The text's own spans, without the TextView's selection markers (shared singletons).
+  private fun spans(text: TextView): List<Any> =
+    (text.text as Spanned).let { it.getSpans(0, it.length, Any::class.java).filterNot { span -> span is NoCopySpan } }
+
+  // Where every view of the grid sits, and how large it is.
+  private fun layout(view: TableContainerView): List<List<Int>> {
+    val out = mutableListOf<List<Int>>()
+
+    fun add(child: View) {
+      val params = child.layoutParams as FrameLayout.LayoutParams
+      out.add(listOf(params.leftMargin, params.topMargin, params.width, params.height))
+      if (child is ViewGroup) for (i in 0 until child.childCount) add(child.getChildAt(i))
+    }
+    val grid = grid(view)
+    for (i in 0 until grid.childCount) add(grid.getChildAt(i))
+    return out
+  }
+
+  private companion object {
+    const val LINKED = "<link>"
+    const val LONG = "a much longer name than before"
+  }
+}
