@@ -119,7 +119,7 @@ class ListRenderer(
 
     // Item spacing and external bottom margin are only handled by the root-level list
     if (depth == 0) {
-      applyItemSpacing(builder, start, style.itemSpacing, styleContext)
+      applyItemSpacing(builder, start, style.itemSpacing, style.nestedListSpacing, styleContext)
 
       builder.append("\n")
       builder.setSpan(
@@ -132,25 +132,33 @@ class ListRenderer(
   }
 
   // Inserts the vertical gap between consecutive items (including nested ones)
-  // by spanning the newline that precedes each item start. The first item of
-  // the root list gets no spacing above it.
+  // by spanning the newline that precedes each item start. The first item of a
+  // nested list gets max(itemSpacing, nestedSpacing).
   private fun applyItemSpacing(
     builder: SpannableStringBuilder,
     start: Int,
     itemSpacing: Float,
+    nestedSpacing: Float,
     styleContext: BlockStyleContext,
   ) {
-    if (itemSpacing <= 0f) return
+    if (itemSpacing <= 0f && nestedSpacing <= 0f) return
 
-    val itemStarts =
-      styleContext.listItemStarts
-        .filter { it in start until builder.length }
-        .distinct()
-        .sorted()
+    // An item that opens with a nested list shares its start; keep the outer depth.
+    val depthByStart = sortedMapOf<Int, Int>()
+    styleContext.listItemStarts.forEachIndexed { index, itemStart ->
+      if (itemStart !in start until builder.length) return@forEachIndexed
+      val depth = styleContext.listItemDepths.getOrElse(index) { 0 }
+      depthByStart[itemStart] = minOf(depthByStart[itemStart] ?: depth, depth)
+    }
 
-    for (itemStart in itemStarts.drop(1)) {
+    val entries = depthByStart.entries.toList()
+    for (i in 1 until entries.size) {
+      val (itemStart, depth) = entries[i]
+      val opensNestedList = depth > entries[i - 1].value
+      val spacing = if (opensNestedList) maxOf(itemSpacing, nestedSpacing) else itemSpacing
+      if (spacing <= 0f) continue
       builder.setSpan(
-        ListItemSpacingSpan(itemSpacing),
+        ListItemSpacingSpan(spacing),
         itemStart - 1,
         itemStart,
         SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,

@@ -8,41 +8,51 @@
 
 // Inserts the configured vertical gap between consecutive list items (including
 // nested ones) by raising paragraphSpacing on the paragraph preceding each item
-// start. The first item of the root list gets no spacing above it.
+// start. The first item of a nested list gets MAX(itemSpacing, nestedSpacing).
 static void applyListItemSpacing(NSMutableAttributedString *output, RenderContext *context, NSUInteger listStart,
-                                 CGFloat itemSpacing)
+                                 CGFloat itemSpacing, CGFloat nestedSpacing)
 {
-  if (itemSpacing <= 0)
+  if (itemSpacing <= 0 && nestedSpacing <= 0)
     return;
 
-  NSMutableIndexSet *itemStarts = [NSMutableIndexSet indexSet];
-  for (NSValue *value in context.listItemRanges) {
-    NSUInteger location = [value rangeValue].location;
+  NSMutableDictionary<NSNumber *, NSNumber *> *depthByStart = [NSMutableDictionary dictionary];
+  NSArray<NSValue *> *ranges = context.listItemRanges;
+  NSArray<NSNumber *> *depths = context.listItemDepths;
+  for (NSUInteger i = 0; i < ranges.count; i++) {
+    NSUInteger location = [ranges[i] rangeValue].location;
     if (location >= listStart && location < output.length) {
-      [itemStarts addIndex:location];
+      NSNumber *depth = i < depths.count ? depths[i] : @1;
+      NSNumber *existing = depthByStart[@(location)];
+      // An item that starts with a nested list shares its start; keep the outer depth.
+      if (existing == nil || existing.integerValue > depth.integerValue) {
+        depthByStart[@(location)] = depth;
+      }
     }
   }
-  if (itemStarts.count < 2)
+  if (depthByStart.count < 2)
     return;
 
+  NSArray<NSNumber *> *starts = [depthByStart.allKeys sortedArrayUsingSelector:@selector(compare:)];
   NSString *string = output.string;
-  const NSUInteger firstStart = itemStarts.firstIndex;
-  [itemStarts enumerateIndexesUsingBlock:^(NSUInteger itemStart, BOOL *stop) {
-    if (itemStart == firstStart)
-      return;
+  for (NSUInteger i = 1; i < starts.count; i++) {
+    const NSUInteger itemStart = starts[i].unsignedIntegerValue;
+    const BOOL opensNestedList = depthByStart[starts[i]].integerValue > depthByStart[starts[i - 1]].integerValue;
+    const CGFloat spacing = opensNestedList ? MAX(itemSpacing, nestedSpacing) : itemSpacing;
+    if (spacing <= 0)
+      continue;
     NSRange prevParagraph = [string paragraphRangeForRange:NSMakeRange(itemStart - 1, 0)];
     [output enumerateAttribute:NSParagraphStyleAttributeName
                        inRange:prevParagraph
                        options:0
                     usingBlock:^(NSParagraphStyle *style, NSRange range, BOOL *innerStop) {
-                      if (style.paragraphSpacing >= itemSpacing)
+                      if (style.paragraphSpacing >= spacing)
                         return;
                       NSMutableParagraphStyle *updated =
                           style ? [style mutableCopy] : [[NSMutableParagraphStyle alloc] init];
-                      updated.paragraphSpacing = itemSpacing;
+                      updated.paragraphSpacing = spacing;
                       [output addAttribute:NSParagraphStyleAttributeName value:updated range:range];
                     }];
-  }];
+  }
 }
 
 @implementation ListRenderer {
@@ -117,7 +127,8 @@ static void applyListItemSpacing(NSMutableAttributedString *output, RenderContex
   [_rendererFactory renderChildrenOfNode:node into:output context:context];
 
   if (prevDepth == 0) {
-    applyListItemSpacing(output, context, startLocation, [_config listStyleItemSpacing]);
+    applyListItemSpacing(output, context, startLocation, [_config listStyleItemSpacing],
+                         [_config listStyleNestedListSpacing]);
     // Apply bottom margin for root-level list
     applyBlockSpacingAfter(output, _config.listStyleMarginBottom);
   }

@@ -104,6 +104,7 @@ class ListItemRenderer(
     if (builder.length == start || builder.substring(start).isBlank()) return
 
     styleContext.listItemStarts.add(start)
+    styleContext.listItemDepths.add(depth)
 
     if (builder.last() != '\n') {
       builder.append("\n")

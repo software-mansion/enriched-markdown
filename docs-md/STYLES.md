@@ -311,6 +311,7 @@ function App() {
 | `gapWidth` | `number` | Gap between marker and text |
 | `marginLeft` | `number` | Left margin for nesting |
 | `itemSpacing` | `number` | Vertical spacing between consecutive items, including nested ones (default: `0`) |
+| `nestedListSpacing` | `number` | Vertical spacing above the first item of a nested list; the larger of this and `itemSpacing` applies there (default: `0`) |
 
 ### Code Block-specific
 

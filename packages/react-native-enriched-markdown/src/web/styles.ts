@@ -649,9 +649,9 @@ export function buildStyles(style: MarkdownStyleInternal): Styles {
     list: listStyle(style),
     listNested: {
       ...listStyle(style),
-      // A nested list sits directly under its parent item's text; itemSpacing
-      // (not the list's outer margins) controls that gap, like on native.
-      marginTop: Math.max(0, style.list.itemSpacing),
+      // A nested list sits directly under its parent item's text; itemSpacing and
+      // nestedListSpacing (not the list's outer margins) control that gap, like on native.
+      marginTop: Math.max(0, style.list.itemSpacing, style.list.nestedListSpacing),
       marginBottom: 0,
     },
     listTask: listStyle(style, true),

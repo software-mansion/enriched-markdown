@@ -167,6 +167,7 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     gapWidth: 12,
     marginLeft: 24,
     itemSpacing: 0,
+    nestedListSpacing: 0,
   },
   codeBlock: {
     fontSize: 14,

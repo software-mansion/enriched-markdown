@@ -56,6 +56,7 @@ interface ListStyleInternal extends BaseBlockStyleInternal {
   gapWidth: CodegenTypes.Float;
   marginLeft: CodegenTypes.Float;
   itemSpacing: CodegenTypes.Float;
+  nestedListSpacing: CodegenTypes.Float;
 }
 
 interface CodeBlockSyntaxColorsInternal {
