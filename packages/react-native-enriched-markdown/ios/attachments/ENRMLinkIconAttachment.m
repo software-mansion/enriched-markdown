@@ -60,8 +60,10 @@ static const CGFloat kIconSlotRatio = 1.25;
 {
   if (container)
     _textContainer = container;
+  // No width, but not CGRectZero: string drawing (the table grid) reads that as unset bounds and gives
+  // the attachment a placeholder's size instead.
   if (!_reservesIconSlot)
-    return CGRectZero;
+    return CGRectMake(0, 0, 0, 1);
   CGFloat side = _font.pointSize;
   // Centred on the capitals, as the label next to it is.
   return CGRectMake(0, round((_font.capHeight - side) / 2), ceil(side * kIconSlotRatio), side);

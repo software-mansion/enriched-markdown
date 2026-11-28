@@ -7,6 +7,11 @@
 #import <XCTest/XCTest.h>
 #include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
 
+// Where a failed load lands: the attachment gives up its slot.
+@interface ENRMLinkIconAttachment (ENRMLinkInlineIconTesting)
+- (void)iconDidSettle:(nullable UIImage *)icon;
+@end
+
 @interface ENRMLinkInlineIconTests : XCTestCase
 @end
 
@@ -119,6 +124,31 @@
   size_t first = facebook::react::computeStyleFingerprint(style);
   style.linkVariants[0].inlineIcon.iconUri = "b.png";
   XCTAssertNotEqual(first, facebook::react::computeStyleFingerprint(style));
+}
+
+// The table grid measures and draws its cells as strings, not in a text view. There an icon that failed to
+// load must take no room, as in a text view: no gap before the link text, and no taller line.
+- (void)testAFailedIconTakesNoRoomInStringDrawing
+{
+  UIFont *font = [UIFont systemFontOfSize:16];
+  NSDictionary *attributes = @{NSFontAttributeName : font};
+  ENRMLinkIconAttachment *icon =
+      [[NSClassFromString(@"ENRMLinkIconAttachment") alloc] initWithIconUri:@"enrm-missing-inline-icon"
+                                                              iconTintColor:nil
+                                                                       font:font
+                                                             requestHeaders:nil];
+  [icon iconDidSettle:nil];
+
+  NSMutableAttributedString *withIcon = [[NSMutableAttributedString alloc] init];
+  [withIcon appendAttributedString:[NSAttributedString attributedStringWithAttachment:icon]];
+  [withIcon appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u2060Docs" attributes:attributes]];
+  NSAttributedString *plain = [[NSAttributedString alloc] initWithString:@"Docs" attributes:attributes];
+
+  CGSize limit = CGSizeMake(300, CGFLOAT_MAX);
+  CGRect measured = [withIcon boundingRectWithSize:limit options:NSStringDrawingUsesLineFragmentOrigin context:nil];
+  CGRect expected = [plain boundingRectWithSize:limit options:NSStringDrawingUsesLineFragmentOrigin context:nil];
+  XCTAssertEqualWithAccuracy(measured.size.width, expected.size.width, 0.5);
+  XCTAssertEqualWithAccuracy(measured.size.height, expected.size.height, 0.5);
 }
 
 @end
