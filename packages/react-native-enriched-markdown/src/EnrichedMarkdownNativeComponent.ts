@@ -51,6 +51,7 @@ interface ListStyleInternal extends BaseBlockStyleInternal {
   bulletColor: ColorValue;
   bulletSize: CodegenTypes.Float;
   markerMinWidth: CodegenTypes.Float;
+  bulletOffset: CodegenTypes.Float;
   markerColor: ColorValue;
   markerFontWeight: string;
   gapWidth: CodegenTypes.Float;

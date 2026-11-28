@@ -255,6 +255,7 @@ Requires [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#
 | `bulletColor`      | `string` | `#6B7280` | Bullet point color                                                                                                                  |
 | `bulletSize`       | `number` | `6`       | Bullet point size                                                                                                                   |
 | `markerMinWidth`   | `number` | `0`       | Minimum reserved marker column width (floors the natural width of every list type). An ordered list's column also grows to fit its widest number |
+| `bulletOffset`     | `number` | `0`       | Moves each bullet back from the marker column edge toward the line start, leaving ordered numbers where they are. `0` centres the bullet on the column edge, `gapWidth` before the text |
 | `markerColor`      | `string` | `#6B7280` | Number marker color                                                                                                                 |
 | `markerFontWeight` | `string` | `'500'`   | Number marker font weight                                                                                                           |
 | `gapWidth`         | `number` | `12`      | Gap between marker and text                                                                                                         |
@@ -262,7 +263,7 @@ Requires [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#
 | `itemSpacing`      | `number` | `0`       | Vertical spacing added between consecutive list items (including nested ones). Adds no space above the first item or below the last |
 
 :::note
-On web, lists render with the browser's native bullets and numbers, so the marker styling props - `bulletColor`, `bulletSize`, `markerColor`, `markerFontWeight`, `markerMinWidth`, and `gapWidth` - have no effect there. `marginLeft` and `itemSpacing` still apply on all platforms.
+On web, lists render with the browser's native bullets and numbers, so the marker styling props - `bulletColor`, `bulletSize`, `markerColor`, `markerFontWeight`, `markerMinWidth`, `bulletOffset`, and `gapWidth` - have no effect there. `marginLeft` and `itemSpacing` still apply on all platforms.
 :::
 
 <LivePreview src={ListSrc} />

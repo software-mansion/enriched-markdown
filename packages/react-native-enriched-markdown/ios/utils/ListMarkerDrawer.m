@@ -120,7 +120,8 @@ static NSString *const kAppleColorEmojiFontName = @"AppleColorEmoji";
                                                    centerY:baselineY - (font.capHeight / 2.0)
                                                    checked:marker.isChecked];
                                    } else if (marker.listType == ListTypeUnordered) {
-                                     [self drawBulletAtX:markerX
+                                     CGFloat offset = MAX(0, [_config listStyleBulletOffset]);
+                                     [self drawBulletAtX:isRTL ? markerX + offset : markerX - offset
                                                  centerY:baselineY - (font.xHeight + font.capHeight) / 4.0
                                                    depth:marker.depth];
                                    } else {

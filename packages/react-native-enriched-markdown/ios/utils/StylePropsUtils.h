@@ -875,6 +875,11 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.list.bulletOffset != oldStyle.list.bulletOffset) {
+    [config setListStyleBulletOffset:newStyle.list.bulletOffset];
+    changed = YES;
+  }
+
   if (newStyle.list.markerColor != oldStyle.list.markerColor) {
     RCTUIColor *markerColor = RCTUIColorFromSharedColor(newStyle.list.markerColor);
     [config setListStyleMarkerColor:markerColor];

@@ -193,6 +193,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   RCTUIColor *_listStyleBulletColor;
   CGFloat _listStyleBulletSize;
   CGFloat _listStyleMarkerMinWidth;
+  CGFloat _listStyleBulletOffset;
   RCTUIColor *_listStyleMarkerColor;
   NSString *_listStyleMarkerFontWeight;
   CGFloat _listStyleGapWidth;
@@ -490,6 +491,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_listStyleBulletColor = [_listStyleBulletColor copy];
   copy->_listStyleBulletSize = _listStyleBulletSize;
   copy->_listStyleMarkerMinWidth = _listStyleMarkerMinWidth;
+  copy->_listStyleBulletOffset = _listStyleBulletOffset;
   copy->_listStyleMarkerColor = [_listStyleMarkerColor copy];
   copy->_listStyleMarkerFontWeight = [_listStyleMarkerFontWeight copy];
   copy->_listStyleGapWidth = _listStyleGapWidth;
@@ -1982,6 +1984,16 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
 - (void)setListStyleMarkerMinWidth:(CGFloat)newValue
 {
   _listStyleMarkerMinWidth = newValue;
+}
+
+- (CGFloat)listStyleBulletOffset
+{
+  return _listStyleBulletOffset;
+}
+
+- (void)setListStyleBulletOffset:(CGFloat)newValue
+{
+  _listStyleBulletOffset = newValue;
 }
 
 - (RCTUIColor *)listStyleMarkerColor

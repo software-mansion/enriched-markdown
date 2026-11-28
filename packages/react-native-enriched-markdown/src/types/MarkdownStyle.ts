@@ -68,6 +68,11 @@ interface ListStyle extends BaseBlockStyle {
    * `0` (the default) means no minimum — each list uses its natural marker width.
    */
   markerMinWidth?: number;
+  /**
+   * Moves each bullet back from the marker column edge toward the line start.
+   * `0` (the default) centres the bullet on the column edge, `gapWidth` before the text.
+   */
+  bulletOffset?: number;
   markerColor?: string;
   markerFontWeight?: string;
   gapWidth?: number;

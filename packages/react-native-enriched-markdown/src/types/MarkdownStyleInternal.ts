@@ -64,6 +64,7 @@ interface ListStyleInternal extends BaseBlockStyleInternal {
   bulletColor: string;
   bulletSize: number;
   markerMinWidth: number;
+  bulletOffset: number;
   markerColor: string;
   markerFontWeight: string;
   gapWidth: number;

@@ -111,6 +111,7 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     bulletColor: '#6B7280',
     bulletSize: 6,
     markerMinWidth: 0,
+    bulletOffset: 0,
     markerColor: '#6B7280',
     markerFontWeight: '500',
     gapWidth: 12,
