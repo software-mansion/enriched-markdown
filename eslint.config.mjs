@@ -38,6 +38,26 @@ export default defineConfig([
     },
   },
   {
+    // Node ES-module scripts (import.meta, top-level await): parse them as
+    // modules instead of with the React Native preset's Babel settings.
+    // Listed one by one until the other .mjs scripts are formatted.
+    files: [
+      'eslint.config.mjs',
+      'scripts/add-dts-extensions.mjs',
+      'scripts/check-web-entry.mjs',
+      'scripts/test-web-bundle.mjs',
+    ],
+    languageOptions: {
+      sourceType: 'module',
+      ecmaVersion: 'latest',
+      parserOptions: {
+        requireConfigFile: false,
+        babelOptions: { babelrc: false, configFile: false },
+      },
+      globals: { console: 'readonly', process: 'readonly', URL: 'readonly' },
+    },
+  },
+  {
     ignores: [
       'node_modules/',
       'packages/react-native-enriched-markdown/lib/',

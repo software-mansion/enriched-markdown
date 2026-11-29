@@ -8,6 +8,7 @@ on:
       # The site bundles the library's built web entry with plain webpack 5,
       # so it also checks that the package needs no bundler configuration.
       - 'packages/react-native-enriched-markdown/src/**'
+      - '!packages/react-native-enriched-markdown/src/**/__tests__/**'
       - 'packages/react-native-enriched-markdown/package.json'
   workflow_dispatch:
 

@@ -48,7 +48,15 @@ To fix a missing download, re-run the recovery command below.
 
 ## Web-only installs
 
-Every asset here is native-only, so the postinstall downloads nothing when it finds **no `react-native`** in the project: not resolvable from the package, not declared by the project you install from, and not declared or installed by any member of its workspace (read from the outermost workspace root above you). Whenever it can't tell (no `INIT_CWD`, an unreadable `package.json`, or workspace patterns it can't list) it downloads. If you add React Native to a web-first project later, run the fallback command below once. Setting `ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1` makes an install always download.
+Every asset here is native-only, so the postinstall downloads nothing when it finds **no `react-native`** in the project: not resolvable from the package, not declared by the project you install from, and not declared or installed by any member of its workspace (read from the outermost workspace root above you). Whenever it can't tell it downloads: no `INIT_CWD`, an unreadable `package.json`, or workspace patterns it can't fully list (glob syntax beyond `*` and `**`, such as `apps/{mobile,web}`, or a `**` deeper than six levels).
+
+If you add React Native to a web-first project later, run the download once with `--force`:
+
+```sh
+node node_modules/react-native-enriched-markdown/postinstall.mjs --force
+```
+
+`--force`, or `ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1` in the environment of an install, only turns this web-only check off. It does not override the opt-out flags in [Skipping the download](#skipping-the-download-opt-out): an asset you disabled there is still skipped.
 
 ## Re-running or recovering
 

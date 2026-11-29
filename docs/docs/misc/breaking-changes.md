@@ -17,10 +17,12 @@ The React Native sections come first. Its current release is **1.2.0**. No relea
 
 ### The package now declares an `exports` map, and its default entry is the web build
 
+This ships in **1.3.0**, a minor release: the package root and its documented `/jest` entry resolve as before in React Native, Expo and their standard TypeScript setups, and deep imports were never public API. The cases below are the ones that can still notice it.
+
 The package works in plain React projects with no React Native installed (see [Web support](/react-native/guides/web-support)). To make that possible it now resolves through an `exports` map: React Native's Metro picks the native build through the `react-native` condition, and every other consumer (browser bundlers, Node, TypeScript) gets the web build. `react-native` is now an optional peer dependency. Three things can change for an existing project:
 
 - **Deep imports stop resolving.** Paths other than the package root, `react-native-enriched-markdown/jest` and `react-native-enriched-markdown/package.json` are no longer exported. Node, webpack and Vite fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`; Metro warns and falls back.
-- **TypeScript without the `react-native` condition gets the web types.** Projects extending `@react-native/typescript-config` or `expo/tsconfig.base` already set it. A hand-written tsconfig using `moduleResolution: "bundler"` needs it added: otherwise imports still resolve, but the web prop types apply, so native-only props (such as `streamingConfig`) are compile errors, `containerStyle` is typed as CSS, and `PlatformColor` values are rejected. `moduleResolution: "node"` still reads the native types.
+- **TypeScript without the `react-native` condition gets the web types.** Projects extending `@react-native/typescript-config` or `expo/tsconfig.base` already set it. A hand-written tsconfig using `moduleResolution: "bundler"`, `"node16"` or `"nodenext"` needs it added: otherwise imports still resolve, but the web prop types apply, so native-only props (such as `streamingConfig`) are compile errors, `containerStyle` is typed as CSS, and `PlatformColor` values are rejected. `moduleResolution: "node"` still reads the native types.
 - **Tools that resolve without the `react-native` condition get the web build.** That includes a Jest setup that does not use the React Native preset (the preset sets the condition).
 
 **Migrate:** import only from `react-native-enriched-markdown` (or its `/jest` entry), and make sure a hand-written tsconfig in a React Native project has:

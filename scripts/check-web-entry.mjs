@@ -25,12 +25,12 @@ const ENTRIES = [
   { entry: 'lib/module/index.web.js', exts: ['', '.js', '/index.js'] },
   {
     entry: 'lib/typescript/src/index.web.d.ts',
-    exts: ['.d.ts', '/index.d.ts'],
+    exts: ['', '.d.ts', '/index.d.ts'],
     strip: /\.js$/,
   },
 ];
 const SPECIFIER =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)['"]([^'"]+)['"]/g;
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|\/\/\/\s*<reference\s+(?:types|path)\s*=\s*)['"]([^'"]+)['"]/g;
 
 let failed = false;
 for (const { entry, exts, strip } of ENTRIES) {

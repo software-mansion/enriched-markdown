@@ -3,11 +3,17 @@ import type { MarkdownStyle } from './types/MarkdownStyle';
 // No `react-native` import here: the web build shares this file. Native color
 // processing lives in `normalizeColor.ts` and is passed in by the native callers.
 
-/** Turns a user color string into the value the renderer takes; undefined when invalid. */
-export type ColorNormalizer = (color: string | undefined) => unknown;
+/**
+ * Turns a user color string into the value the renderer takes (a processed
+ * native color, or a CSS string on web); undefined when missing or invalid.
+ */
+export type ColorNormalizer<Color = unknown> = (
+  color: string | undefined
+) => Color | undefined;
 
 /** Web colors are CSS strings, used as written. */
-export const passthroughColor: ColorNormalizer = (color) => color || undefined;
+export const passthroughColor: ColorNormalizer<string> = (color) =>
+  color || undefined;
 
 export function mergeSubStyle<T extends Record<string, unknown>>(
   defaultStyle: T,

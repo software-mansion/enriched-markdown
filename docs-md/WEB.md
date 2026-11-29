@@ -5,7 +5,7 @@
 > [!NOTE]
 > The web editor (`EnrichedMarkdownTextInput`) is documented separately in [Web Editor](WEB_INPUT.md). This page covers `EnrichedMarkdownText` and the setup both share.
 
-React Native is not required on web: the `react-native` peer dependency is optional, and the web build never imports it. The package's `exports` map sends React Native's Metro to the native build (`react-native` condition) and every other consumer (webpack, Vite, Next.js, Expo web, Node, and TypeScript with `moduleResolution: "bundler"`) to the web build and its types, so no resolver configuration, `react-native` alias or `__DEV__` define is needed. For LaTeX math with a strict-ESM bundler, call `registerKaTeX(katex)` once at startup (see [LaTeX math](LATEX_MATH.md#web)).
+React Native is not required on web: the `react-native` peer dependency is optional, and the web build never imports it. The package's `exports` map sends React Native's Metro to the native build (`react-native` condition) and every other consumer (webpack, Vite, Next.js, Expo web, Node, and TypeScript with `bundler`, `node16` or `nodenext` resolution) to the web build and its types, so no resolver configuration, `react-native` alias or `__DEV__` define is needed. For LaTeX math with a strict-ESM bundler, call `registerKaTeX(katex)` once at startup (see [LaTeX math](LATEX_MATH.md#web)).
 
 Markdown parsing is handled by [md4c](https://github.com/mity/md4c) compiled to WebAssembly. The WASM binary is inlined as base64 inside the bundle (`SINGLE_FILE=1`), so there is no separate `.wasm` file to serve and no build step required by consumers — just import the component and it works.
 

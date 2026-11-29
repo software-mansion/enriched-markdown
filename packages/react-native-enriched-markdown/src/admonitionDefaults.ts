@@ -40,34 +40,37 @@ const ADMONITION_COLOR_DEFAULTS: Record<AdmonitionType, string> = {
   caution: '#CF222E',
 };
 
-export interface ResolvedAdmonitionColors {
-  color: string;
-  backgroundColor: string;
+export interface ResolvedAdmonitionColors<Color = string> {
+  color: Color;
+  backgroundColor: Color;
 }
 
-export type ResolvedAdmonitions = Record<
+export type ResolvedAdmonitions<Color = string> = Record<
   AdmonitionType,
-  ResolvedAdmonitionColors
+  ResolvedAdmonitionColors<Color>
 >;
 
 // Merge user overrides over the GitHub defaults and normalize every color, so
 // native/web receive a complete, concrete per-type palette. Mirrors the
 // linkVariants resolution: `color` falls back to the type default, and an empty
 // or omitted `backgroundColor` resolves to transparent (drawn as no fill).
-export function resolveAdmonitionColors(
+export function resolveAdmonitionColors<Color>(
   user: AdmonitionsStyle | undefined,
-  normalizeColor: ColorNormalizer
-): ResolvedAdmonitions {
-  const transparent = normalizeColor('transparent') as string;
-  const result = {} as ResolvedAdmonitions;
+  normalizeColor: ColorNormalizer<Color>
+): ResolvedAdmonitions<Color> {
+  // Fixed, valid color strings, so the normalizer always returns a value.
+  const constant = (color: string) => normalizeColor(color) as Color;
+  const transparent = constant('transparent');
+  const result = {} as ResolvedAdmonitions<Color>;
   for (const type of ADMONITION_TYPES) {
     const override = user?.[type];
     result[type] = {
-      color: ((override?.color ? normalizeColor(override.color) : undefined) ??
-        normalizeColor(ADMONITION_COLOR_DEFAULTS[type])) as string,
-      backgroundColor: (override?.backgroundColor
+      color:
+        (override?.color ? normalizeColor(override.color) : undefined) ??
+        constant(ADMONITION_COLOR_DEFAULTS[type]),
+      backgroundColor: override?.backgroundColor
         ? (normalizeColor(override.backgroundColor) ?? transparent)
-        : transparent) as string,
+        : transparent,
     };
   }
   return result;

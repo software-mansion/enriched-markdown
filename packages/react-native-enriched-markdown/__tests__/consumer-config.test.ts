@@ -203,7 +203,8 @@ describe('postinstall web-only detection', () => {
   /** Runs a copy installed at root/node_modules/<pkg>, as an app install would. */
   function webOnly(
     initCwd: string | undefined,
-    extraEnv: Record<string, string> = {}
+    extraEnv: Record<string, string> = {},
+    extraArgs: string[] = []
   ): boolean {
     const pkgDir = path.join(
       root,
@@ -231,7 +232,7 @@ describe('postinstall web-only detection', () => {
     if (initCwd) env.INIT_CWD = initCwd;
     const result = spawnSync(
       process.execPath,
-      [path.join(pkgDir, 'postinstall.mjs'), '--resolve-config'],
+      [path.join(pkgDir, 'postinstall.mjs'), '--resolve-config', ...extraArgs],
       { env, cwd: pkgDir, encoding: 'utf8' }
     );
     expect(result.status).toBe(0);
@@ -347,6 +348,51 @@ describe('postinstall web-only detection', () => {
     write('packages/web/package.json', { dependencies: DEP });
     write('packages/web/src/index.ts', 'export {};');
     expect(webOnly(path.join(root, 'packages/web'))).toBe(true);
+  });
+
+  it('downloads when a pattern uses glob syntax it cannot expand', () => {
+    write('package.json', { workspaces: ['apps/web', 'apps/{mobile,shared}'] });
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('downloads when a ** walk stops at its depth limit', () => {
+    write('package.json', { workspaces: ['packages/**'] });
+    write('packages/web/package.json', { dependencies: DEP });
+    write('packages/a/b/c/d/e/f/g/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'packages/web'))).toBe(false);
+  });
+
+  it('treats a settings-only pnpm-workspace.yaml as no workspace', () => {
+    write('package.json', { dependencies: DEP });
+    write(
+      'pnpm-workspace.yaml',
+      'onlyBuiltDependencies:\n  - react-native-enriched-markdown\n'
+    );
+    expect(webOnly(root)).toBe(true);
+  });
+
+  it('skips a comment line inside a multi-line pnpm flow sequence', () => {
+    write('package.json', { name: 'monorepo', private: true });
+    write(
+      'pnpm-workspace.yaml',
+      'packages: [\n# mobile\n"apps/mobile",\n"apps/web"\n]\n'
+    );
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('can be forced with --force', () => {
+    write('package.json', { dependencies: DEP });
+    expect(webOnly(root, {}, ['--force'])).toBe(false);
   });
 
   it('can be forced to download', () => {

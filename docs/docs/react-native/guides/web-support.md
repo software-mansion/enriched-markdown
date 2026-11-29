@@ -63,24 +63,22 @@ package's `postinstall` unless you allow it. See
 React Native is **not** required on web. The package's web build is plain
 React and DOM, so it installs into any React project (Vite, webpack, Next.js,
 Remix, ...) as well as into an Expo or React Native app that also targets web.
-The `react-native` and `react-dom` peer dependencies are both optional; a
-web-only project needs `react` and `react-dom`.
+The `react-native` peer dependency is optional; a web-only project needs only
+`react` and the `react-dom` it already renders with.
 
 On a web-only install, the package's `postinstall` sees no `react-native` and
 skips downloading its native assets (tree-sitter grammars and RaTeX). It looks
 for `react-native` in the project you install from and, in a monorepo, in every
 workspace member, and downloads whenever it is unsure. If your iOS or Android
 build ever lacks code highlighting or math after a web-first install, run the
-download by hand (a manual run always downloads):
+download once with `--force`:
 
 ```bash
-node node_modules/react-native-enriched-markdown/postinstall.mjs
+node node_modules/react-native-enriched-markdown/postinstall.mjs --force
 ```
 
-To make every install download regardless, set
-`ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1`. See
-[Web-only installs](/react-native/guides/native-assets#web-only-installs) for
-how the check works.
+See [Web-only installs](/react-native/guides/native-assets#web-only-installs)
+for how the check works and what `--force` does and doesn't override.
 
 ### Set up a web target
 
@@ -90,10 +88,10 @@ browser bundlers and Node - gets the web build. Follow the path that matches
 your project.
 
 :::note TypeScript
-The web types need `moduleResolution: "bundler"`, the default in Vite and
-Next.js projects. With `"node16"` or `"nodenext"` the published declarations do
-not resolve, and with the legacy `"node"` resolution TypeScript reads the
-native types, which need `react-native` installed.
+TypeScript picks the web types with `moduleResolution` set to `"bundler"` (the
+default in Vite and Next.js projects), `"node16"` or `"nodenext"`. The legacy
+`"node"` resolution ignores the `exports` map and reads the native types, which
+need `react-native` installed.
 :::
 
 #### Plain React (Vite, webpack, Next.js, ...)

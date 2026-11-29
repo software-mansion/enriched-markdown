@@ -4,7 +4,8 @@
 # user gets it, and checks that:
 #   - react-native is not installed and no native assets were downloaded;
 #   - the package imports in plain Node;
-#   - the app type-checks with skipLibCheck off and bundles with Vite.
+#   - the app type-checks with skipLibCheck off (bundler and node16
+#     resolution) and bundles with Vite.
 #
 # Usage: scripts/web-consumer/run.sh <tarball> <work dir>
 set -euo pipefail
@@ -41,6 +42,7 @@ node --input-type=module -e "
 "
 
 npx tsc --noEmit
+npx tsc --noEmit -p tsconfig.node16.json
 npx vite build
 
 grep -rl "md4c" dist/assets >/dev/null || fail "the WASM parser chunk is missing from the bundle"

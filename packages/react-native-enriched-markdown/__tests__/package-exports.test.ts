@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Pins which file each kind of consumer gets from the `exports` map, using
 // Node's resolver (Metro, webpack, Vite and TypeScript follow the same
@@ -18,7 +19,11 @@ function resolveWith(conditions: string[], specifier: string): string {
     { cwd: PKG, encoding: 'utf8' }
   );
   if (result.status !== 0) return `error: ${result.stderr}`;
-  return path.relative(PKG, new URL(result.stdout.trim()).pathname);
+  // fileURLToPath decodes %20 and the like, and handles Windows drive letters.
+  return path
+    .relative(PKG, fileURLToPath(result.stdout.trim()))
+    .split(path.sep)
+    .join('/');
 }
 
 const ROOT = 'react-native-enriched-markdown';
