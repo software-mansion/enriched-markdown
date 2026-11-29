@@ -301,6 +301,7 @@ class TableContainerView(
     totalTableHeight = rowHeights.sum() + tableStyle.borderWidth
 
     renderGrid()
+    if (isAttachedToWindow) resumeEmojiCompatWait()
   }
 
   // The column widths and row heights, measuring only the cells no earlier apply measured at these widths.
@@ -344,7 +345,8 @@ class TableContainerView(
         if (isNotEmpty()) {
           if (isHeader) setSpan(HeaderTypefaceSpan(styleConfig.tableHeaderTypeface ?: Typeface.DEFAULT_BOLD), 0, length, 33)
           if (alignment != Layout.Alignment.ALIGN_NORMAL) setSpan(AlignmentSpan.Standard(alignment), 0, length, 33)
-          if (isEmojiCompatPending(replaceEmojiWithEmojiCompat(this))) awaitEmojiCompat()
+          // Waited for once the apply has its new rows: a load finishing meanwhile then updates them too.
+          if (isEmojiCompatPending(replaceEmojiWithEmojiCompat(this))) awaitingEmojiCompat = true
         }
       }
   }
@@ -354,11 +356,6 @@ class TableContainerView(
   // its callback, and picks the wait back up when attached again.
   private var awaitingEmojiCompat = false
   private var emojiCompatCallback: EmojiCompat.InitCallback? = null
-
-  private fun awaitEmojiCompat() {
-    awaitingEmojiCompat = true
-    if (isAttachedToWindow) resumeEmojiCompatWait()
-  }
 
   private fun resumeEmojiCompatWait() {
     if (!awaitingEmojiCompat || emojiCompatCallback != null) return
@@ -1070,7 +1067,7 @@ class TableContainerView(
   // AppCompatTextView's theme lookups made each one about 2.5 times as costly. The cell sets its own
   // size, typeface, colour and gravity. The one thing AppCompat added that cells used, EmojiCompat's
   // glyphs, is applied to the cell's text where it is built (see [replaceEmojiWithEmojiCompat]), and again
-  // if EmojiCompat finishes loading later (see [awaitEmojiCompat]).
+  // if EmojiCompat finishes loading later (see [resumeEmojiCompatWait]).
   @SuppressLint("AppCompatCustomView")
   private class CellTextView(
     context: Context,

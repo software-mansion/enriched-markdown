@@ -322,6 +322,8 @@ dependencies {
   // standalone @enriched-markdown/android test stack.
   testImplementation "junit:junit:4.13.2"
   testImplementation "org.robolectric:robolectric:4.14.1"
+  // Real emoji metadata, for the tests of table cells drawing EmojiCompat's glyphs.
+  testImplementation "androidx.emoji2:emoji2-bundled:1.3.0"
   implementation "com.facebook.react:react-android"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
   // Baseline Profile installer for AOT compilation hints
