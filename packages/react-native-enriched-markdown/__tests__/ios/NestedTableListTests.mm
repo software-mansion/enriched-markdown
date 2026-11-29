@@ -74,14 +74,22 @@ static void ENRMCollectBitmapOwners(UIView *view, NSMutableArray<UIView *> *resu
 - (void)textTapped:(UITapGestureRecognizer *)tap;
 - (void)emitTextPress:(NSInteger)index text:(NSString *)text;
 - (void)emitLinkPress:(NSString *)url;
+- (void)emitStreamingEndIfPending;
 @end
 
 @interface ENRMTaskEventsDocument : EnrichedMarkdown
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *taskStates;
 @property (nonatomic) NSUInteger textPressCount;
 @property (nonatomic) NSUInteger linkPressCount;
+@property (nonatomic, copy) void (^onRenderApplied)(void);
 @end
 @implementation ENRMTaskEventsDocument
+- (void)emitStreamingEndIfPending
+{
+  [super emitStreamingEndIfPending];
+  if (self.onRenderApplied)
+    self.onRenderApplied();
+}
 - (void)emitTextPress:(NSInteger)index text:(NSString *)text
 {
   self.textPressCount++;
@@ -228,6 +236,32 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
   XCTAssertEqualObjects(_taskDocument.taskStates, (@[ @YES, @YES ]));
   XCTAssertEqualObjects([_taskDocument valueForKey:@"cachedMarkdown"],
                         [markdown stringByReplacingOccurrencesOfString:@"[ ]" withString:@"[x]"]);
+}
+
+- (void)testPendingRenderCannotRestoreTheSourceBeforeAnAcceptedRootToggle
+{
+  NSString *markdown = @"- [ ] Root\n\nParagraph\n\n- [ ] Nested\n\n  | value |\n  |---|\n  | 1 |\n";
+  UIView *target = [self taskTargetWithMarkdown:markdown];
+  NSMutableArray<EnrichedMarkdownInternalText *> *leaves = [NSMutableArray array];
+  ENRMCollectViews(_taskDocument, [EnrichedMarkdownInternalText class], leaves);
+  UITextView *text = leaves.firstObject.textView;
+  text.frame = CGRectMake(0, 0, 320, 80);
+  text.textContainer.size = text.bounds.size;
+  ENRMListReviewTap *tap = ENRMListReviewTapAtCharacter(text, 0);
+  tap.point = CGPointMake(1, tap.point.y);
+  XCTestExpectation *applied = [self expectationWithDescription:@"pending task render applied"];
+  _taskDocument.onRenderApplied = ^{ [applied fulfill]; };
+  [_taskDocument renderMarkdownContent:markdown];
+  [_taskDocument textTapped:tap];
+  NSString *accepted = [markdown stringByReplacingOccurrencesOfString:@"[ ] Root" withString:@"[x] Root"];
+  XCTAssertEqualObjects([_taskDocument valueForKey:@"cachedMarkdown"], accepted);
+  dispatch_semaphore_signal(_releaseTaskRender);
+  [self waitForExpectations:@[ applied ] timeout:5];
+  _taskDocument.onRenderApplied = nil;
+  XCTAssertEqualObjects([_taskDocument valueForKey:@"taskListMarkdown"], accepted);
+  XCTAssertTrue([[text.attributedText attribute:TaskCheckedAttribute atIndex:0 effectiveRange:NULL] boolValue]);
+  XCTAssertTrue([target accessibilityActivate]);
+  XCTAssertEqualObjects(_taskDocument.taskStates, (@[ @YES, @YES ]));
 }
 
 - (void)testRootTaskTapDuringPendingInsertionKeepsThePendingSource
