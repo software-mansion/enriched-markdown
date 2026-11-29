@@ -17886,12 +17886,9 @@ __metadata:
   peerDependencies:
     katex: ">=0.16.0"
     react: "*"
-    react-dom: "*"
     react-native: "*"
   peerDependenciesMeta:
     katex:
-      optional: true
-    react-dom:
       optional: true
     react-native:
       optional: true
