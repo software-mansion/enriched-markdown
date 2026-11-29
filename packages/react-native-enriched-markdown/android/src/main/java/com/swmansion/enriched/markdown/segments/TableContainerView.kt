@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.segments
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -24,6 +25,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
+import androidx.emoji2.text.EmojiCompat
 import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
@@ -342,8 +344,47 @@ class TableContainerView(
         if (isNotEmpty()) {
           if (isHeader) setSpan(HeaderTypefaceSpan(styleConfig.tableHeaderTypeface ?: Typeface.DEFAULT_BOLD), 0, length, 33)
           if (alignment != Layout.Alignment.ALIGN_NORMAL) setSpan(AlignmentSpan.Standard(alignment), 0, length, 33)
+          if (replaceEmojiWithEmojiCompat(this) == EmojiCompat.LOAD_STATE_LOADING) awaitEmojiCompat()
         }
       }
+  }
+
+  // EmojiCompat, still loading when a cell was built, is awaited once: its glyphs then replace the cells'
+  // emoji, as an AppCompatTextView would do on its own.
+  private var emojiCompatCallback: EmojiCompat.InitCallback? = null
+
+  private fun awaitEmojiCompat() {
+    if (emojiCompatCallback != null) return
+    val callback =
+      object : EmojiCompat.InitCallback() {
+        override fun onInitialized() {
+          emojiCompatCallback = null
+          showEmojiCompatGlyphs()
+        }
+
+        override fun onFailed(throwable: Throwable?) {
+          emojiCompatCallback = null
+        }
+      }
+    emojiCompatCallback = callback
+    EmojiCompat.get().registerInitCallback(callback)
+  }
+
+  private fun showEmojiCompatGlyphs() {
+    if (rows.isEmpty()) return
+    rows.forEach { row -> row.forEach { replaceEmojiWithEmojiCompat(it.attributedText) } }
+    // The text views hold copies of the cells' text: give them the new one, then measure the cells again.
+    for (cell in placedCells) {
+      val data = cell.data ?: continue
+      (cell.view.getChildAt(0) as? CellTextView)?.let { showCellData(it, data) }
+    }
+    remeasureForImageLoad()
+  }
+
+  override fun onDetachedFromWindow() {
+    emojiCompatCallback?.let { EmojiCompat.get().unregisterInitCallback(it) }
+    emojiCompatCallback = null
+    super.onDetachedFromWindow()
   }
 
   private fun extractPlainText(
@@ -769,6 +810,20 @@ class TableContainerView(
     }
 
   companion object {
+    /**
+     * Draws emoji the system font lacks (on older Android versions) with EmojiCompat's glyphs, as an
+     * AppCompatTextView would: cells are plain text views (see [CellTextView]). Done on the text itself, so
+     * the measures and the cell lay out the same glyphs. Returns EmojiCompat's load state, or -1 when it is
+     * not set up.
+     */
+    internal fun replaceEmojiWithEmojiCompat(text: Spannable): Int {
+      if (text.isEmpty() || !EmojiCompat.isConfigured()) return -1
+      val emojiCompat = EmojiCompat.get()
+      val state = emojiCompat.loadState
+      if (state == EmojiCompat.LOAD_STATE_SUCCEEDED) emojiCompat.process(text)
+      return state
+    }
+
     private class HeaderTypefaceSpan(
       private val typeface: Typeface,
     ) : MetricAffectingSpan() {
@@ -895,6 +950,8 @@ class TableContainerView(
               if (isHeader && styledText.isNotEmpty()) {
                 styledText.setSpan(HeaderTypefaceSpan(headerTypeface), 0, styledText.length, 33)
               }
+              // As the cells draw it (see renderCellNode).
+              replaceEmojiWithEmojiCompat(styledText)
               styledText
             }
           }
@@ -974,9 +1031,15 @@ class TableContainerView(
     }
   }
 
+  // A plain TextView: a streamed table builds a text view for every cell of every row that arrives, and
+  // AppCompatTextView's theme lookups made each one about 2.5 times as costly. The cell sets its own
+  // size, typeface, colour and gravity. The one thing AppCompat added that cells used, EmojiCompat's
+  // glyphs, is applied to the cell's text where it is built (see [replaceEmojiWithEmojiCompat]), and again
+  // if EmojiCompat finishes loading later (see [awaitEmojiCompat]).
+  @SuppressLint("AppCompatCustomView")
   private class CellTextView(
     context: Context,
-  ) : androidx.appcompat.widget.AppCompatTextView(context),
+  ) : TextView(context),
     SpoilerCapable {
     override var spoilerOverlayDrawer: SpoilerOverlayDrawer? = null
       private set
