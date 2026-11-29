@@ -65,11 +65,10 @@ class UnorderedListSpan(
     start: Int,
   ) {
     val bulletPaint = configureBulletPaint()
-    // Center the bullet at the right edge of the reserved marker column so
-    // it hugs the gap before the text — matches iOS behavior and stays
-    // visually flush-left when the column width equals the bullet radius
-    // (the default).
-    val bulletX = x + (depth * marginLeft + ancestorMarkerOffset + markerColumnWidth) * dir
+    // Center the bullet at the right edge of the reserved marker column, moved
+    // back by `bulletOffset` (0 by default, so it hugs the gap before the text).
+    // Matches iOS ListMarkerDrawer.
+    val bulletX = x + (depth * marginLeft + ancestorMarkerOffset + markerColumnWidth - listStyle.bulletOffset) * dir
     val bulletY = baseline + (markerFontMetrics.ascent + markerFontMetrics.descent) / 2f
 
     when (depth) {

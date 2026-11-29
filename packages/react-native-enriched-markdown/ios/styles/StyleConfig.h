@@ -349,6 +349,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setListStyleBulletSize:(CGFloat)newValue;
 - (CGFloat)listStyleMarkerMinWidth;
 - (void)setListStyleMarkerMinWidth:(CGFloat)newValue;
+- (CGFloat)listStyleBulletOffset;
+- (void)setListStyleBulletOffset:(CGFloat)newValue;
 - (RCTUIColor *)listStyleMarkerColor;
 - (void)setListStyleMarkerColor:(RCTUIColor *)newValue;
 - (NSString *)listStyleMarkerFontWeight;

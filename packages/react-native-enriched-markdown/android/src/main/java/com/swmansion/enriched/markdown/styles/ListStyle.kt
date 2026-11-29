@@ -13,6 +13,7 @@ data class ListStyle(
   val bulletColor: Int,
   val bulletSize: Float,
   val markerMinWidth: Float,
+  val bulletOffset: Float,
   val markerColor: Int,
   val markerFontWeight: String,
   val gapWidth: Float,
@@ -37,6 +38,12 @@ data class ListStyle(
       val bulletColor = parser.parseColor(map, "bulletColor")
       val bulletSize = parser.toPixelFromSP(map.getDouble("bulletSize").toFloat())
       val markerMinWidth = parser.toPixelFromDIP(map.getDouble("markerMinWidth").toFloat().coerceAtLeast(0f))
+      val bulletOffset =
+        if (map.hasKey("bulletOffset")) {
+          parser.toPixelFromDIP(map.getDouble("bulletOffset").toFloat().coerceAtLeast(0f))
+        } else {
+          0f
+        }
       val markerColor = parser.parseColor(map, "markerColor")
       val markerFontWeight = parser.parseString(map, "markerFontWeight", "normal")
       val gapWidth = parser.toPixelFromDIP(map.getDouble("gapWidth").toFloat())
@@ -54,6 +61,7 @@ data class ListStyle(
         bulletColor,
         bulletSize,
         markerMinWidth,
+        bulletOffset,
         markerColor,
         markerFontWeight,
         gapWidth,

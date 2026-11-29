@@ -306,6 +306,7 @@ function App() {
 | `bulletColor` | `string` | Bullet point color |
 | `bulletSize` | `number` | Bullet point size |
 | `markerMinWidth` | `number` | Minimum reserved marker column width (floors the natural width of every list type) |
+| `bulletOffset` | `number` | Moves each bullet back from the marker column edge toward the line start, leaving ordered numbers in place (default: `0`) |
 | `markerColor` | `string` | Number marker color |
 | `markerFontWeight` | `string` | Number marker font weight |
 | `gapWidth` | `number` | Gap between marker and text |
