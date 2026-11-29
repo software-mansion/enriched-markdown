@@ -7,6 +7,7 @@
 #if ENRICHED_MARKDOWN_MATH
 #import "../../ios/segments/ENRMMathContainerView.h"
 #endif
+#import "../../ios/parser/ENRMMarkdownParser.h"
 #import "../../ios/parser/MarkdownASTNode.h"
 #import "../../ios/renderer/ListItemRenderer.h"
 #import "../../ios/renderer/RenderContext.h"
@@ -15,8 +16,10 @@
 #import "../../ios/segments/SegmentRenderer.h"
 #import "../../ios/segments/TableContainerView.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMSpoilerTapUtils.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/ListMarkerDrawer.h"
+#import "../../ios/utils/TaskListTapUtils.h"
 #import "../../ios/views/EnrichedMarkdownInternalText.h"
 #import <XCTest/XCTest.h>
 
@@ -62,22 +65,58 @@ static void ENRMCollectBitmapOwners(UIView *view, NSMutableArray<UIView *> *resu
 
 @interface ENRMListContainerView (ENRMListClipboardTesting)
 - (void)copyPlainTextToPasteboard;
+- (void)textTapped:(UITapGestureRecognizer *)tap;
 @end
 
 @interface EnrichedMarkdown (ENRMTaskActivationTesting)
 - (void)renderMarkdownContent:(NSString *)markdown;
 - (void)emitTaskListItemPress:(NSInteger)index checked:(BOOL)checked text:(NSString *)text;
+- (void)textTapped:(UITapGestureRecognizer *)tap;
+- (void)emitTextPress:(NSInteger)index text:(NSString *)text;
+- (void)emitLinkPress:(NSString *)url;
 @end
 
 @interface ENRMTaskEventsDocument : EnrichedMarkdown
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *taskStates;
+@property (nonatomic) NSUInteger textPressCount;
+@property (nonatomic) NSUInteger linkPressCount;
 @end
 @implementation ENRMTaskEventsDocument
+- (void)emitTextPress:(NSInteger)index text:(NSString *)text
+{
+  self.textPressCount++;
+}
+- (void)emitLinkPress:(NSString *)url
+{
+  self.linkPressCount++;
+}
 - (void)emitTaskListItemPress:(NSInteger)index checked:(BOOL)checked text:(NSString *)text
 {
   [self.taskStates addObject:@(checked)];
 }
 @end
+
+@interface ENRMListReviewTap : UITapGestureRecognizer
+@property (nonatomic) CGPoint point;
+@end
+@implementation ENRMListReviewTap
+- (CGPoint)locationInView:(UIView *)view
+{
+  return self.point;
+}
+@end
+
+static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInteger character)
+{
+  [text.layoutManager ensureLayoutForTextContainer:text.textContainer];
+  NSRange glyph = [text.layoutManager glyphRangeForCharacterRange:NSMakeRange(character, 1) actualCharacterRange:NULL];
+  CGRect rect = [text.layoutManager boundingRectForGlyphRange:glyph inTextContainer:text.textContainer];
+  ENRMListReviewTap *tap = [ENRMListReviewTap new];
+  tap.point = CGPointMake(CGRectGetMinX(rect) + rect.size.width / 4 + text.textContainerInset.left,
+                          CGRectGetMidY(rect) + text.textContainerInset.top);
+  [text addGestureRecognizer:tap];
+  return tap;
+}
 
 @interface ENRMNestedTableListTests : XCTestCase
 @end
@@ -166,6 +205,123 @@ static void ENRMCollectBitmapOwners(UIView *view, NSMutableArray<UIView *> *resu
   XCTAssertEqualObjects(_taskDocument.taskStates, (@[ @YES ]));
   XCTAssertEqualObjects([_taskDocument valueForKey:@"cachedMarkdown"],
                         [pending stringByReplacingOccurrencesOfString:@"[ ] A" withString:@"[x] A"]);
+}
+
+- (void)testRootTaskToggleKeepsTheNextNativeTaskActivatable
+{
+  NSString *markdown = @"- [ ] Root\n\nParagraph\n\n- [ ] Nested\n\n  | value |\n  |---|\n  | 1 |\n";
+  UIView *target = [self taskTargetWithMarkdown:markdown];
+  NSMutableArray<EnrichedMarkdownInternalText *> *leaves = [NSMutableArray array];
+  ENRMCollectViews(_taskDocument, [EnrichedMarkdownInternalText class], leaves);
+  UITextView *text = leaves.firstObject.textView;
+  text.frame = CGRectMake(0, 0, 320, 80);
+  text.textContainer.size = text.bounds.size;
+  ENRMListReviewTap *tap = ENRMListReviewTapAtCharacter(text, 0);
+  tap.point = CGPointMake(1, tap.point.y);
+  TaskListHitTestResult hit = taskListHitTest(text, tap);
+  XCTAssertTrue(hit.found);
+  XCTAssertEqual(hit.index, 0);
+  [_taskDocument textTapped:tap];
+  XCTAssertTrue([[text.attributedText attribute:TaskCheckedAttribute atIndex:0 effectiveRange:NULL] boolValue]);
+  XCTAssertEqualObjects(_taskDocument.taskStates, (@[ @YES ]));
+  XCTAssertTrue([target accessibilityActivate]);
+  XCTAssertEqualObjects(_taskDocument.taskStates, (@[ @YES, @YES ]));
+  XCTAssertEqualObjects([_taskDocument valueForKey:@"cachedMarkdown"],
+                        [markdown stringByReplacingOccurrencesOfString:@"[ ]" withString:@"[x]"]);
+}
+
+- (void)testRootTaskTapDuringPendingInsertionKeepsThePendingSource
+{
+  NSString *markdown = @"- [ ] Root\n\nParagraph\n\n- [ ] Nested\n\n  | value |\n  |---|\n  | 1 |\n";
+  UIView *target = [self taskTargetWithMarkdown:markdown];
+  NSMutableArray<EnrichedMarkdownInternalText *> *leaves = [NSMutableArray array];
+  ENRMCollectViews(_taskDocument, [EnrichedMarkdownInternalText class], leaves);
+  UITextView *text = leaves.firstObject.textView;
+  text.frame = CGRectMake(0, 0, 320, 80);
+  text.textContainer.size = text.bounds.size;
+  ENRMListReviewTap *tap = ENRMListReviewTapAtCharacter(text, 0);
+  tap.point = CGPointMake(1, tap.point.y);
+  NSString *pending = [@"- [ ] Inserted\n\n" stringByAppendingString:markdown];
+  [_taskDocument renderMarkdownContent:pending];
+  [_taskDocument textTapped:tap];
+  XCTAssertEqualObjects([_taskDocument valueForKey:@"cachedMarkdown"], pending);
+  XCTAssertEqual(_taskDocument.taskStates.count, 0u);
+  XCTAssertFalse([target accessibilityActivate]);
+}
+
+- (void)testHostedNativeListSpoilerTapRevealsBeforeLinkOrTextPress
+{
+  ENRMTaskEventsDocument *document = [[ENRMTaskEventsDocument alloc] initWithFrame:CGRectMake(0, 0, 320, 400)];
+  document.config = [StyleConfig new];
+  [document setValue:@YES forKey:@"enableTextPress"];
+  [document renderMarkdownSynchronously:@"- ||[secret](https://example.com)||\n\n  | value |\n  |---|\n  | 1 |\n"];
+  NSMutableArray<ENRMListContainerView *> *lists = [NSMutableArray array];
+  ENRMCollectViews(document, [ENRMListContainerView class], lists);
+  ENRMListContainerView *list = lists.firstObject;
+  XCTAssertNotNil(list);
+  if (!list)
+    return;
+  XCTAssertNotNil(list.createLeafView);
+  list.frame = CGRectMake(0, 0, 320, [list measureHeight:320]);
+  [list layoutIfNeeded];
+  NSMutableArray<EnrichedMarkdownInternalText *> *leaves = [NSMutableArray array];
+  ENRMCollectViews(list, [EnrichedMarkdownInternalText class], leaves);
+  UITextView *text = leaves.firstObject.textView;
+  NSRange secret = [text.attributedText.string rangeOfString:@"secret"];
+  XCTAssertNotEqual(secret.location, NSNotFound);
+  if (secret.location == NSNotFound)
+    return;
+  XCTAssertNotNil([text.attributedText attribute:SpoilerAttributeName atIndex:secret.location effectiveRange:NULL]);
+  ENRMListReviewTap *tap = ENRMListReviewTapAtCharacter(text, secret.location);
+  [document textTapped:tap];
+  XCTAssertNil([text.attributedText attribute:SpoilerAttributeName atIndex:secret.location effectiveRange:NULL]);
+  XCTAssertGreaterThan(CGColorGetAlpha(((UIColor *)[text.attributedText attribute:NSForegroundColorAttributeName
+                                                                          atIndex:secret.location
+                                                                   effectiveRange:NULL])
+                                           .CGColor),
+                       0);
+  XCTAssertEqual(document.linkPressCount, 0u);
+  XCTAssertEqual(document.textPressCount, 0u);
+  [document textTapped:tap];
+  XCTAssertEqual(document.linkPressCount, 1u);
+}
+
+- (void)testEmptyItemKeepsItsMarkerAndMatchesViewFreeHeight
+{
+  for (NSNumber *rtl in @[ @NO, @YES ]) {
+    StyleConfig *config = [StyleConfig new];
+    [config setListStyleFontSize:18];
+    NSString *markdown = @"1.\n2. Body\n\n   | a | b |\n   |---|---|\n   | 1 | 2 |\n";
+    MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown
+                                                                      flags:[ENRMMd4cFlags defaultFlags]
+                                                                      isGFM:YES];
+    ENRMListSegment *segment =
+        ENRMRenderSegmentsFromAST(ast, config, NO, YES, 0, NSLineBreakStrategyNone, NO, 0).firstObject.listSegment;
+    XCTAssertNotNil(segment);
+    if (!segment)
+      return;
+    segment.writingDirectionMode = rtl.boolValue ? ENRMWritingDirectionModeRTL : ENRMWritingDirectionModeLTR;
+    ENRMListContainerView *list = [[ENRMListContainerView alloc] initWithConfig:config];
+    [list applyListSegment:segment];
+    CGFloat height = [list measureHeight:320];
+    list.frame = CGRectMake(0, 0, 320, height);
+    [list layoutIfNeeded];
+    ENRMContainerNodeView *empty = (ENRMContainerNodeView *)list.segmentViews.firstObject;
+    XCTAssertEqual(empty.segmentViews.count, 0u);
+    XCTAssertGreaterThanOrEqual(empty.bounds.size.height, UIFontLineHeight(config.listStyleFont));
+    UIView *marker = [empty valueForKey:@"markerView"];
+    XCTAssertFalse(CGRectIsEmpty(marker.bounds));
+    CGFloat measured = [ENRMListContainerView measureListSegment:segment
+                                                          config:config
+                                                           width:320
+                                                pointScaleFactor:UIScreen.mainScreen.scale
+                                                allowFontScaling:YES
+                                               lineBreakStrategy:NSLineBreakStrategyNone
+                                                      wrapCursor:nil
+                                                    slotMeasurer:nil
+                                                          origin:CGPointZero];
+    XCTAssertEqualWithAccuracy(height, measured, 1);
+  }
 }
 
 - (void)testMarkerBitmapSizeDoesNotGrowWithItsItem

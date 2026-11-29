@@ -851,6 +851,14 @@ static CGSize ENRMRoundedContentSize(CGSize contentSize, CGFloat width)
   }];
 
   if (applyFrames) {
+#if !TARGET_OS_OSX
+    // Nested bitmap owners need their final bounds before visibility is reconciled.
+    for (RCTUIView *segment in _segmentViews) {
+      if ([segment isKindOfClass:[ENRMListContainerView class]] ||
+          [segment isKindOfClass:[ENRMBlockquoteContainerView class]])
+        [segment layoutIfNeeded];
+    }
+#endif
     // Segments moved by the ones above them show another part of the document.
     [self updateDrawnSegments];
   }
@@ -2593,13 +2601,14 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
   // Read before the link check below clears the selection.
   BOOL hadSelection = textView.selectedRange.length > 0;
 
-  if (_enableTaskListItemToggle &&
+  if (_enableTaskListItemToggle && _taskListMarkdown != nil && [_cachedMarkdown hasPrefix:_taskListMarkdown] &&
       handleTaskListTapWithSharedLogic(
           textView, recognizer, &self->_cachedMarkdown, self->_config,
           ^(NSInteger index, BOOL checked, NSString *itemText) {
             [self emitTaskListItemPress:index checked:checked text:itemText];
           },
           ^(NSString *updatedMarkdown) { [self renderMarkdownContent:updatedMarkdown]; })) {
+    _taskListMarkdown = _cachedMarkdown;
     return;
   }
 

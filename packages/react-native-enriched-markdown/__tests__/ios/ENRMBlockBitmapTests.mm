@@ -137,6 +137,56 @@ static CGRect ENRMBlockTestDrawnTextRect(UIView *view, UIView *textView)
   _scrollView.contentOffset = CGPointMake(0, _document.bounds.size.height - kENRMBlockTestWindowHeight);
 }
 
+- (void)testVisibleNativeMarkersDrawAfterTheirFirstNestedLayout
+{
+  EnrichedMarkdown *document = [[EnrichedMarkdown alloc] initWithFrame:_scrollView.bounds];
+  document.config = [StyleConfig new];
+  [_scrollView addSubview:document];
+  [document renderMarkdownSynchronously:@"- Visible\n\n  | a |\n  |---|\n  | 1 |\n"];
+  [document computeSegmentLayoutForWidth:kENRMBlockTestWidth applyFrames:YES];
+  for (UIView *segment in document.subviews)
+    [segment layoutIfNeeded];
+  NSArray<UIView *> *owners = ENRMBitmapViews(@[ document ]);
+  XCTAssertEqual(owners.count, 2u);
+  for (UIView *owner in owners) {
+    XCTAssertFalse(CGRectIsEmpty(owner.bounds));
+    [owner.layer displayIfNeeded];
+    XCTAssertNotNil(owner.layer.contents, @"%@", owner);
+  }
+}
+
+- (void)testVisibleNativeMarkersDrawAfterSameSizeUpdateWhileScrolled
+{
+  NSMutableString *markdown = [@"- Item with table\n\n  | a |\n  |---|\n  | 1 |\n" mutableCopy];
+  for (NSUInteger i = 0; i < 80; i++)
+    [markdown appendFormat:@"\n- Item %lu has enough text to wrap onto multiple lines inside this native list.\n",
+                           (unsigned long)i];
+  EnrichedMarkdown *document = [[EnrichedMarkdown alloc] initWithFrame:CGRectMake(0, 0, kENRMBlockTestWidth, 0)];
+  document.config = [StyleConfig new];
+  [_scrollView addSubview:document];
+  [document renderMarkdownSynchronously:markdown];
+  CGSize size = [document computeSegmentLayoutForWidth:kENRMBlockTestWidth applyFrames:YES];
+  document.frame = CGRectMake(0, 0, size.width, size.height);
+  _scrollView.contentSize = size;
+  [document layoutIfNeeded];
+  _scrollView.contentOffset = CGPointMake(0, size.height / 2);
+  [document renderMarkdownSynchronously:[markdown stringByReplacingOccurrencesOfString:@"Item" withString:@"Next"]];
+  CGSize updated = [document computeSegmentLayoutForWidth:kENRMBlockTestWidth applyFrames:YES];
+  XCTAssertEqualWithAccuracy(size.height, updated.height, 0.01);
+  for (UIView *segment in document.subviews)
+    [segment layoutIfNeeded];
+  NSUInteger visible = 0;
+  for (UIView *owner in ENRMBitmapViews(@[ document ])) {
+    CGRect rect = [owner convertRect:owner.bounds toView:_scrollView];
+    if (CGRectIsEmpty(rect) || !CGRectIntersectsRect(rect, _scrollView.bounds))
+      continue;
+    visible++;
+    [owner.layer displayIfNeeded];
+    XCTAssertNotNil(owner.layer.contents, @"visible %@", owner);
+  }
+  XCTAssertGreaterThan(visible, 0u);
+}
+
 - (void)testABlockScrolledPastTheMarginDropsItsBitmap
 {
   XCTAssertGreaterThan(_document.bounds.size.height, kENRMBlockTestWindowHeight * 4);

@@ -490,6 +490,7 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
     ENRMListItemView *item = _items[i];
     CGFloat itemHeight =
         [item computeContentHeightForWidth:MAX(1, width - item.contentInsets.left - item.contentInsets.right)];
+    itemHeight = MAX(itemHeight, MAX(self.config.listStyleLineHeight, UIFontLineHeight(self.config.listStyleFont)));
     if (applyFrames)
       item.frame = CGRectMake(0, height, width, itemHeight);
     height += itemHeight;
@@ -535,10 +536,11 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
     CGFloat inset = marker.indent;
     CGPoint bodyOrigin = CGPointMake(origin.x + (ENRMListItemIsRTL(node, segment) ? 0 : inset), origin.y + height);
     NSArray *body = ENRMRenderListItemSegments(node, config, segment, marker, allowFontScaling, lineBreakStrategy);
-    height += ENRMMeasureSegmentsHeightViewFreeWithContext(
+    CGFloat bodyHeight = ENRMMeasureSegmentsHeightViewFreeWithContext(
         body, config, MAX(1, width - inset), NO, pointScaleFactor, segment.writingDirectionMode,
         segment.resolvedLayoutDirection, segment.outerDirection, allowFontScaling, lineBreakStrategy, wrapCursor,
         slotMeasurer, bodyOrigin, segment.withinBlockquote);
+    height += MAX(bodyHeight, MAX(config.listStyleLineHeight, UIFontLineHeight(config.listStyleFont)));
   }
   return height;
 }
