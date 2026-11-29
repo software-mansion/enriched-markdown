@@ -466,6 +466,25 @@ describe('postinstall web-only detection', () => {
     expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
   });
 
+  it.each([
+    ['an anchor', 'packages:\n  - apps/web\n  - &mobile apps/mobile\n'],
+    ['an alias', 'packages:\n  - apps/web\n  - *mobile\n'],
+    ['a block scalar', 'packages:\n  - apps/web\n  - >-\n    apps/mobile\n'],
+    [
+      'a value on the next line',
+      'packages:\n  - apps/web\n  -\n    apps/mobile\n',
+    ],
+    ['a flow-mapping document', '{packages: [apps/web, apps/mobile]}\n'],
+  ])('downloads when pnpm-workspace.yaml uses %s', (_, yaml) => {
+    write('package.json', { name: 'monorepo', private: true });
+    write('pnpm-workspace.yaml', yaml);
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
   it('can be forced to download', () => {
     write('package.json', { dependencies: DEP });
     expect(webOnly(root, { ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS: '1' })).toBe(

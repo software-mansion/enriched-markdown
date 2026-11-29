@@ -57,6 +57,7 @@ jobs:
               - 'apps/web-example/**'
               - 'scripts/check-web-entry.mjs'
               - 'scripts/add-dts-extensions.mjs'
+              - 'scripts/check-native-types.mjs'
               - 'scripts/web-consumer/**'
               - 'package.json'
               - 'yarn.lock'
@@ -197,6 +198,11 @@ jobs:
       # react-native, including through type-only imports that bundlers never see.
       - name: Check the built web entry for react-native imports
         run: node scripts/check-web-entry.mjs
+
+      # The native entry's declarations as a React Native project on Node's
+      # own ESM resolution sees them (node16, `react-native` condition).
+      - name: Type-check the built native entry under node16
+        run: node scripts/check-native-types.mjs
 
       # Bundles and type-checks the built lib/ through the default export
       # conditions, as an npm consumer of the web build gets it.

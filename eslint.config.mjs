@@ -44,6 +44,7 @@ export default defineConfig([
     files: [
       'eslint.config.mjs',
       'scripts/add-dts-extensions.mjs',
+      'scripts/check-native-types.mjs',
       'scripts/check-web-entry.mjs',
       'scripts/test-web-bundle.mjs',
     ],

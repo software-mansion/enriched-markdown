@@ -138,6 +138,11 @@ function readPnpmWorkspace(root) {
   const KEY = /^(["']?)packages\1\s*:(.*)$/;
   const lines = text.split(/\r?\n/);
   const hasPackages = lines.some((line) => KEY.test(line));
+  // `packages` written some other way (a flow-mapping document, a complex
+  // key): a declaration this reader can't take apart.
+  if (!hasPackages && /(^|[\s{,"'])packages["']?\s*:/m.test(text)) {
+    return { hasPackages: true, patterns: [], complete: false };
+  }
   const patterns = [];
   let complete = true;
   let inPackages = false;
@@ -157,11 +162,13 @@ function readPnpmWorkspace(root) {
     }
     if (!inPackages) continue;
     if (/^\s*(#|$)/.test(line)) continue;
-    const item = line.match(/^\s*-\s*(.+)$/);
+    const item = line.match(/^\s*-(?:\s+(.*))?$/);
     if (item) {
-      const raw = item[1].replace(/\s+#.*$/, '').trim();
-      // A quote that isn't closed at the end is a value this reader can't take.
+      const raw = (item[1] ?? '').replace(/\s+#.*$/, '').trim();
+      // Values this reader can't take: a quote left open, an empty item (the
+      // value on the next line), anchors, aliases, tags and block scalars.
       if (/^["']/.test(raw) && !/^(["']).*\1$/.test(raw)) complete = false;
+      if (!raw || /^[&*!|>%@`]/.test(raw)) complete = false;
       const pattern = yamlScalar(raw);
       if (pattern) patterns.push(pattern);
     } else if (/^\S/.test(line)) {

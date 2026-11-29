@@ -72,6 +72,33 @@ it('makes every relative specifier name its file, idempotently', () => {
   expect(second.stdout).toMatch(/0 relative import/);
 });
 
+it('points `.`, `..` and trailing-slash specifiers at the index', () => {
+  // A same-named sibling file must not win over the directory's index.
+  write('types/web.d.ts', 'export {};\n');
+  write('types/web/index.d.ts', 'export {};\n');
+  write('types/web/foo.d.ts', 'export {};\n');
+  write('types/web/foo/index.d.ts', 'export {};\n');
+  write(
+    'types/web/entry.d.ts',
+    "export * from '.';\nexport * from './foo/';\n"
+  );
+  expect(run(path.join(root, 'types')).status).toBe(0);
+  expect(read('types/web/entry.d.ts')).toBe(
+    "export * from './index.js';\nexport * from './foo/index.js';\n"
+  );
+});
+
+it('ignores relative-looking strings outside module positions', () => {
+  write('types/a.d.ts', 'export {};\n');
+  write(
+    'types/entry.d.ts',
+    "/** See './docs'. */\nexport type Dot = '.' | '..';\nexport * from './a';\n"
+  );
+  expect(run(path.join(root, 'types')).status).toBe(0);
+  expect(read('types/entry.d.ts')).toContain("export type Dot = '.' | '..';");
+  expect(read('types/entry.d.ts')).toContain("export * from './a.js';");
+});
+
 it('copies a hand-written declaration tsc did not emit', () => {
   write('src/wasm/glue.d.ts', 'export declare const glue: number;\n');
   write('types/parse.d.ts', "export { glue } from './wasm/glue';\n");

@@ -49,8 +49,6 @@ function copyHandWritten(base) {
 // `import()` types, `import x = require()`, and `declare module`.
 const SPECIFIER =
   /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|\bdeclare\s+module\s+)(['"])(\.{1,2}(?:\/[^'"]*)?)\2/g;
-// Any quoted relative path; used to prove nothing was left behind.
-const RELATIVE = /(['"])(\.{1,2}(?:\/[^'"\n]*)?)\1/g;
 const HAS_EXTENSION = /\.(js|mjs|cjs|json)$/;
 const isFile = (file) => existsSync(file) && statSync(file).isFile();
 
@@ -69,8 +67,10 @@ for (const file of declarationFiles(root)) {
   const output = source.replace(SPECIFIER, (match, lead, quote, specifier) => {
     if (HAS_EXTENSION.test(specifier)) return match;
     const base = resolve(dirname(file), specifier);
+    // `.`, `..` and `./dir/` can only name a directory's index.
+    const directoryOnly = /(^|\/)\.{1,2}$|\/$/.test(specifier);
     let target;
-    if (isFile(`${base}.d.ts`) || copyHandWritten(base))
+    if (!directoryOnly && (isFile(`${base}.d.ts`) || copyHandWritten(base)))
       target = `${specifier}.js`;
     else if (isFile(join(base, 'index.d.ts')))
       target = `${specifier.replace(/\/$/, '')}/index.js`;
@@ -82,9 +82,9 @@ for (const file of declarationFiles(root)) {
     return `${lead}${quote}${target}${quote}`;
   });
   if (output !== source) writeFileSync(file, output);
-  // A relative path still without an extension means a form SPECIFIER does
-  // not know; fail instead of shipping a declaration node16 can't resolve.
-  for (const [, , specifier] of output.matchAll(RELATIVE)) {
+  // Prove the rewrite: no module reference may still lack an extension.
+  // (Only module positions count, so string literal types like '.' don't.)
+  for (const [, , , specifier] of output.matchAll(SPECIFIER)) {
     if (!HAS_EXTENSION.test(specifier)) {
       unresolved.push(`${relative(root, file)}: ${specifier} (unrewritten)`);
     }
