@@ -1,10 +1,8 @@
 package com.swmansion.enriched.markdown.segments
 
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.provider.Settings
 import android.text.NoCopySpan
 import android.text.Spanned
 import android.view.View
@@ -26,7 +24,6 @@ import com.swmansion.enriched.markdown.utils.text.ImageDownloader
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,10 +35,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowSystemClock
-import org.robolectric.util.ReflectionHelpers
-import org.robolectric.util.ReflectionHelpers.ClassParameter
-import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 // A streamed table is applied again on every chunk. Cells whose content did not change keep their text
@@ -79,7 +72,7 @@ class TableStreamingReuseTest {
   }
 
   @Test
-  fun aCellWhoseTextGrewRendersAgain() {
+  fun aCellWhoseTextGrewShowsItInItsOwnViews() {
     val view = tableView()
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
     val before = cellTexts(view)
@@ -87,9 +80,66 @@ class TableStreamingReuseTest {
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "12")))
     val after = cellTexts(view)
 
+    // The stream writes into the last cell: it keeps its views, rather than having new ones built.
     assertSame(before[2], after[2])
-    assertNotSame(before[3], after[3])
+    assertSame(before[3], after[3])
     assertEquals("12", after[3].text.toString())
+  }
+
+  @Test
+  fun aCellThatChangesBetweenASpoilerAndPlainTextShowsOnlyItsNewContent() {
+    val view = attachedTableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", SPOILER)))
+    val cell = cellTexts(view)[3]
+    spoilers(cell).forEach { it.markRevealed() }
+
+    // The cell's text view now shows plain text: no spoiler from before stays on it.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "plain")))
+    assertSame(cell, cellTexts(view)[3])
+    assertEquals("plain", cell.text.toString())
+    assertTrue(spoilers(cell).isEmpty())
+
+    // And back to a spoiler: a fresh, concealed one, not the one the reader revealed.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", SPOILER)))
+    assertSame(cell, cellTexts(view)[3])
+    assertTrue(spoilers(cell).isNotEmpty())
+    assertTrue(spoilers(cell).none { it.revealed })
+  }
+
+  @Test
+  fun aChangedCellDropsTheOffsetOfAStoppedColumnAnimation() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), align = "center"))
+    val value = cellTexts(view)[1]
+
+    // A longer cell widens the column, and the widths start animating (Robolectric holds them at the start).
+    val widths = view.shownColumnWidths
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf(LONG, LONG), align = "center"))
+    view.animateColumnWidths(widths, 200)
+    assertNotEquals("a centred cell is offset while its column widens", 0f, value.translationX)
+
+    // The next chunk changes that cell before the animation ends.
+    view.applyTableNode(table(listOf("Name", "Value 2"), listOf("a", "1"), listOf(LONG, LONG), align = "center"))
+
+    assertSame(value, cellTexts(view)[1])
+    assertEquals("Value 2", value.text.toString())
+    assertEquals(0f, value.translationX)
+  }
+
+  @Test
+  fun aCellThatTurnsBlankLosesItsTextViewAndGetsOneBackWithItsText() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    val background = cellBackgrounds(view)[3]
+
+    // A short row: its missing cell is a blank one, with no text view.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a")))
+    assertSame(background, cellBackgrounds(view)[3])
+    assertEquals(0, background.childCount)
+
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "2")))
+    assertSame(background, cellBackgrounds(view)[3])
+    assertEquals("2", (background.getChildAt(0) as TextView).text.toString())
   }
 
   @Test
@@ -158,7 +208,7 @@ class TableStreamingReuseTest {
   }
 
   @Test
-  fun aCellReplacedWhileItsRowFadesInKeepsFadingWithIt() {
+  fun aCellChangedWhileItsRowFadesInKeepsFadingWithIt() {
     val view = tableView()
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
@@ -168,15 +218,16 @@ class TableStreamingReuseTest {
     val before = cellBackgrounds(view).last()
 
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "23")))
-    val (kept, replaced) = cellBackgrounds(view).takeLast(2)
+    val (unchanged, changed) = cellBackgrounds(view).takeLast(2)
 
-    assertNotSame(before, replaced)
-    assertEquals(0f, kept.alpha)
-    assertEquals(kept.alpha, replaced.alpha)
+    // The changed cell keeps its view, and with it the fade its row started.
+    assertSame(before, changed)
+    assertEquals(0f, unchanged.alpha)
+    assertEquals(unchanged.alpha, changed.alpha)
     // And it finishes the fade with its row.
     ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
-    assertEquals(1f, kept.alpha)
-    assertEquals(1f, replaced.alpha)
+    assertEquals(1f, unchanged.alpha)
+    assertEquals(1f, changed.alpha)
   }
 
   @Test
@@ -270,48 +321,6 @@ class TableStreamingReuseTest {
     assertEquals(revealed, spoilers(cells[4]))
     assertTrue(revealed.all { it.revealed })
     assertTrue(spoilers(cells[2]).none { it.revealed })
-  }
-
-  @Test
-  fun aCellReplacedPartWayEndsItsFadeWithItsRowUnderASlowerAnimatorScale() {
-    setAnimatorScale(2f)
-    try {
-      val view = tableView()
-      view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
-      view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
-      // At scale 2, the animator stretches this 200 ms fade to 400 ms.
-      view.animateNewRows(previousRowCount = 2, durationMs = 200)
-      // 250 ms in (the clock only: Robolectric would finish the fade on the next frame).
-      ShadowSystemClock.advanceBy(Duration.ofMillis(250))
-
-      view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "23")))
-      val replaced = cellBackgrounds(view).last()
-
-      // 150 ms of the row's fade are left, which the animator stretches from 75.
-      assertEquals(75.0, replaced.animate().duration.toDouble(), 5.0)
-    } finally {
-      setAnimatorScale(1f)
-    }
-  }
-
-  @Test
-  fun aCellReplacedPartWayEndsItsFadeWithItsOwnRowWhenANewerRowIsFading() {
-    val view = tableView()
-    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
-    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
-    // Row b fades in over 200 ms; 100 ms in, row c starts its own fade (the clock only, as above).
-    view.animateNewRows(previousRowCount = 2, durationMs = 200)
-    ShadowSystemClock.advanceBy(Duration.ofMillis(100))
-    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2"), listOf("c", "3")))
-    view.animateNewRows(previousRowCount = 3, durationMs = 200)
-    ShadowSystemClock.advanceBy(Duration.ofMillis(50))
-
-    // A cell of row b is replaced 150 ms into its fade, and a cell of row c 50 ms into its own.
-    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "23"), listOf("c", "34")))
-    val cells = cellBackgrounds(view)
-
-    assertEquals(50.0, cells[5].animate().duration.toDouble(), 5.0)
-    assertEquals(150.0, cells[7].animate().duration.toDouble(), 5.0)
   }
 
   @Test
@@ -531,16 +540,6 @@ class TableStreamingReuseTest {
 
   private fun spoilers(text: TextView): List<SpoilerSpan> =
     (text.text as Spanned).let { it.getSpans(0, it.length, SpoilerSpan::class.java).toList() }
-
-  // The scale the system stretches animations by, as the table reads it and as the animators apply it.
-  private fun setAnimatorScale(scale: Float) {
-    Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
-    ReflectionHelpers.callStaticMethod<Unit>(
-      ValueAnimator::class.java,
-      "setDurationScale",
-      ClassParameter.from(Float::class.javaPrimitiveType, scale),
-    )
-  }
 
   // Where every view of the grid sits, and how large it is.
   private fun layout(view: TableContainerView): List<List<Int>> {

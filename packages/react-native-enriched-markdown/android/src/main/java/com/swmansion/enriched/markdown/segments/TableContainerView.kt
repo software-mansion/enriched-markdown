@@ -20,9 +20,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AnimationUtils
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -40,7 +38,6 @@ import com.swmansion.enriched.markdown.spoiler.SpoilerOverlayMode
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.styles.TableStyle
 import com.swmansion.enriched.markdown.utils.common.BoundsForWidthUtils
-import com.swmansion.enriched.markdown.utils.common.animatorDurationScale
 import com.swmansion.enriched.markdown.utils.common.findEnrichedMarkdownAncestor
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
@@ -99,10 +96,6 @@ class TableContainerView(
     durationMs: Long,
   ) {
     if (rowCount <= previousRowCount) return
-    // The animator stretches the fade below by the system's animator duration scale, so it ends then.
-    rowFadeScale = animatorDurationScale(context)
-    val endMs = AnimationUtils.currentAnimationTimeMillis() + (durationMs * rowFadeScale).toLong()
-    for (row in previousRowCount until rowCount) rowFadeEndsMs[row] = endMs
     // By row, not child index: the rows' accessibility overlays come first among the grid's children.
     for (cell in placedCells) {
       if (cell.row < previousRowCount) continue
@@ -116,7 +109,6 @@ class TableContainerView(
   }
 
   fun finishRowFade() {
-    rowFadeEndsMs.clear()
     for (cell in placedCells) {
       cell.view.animate().cancel()
       cell.view.alpha = 1f
@@ -152,11 +144,6 @@ class TableContainerView(
     val signature: Long,
     val isHeader: Boolean,
   )
-
-  // When each row's fade from [animateNewRows] ends, by row index: a cell replaced part way through
-  // finishes with its own row, not with a newer row that started fading after it.
-  private val rowFadeEndsMs = HashMap<Int, Long>()
-  private var rowFadeScale = 1f
 
   // The rows' accessibility overlays, as wide as the table: the scroll view sizes the grid to them.
   private val rowOverlays = mutableListOf<View>()
@@ -383,7 +370,7 @@ class TableContainerView(
 
   private fun renderGrid() {
     stopWidthsAnimation()
-    // A cell keeps its view while its data and row colour stay: by position, as the grid is rebuilt.
+    // A cell keeps its views by position as the grid is rebuilt (see the reuse below).
     val previousCells = placedCells.associateBy { cellPosition(it.row, it.column) }
     placedCells.clear()
     rowOverlays.clear()
@@ -417,18 +404,29 @@ class TableContainerView(
 
         val data = row.getOrNull(col)
         val previous = previousCells[cellPosition(rowIndex, col)]
-        val reused = previous?.takeIf { it.data === data && it.rowBackground == rowBg }?.view
+        // A cell in its place keeps its views, and with them a fade its row started. Unchanged, they are only
+        // resized; changed, they show the new text (see [rebindCellText]).
+        val reused = previous?.view
         val cellBg =
           if (reused != null) {
-            reused.also { reuseCellText(it, columnWidth, rowHeight) }
+            reused.also {
+              // Defensive: the row colour follows the position, so it changes only if a body row
+              // became a header row.
+              if (previous.rowBackground != rowBg) {
+                it.configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth)
+                it.invalidate()
+              }
+              if (previous.data === data) {
+                reuseCellText(it, columnWidth, rowHeight)
+              } else {
+                rebindCellText(it, data, columnWidth, rowHeight)
+              }
+            }
           } else {
             CellBackgroundView(context).apply {
               configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth)
               setOnLongClickListener { view -> showContextMenu(view) }
               importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-              // A cell whose text grew while its row fades in fades with its neighbours.
-              val previousAlpha = previous?.view?.alpha ?: 1f
-              if (previousAlpha < 1f) continueRowFade(this, previousAlpha, rowIndex)
             }
           }
 
@@ -518,24 +516,6 @@ class TableContainerView(
   ): TableCellData =
     renderCellData(cell, isHeader).also { SpoilerOverlayDrawer.carryOverReveals(previous.attributedText, it.attributedText) }
 
-  private fun continueRowFade(
-    view: View,
-    alpha: Float,
-    row: Int,
-  ) {
-    val now = AnimationUtils.currentAnimationTimeMillis()
-    val remainingMs = ((rowFadeEndsMs[row] ?: now) - now).coerceAtLeast(0)
-    view.alpha = alpha
-    view
-      .animate()
-      .alpha(1f)
-      // Linear: the cell is replaced again on most chunks, and an easing restarted each time would lag.
-      .setInterpolator(LinearInterpolator())
-      // The animator scales this duration again; at scale 0 it ends at once anyway.
-      .setDuration(if (rowFadeScale > 0f) (remainingMs / rowFadeScale).toLong() else 0L)
-      .start()
-  }
-
   private fun addRowAccessibilityOverlay(
     row: List<TableCellData>,
     rowIndex: Int,
@@ -579,20 +559,7 @@ class TableContainerView(
     width: Float,
     height: Float,
   ) {
-    val cellTextView =
-      CellTextView(context).apply {
-        applyCellText(data.attributedText, dynamicProps.spoilerOverlay)
-        textSize = tableStyle.fontSize / resources.displayMetrics.scaledDensity
-        typeface = if (data.isHeader) styleConfig.tableHeaderTypeface else styleConfig.tableTypeface
-        setTextColor(if (data.isHeader) tableStyle.headerTextColor else tableStyle.color)
-        gravity =
-          when (data.alignment) {
-            Layout.Alignment.ALIGN_CENTER -> Gravity.CENTER_HORIZONTAL
-            Layout.Alignment.ALIGN_OPPOSITE -> Gravity.END
-            else -> Gravity.START
-          }
-        setOnLongClickListener { view -> showContextMenu(view) }
-      }
+    val cellTextView = CellTextView(context).apply { setOnLongClickListener { view -> showContextMenu(view) } }
     val horizontalPadding = tableStyle.cellPaddingHorizontal
     val verticalPadding = tableStyle.cellPaddingVertical
     container.addView(
@@ -605,11 +572,55 @@ class TableContainerView(
         topMargin = ceil(verticalPadding).toInt()
       },
     )
+    showCellData(cellTextView, data)
+  }
 
+  private fun showCellData(
+    cellTextView: CellTextView,
+    data: TableCellData,
+  ) {
+    cellTextView.apply {
+      applyCellText(data.attributedText, dynamicProps.spoilerOverlay)
+      textSize = tableStyle.fontSize / resources.displayMetrics.scaledDensity
+      typeface = if (data.isHeader) styleConfig.tableHeaderTypeface else styleConfig.tableTypeface
+      setTextColor(if (data.isHeader) tableStyle.headerTextColor else tableStyle.color)
+      gravity =
+        when (data.alignment) {
+          Layout.Alignment.ALIGN_CENTER -> Gravity.CENTER_HORIZONTAL
+          Layout.Alignment.ALIGN_OPPOSITE -> Gravity.END
+          else -> Gravity.START
+        }
+    }
     data.attributedText
       .getSpans(0, data.attributedText.length, ImageSpan::class.java)
       .forEach { span -> span.registerTextView(cellTextView) { scheduleImageRemeasure() } }
     LinkPillSpan.registerView(data.attributedText, cellTextView) { scheduleImageRemeasure() }
+  }
+
+  // A cell in its place whose content changed (the cell a stream is writing into) keeps its views and
+  // shows the new text: building a cell's views was most of a streamed chunk's cost. A cell that became
+  // blank, or stopped being blank, drops or gets its text view.
+  private fun rebindCellText(
+    container: CellBackgroundView,
+    data: TableCellData?,
+    width: Float,
+    height: Float,
+  ) {
+    val text = container.getChildAt(0) as? CellTextView
+    when {
+      data == null -> {
+        if (text != null) container.removeView(text)
+      }
+
+      text == null -> {
+        addTextToCell(container, data, width, height)
+      }
+
+      else -> {
+        reuseCellText(container, width, height)
+        showCellData(text, data)
+      }
+    }
   }
 
   // A reused cell keeps its text view: a column that widened or a row that grew only resizes it.
