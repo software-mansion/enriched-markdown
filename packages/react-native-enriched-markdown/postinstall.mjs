@@ -311,9 +311,14 @@ function isWebOnlyInstall(initCwd) {
   if (!workspace.complete) return false;
   const dirs = [...new Set([PKG_ROOT, process.cwd(), initCwd, root, ...workspace.dirs])];
   return !dirs.some((dir) => {
-    const pkg = readJson(path.join(dir, 'package.json'));
-    // Plain folders matched by a broad pattern (`packages/**`) are not projects.
-    if (!pkg && dir !== PKG_ROOT) return false;
+    const manifest = path.join(dir, 'package.json');
+    const pkg = readJson(manifest);
+    if (!pkg && dir !== PKG_ROOT) {
+      // A manifest that exists but can't be read or parsed could be the React
+      // Native app's; plain folders matched by a broad pattern (`packages/**`)
+      // have none and are not projects.
+      return fs.existsSync(manifest);
+    }
     // This package lists react-native as a peer; only consumers count.
     if (pkg?.name !== PACKAGE_NAME && declaresDependency(pkg, 'react-native')) {
       return true;
