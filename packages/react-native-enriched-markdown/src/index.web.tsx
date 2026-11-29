@@ -51,7 +51,11 @@ export type {
   AccessibilityLabels,
   ResolvedAccessibilityLabels,
 } from './types/AccessibilityLabels';
-export type { LinkVariantStyle, LinkPillStyle } from './types/MarkdownStyle';
+export type {
+  LinkVariantStyle,
+  LinkPillStyle,
+  LinkInlineIconStyle,
+} from './types/MarkdownStyle';
 export type { LinkPillContent } from './types/linkPill';
 export type { LinkRecognition } from './types/linkRecognition';
 export type { TextPressEvent } from './types/events';
