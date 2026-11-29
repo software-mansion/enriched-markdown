@@ -56,6 +56,7 @@ jobs:
               - 'scripts/ios/**'
               - 'apps/web-example/**'
               - 'scripts/check-web-entry.mjs'
+              - 'scripts/add-dts-extensions.mjs'
               - 'scripts/web-consumer/**'
               - 'package.json'
               - 'yarn.lock'

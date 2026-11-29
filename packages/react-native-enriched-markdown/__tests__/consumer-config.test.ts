@@ -197,6 +197,15 @@ describe('postinstall consumer config', () => {
       enableVideo: false,
     });
   });
+  it('reads a member opt-out from a pnpm block list without indentation', () => {
+    write('package.json', { name: 'monorepo', private: true });
+    write('pnpm-workspace.yaml', 'packages:\n- apps/*\n');
+    write('apps/mobile/package.json', {
+      'dependencies': DEP,
+      'enriched-markdown': { enableMath: false },
+    });
+    expect(resolve(root).config).toEqual({ enableMath: false });
+  });
 });
 
 describe('postinstall web-only detection', () => {
@@ -400,6 +409,34 @@ describe('postinstall web-only detection', () => {
     write('apps/web/package.json', { dependencies: DEP });
     write('apps/mobile/package.json', '{ "dependencies": { "react-native": ');
     expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('follows symlinked workspace members', () => {
+    write('package.json', { workspaces: ['apps/*'] });
+    write('apps/web/package.json', { dependencies: DEP });
+    write('elsewhere/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    fs.symlinkSync(
+      path.join(root, 'elsewhere/mobile'),
+      path.join(root, 'apps/mobile'),
+      'dir'
+    );
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('reads a pnpm block list without indentation', () => {
+    write('package.json', { name: 'monorepo', private: true });
+    write('pnpm-workspace.yaml', 'packages:\n- apps/*\n');
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/docs/package.json', { dependencies: { react: '19.0.0' } });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(true);
+  });
+
+  it('expands @scope directories instead of giving up', () => {
+    write('package.json', { workspaces: ['packages/@acme/*'] });
+    write('packages/@acme/web/package.json', { dependencies: DEP });
+    expect(webOnly(path.join(root, 'packages/@acme/web'))).toBe(true);
   });
 
   it('can be forced to download', () => {

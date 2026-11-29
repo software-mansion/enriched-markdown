@@ -75,7 +75,9 @@ function subdirs(dir) {
     return [];
   }
   return entries
-    .filter((e) => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.'))
+    .filter((e) => e.name !== 'node_modules' && !e.name.startsWith('.'))
+    // Symlinked members count: a linked app could be the React Native one.
+    .filter((e) => e.isDirectory() || (e.isSymbolicLink() && isDir(path.join(dir, e.name))))
     .map((e) => path.join(dir, e.name));
 }
 
@@ -119,17 +121,11 @@ function yamlScalar(text) {
 }
 
 /**
- * The `packages:` list of pnpm-workspace.yaml, read without a YAML parser. Covers
- * the block form (`- apps/*`) and the one-line flow form (`packages: ["apps/*"]`),
- * which is all pnpm's own docs use.
- */
-function readPnpmWorkspacePatterns(root) {
-  return readPnpmWorkspace(root).patterns;
-}
-
-/**
- * pnpm-workspace.yaml's `packages:` list, plus whether the key exists at all: a
- * file holding only settings (`onlyBuiltDependencies`) does not make a workspace.
+ * pnpm-workspace.yaml's `packages:` list, read without a YAML parser, plus
+ * whether the key exists at all: a file holding only settings
+ * (`onlyBuiltDependencies`) does not make a workspace. Covers the block form
+ * (`- apps/*`, indented or not) and the flow form (`packages: ["apps/*"]`, on
+ * one line or several).
  */
 function readPnpmWorkspace(root) {
   let text;
@@ -162,7 +158,7 @@ function readPnpmWorkspace(root) {
     }
     if (!inPackages) continue;
     if (/^\s*(#|$)/.test(line)) continue;
-    const item = line.match(/^\s+-\s*(.+)$/);
+    const item = line.match(/^\s*-\s*(.+)$/);
     if (item) {
       const pattern = yamlScalar(item[1]);
       if (pattern) patterns.push(pattern);
@@ -181,24 +177,8 @@ function readPnpmWorkspace(root) {
 }
 
 /** Workspace member directories declared by npm/yarn `workspaces` or pnpm-workspace.yaml. */
-function listWorkspaceDirs(root, rootPkg = readJson(path.join(root, 'package.json'))) {
-  const declared = rootPkg?.workspaces;
-  const patterns = Array.isArray(declared)
-    ? declared
-    : Array.isArray(declared?.packages)
-      ? declared.packages
-      : [];
-  const dirs = new Set();
-  const excluded = new Set();
-  for (const pattern of [...patterns, ...readPnpmWorkspacePatterns(root)]) {
-    if (typeof pattern !== 'string') continue;
-    if (pattern.startsWith('!')) {
-      for (const dir of expand(root, pattern.slice(1))) excluded.add(dir);
-    } else {
-      for (const dir of expand(root, pattern)) dirs.add(dir);
-    }
-  }
-  return [...dirs].filter((dir) => !excluded.has(dir));
+function listWorkspaceDirs(root) {
+  return inspectWorkspace(root).dirs;
 }
 
 /**
@@ -212,7 +192,7 @@ function resolveConsumerConfig(initCwd) {
   const rootConfig = configOf(rootPkg);
   if (rootConfig) return rootConfig;
 
-  const consumers = listWorkspaceDirs(initCwd, rootPkg)
+  const consumers = listWorkspaceDirs(initCwd)
     .map((dir) => readJson(path.join(dir, 'package.json')))
     .filter(dependsOnPackage);
   if (consumers.length === 0) return {};
@@ -236,7 +216,9 @@ function declaresWorkspaces(dir) {
 
 // Glob syntax `expand` does not implement; only literal segments, `*` inside a
 // segment and `**` are. A pattern using any of these may match members we miss.
-const UNSUPPORTED_GLOB = /[?[\]{}()!+@]/;
+// Extglobs (`@(a|b)`, `!(x)`) always carry parentheses; a bare `@` is a scope
+// directory (`packages/@acme/*`) and a leading `!` a negation, both supported.
+const UNSUPPORTED_GLOB = /[?[\]{}()]/;
 
 /**
  * The members of the workspace rooted at `root`, and whether that list is
