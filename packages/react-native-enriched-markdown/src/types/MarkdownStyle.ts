@@ -79,6 +79,12 @@ interface ListStyle extends BaseBlockStyle {
    * @default 0
    */
   itemSpacing?: number;
+  /**
+   * Space above the first item of a nested list, between it and its parent item.
+   * The larger of this and `itemSpacing` applies there.
+   * @default 0
+   */
+  nestedListSpacing?: number;
 }
 
 /**

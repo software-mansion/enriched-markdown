@@ -18,6 +18,7 @@ data class ListStyle(
   val gapWidth: Float,
   val marginLeft: Float,
   val itemSpacing: Float,
+  val nestedListSpacing: Float,
 ) : BaseBlockStyle {
   fun effectiveMarkerWidth(naturalWidth: Float): Float = naturalWidth.coerceAtLeast(markerMinWidth)
 
@@ -42,6 +43,12 @@ data class ListStyle(
       val gapWidth = parser.toPixelFromDIP(map.getDouble("gapWidth").toFloat())
       val marginLeft = parser.toPixelFromDIP(map.getDouble("marginLeft").toFloat())
       val itemSpacing = parser.toPixelFromDIP(map.getDouble("itemSpacing").toFloat().coerceAtLeast(0f))
+      val nestedListSpacing =
+        if (map.hasKey("nestedListSpacing")) {
+          parser.toPixelFromDIP(map.getDouble("nestedListSpacing").toFloat().coerceAtLeast(0f))
+        } else {
+          0f
+        }
 
       return ListStyle(
         fontSize,
@@ -59,6 +66,7 @@ data class ListStyle(
         gapWidth,
         marginLeft,
         itemSpacing,
+        nestedListSpacing,
       )
     }
   }

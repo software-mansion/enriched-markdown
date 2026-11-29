@@ -49,6 +49,7 @@ class BlockStyleContext {
   var accumulatedIndent = 0
 
   val listItemStarts = mutableListOf<Int>()
+  val listItemDepths = mutableListOf<Int>()
 
   // Where each item of the last top-level list started, and the task count before it: a stream
   // growing that list renders again from its last items only (TextRenderCache).
@@ -169,6 +170,7 @@ class BlockStyleContext {
     listItemStarts.clear()
     topLevelListItemStarts.clear()
     topLevelListItemTaskStarts.clear()
+    listItemDepths.clear()
     orderedListItemNumbers.clear()
   }
 }

@@ -260,9 +260,10 @@ Requires [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#
 | `gapWidth`         | `number` | `12`      | Gap between marker and text                                                                                                         |
 | `marginLeft`       | `number` | `24`      | Left margin for nesting                                                                                                             |
 | `itemSpacing`      | `number` | `0`       | Vertical spacing added between consecutive list items (including nested ones). Adds no space above the first item or below the last |
+| `nestedListSpacing` | `number` | `0`      | Vertical spacing above the first item of a nested list, between it and its parent item. The larger of this and `itemSpacing` applies there |
 
 :::note
-On web, lists render with the browser's native bullets and numbers, so the marker styling props - `bulletColor`, `bulletSize`, `markerColor`, `markerFontWeight`, `markerMinWidth`, and `gapWidth` - have no effect there. `marginLeft` and `itemSpacing` still apply on all platforms.
+On web, lists render with the browser's native bullets and numbers, so the marker styling props - `bulletColor`, `bulletSize`, `markerColor`, `markerFontWeight`, `markerMinWidth`, and `gapWidth` - have no effect there. `marginLeft`, `itemSpacing` and `nestedListSpacing` still apply on all platforms.
 :::
 
 <LivePreview src={ListSrc} />

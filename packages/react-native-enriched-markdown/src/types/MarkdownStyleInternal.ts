@@ -69,6 +69,7 @@ interface ListStyleInternal extends BaseBlockStyleInternal {
   gapWidth: number;
   marginLeft: number;
   itemSpacing: number;
+  nestedListSpacing: number;
 }
 
 export interface CodeBlockSyntaxColorsInternal {

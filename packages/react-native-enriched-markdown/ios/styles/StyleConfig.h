@@ -359,6 +359,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setListStyleMarginLeft:(CGFloat)newValue;
 - (CGFloat)listStyleItemSpacing;
 - (void)setListStyleItemSpacing:(CGFloat)newValue;
+- (CGFloat)listStyleNestedListSpacing;
+- (void)setListStyleNestedListSpacing:(CGFloat)newValue;
 - (UIFont *)listMarkerFont;
 - (UIFont *)listStyleFont;
 - (CGFloat)effectiveListGapWidth;

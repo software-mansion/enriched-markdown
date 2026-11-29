@@ -910,6 +910,11 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.list.nestedListSpacing != oldStyle.list.nestedListSpacing) {
+    [config setListStyleNestedListSpacing:newStyle.list.nestedListSpacing];
+    changed = YES;
+  }
+
   // ── Code Block ─────────────────────────────────────────────────────────────
 
   if (newStyle.codeBlock.fontSize != oldStyle.codeBlock.fontSize) {

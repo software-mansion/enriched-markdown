@@ -201,6 +201,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _listStyleGapWidth;
   CGFloat _listStyleMarginLeft;
   CGFloat _listStyleItemSpacing;
+  CGFloat _listStyleNestedListSpacing;
   ENRMFontSlot *_listMarkerFont;
   ENRMFontSlot *_listStyleFont;
   // Code block properties
@@ -498,6 +499,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_listStyleGapWidth = _listStyleGapWidth;
   copy->_listStyleMarginLeft = _listStyleMarginLeft;
   copy->_listStyleItemSpacing = _listStyleItemSpacing;
+  copy->_listStyleNestedListSpacing = _listStyleNestedListSpacing;
   copy->_codeBlockFontSize = _codeBlockFontSize;
   copy->_codeBlockFontFamily = [_codeBlockFontFamily copy];
   copy->_codeBlockFontWeight = [_codeBlockFontWeight copy];
@@ -2036,6 +2038,16 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
 - (void)setListStyleItemSpacing:(CGFloat)newValue
 {
   _listStyleItemSpacing = newValue;
+}
+
+- (CGFloat)listStyleNestedListSpacing
+{
+  return _listStyleNestedListSpacing;
+}
+
+- (void)setListStyleNestedListSpacing:(CGFloat)newValue
+{
+  _listStyleNestedListSpacing = newValue;
 }
 
 - (UIFont *)listMarkerFont
