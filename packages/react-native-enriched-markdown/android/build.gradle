@@ -251,6 +251,12 @@ android {
         java.srcDirs += ["src/video/java"]
       }
     }
+    test {
+      // Tests of the math source set, which only compile with it.
+      if (enableMath) {
+        java.srcDirs += ["src/mathTest/java"]
+      }
+    }
   }
 }
 

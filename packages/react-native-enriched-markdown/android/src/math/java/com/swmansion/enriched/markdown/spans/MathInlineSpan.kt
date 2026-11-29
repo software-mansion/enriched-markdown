@@ -9,10 +9,10 @@ import android.text.style.ReplacementSpan
 import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.accessibility.SpokenSpan
 import com.swmansion.enriched.markdown.math.LatexErrorReporter
+import com.swmansion.enriched.markdown.math.MathDisplayLists
 import com.swmansion.enriched.markdown.math.mathLabel
 import com.swmansion.enriched.markdown.spoiler.colorWithAlpha
 import com.swmansion.enriched.markdown.spoiler.spoilerTextAlpha
-import io.ratex.RaTeXEngine
 import io.ratex.RaTeXFontLoader
 import io.ratex.RaTeXRenderer
 import kotlin.math.ceil
@@ -22,7 +22,7 @@ class MathInlineSpan(
   private val context: Context,
   internal val latex: String,
   internal val fontSize: Float,
-  private val textColor: Int,
+  internal val textColor: Int,
   private val onLatexError: LatexErrorReporter? = null,
 ) : ReplacementSpan(),
   SpokenSpan {
@@ -41,7 +41,7 @@ class MathInlineSpan(
     if (renderFailed) return
 
     try {
-      val displayList = RaTeXEngine.parseBlocking(latex, displayMode = false, color = textColor)
+      val displayList = MathDisplayLists.get(latex, displayMode = false, color = textColor)
       val renderer = RaTeXRenderer(displayList, fontSize) { RaTeXFontLoader.getTypeface(it) }
 
       cachedWidth = renderer.widthPx.toInt().coerceAtLeast(1)
