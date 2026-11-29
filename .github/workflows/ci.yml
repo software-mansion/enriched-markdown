@@ -54,6 +54,9 @@ jobs:
               - 'apps/react-native-web-example/**'
               - 'apps/react-native-spm-example/**'
               - 'scripts/ios/**'
+              - 'apps/web-example/**'
+              - 'scripts/check-web-entry.mjs'
+              - 'scripts/web-consumer/**'
               - 'package.json'
               - 'yarn.lock'
               - '.nvmrc'
@@ -166,6 +169,12 @@ jobs:
       - name: Typecheck the web example
         run: yarn workspace react-native-enriched-markdown-web-example typecheck
 
+      # A plain Vite + React app with no react-native: typechecks and bundles
+      # the library's web entry, and fails if anything on that path imports
+      # react-native (see apps/web-example/vite.config.ts).
+      - name: Build the web-only example
+        run: yarn workspace react-native-enriched-markdown-vite-example build
+
       - name: Run unit tests
         run: yarn test
 
@@ -183,12 +192,27 @@ jobs:
       - name: Build package
         run: yarn prepare
 
+      # The published web entry (lib/module + lib/typescript) must not reach
+      # react-native, including through type-only imports that bundlers never see.
+      - name: Check the built web entry for react-native imports
+        run: node scripts/check-web-entry.mjs
+
+      # Bundles and type-checks the built lib/ through the default export
+      # conditions, as an npm consumer of the web build gets it.
+      - name: Build the web-only example against lib/
+        run: yarn workspace react-native-enriched-markdown-vite-example build:lib
+
       - name: Pack the package
         working-directory: packages/react-native-enriched-markdown
         run: npm pack --pack-destination "$RUNNER_TEMP"
 
+      # A native consumer. This empty project has no react-native, which the
+      # postinstall would read as a web-only install, so force the downloads
+      # a React Native app gets.
       - name: Install the packed package
         working-directory: ${{ runner.temp }}
+        env:
+          ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS: '1'
         run: |
           mkdir consumer
           cd consumer
@@ -201,6 +225,13 @@ jobs:
           test -f lib/typescript/src/index.d.ts
           test -f ios/vendor/.stamp
           test -f cpp/highlight/vendor/grammars/.stamp
+
+      # A web-only consumer, outside the workspace so nothing resolves through
+      # the monorepo: installs the tarball with no react-native, checks that no
+      # native assets were downloaded, then type-checks (skipLibCheck off) and
+      # bundles a small Vite app (scripts/web-consumer).
+      - name: Build a web-only app from the packed package
+        run: bash scripts/web-consumer/run.sh "$RUNNER_TEMP"/react-native-enriched-markdown-*.tgz "$RUNNER_TEMP/web-consumer"
 
   rn-build-android:
     needs: changes

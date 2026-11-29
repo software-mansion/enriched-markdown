@@ -198,3 +198,161 @@ describe('postinstall consumer config', () => {
     });
   });
 });
+
+describe('postinstall web-only detection', () => {
+  /** Runs a copy installed at root/node_modules/<pkg>, as an app install would. */
+  function webOnly(
+    initCwd: string | undefined,
+    extraEnv: Record<string, string> = {}
+  ): boolean {
+    const pkgDir = path.join(
+      root,
+      'node_modules',
+      'react-native-enriched-markdown'
+    );
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.copyFileSync(POSTINSTALL, path.join(pkgDir, 'postinstall.mjs'));
+    // The real manifest names react-native as a peer; that must not count.
+    fs.writeFileSync(
+      path.join(pkgDir, 'package.json'),
+      JSON.stringify({
+        name: 'react-native-enriched-markdown',
+        peerDependencies: { 'react-native': '*' },
+      })
+    );
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      ...extraEnv,
+    };
+    delete env.INIT_CWD;
+    if (!extraEnv.ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS) {
+      delete env.ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS;
+    }
+    if (initCwd) env.INIT_CWD = initCwd;
+    const result = spawnSync(
+      process.execPath,
+      [path.join(pkgDir, 'postinstall.mjs'), '--resolve-config'],
+      { env, cwd: pkgDir, encoding: 'utf8' }
+    );
+    expect(result.status).toBe(0);
+    return JSON.parse(result.stdout).webOnly;
+  }
+
+  it('treats an app without react-native as web-only', () => {
+    write('package.json', { dependencies: DEP });
+    expect(webOnly(root)).toBe(true);
+  });
+
+  it('downloads when react-native is installed next to the package', () => {
+    write('package.json', { dependencies: DEP });
+    write('node_modules/react-native/package.json', { name: 'react-native' });
+    expect(webOnly(root)).toBe(false);
+  });
+
+  it('downloads when the app declares react-native, installed or not', () => {
+    write('package.json', {
+      dependencies: { ...DEP, 'react-native': '0.83.0' },
+    });
+    expect(webOnly(root)).toBe(false);
+  });
+
+  it('finds react-native in a consuming workspace that does not hoist it', () => {
+    write('package.json', { workspaces: ['apps/*'] });
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/mobile/package.json', { dependencies: DEP });
+    write('apps/mobile/node_modules/react-native/package.json', {
+      name: 'react-native',
+    });
+    expect(webOnly(root)).toBe(false);
+  });
+
+  it('counts react-native in any workspace member', () => {
+    write('package.json', { workspaces: ['apps/*', 'packages/*'] });
+    // The package is used by a shared UI package; the app using that declares RN.
+    write('packages/ui/package.json', { dependencies: DEP });
+    write('apps/mobile/package.json', {
+      dependencies: { 'ui': '*', 'react-native': '0.83.0' },
+    });
+    expect(webOnly(root)).toBe(false);
+  });
+
+  it('sees sibling apps when the install runs inside a member', () => {
+    write('package.json', { workspaces: ['apps/*'] });
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/mobile/package.json', {
+      dependencies: { ...DEP, 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('finds the workspace root of a pnpm member', () => {
+    write('package.json', { name: 'monorepo', private: true });
+    write('pnpm-workspace.yaml', 'packages:\n  - apps/*\n');
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('still treats a web-only monorepo as web-only', () => {
+    write('package.json', { workspaces: ['apps/*'] });
+    write('apps/web/package.json', { dependencies: DEP });
+    write('apps/docs/package.json', { dependencies: { react: '19.0.0' } });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(true);
+  });
+
+  it('downloads when the install directory is unknown', () => {
+    write('package.json', { dependencies: DEP });
+    expect(webOnly(undefined)).toBe(false);
+  });
+
+  it('downloads when the install directory has no package.json', () => {
+    expect(webOnly(path.join(root, 'missing'))).toBe(false);
+  });
+
+  it('reads a pnpm flow sequence spread over several lines', () => {
+    write('package.json', { name: 'monorepo', private: true });
+    write(
+      'pnpm-workspace.yaml',
+      'packages: [\n  "apps/*", # apps\n  "packages/*",\n]\n'
+    );
+    write('apps/web/package.json', { dependencies: DEP });
+    write('packages/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('uses the outermost workspace root above a nested one', () => {
+    write('package.json', { workspaces: ['apps/*'] });
+    write('apps/web/package.json', {
+      dependencies: DEP,
+      workspaces: ['plugins/*'],
+    });
+    write('apps/mobile/package.json', {
+      dependencies: { 'react-native': '0.83.0' },
+    });
+    expect(webOnly(path.join(root, 'apps/web'))).toBe(false);
+  });
+
+  it('downloads when the workspace members cannot be listed', () => {
+    write('package.json', { workspaces: { nohoist: ['**'] } });
+    write('apps/web/package.json', { dependencies: DEP });
+    expect(webOnly(root)).toBe(false);
+  });
+
+  it('ignores plain folders matched by a broad pattern', () => {
+    write('package.json', { workspaces: ['packages/**'] });
+    write('packages/web/package.json', { dependencies: DEP });
+    write('packages/web/src/index.ts', 'export {};');
+    expect(webOnly(path.join(root, 'packages/web'))).toBe(true);
+  });
+
+  it('can be forced to download', () => {
+    write('package.json', { dependencies: DEP });
+    expect(webOnly(root, { ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS: '1' })).toBe(
+      false
+    );
+  });
+});

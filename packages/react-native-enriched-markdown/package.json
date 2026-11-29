@@ -2,12 +2,31 @@
   "name": "react-native-enriched-markdown",
   "version": "1.2.0",
   "description": "Markdown-based Rich Text solution for React Native",
-  "main": "./lib/module/index",
-  "module": "./lib/module/index",
+  "main": "./lib/module/index.web.js",
+  "module": "./lib/module/index.web.js",
   "react-native": "./lib/module/index",
   "browser": "./lib/module/index.web.js",
   "source": "./src/index.tsx",
   "types": "./lib/typescript/src/index.d.ts",
+  "exports": {
+    ".": {
+      "browser": {
+        "source": "./src/index.web.tsx",
+        "types": "./lib/typescript/src/index.web.d.ts",
+        "default": "./lib/module/index.web.js"
+      },
+      "react-native": {
+        "source": "./src/index.tsx",
+        "types": "./lib/typescript/src/index.d.ts",
+        "default": "./lib/module/index.js"
+      },
+      "source": "./src/index.web.tsx",
+      "types": "./lib/typescript/src/index.web.d.ts",
+      "default": "./lib/module/index.web.js"
+    },
+    "./jest": "./jest.js",
+    "./package.json": "./package.json"
+  },
   "files": [
     "src",
     "lib",
@@ -87,10 +106,17 @@
   "peerDependencies": {
     "katex": ">=0.16.0",
     "react": "*",
+    "react-dom": "*",
     "react-native": "*"
   },
   "peerDependenciesMeta": {
     "katex": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "react-native": {
       "optional": true
     }
   },

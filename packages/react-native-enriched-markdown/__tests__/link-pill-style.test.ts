@@ -1,10 +1,11 @@
 import { normalizeMarkdownStyle } from '../src/normalizeMarkdownStyle';
 import { normalizeMarkdownStyle as normalizeWebStyle } from '../src/normalizeMarkdownStyle.web';
-import { isStyleEqual, normalizeColor } from '../src/styleUtils';
+import { isStyleEqual } from '../src/styleUtils';
+import { normalizeColor } from '../src/normalizeColor';
 import {
   isLinkPillContentEqual,
   normalizeLinkPillContent,
-} from '../src/linkVariantUtils';
+} from '../src/linkPillContent';
 
 it('requires an explicit pill opt-in and preserves ordinary link overrides', () => {
   const style = normalizeMarkdownStyle({

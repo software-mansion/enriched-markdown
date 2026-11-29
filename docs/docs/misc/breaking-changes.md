@@ -15,6 +15,37 @@ The React Native sections come first. Its current release is **1.2.0**. No relea
 
 ## Unreleased
 
+### The package now declares an `exports` map, and its default entry is the web build
+
+The package works in plain React projects with no React Native installed (see [Web support](/react-native/guides/web-support)). To make that possible it now resolves through an `exports` map: React Native's Metro picks the native build through the `react-native` condition, and every other consumer (browser bundlers, Node, TypeScript) gets the web build. `react-native` is now an optional peer dependency. Three things can change for an existing project:
+
+- **Deep imports stop resolving.** Paths other than the package root, `react-native-enriched-markdown/jest` and `react-native-enriched-markdown/package.json` are no longer exported. Node, webpack and Vite fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`; Metro warns and falls back.
+- **TypeScript without the `react-native` condition gets the web types.** Projects extending `@react-native/typescript-config` or `expo/tsconfig.base` already set it. A hand-written tsconfig using `moduleResolution: "bundler"` needs it added: otherwise imports still resolve, but the web prop types apply, so native-only props (such as `streamingConfig`) are compile errors, `containerStyle` is typed as CSS, and `PlatformColor` values are rejected. `moduleResolution: "node"` still reads the native types.
+- **Tools that resolve without the `react-native` condition get the web build.** That includes a Jest setup that does not use the React Native preset (the preset sets the condition).
+
+**Migrate:** import only from `react-native-enriched-markdown` (or its `/jest` entry), and make sure a hand-written tsconfig in a React Native project has:
+
+```json
+{
+  "compilerOptions": {
+    "customConditions": ["react-native"]
+  }
+}
+```
+
+### Web math with a strict-ESM bundler needs `registerKaTeX`
+
+On web, the library used to find an installed `katex` with `require`, which never worked in strict-ESM bundlers (Vite, Rollup, esbuild, webpack without extra rules): math silently fell back to raw `$...$` there. Call the new `registerKaTeX` once at startup instead. Metro (Expo web) still finds `katex` on its own, so nothing changes there.
+
+**Migrate:** in your web entry file:
+
+```tsx
+import katex from 'katex';
+import { registerKaTeX } from 'react-native-enriched-markdown';
+
+registerKaTeX(katex);
+```
+
 ### `streamingAnimation` is deprecated in favor of `streaming`, and no longer only animates
 
 `streamingAnimation` still works as an alias of [`streaming`](/react-native/api-reference/enriched-markdown-text#streaming) and logs a warning in development. Like `streaming`, while it is on it holds back trailing blocks that have not finished arriving and repairs half-written inline syntax, as well as fading new text in. Set `streaming` while the text arrives and turn it off when the stream ends: a view that leaves it on renders a finished message with that handling.

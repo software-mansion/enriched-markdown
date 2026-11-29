@@ -46,6 +46,10 @@ and exits successfully. What the native build does when an asset is missing depe
 
 To fix a missing download, re-run the recovery command below.
 
+## Web-only installs
+
+Every asset here is native-only, so the postinstall downloads nothing when it finds **no `react-native`** in the project: not resolvable from the package, not declared by the project you install from, and not declared or installed by any member of its workspace (read from the outermost workspace root above you). Whenever it can't tell (no `INIT_CWD`, an unreadable `package.json`, or workspace patterns it can't list) it downloads. If you add React Native to a web-first project later, run the fallback command below once. Setting `ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1` makes an install always download.
+
 ## Re-running or recovering
 
 If a download didn't complete (offline, behind a firewall, or with scripts disabled), reinstall the
@@ -66,8 +70,9 @@ Then re-run `pod install` (iOS; `npx react-native spm` if your app uses Swift Pa
 rebuild (Android).
 
 To see what the postinstall decided without downloading anything, run it with `--resolve-config` from
-the same directory the install ran from. It prints the workspace members it found and the merged
-`enriched-markdown` block (`{}` means download everything):
+the same directory the install ran from. It prints the workspace members it found, the merged
+`enriched-markdown` block (`{}` means download everything), and `webOnly` (`true` means nothing is
+downloaded at all):
 
 ```sh
 INIT_CWD=$PWD node node_modules/react-native-enriched-markdown/postinstall.mjs --resolve-config

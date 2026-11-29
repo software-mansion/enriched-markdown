@@ -12,12 +12,38 @@ export interface KaTeXInstance {
 
 // `undefined` until the first lookup; `null` when KaTeX is not installed.
 let katexInstance: KaTeXInstance | null | undefined;
+const katexListeners = new Set<() => void>();
+
+/** Notifies `listener` when `registerKaTeX` changes the instance. */
+export function subscribeKaTeX(listener: () => void): () => void {
+  katexListeners.add(listener);
+  return () => {
+    katexListeners.delete(listener);
+  };
+}
+
+/**
+ * Hands the library a KaTeX instance for web math rendering.
+ *
+ * Needed with strict-ESM bundlers (Vite, Rollup, esbuild, webpack on ESM),
+ * where the automatic `require('katex')` lookup is unavailable. Call it once,
+ * ideally at app startup: `registerKaTeX(katex)`. Components already on screen
+ * re-render with it. Metro and CommonJS bundlers find an installed `katex` on
+ * their own.
+ */
+export function registerKaTeX(katex: KaTeXInstance): void {
+  if (katexInstance === katex) return;
+  katexInstance = katex;
+  katexListeners.forEach((listener) => listener());
+}
 
 /** Lazily loads KaTeX. Returns null if not installed. */
 export function loadKaTeX(): KaTeXInstance | null {
   if (katexInstance === undefined) {
     katexInstance = null;
     try {
+      // `require` does not exist in strict ESM, so this throws there and
+      // `registerKaTeX` is the way in.
       const mod = require('katex');
       const candidate = (mod?.default ?? mod) as KaTeXInstance | null;
       if (typeof candidate?.renderToString === 'function') {

@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 
 const PKG_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const LOG = '[react-native-enriched-markdown]';
@@ -49,14 +50,18 @@ function configOf(pkg) {
   return config && typeof config === 'object' && !Array.isArray(config) ? config : null;
 }
 
-/** True for any `*ependencies` map (dependencies, devDependencies, peerDependencies, ...). */
-function dependsOnPackage(pkg) {
+/** True when any `*ependencies` map (dependencies, devDependencies, peerDependencies, ...) lists `name`. */
+function declaresDependency(pkg, name) {
   return Object.entries(pkg ?? {}).some(
     ([field, value]) =>
       /[dD]ependencies$/.test(field) &&
       value && typeof value === 'object' && !Array.isArray(value) &&
-      Object.hasOwn(value, PACKAGE_NAME)
+      Object.hasOwn(value, name)
   );
+}
+
+function dependsOnPackage(pkg) {
+  return declaresDependency(pkg, PACKAGE_NAME);
 }
 
 function subdirs(dir) {
@@ -121,12 +126,21 @@ function readPnpmWorkspacePatterns(root) {
   }
   const patterns = [];
   let inPackages = false;
+  let flowText = null;
   for (const line of text.split(/\r?\n/)) {
+    if (flowText !== null) {
+      // Inside a flow sequence spread over several lines: `packages: [` ... `]`.
+      flowText += ' ' + line.replace(/\s+#.*$/, '');
+      if (flowText.includes(']')) break;
+      continue;
+    }
     const key = line.match(/^packages\s*:(.*)$/);
     if (key) {
-      const flow = yamlScalar(key[1]).match(/^\[(.*)\]$/);
-      if (flow) {
-        return flow[1].split(',').map(yamlScalar).filter(Boolean);
+      const value = yamlScalar(key[1]);
+      if (value.startsWith('[')) {
+        flowText = value;
+        if (value.includes(']')) break;
+        continue;
       }
       inPackages = true;
       continue;
@@ -140,6 +154,10 @@ function readPnpmWorkspacePatterns(root) {
     } else if (/^\S/.test(line)) {
       break;
     }
+  }
+  if (flowText !== null) {
+    const inner = flowText.match(/^\[(.*?)\]?\s*$/s)?.[1] ?? '';
+    return inner.replace(/\].*$/, '').split(',').map(yamlScalar).filter(Boolean);
   }
   return patterns;
 }
@@ -191,120 +209,192 @@ function resolveConsumerConfig(initCwd) {
   return merged;
 }
 
+function declaresWorkspaces(dir) {
+  return (
+    Boolean(readJson(path.join(dir, 'package.json'))?.workspaces) ||
+    fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))
+  );
+}
+
+/**
+ * The workspace root containing `dir`: the outermost ancestor (or `dir` itself)
+ * that declares workspaces, else `dir`. An install run from inside a member
+ * (`npm install` in apps/web) still has to see its sibling apps, and a member
+ * that declares workspaces of its own (nested worktrees) must not hide them.
+ */
+function findWorkspaceRoot(dir) {
+  let root = dir;
+  for (let current = dir; ; ) {
+    if (declaresWorkspaces(current)) root = current;
+    const parent = path.dirname(current);
+    if (parent === current) return root;
+    current = parent;
+  }
+}
+
+/**
+ * True only on positive evidence of a web-only install (Vite, Next, ...): no
+ * `react-native` resolvable from, or declared by, this package, the directory
+ * the install ran from, its workspace root, or any member of that workspace.
+ * Every asset this script fetches is native-only, so such an install needs
+ * none of them. When in doubt it answers false and the downloads run - no
+ * INIT_CWD means the project can't be inspected - because a skipped download
+ * is far cheaper to recover from than a silently missing feature.
+ * ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1 forces the downloads.
+ */
+function isWebOnlyInstall(initCwd) {
+  if (process.env.ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS === '1') return false;
+  // Without a readable project manifest there is nothing to judge by.
+  if (!initCwd || !readJson(path.join(initCwd, 'package.json'))) return false;
+  const root = findWorkspaceRoot(initCwd);
+  const members = listWorkspaceDirs(root);
+  // A workspace whose members could not be listed (a pattern this parser does
+  // not understand) might hide a React Native app.
+  if (declaresWorkspaces(root) && members.length === 0) return false;
+  const dirs = [...new Set([PKG_ROOT, process.cwd(), initCwd, root, ...members])];
+  return !dirs.some((dir) => {
+    const pkg = readJson(path.join(dir, 'package.json'));
+    // Plain folders matched by a broad pattern (`packages/**`) are not projects.
+    if (!pkg && dir !== PKG_ROOT) return false;
+    // This package lists react-native as a peer; only consumers count.
+    if (pkg?.name !== PACKAGE_NAME && declaresDependency(pkg, 'react-native')) {
+      return true;
+    }
+    try {
+      createRequire(path.join(dir, 'package.json')).resolve('react-native/package.json');
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 // `--resolve-config` prints the lookup result and exits, for tests and debugging.
+// It sets no exit code by calling process.exit: that can cut piped output short.
 if (process.argv.includes('--resolve-config')) {
   const initCwd = process.env.INIT_CWD;
   console.log(JSON.stringify({
     workspaceDirs: initCwd ? listWorkspaceDirs(initCwd) : [],
     config: resolveConsumerConfig(initCwd),
+    webOnly: isWebOnlyInstall(initCwd),
   }));
-  process.exit(0);
+} else {
+  runPostinstall();
 }
 
-const grammarManifest = path.join(PKG_ROOT, 'cpp/highlight/grammar-versions.json');
-if (!fs.existsSync(grammarManifest)) {
-  console.log(`${LOG} grammar-versions.json not found; skipping postinstall.`);
-  console.log(`${LOG} This is expected in monorepo development (use \`yarn prepare\`).`);
-  process.exit(0);
-}
+function runPostinstall() {
 
-// Consumer opt-out. The consumer declares which heavy native assets to skip
-// downloading via an `enriched-markdown` block in package.json:
-//
-//   { "enriched-markdown": { "enableCodeHighlight": false, "enableMath": false } }
-//
-// Both features default to enabled (opt-out, not opt-in). The block is read from
-// INIT_CWD (where the install ran) and, in a monorepo whose root has no block, from
-// the workspace members that depend on this package -- see the lookup above.
-// Any resolution failure falls back to downloading everything: a skipped download
-// is far cheaper to recover from than a silently missing feature.
-//
-// The native build reads the *app* package.json directly (via the podspec's
-// installation root / gradle's build root -- see the podspecs and android/build.gradle),
-// which is a separate per-app decision. It reconciles that flag with asset presence on
-// disk: an explicit opt-in with the asset missing fails loud, a default-on with it
-// missing degrades to a clean build.
-const consumerConfig = resolveConsumerConfig(process.env.INIT_CWD);
+  const grammarManifest = path.join(PKG_ROOT, 'cpp/highlight/grammar-versions.json');
+  if (!fs.existsSync(grammarManifest)) {
+    console.log(`${LOG} grammar-versions.json not found; skipping postinstall.`);
+    console.log(`${LOG} This is expected in monorepo development (use \`yarn prepare\`).`);
+    process.exit(0);
+  }
 
-// This script only decides what to DOWNLOAD into node_modules. The native build
-// (podspec + build.gradle) reads the app package.json directly to decide what to
-// compile/link, so nothing is written here for it to consume. The `codeHighlightLanguages`
-// subset is a build-time concern (a language subset is selected from the full downloaded
-// grammar set), so it is intentionally not read here. ENV vars are a deprecated fallback,
-// honored only when package.json has no explicit value.
-let enableCodeHighlight = consumerConfig.enableCodeHighlight;
-let enableMath = consumerConfig.enableMath;
+  if (isWebOnlyInstall(process.env.INIT_CWD)) {
+    console.log(`${LOG} no react-native found; skipping native asset downloads (web-only install).`);
+    console.log(`${LOG} If this project builds for iOS or Android, run: node node_modules/${PACKAGE_NAME}/postinstall.mjs`);
+    process.exit(0);
+  }
 
-if (enableCodeHighlight === undefined && process.env.ENRICHED_MARKDOWN_ENABLE_CODE_HIGHLIGHT) {
-  console.warn(`${LOG} DEPRECATED: ENRICHED_MARKDOWN_ENABLE_CODE_HIGHLIGHT env var will be removed in a future version. Configure via "enriched-markdown".enableCodeHighlight in your package.json instead.`);
-  enableCodeHighlight = process.env.ENRICHED_MARKDOWN_ENABLE_CODE_HIGHLIGHT !== '0';
-}
-if (enableMath === undefined && process.env.ENRICHED_MARKDOWN_ENABLE_MATH) {
-  console.warn(`${LOG} DEPRECATED: ENRICHED_MARKDOWN_ENABLE_MATH env var will be removed in a future version. Configure via "enriched-markdown".enableMath in your package.json instead.`);
-  enableMath = process.env.ENRICHED_MARKDOWN_ENABLE_MATH !== '0';
-}
+  // Consumer opt-out. The consumer declares which heavy native assets to skip
+  // downloading via an `enriched-markdown` block in package.json:
+  //
+  //   { "enriched-markdown": { "enableCodeHighlight": false, "enableMath": false } }
+  //
+  // Both features default to enabled (opt-out, not opt-in). The block is read from
+  // INIT_CWD (where the install ran) and, in a monorepo whose root has no block, from
+  // the workspace members that depend on this package -- see the lookup above.
+  // Any resolution failure falls back to downloading everything: a skipped download
+  // is far cheaper to recover from than a silently missing feature.
+  //
+  // The native build reads the *app* package.json directly (via the podspec's
+  // installation root / gradle's build root -- see the podspecs and android/build.gradle),
+  // which is a separate per-app decision. It reconciles that flag with asset presence on
+  // disk: an explicit opt-in with the asset missing fails loud, a default-on with it
+  // missing degrades to a clean build.
+  const consumerConfig = resolveConsumerConfig(process.env.INIT_CWD);
 
-enableCodeHighlight = enableCodeHighlight !== false;
-enableMath = enableMath !== false;
+  // This script only decides what to DOWNLOAD into node_modules. The native build
+  // (podspec + build.gradle) reads the app package.json directly to decide what to
+  // compile/link, so nothing is written here for it to consume. The `codeHighlightLanguages`
+  // subset is a build-time concern (a language subset is selected from the full downloaded
+  // grammar set), so it is intentionally not read here. ENV vars are a deprecated fallback,
+  // honored only when package.json has no explicit value.
+  let enableCodeHighlight = consumerConfig.enableCodeHighlight;
+  let enableMath = consumerConfig.enableMath;
 
-if (!enableCodeHighlight && !enableMath) {
-  console.log(`${LOG} both code highlighting and math are disabled via package.json ("enriched-markdown"); skipping postinstall.`);
-  process.exit(0);
-}
+  if (enableCodeHighlight === undefined && process.env.ENRICHED_MARKDOWN_ENABLE_CODE_HIGHLIGHT) {
+    console.warn(`${LOG} DEPRECATED: ENRICHED_MARKDOWN_ENABLE_CODE_HIGHLIGHT env var will be removed in a future version. Configure via "enriched-markdown".enableCodeHighlight in your package.json instead.`);
+    enableCodeHighlight = process.env.ENRICHED_MARKDOWN_ENABLE_CODE_HIGHLIGHT !== '0';
+  }
+  if (enableMath === undefined && process.env.ENRICHED_MARKDOWN_ENABLE_MATH) {
+    console.warn(`${LOG} DEPRECATED: ENRICHED_MARKDOWN_ENABLE_MATH env var will be removed in a future version. Configure via "enriched-markdown".enableMath in your package.json instead.`);
+    enableMath = process.env.ENRICHED_MARKDOWN_ENABLE_MATH !== '0';
+  }
 
-console.log(`${LOG} restoring vendored native assets ...`);
+  enableCodeHighlight = enableCodeHighlight !== false;
+  enableMath = enableMath !== false;
 
-const vendorGrammars = path.join(PKG_ROOT, 'vendor-grammars.mjs');
-const vendorRatex = path.join(PKG_ROOT, 'vendor-ratex.mjs');
-const vendorDir = path.join(PKG_ROOT, 'cpp/highlight/vendor');
-const ratexManifest = path.join(PKG_ROOT, 'ratex-version.json');
-const iosVendor = path.join(PKG_ROOT, 'ios/vendor');
+  if (!enableCodeHighlight && !enableMath) {
+    console.log(`${LOG} both code highlighting and math are disabled via package.json ("enriched-markdown"); skipping postinstall.`);
+    process.exit(0);
+  }
 
-let failed = false;
+  console.log(`${LOG} restoring vendored native assets ...`);
 
-// Tree-sitter runtime + grammar C sources
-if (enableCodeHighlight) {
-  const r1 = spawnSync(process.execPath, [
-    vendorGrammars,
-    '--from-npm',
-    '--vendor-dir', vendorDir,
-    '--manifest', grammarManifest,
-  ], { stdio: 'inherit' });
-  if (r1.status !== 0) {
-    console.warn(`${LOG} WARNING: vendor-grammars failed. Code highlighting may not work.`);
+  const vendorGrammars = path.join(PKG_ROOT, 'vendor-grammars.mjs');
+  const vendorRatex = path.join(PKG_ROOT, 'vendor-ratex.mjs');
+  const vendorDir = path.join(PKG_ROOT, 'cpp/highlight/vendor');
+  const ratexManifest = path.join(PKG_ROOT, 'ratex-version.json');
+  const iosVendor = path.join(PKG_ROOT, 'ios/vendor');
+
+  let failed = false;
+
+  // Tree-sitter runtime + grammar C sources
+  if (enableCodeHighlight) {
+    const r1 = spawnSync(process.execPath, [
+      vendorGrammars,
+      '--from-npm',
+      '--vendor-dir', vendorDir,
+      '--manifest', grammarManifest,
+    ], { stdio: 'inherit' });
+    if (r1.status !== 0) {
+      console.warn(`${LOG} WARNING: vendor-grammars failed. Code highlighting may not work.`);
+      failed = true;
+    }
+  } else {
+    console.log(`${LOG} code highlighting disabled via package.json ("enriched-markdown".enableCodeHighlight = false); skipping tree-sitter grammars.`);
+  }
+
+  // RaTeX XCFramework + Swift sources + fonts (iOS math)
+  if (!enableMath) {
+    console.log(`${LOG} math disabled via package.json ("enriched-markdown".enableMath = false); skipping RaTeX.`);
+  } else if (fs.existsSync(ratexManifest) && fs.existsSync(vendorRatex)) {
+    const r2 = spawnSync(process.execPath, [
+      vendorRatex,
+      '--manifest', ratexManifest,
+      '--output', iosVendor,
+    ], { stdio: 'inherit' });
+    if (r2.status !== 0) {
+      console.warn(`${LOG} WARNING: vendor-ratex failed. iOS math rendering may not work.`);
+      failed = true;
+    }
+  } else {
+    // Math is on (explicitly or by default) but the vendor script or its manifest is
+    // absent, so nothing was downloaded. Never fall through silently -- the iOS build
+    // would otherwise just quietly ship without math. Warn like any other failure.
+    console.warn(`${LOG} WARNING: math is enabled but the RaTeX vendor script or manifest is missing ` +
+      `(${vendorRatex}, ${ratexManifest}); iOS math rendering will be unavailable.`);
     failed = true;
   }
-} else {
-  console.log(`${LOG} code highlighting disabled via package.json ("enriched-markdown".enableCodeHighlight = false); skipping tree-sitter grammars.`);
-}
 
-// RaTeX XCFramework + Swift sources + fonts (iOS math)
-if (!enableMath) {
-  console.log(`${LOG} math disabled via package.json ("enriched-markdown".enableMath = false); skipping RaTeX.`);
-} else if (fs.existsSync(ratexManifest) && fs.existsSync(vendorRatex)) {
-  const r2 = spawnSync(process.execPath, [
-    vendorRatex,
-    '--manifest', ratexManifest,
-    '--output', iosVendor,
-  ], { stdio: 'inherit' });
-  if (r2.status !== 0) {
-    console.warn(`${LOG} WARNING: vendor-ratex failed. iOS math rendering may not work.`);
-    failed = true;
+  if (failed) {
+    console.warn(
+      `${LOG} Some downloads failed. Ensure network access to registry.npmjs.org and github.com, ` +
+      `then re-run: node node_modules/react-native-enriched-markdown/postinstall.mjs`
+    );
   }
-} else {
-  // Math is on (explicitly or by default) but the vendor script or its manifest is
-  // absent, so nothing was downloaded. Never fall through silently -- the iOS build
-  // would otherwise just quietly ship without math. Warn like any other failure.
-  console.warn(`${LOG} WARNING: math is enabled but the RaTeX vendor script or manifest is missing ` +
-    `(${vendorRatex}, ${ratexManifest}); iOS math rendering will be unavailable.`);
-  failed = true;
-}
 
-if (failed) {
-  console.warn(
-    `${LOG} Some downloads failed. Ensure network access to registry.npmjs.org and github.com, ` +
-    `then re-run: node node_modules/react-native-enriched-markdown/postinstall.mjs`
-  );
+  console.log(`${LOG} postinstall complete.`);
 }
-
-console.log(`${LOG} postinstall complete.`);

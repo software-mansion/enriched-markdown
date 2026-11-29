@@ -124,4 +124,30 @@ describe('once the WASM has loaded', () => {
     // A long title must not squeeze the icon.
     expect(container.querySelector('svg')!.style.flexShrink).toBe('0');
   });
+
+  // Last: registering KaTeX is module state that later tests would see.
+  it('re-renders mounted math when KaTeX is registered after mount', () => {
+    const { registerKaTeX } = require('../katex') as typeof import('../katex');
+
+    act(() =>
+      root.render(
+        <EnrichedMarkdownText
+          markdown="Area: $x^2$"
+          md4cFlags={{ latexMath: true }}
+        />
+      )
+    );
+    // katex is not installed here, so the source shows as text.
+    expect(container.querySelector('.fake-katex')).toBeNull();
+    expect(container.textContent).toContain('x^2');
+
+    act(() =>
+      registerKaTeX({
+        renderToString: (expression) =>
+          `<span class="fake-katex">${expression}</span>`,
+      })
+    );
+
+    expect(container.querySelector('.fake-katex')?.textContent).toBe('x^2');
+  });
 });

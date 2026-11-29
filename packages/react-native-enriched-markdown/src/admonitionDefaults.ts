@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { normalizeColor } from './styleUtils';
+import type { ColorNormalizer } from './styleUtils';
 import type { AdmonitionsStyle } from './types/MarkdownStyle';
 import type {
   AdmonitionTitles,
@@ -55,15 +55,16 @@ export type ResolvedAdmonitions = Record<
 // linkVariants resolution: `color` falls back to the type default, and an empty
 // or omitted `backgroundColor` resolves to transparent (drawn as no fill).
 export function resolveAdmonitionColors(
-  user: AdmonitionsStyle | undefined
+  user: AdmonitionsStyle | undefined,
+  normalizeColor: ColorNormalizer
 ): ResolvedAdmonitions {
-  const transparent = normalizeColor('transparent')! as string;
+  const transparent = normalizeColor('transparent') as string;
   const result = {} as ResolvedAdmonitions;
   for (const type of ADMONITION_TYPES) {
     const override = user?.[type];
     result[type] = {
       color: ((override?.color ? normalizeColor(override.color) : undefined) ??
-        normalizeColor(ADMONITION_COLOR_DEFAULTS[type])!) as string,
+        normalizeColor(ADMONITION_COLOR_DEFAULTS[type])) as string,
       backgroundColor: (override?.backgroundColor
         ? (normalizeColor(override.backgroundColor) ?? transparent)
         : transparent) as string,

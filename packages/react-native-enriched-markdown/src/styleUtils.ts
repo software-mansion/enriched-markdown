@@ -1,30 +1,18 @@
-import { Platform, processColor, type ColorValue } from 'react-native';
 import type { MarkdownStyle } from './types/MarkdownStyle';
-import { isDev } from './utils/isDev';
 
-export const normalizeColor = (
-  color: string | undefined
-): ColorValue | undefined => {
-  if (!color) return undefined;
-  if (Platform.OS === 'web') return color;
-  const processed = processColor(color);
-  if (processed === null || processed === undefined) {
-    if (isDev) {
-      console.warn(
-        `[MarkdownStyle] Ignoring invalid color value "${color}"; falling back to the default.`
-      );
-    }
-    return undefined;
-  }
-  // What native color props take. Typed as `ColorValue` for callers; some
-  // `react-native` type versions (react-native-web's among them) keep the
-  // processed number out of that union.
-  return processed as ColorValue;
-};
+// No `react-native` import here: the web build shares this file. Native color
+// processing lives in `normalizeColor.ts` and is passed in by the native callers.
+
+/** Turns a user color string into the value the renderer takes; undefined when invalid. */
+export type ColorNormalizer = (color: string | undefined) => unknown;
+
+/** Web colors are CSS strings, used as written. */
+export const passthroughColor: ColorNormalizer = (color) => color || undefined;
 
 export function mergeSubStyle<T extends Record<string, unknown>>(
   defaultStyle: T,
-  userStyle?: Partial<T>
+  userStyle: Partial<T> | undefined,
+  normalizeColor: ColorNormalizer
 ): T {
   if (!userStyle) return defaultStyle;
   const result: Record<string, unknown> = { ...defaultStyle, ...userStyle };

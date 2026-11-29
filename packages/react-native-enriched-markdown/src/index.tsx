@@ -15,7 +15,10 @@ export type {
   LinkContextMenuItem,
   LinkRecognition,
 } from './types/MarkdownTextProps';
-export { default as EnrichedMarkdownText } from './native/EnrichedMarkdownText';
+export {
+  default as EnrichedMarkdownText,
+  default,
+} from './native/EnrichedMarkdownText';
 export type {
   EnrichedMarkdownTextProps,
   StreamingConfig,
@@ -61,7 +64,14 @@ export {
   resolveAccessibilityLabels,
 } from './accessibilityLabelDefaults';
 export { createMarkdownStream } from './markdownStream';
+export { registerKaTeX } from './native/registerKaTeX';
+export type { KaTeXInstance } from './web/katex';
 export type { MarkdownStream } from './markdownStream';
+export type {
+  MeasureCallback,
+  MeasureInWindowCallback,
+  MeasureLayoutCallback,
+} from './types/MarkdownTextInputInstance';
 export type {
   AdmonitionTitles,
   AdmonitionType,
