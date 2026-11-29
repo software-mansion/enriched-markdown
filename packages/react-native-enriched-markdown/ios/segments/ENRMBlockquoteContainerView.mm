@@ -5,6 +5,7 @@
 #import "ENRMDroppableContent.h"
 #import "ENRMFeatureFlags.h"
 #import "ENRMLinkContextMenus.h"
+#import "ENRMLinkPillText.h"
 #import "ENRMListContainerView.h"
 #import "ENRMNestedSegmentViewRegistry.h"
 #import "ENRMSegmentHeightMeasurer.h"
@@ -357,8 +358,10 @@ static BOOL ENRMBlockquoteIsRTL(MarkdownASTNode *node, ENRMWritingDirectionMode 
   // Skip while text is selected so the tap only clears the selection.
   if (self.onTextPress && !hadSelection) {
     NSUInteger index = textPressIndexAtTapLocation(textView, recognizer);
-    if (index != NSNotFound)
-      self.onTextPress(index, ENRMGetAttributedText(textView).string);
+    if (index != NSNotFound) {
+      NSString *text = ENRMStringByExpandingLinkPillsAtIndex(ENRMGetAttributedText(textView), &index);
+      self.onTextPress(index, text);
+    }
   }
 }
 

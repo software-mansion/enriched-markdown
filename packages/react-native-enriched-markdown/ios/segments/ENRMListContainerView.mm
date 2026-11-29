@@ -2,6 +2,7 @@
 #import "ENRMBlockquoteContainerView.h"
 #import "ENRMCodeBlockContainerView.h"
 #import "ENRMFeatureFlags.h"
+#import "ENRMLinkPillText.h"
 #if ENRICHED_MARKDOWN_MATH
 #import "ENRMMathContainerView.h"
 #endif
@@ -461,8 +462,10 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
   }
   if (!hadSelection && self.onTextPress) {
     NSUInteger index = textPressIndexAtTapLocation(textView, tap);
-    if (index != NSNotFound)
-      self.onTextPress(index, ENRMGetAttributedText(textView).string);
+    if (index != NSNotFound) {
+      NSString *text = ENRMStringByExpandingLinkPillsAtIndex(ENRMGetAttributedText(textView), &index);
+      self.onTextPress(index, text);
+    }
   }
 }
 - (void)setOuterDirection:(NSWritingDirection)outerDirection

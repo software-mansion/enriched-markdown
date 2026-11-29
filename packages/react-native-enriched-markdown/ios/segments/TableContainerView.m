@@ -3,6 +3,7 @@
 #import "ENRMAccessibilityLabels.h"
 #import "ENRMHorizontalScrollView.h"
 #import "ENRMImageAttachment.h"
+#import "ENRMLinkIconAttachment.h"
 #import "ENRMLinkPillAttachment.h"
 #import "HTMLGenerator.h"
 #import "LinkTapUtils.h"
@@ -154,6 +155,9 @@ static void ENRMTableWireImageRedraw(NSArray<NSArray<TableCellData *> *> *rows, 
 #if !TARGET_OS_OSX
                       if ([value isKindOfClass:[ENRMLinkPillAttachment class]]) {
                         ((ENRMLinkPillAttachment *)value).onIconLoaded = redraw;
+                      }
+                      if ([value isKindOfClass:[ENRMLinkIconAttachment class]]) {
+                        ((ENRMLinkIconAttachment *)value).onIconLoaded = redraw;
                       }
 #endif
                     }];
@@ -540,6 +544,15 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   ENRMTableComputeLayout(rows, colCount, config, config.tableBorderWidth, NULL, NULL, NULL, &totalHeight);
   return totalHeight;
 }
+
+#if !TARGET_OS_OSX
+- (BOOL)hasPressableItemAtPoint:(CGPoint)point includeImages:(BOOL)includeImages
+{
+  ENRMTableIOSGridView *gridView = (ENRMTableIOSGridView *)_gridContainer;
+  ENRMTableIOSItemHit *hit = [gridView itemAtPoint:[self convertPoint:point toView:gridView]];
+  return hit != nil && (hit.kind == ENRMTableIOSItemKindLink || includeImages);
+}
+#endif
 
 - (void)renderGrid
 {
