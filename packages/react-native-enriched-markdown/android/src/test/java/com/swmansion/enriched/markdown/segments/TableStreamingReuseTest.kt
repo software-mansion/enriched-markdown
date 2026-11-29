@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.segments
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
+import android.graphics.Bitmap
 import android.provider.Settings
 import android.text.NoCopySpan
 import android.text.Spanned
@@ -10,15 +11,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
 import com.swmansion.enriched.markdown.spans.SpoilerSpan
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
+import com.swmansion.enriched.markdown.test.TestAstFactory.image
 import com.swmansion.enriched.markdown.test.TestAstFactory.link
 import com.swmansion.enriched.markdown.test.TestAstFactory.spoiler
 import com.swmansion.enriched.markdown.test.TestAstFactory.text
+import com.swmansion.enriched.markdown.utils.text.ImageDownloader
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -244,6 +248,26 @@ class TableStreamingReuseTest {
   }
 
   @Test
+  fun aCellReplacedPartWayEndsItsFadeWithItsOwnRowWhenANewerRowIsFading() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
+    // Row b fades in over 200 ms; 100 ms in, row c starts its own fade (the clock only, as above).
+    view.animateNewRows(previousRowCount = 2, durationMs = 200)
+    ShadowSystemClock.advanceBy(Duration.ofMillis(100))
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2"), listOf("c", "3")))
+    view.animateNewRows(previousRowCount = 3, durationMs = 200)
+    ShadowSystemClock.advanceBy(Duration.ofMillis(50))
+
+    // A cell of row b is replaced 150 ms into its fade, and a cell of row c 50 ms into its own.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "23"), listOf("c", "34")))
+    val cells = cellBackgrounds(view)
+
+    assertEquals(50.0, cells[5].animate().duration.toDouble(), 5.0)
+    assertEquals(150.0, cells[7].animate().duration.toDouble(), 5.0)
+  }
+
+  @Test
   fun cellsKeptWhenAnAttachedTableIsRebuiltFinishTheirRowFade() {
     val view = attachedTableView()
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
@@ -282,17 +306,45 @@ class TableStreamingReuseTest {
     assertEquals(textLayouts(fresh), textLayouts(streamed))
   }
 
+  @Test
+  fun aRowResizedByItsImageLoadingKeepsItsNewHeightOnTheNextApply() {
+    var finishLoading: (Bitmap?) -> Unit = {}
+    val realLoader = ImageDownloader.remoteLoader
+    ImageDownloader.remoteLoader = { _, _, _, onLoaded -> finishLoading = onLoaded }
+    try {
+      val chunk = table(listOf("Name", "Picture"), listOf("a", IMAGE))
+      val view = attachedTableView(imageStyle())
+      view.applyTableNode(chunk)
+      layOut(view)
+      val beforeLoad = layout(view)
+
+      // Until it loads, the image holds its maximum height. A wide picture arrives: the image fits its
+      // height to it, and the table measures its cells again.
+      finishLoading(Bitmap.createBitmap(200, 20, Bitmap.Config.ARGB_8888))
+      layOut(view)
+      val loaded = layout(view)
+      assertNotEquals("the image's row shrinks when it loads", beforeLoad, loaded)
+
+      // The next chunk leaves the table as it was: its cells keep the sizes measured since the load.
+      view.applyTableNode(chunk)
+      layOut(view)
+      assertEquals(loaded, layout(view))
+    } finally {
+      ImageDownloader.remoteLoader = realLoader
+    }
+  }
+
   private fun tableView() = TableContainerView(context, style())
 
   // A table in an activity's window, laid out by its own passes like one on screen.
-  private fun attachedTableView(): TableContainerView {
+  private fun attachedTableView(style: StyleConfig = style()): TableContainerView {
     val activity =
       Robolectric
         .buildActivity(Activity::class.java)
         .setup()
         .visible()
         .get()
-    val view = TableContainerView(activity, style())
+    val view = TableContainerView(activity, style)
     activity.setContentView(
       FrameLayout(activity).apply {
         addView(view, FrameLayout.LayoutParams(SCREEN_WIDTH, FrameLayout.LayoutParams.WRAP_CONTENT))
@@ -317,6 +369,17 @@ class TableStreamingReuseTest {
   // The full style map JS sends, tables included.
   private fun style() = StyleConfig(MarkdownRenderTestSupport.exportStyleMap(), context, false, 0f)
 
+  // Images up to 100 px tall, fitted to the loaded picture.
+  private fun imageStyle(): StyleConfig {
+    val map = MarkdownRenderTestSupport.exportStyleMap()
+    (map.getMap("image") as JavaOnlyMap).apply {
+      putDouble("height", 40.0)
+      putDouble("maxHeight", 100.0)
+      putString("resizeMode", "contain")
+    }
+    return StyleConfig(map, context, false, 0f)
+  }
+
   private fun table(
     header: List<String>,
     vararg rows: List<String>,
@@ -333,6 +396,7 @@ class TableStreamingReuseTest {
           when (content) {
             LINKED -> link("https://example.com", text("docs"))
             SPOILER -> spoiler(text("secret"))
+            IMAGE -> image("https://example.com/picture.png")
             else -> text(content)
           },
         ),
@@ -397,6 +461,7 @@ class TableStreamingReuseTest {
   private companion object {
     const val LINKED = "<link>"
     const val SPOILER = "<spoiler>"
+    const val IMAGE = "<image>"
     const val LONG = "a much longer name than before"
     const val SCREEN_WIDTH = 360
   }

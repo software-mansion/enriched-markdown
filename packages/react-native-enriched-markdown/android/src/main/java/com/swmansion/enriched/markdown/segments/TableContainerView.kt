@@ -101,7 +101,8 @@ class TableContainerView(
     if (rowCount <= previousRowCount) return
     // The animator stretches the fade below by the system's animator duration scale, so it ends then.
     rowFadeScale = animatorDurationScale(context)
-    rowFadeEndMs = AnimationUtils.currentAnimationTimeMillis() + (durationMs * rowFadeScale).toLong()
+    val endMs = AnimationUtils.currentAnimationTimeMillis() + (durationMs * rowFadeScale).toLong()
+    for (row in previousRowCount until rowCount) rowFadeEndsMs[row] = endMs
     // By row, not child index: the rows' accessibility overlays come first among the grid's children.
     for (cell in placedCells) {
       if (cell.row < previousRowCount) continue
@@ -115,6 +116,7 @@ class TableContainerView(
   }
 
   fun finishRowFade() {
+    rowFadeEndsMs.clear()
     for (cell in placedCells) {
       cell.view.animate().cancel()
       cell.view.alpha = 1f
@@ -148,9 +150,9 @@ class TableContainerView(
     val isHeader: Boolean,
   )
 
-  // When [animateNewRows]'s last fade ends: a cell replaced part way through finishes with it. One time
-  // for the table: a cell of an older row still fading finishes with the newest row's fade.
-  private var rowFadeEndMs = 0L
+  // When each row's fade from [animateNewRows] ends, by row index: a cell replaced part way through
+  // finishes with its own row, not with a newer row that started fading after it.
+  private val rowFadeEndsMs = HashMap<Int, Long>()
   private var rowFadeScale = 1f
 
   // The rows' accessibility overlays, as wide as the table: the scroll view sizes the grid to them.
@@ -415,7 +417,7 @@ class TableContainerView(
               importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
               // A cell whose text grew while its row fades in fades with its neighbours.
               val previousAlpha = previous?.view?.alpha ?: 1f
-              if (previousAlpha < 1f) continueRowFade(this, previousAlpha)
+              if (previousAlpha < 1f) continueRowFade(this, previousAlpha, rowIndex)
             }
           }
 
@@ -459,8 +461,10 @@ class TableContainerView(
   private fun continueRowFade(
     view: View,
     alpha: Float,
+    row: Int,
   ) {
-    val remainingMs = (rowFadeEndMs - AnimationUtils.currentAnimationTimeMillis()).coerceAtLeast(0)
+    val now = AnimationUtils.currentAnimationTimeMillis()
+    val remainingMs = ((rowFadeEndsMs[row] ?: now) - now).coerceAtLeast(0)
     view.alpha = alpha
     view
       .animate()
