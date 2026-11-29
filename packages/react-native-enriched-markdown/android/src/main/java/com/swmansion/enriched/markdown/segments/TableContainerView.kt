@@ -344,30 +344,56 @@ class TableContainerView(
         if (isNotEmpty()) {
           if (isHeader) setSpan(HeaderTypefaceSpan(styleConfig.tableHeaderTypeface ?: Typeface.DEFAULT_BOLD), 0, length, 33)
           if (alignment != Layout.Alignment.ALIGN_NORMAL) setSpan(AlignmentSpan.Standard(alignment), 0, length, 33)
-          if (replaceEmojiWithEmojiCompat(this) == EmojiCompat.LOAD_STATE_LOADING) awaitEmojiCompat()
+          if (isEmojiCompatPending(replaceEmojiWithEmojiCompat(this))) awaitEmojiCompat()
         }
       }
   }
 
-  // EmojiCompat, still loading when a cell was built, is awaited once: its glyphs then replace the cells'
-  // emoji, as an AppCompatTextView would do on its own.
+  // EmojiCompat, not loaded yet when a cell was built, is awaited: its glyphs then replace the cells' emoji,
+  // as an AppCompatTextView would do on its own. The table waits while it is attached; detached, it drops
+  // its callback, and picks the wait back up when attached again.
+  private var awaitingEmojiCompat = false
   private var emojiCompatCallback: EmojiCompat.InitCallback? = null
 
   private fun awaitEmojiCompat() {
-    if (emojiCompatCallback != null) return
-    val callback =
-      object : EmojiCompat.InitCallback() {
-        override fun onInitialized() {
-          emojiCompatCallback = null
-          showEmojiCompatGlyphs()
-        }
+    awaitingEmojiCompat = true
+    if (isAttachedToWindow) resumeEmojiCompatWait()
+  }
 
-        override fun onFailed(throwable: Throwable?) {
-          emojiCompatCallback = null
-        }
+  private fun resumeEmojiCompatWait() {
+    if (!awaitingEmojiCompat || emojiCompatCallback != null) return
+    val state = if (EmojiCompat.isConfigured()) EmojiCompat.get().loadState else EmojiCompat.LOAD_STATE_FAILED
+    when {
+      state == EmojiCompat.LOAD_STATE_SUCCEEDED -> {
+        // It finished while the table was detached.
+        awaitingEmojiCompat = false
+        showEmojiCompatGlyphs()
       }
-    emojiCompatCallback = callback
-    EmojiCompat.get().registerInitCallback(callback)
+
+      !isEmojiCompatPending(state) -> {
+        awaitingEmojiCompat = false
+      }
+
+      else -> {
+        val callback =
+          object : EmojiCompat.InitCallback() {
+            override fun onInitialized() {
+              if (emojiCompatCallback !== this) return
+              emojiCompatCallback = null
+              awaitingEmojiCompat = false
+              showEmojiCompatGlyphs()
+            }
+
+            override fun onFailed(throwable: Throwable?) {
+              if (emojiCompatCallback !== this) return
+              emojiCompatCallback = null
+              awaitingEmojiCompat = false
+            }
+          }
+        emojiCompatCallback = callback
+        EmojiCompat.get().registerInitCallback(callback)
+      }
+    }
   }
 
   private fun showEmojiCompatGlyphs() {
@@ -379,6 +405,11 @@ class TableContainerView(
       (cell.view.getChildAt(0) as? CellTextView)?.let { showCellData(it, data) }
     }
     remeasureForImageLoad()
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    resumeEmojiCompatWait()
   }
 
   override fun onDetachedFromWindow() {
@@ -823,6 +854,10 @@ class TableContainerView(
       if (state == EmojiCompat.LOAD_STATE_SUCCEEDED) emojiCompat.process(text)
       return state
     }
+
+    // Not loaded yet: still loading, or not started (EmojiCompat's initializer starts it after a delay).
+    private fun isEmojiCompatPending(state: Int): Boolean =
+      state == EmojiCompat.LOAD_STATE_LOADING || state == EmojiCompat.LOAD_STATE_DEFAULT
 
     private class HeaderTypefaceSpan(
       private val typeface: Typeface,
