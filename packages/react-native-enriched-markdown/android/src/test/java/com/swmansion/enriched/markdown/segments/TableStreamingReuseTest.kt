@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.segments
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.provider.Settings
 import android.text.NoCopySpan
@@ -27,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -241,7 +243,76 @@ class TableStreamingReuseTest {
     }
   }
 
+  @Test
+  fun cellsKeptWhenAnAttachedTableIsRebuiltFinishTheirRowFade() {
+    val view = attachedTableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
+    view.animateNewRows(previousRowCount = 2, durationMs = 200)
+    val fading = cellBackgrounds(view).takeLast(2)
+
+    // The next chunk rebuilds the grid, taking every cell off the window and putting the kept ones back.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2"), listOf("c", "3")))
+    assertEquals(fading, cellBackgrounds(view).subList(4, 6))
+
+    ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+    assertEquals(listOf(1f, 1f), fading.map { it.alpha })
+  }
+
+  @Test
+  fun aTableLaidOutAfterEveryApplyBreaksItsLinesLikeOneBuiltAtOnce() {
+    val steps =
+      listOf(
+        table(listOf("Name", "Value"), listOf("short", "1")),
+        // A long cell widens its column, then wraps once the table reaches the screen's width.
+        table(listOf("Name", "Value"), listOf("short", "1"), listOf("$LONG $LONG $LONG $LONG", "2")),
+        // It shrinks: the column narrows again, and the kept cells are resized.
+        table(listOf("Name", "Value"), listOf("short", "1"), listOf("b", "2")),
+        table(listOf("Name", "Value"), listOf("short", "1"), listOf("b", "2"), listOf("a wider cell than short", "3")),
+      )
+    val streamed = attachedTableView()
+    steps.forEach {
+      streamed.applyTableNode(it)
+      layOut(streamed)
+    }
+    val fresh = attachedTableView()
+    fresh.applyTableNode(steps.last())
+    layOut(fresh)
+
+    assertEquals(textLayouts(fresh), textLayouts(streamed))
+  }
+
   private fun tableView() = TableContainerView(context, style())
+
+  // A table in an activity's window, laid out by its own passes like one on screen.
+  private fun attachedTableView(): TableContainerView {
+    val activity =
+      Robolectric
+        .buildActivity(Activity::class.java)
+        .setup()
+        .visible()
+        .get()
+    val view = TableContainerView(activity, style())
+    activity.setContentView(
+      FrameLayout(activity).apply {
+        addView(view, FrameLayout.LayoutParams(SCREEN_WIDTH, FrameLayout.LayoutParams.WRAP_CONTENT))
+      },
+    )
+    return view
+  }
+
+  private fun layOut(view: TableContainerView) {
+    ShadowLooper.idleMainLooper()
+    assertTrue("the table was laid out", !view.isLayoutRequested && view.width > 0)
+  }
+
+  // Each cell's text as laid out: its size, and where each of its lines ends and how wide it is.
+  private fun textLayouts(view: TableContainerView): List<List<Any>> =
+    cellTexts(view).map { text ->
+      val layout = text.layout
+      listOf(text.text.toString(), text.width, text.height) +
+        (0 until layout.lineCount).map { listOf(layout.getLineEnd(it), layout.getLineWidth(it)) }
+    }
 
   // The full style map JS sends, tables included.
   private fun style() = StyleConfig(MarkdownRenderTestSupport.exportStyleMap(), context, false, 0f)
@@ -327,5 +398,6 @@ class TableStreamingReuseTest {
     const val LINKED = "<link>"
     const val SPOILER = "<spoiler>"
     const val LONG = "a much longer name than before"
+    const val SCREEN_WIDTH = 360
   }
 }
