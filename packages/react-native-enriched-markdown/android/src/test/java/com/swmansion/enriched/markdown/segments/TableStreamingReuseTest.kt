@@ -241,6 +241,21 @@ class TableStreamingReuseTest {
   }
 
   @Test
+  fun aRowEditedWhileTheRowAboveIsDeletedDoesNotTakeItsReveal() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "delete me"), listOf(SPOILER, "b")))
+    spoilers(cellTexts(view)[2]).forEach { it.markRevealed() }
+
+    // The revealed row is deleted and the other one edited in the same update: the remaining row is not
+    // matched to the deleted row by its place, so its spoiler stays concealed.
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "bc")))
+    val cells = cellTexts(view)
+
+    assertEquals("bc", cells[3].text.toString())
+    assertTrue(spoilers(cells[2]).none { it.revealed })
+  }
+
+  @Test
   fun aRowMovedDownByAnInsertedRowKeepsItsReveal() {
     val view = tableView()
     view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "a")))
@@ -390,6 +405,31 @@ class TableStreamingReuseTest {
     }
   }
 
+  @Test
+  fun anUnchangedCellAskingAgainForItsFailedImageKeepsItsReveal() {
+    val requests = mutableListOf<String>()
+    val realLoader = ImageDownloader.remoteLoader
+    ImageDownloader.remoteLoader = { _, url, _, onLoaded ->
+      requests += url
+      onLoaded(null)
+    }
+    try {
+      val view = tableView()
+      val chunk = table(listOf("Name", "Picture"), listOf("a", SPOILED_IMAGE))
+      view.applyTableNode(chunk)
+      spoilers(cellTexts(view)[3]).forEach { it.markRevealed() }
+
+      view.applyTableNode(chunk)
+      val retried = spoilers(cellTexts(view)[3])
+
+      assertEquals(2, requests.size)
+      assertTrue(retried.isNotEmpty())
+      assertTrue(retried.all { it.revealed })
+    } finally {
+      ImageDownloader.remoteLoader = realLoader
+    }
+  }
+
   private fun tableView() = TableContainerView(context, style())
 
   // A table in an activity's window, laid out by its own passes like one on screen.
@@ -452,6 +492,7 @@ class TableStreamingReuseTest {
           when (content) {
             LINKED -> link("https://example.com", text("docs"))
             SPOILER -> spoiler(text("secret"))
+            SPOILED_IMAGE -> spoiler(image("https://example.com/hidden.png"))
             IMAGE -> image("https://example.com/picture.png")
             LOADED_IMAGE -> image("https://example.com/loaded.png")
             else -> text(content)
@@ -518,6 +559,7 @@ class TableStreamingReuseTest {
   private companion object {
     const val LINKED = "<link>"
     const val SPOILER = "<spoiler>"
+    const val SPOILED_IMAGE = "<spoiler with an image>"
     const val IMAGE = "<image>"
     const val LOADED_IMAGE = "<loaded image>"
     const val LONG = "a much longer name than before"

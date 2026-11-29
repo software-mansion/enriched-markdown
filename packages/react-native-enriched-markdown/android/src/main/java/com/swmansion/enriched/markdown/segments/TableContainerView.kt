@@ -280,19 +280,22 @@ class TableContainerView(
         val previousRow = previousRows[rowIndex]
         row.mapIndexed { column, (_, key) ->
           if (previousRow < 0) return@mapIndexed null
-          previousAt[cellPosition(previousRow, column)]
-            ?.takeIf { !it.hasFailedImage() && previousPool[key]?.remove(it) == true }
+          previousAt[cellPosition(previousRow, column)]?.takeIf { previousPool[key]?.remove(it) == true }
         }
       }
     val nextPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
     rows =
       cells.mapIndexed { rowIndex, row ->
         row.mapIndexed { column, (cell, key) ->
-          // The rest reuse what is left: a repeated cell, or a cell whose row moved.
+          // The rest reuse what is left: a repeated cell, or a cell whose row moved. A cell's own data with
+          // a failed image is rendered again, so the image is asked for again, keeping its reveals.
+          val own = kept[rowIndex][column]
           val data =
-            kept[rowIndex][column]
-              ?: previousPool[key]?.removeFirstUntouched()
-              ?: renderCellData(cell, key.isHeader)
+            when {
+              own == null -> previousPool[key]?.removeFirstUntouched() ?: renderCellData(cell, key.isHeader)
+              own.hasFailedImage() -> renderCellDataAgain(own, cell, key.isHeader)
+              else -> own
+            }
           nextPool.getOrPut(key) { ArrayDeque() }.addLast(data)
           data
         }
@@ -458,7 +461,8 @@ class TableContainerView(
   // For each new row, the old row it continues, or -1. A row unchanged in place continues itself; a row
   // equal to another old row moved there, as rows do when one is inserted or deleted above them;
   // otherwise a row continues the old row in its place, if that one was not taken: a cell of it was
-  // edited, as the last row's last cell is while it streams.
+  // edited, as the last row's last cell is while it streams. Not when rows were removed: the old row in
+  // that place may be a deleted one, and its revealed spoilers must not pass to the row that took its place.
   private fun previousRowIndices(
     previous: List<List<CellKey>>,
     next: List<List<CellKey>>,
@@ -480,6 +484,7 @@ class TableContainerView(
       result[row] = moved
       taken[moved] = true
     }
+    if (next.size < previous.size) return result
     next.indices.forEach { row ->
       if (result[row] < 0 && row < previous.size && !taken[row]) {
         result[row] = row
@@ -504,6 +509,14 @@ class TableContainerView(
   // for the image again, as every chunk did before cells were reused. Once the stream ends, no more tries.
   private fun TableCellData.hasFailedImage(): Boolean =
     attributedText.getSpans(0, attributedText.length, ImageSpan::class.java).any { it.hasFailed }
+
+  // The same content rendered again, with the spoilers the reader revealed in it still revealed.
+  private fun renderCellDataAgain(
+    previous: TableCellData,
+    cell: MarkdownASTNode,
+    isHeader: Boolean,
+  ): TableCellData =
+    renderCellData(cell, isHeader).also { SpoilerOverlayDrawer.carryOverReveals(previous.attributedText, it.attributedText) }
 
   private fun continueRowFade(
     view: View,
