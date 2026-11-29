@@ -366,6 +366,30 @@ class TableStreamingReuseTest {
     }
   }
 
+  @Test
+  fun aCellWhoseImageFailedAsksForItAgainOnTheNextChunkAndALoadedOneDoesNot() {
+    val requests = mutableListOf<String>()
+    val realLoader = ImageDownloader.remoteLoader
+    ImageDownloader.remoteLoader = { _, url, _, onLoaded ->
+      requests += url
+      // The first picture fails, the second loads.
+      onLoaded(if (url.endsWith("picture.png")) null else Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888))
+    }
+    try {
+      val view = tableView()
+      val chunk = table(listOf("Name", "Picture"), listOf("a", IMAGE), listOf("b", LOADED_IMAGE))
+      view.applyTableNode(chunk)
+      view.applyTableNode(chunk)
+
+      assertEquals(
+        listOf("https://example.com/picture.png", "https://example.com/loaded.png", "https://example.com/picture.png"),
+        requests,
+      )
+    } finally {
+      ImageDownloader.remoteLoader = realLoader
+    }
+  }
+
   private fun tableView() = TableContainerView(context, style())
 
   // A table in an activity's window, laid out by its own passes like one on screen.
@@ -429,6 +453,7 @@ class TableStreamingReuseTest {
             LINKED -> link("https://example.com", text("docs"))
             SPOILER -> spoiler(text("secret"))
             IMAGE -> image("https://example.com/picture.png")
+            LOADED_IMAGE -> image("https://example.com/loaded.png")
             else -> text(content)
           },
         ),
@@ -494,6 +519,7 @@ class TableStreamingReuseTest {
     const val LINKED = "<link>"
     const val SPOILER = "<spoiler>"
     const val IMAGE = "<image>"
+    const val LOADED_IMAGE = "<loaded image>"
     const val LONG = "a much longer name than before"
     const val SCREEN_WIDTH = 360
   }

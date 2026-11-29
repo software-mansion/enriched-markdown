@@ -280,7 +280,8 @@ class TableContainerView(
         val previousRow = previousRows[rowIndex]
         row.mapIndexed { column, (_, key) ->
           if (previousRow < 0) return@mapIndexed null
-          previousAt[cellPosition(previousRow, column)]?.takeIf { previousPool[key]?.remove(it) == true }
+          previousAt[cellPosition(previousRow, column)]
+            ?.takeIf { !it.hasFailedImage() && previousPool[key]?.remove(it) == true }
         }
       }
     val nextPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
@@ -494,10 +495,15 @@ class TableContainerView(
     val index =
       indexOfFirst { data ->
         val text = data.attributedText
-        text.getSpans(0, text.length, SpoilerSpan::class.java).none { it.revealed || it.revealing }
+        text.getSpans(0, text.length, SpoilerSpan::class.java).none { it.revealed || it.revealing } && !data.hasFailedImage()
       }
     return if (index >= 0) removeAt(index) else null
   }
+
+  // A cell with an image that failed to load is rendered again rather than reused: its new image span asks
+  // for the image again, as every chunk did before cells were reused. Once the stream ends, no more tries.
+  private fun TableCellData.hasFailedImage(): Boolean =
+    attributedText.getSpans(0, attributedText.length, ImageSpan::class.java).any { it.hasFailed }
 
   private fun continueRowFade(
     view: View,

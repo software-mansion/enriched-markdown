@@ -83,6 +83,9 @@ class ImageSpan(
 
   private var loadFailed: Boolean = ImageCache.hasFailed(requestKey)
 
+  /** Whether the image could not be loaded: it shows its failure box until a new span asks for it again. */
+  val hasFailed: Boolean get() = loadFailed
+
   // Read now: `paragraphStyle` is only the table cell's style while the cell is being rendered.
   private val failureColor: Int = styleConfig.paragraphStyle.color
   private val failureFontSize: Float = styleConfig.paragraphStyle.fontSize
