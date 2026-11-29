@@ -226,6 +226,38 @@ class TableStreamingReuseTest {
   }
 
   @Test
+  fun aRowMovedUpByADeletedRowDoesNotTakeItsReveal() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "a"), listOf(SPOILER, "b")))
+    spoilers(cellTexts(view)[2]).forEach { it.markRevealed() }
+    val second = spoilers(cellTexts(view)[4])
+
+    // The revealed row is deleted: the other spoiler moves into its place with its own data, concealed.
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "b")))
+    val moved = spoilers(cellTexts(view)[2])
+
+    assertEquals(second, moved)
+    assertTrue(moved.none { it.revealed })
+  }
+
+  @Test
+  fun aRowMovedDownByAnInsertedRowKeepsItsReveal() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "a")))
+    val revealed = spoilers(cellTexts(view)[2])
+    revealed.forEach { it.markRevealed() }
+
+    // A row is inserted above it: the revealed row moves down with its reveal, and the new row in its old
+    // place shows its spoiler concealed.
+    view.applyTableNode(table(listOf("A", "B"), listOf(SPOILER, "z"), listOf(SPOILER, "a")))
+    val cells = cellTexts(view)
+
+    assertEquals(revealed, spoilers(cells[4]))
+    assertTrue(revealed.all { it.revealed })
+    assertTrue(spoilers(cells[2]).none { it.revealed })
+  }
+
+  @Test
   fun aCellReplacedPartWayEndsItsFadeWithItsRowUnderASlowerAnimatorScale() {
     setAnimatorScale(2f)
     try {

@@ -145,6 +145,9 @@ class TableContainerView(
   // in). Style and font scale changes recreate the whole view, so the cells never outlive their style.
   private var cellPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
 
+  // The last apply's cell keys, by row: which old row each new row continues (see [previousRowIndices]).
+  private var rowKeys: List<List<CellKey>> = emptyList()
+
   private data class CellKey(
     val signature: Long,
     val isHeader: Boolean,
@@ -265,15 +268,19 @@ class TableContainerView(
         }
       }
     val previousPool = cellPool
-    // First the cells that stayed where they were keep their own data, and with it what the reader did to
-    // them, such as a revealed spoiler. Otherwise a repeated cell could take another one's data. By
-    // position: when a row is inserted above, an identical cell moving into a revealed one's place takes
-    // its reveal. Streaming only appends rows.
+    // First the cells that stayed in their row keep their own data, and with it what the reader did to
+    // them, such as a revealed spoiler. Otherwise a repeated cell could take another one's data, or a row
+    // moved by an insert or a delete above it could take the reveals of the row that was there before.
     val previousAt = placedCells.associate { cellPosition(it.row, it.column) to it.data }
+    val newRowKeys = cells.map { row -> row.map { it.second } }
+    val previousRows = previousRowIndices(rowKeys, newRowKeys)
+    rowKeys = newRowKeys
     val kept =
       cells.mapIndexed { rowIndex, row ->
+        val previousRow = previousRows[rowIndex]
         row.mapIndexed { column, (_, key) ->
-          previousAt[cellPosition(rowIndex, column)]?.takeIf { previousPool[key]?.remove(it) == true }
+          if (previousRow < 0) return@mapIndexed null
+          previousAt[cellPosition(previousRow, column)]?.takeIf { previousPool[key]?.remove(it) == true }
         }
       }
     val nextPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
@@ -446,6 +453,40 @@ class TableContainerView(
     row: Int,
     column: Int,
   ): Long = (row.toLong() shl 32) or column.toLong()
+
+  // For each new row, the old row it continues, or -1. A row unchanged in place continues itself; a row
+  // equal to another old row moved there, as rows do when one is inserted or deleted above them;
+  // otherwise a row continues the old row in its place, if that one was not taken: a cell of it was
+  // edited, as the last row's last cell is while it streams.
+  private fun previousRowIndices(
+    previous: List<List<CellKey>>,
+    next: List<List<CellKey>>,
+  ): IntArray {
+    val result = IntArray(next.size) { -1 }
+    val taken = BooleanArray(previous.size)
+    next.forEachIndexed { row, keys ->
+      if (row < previous.size && previous[row] == keys) {
+        result[row] = row
+        taken[row] = true
+      }
+    }
+    // Old rows by their keys, for the moved rows to find, in order so that repeated rows keep their order.
+    val byKeys = HashMap<List<CellKey>, ArrayDeque<Int>>()
+    previous.forEachIndexed { row, keys -> if (!taken[row]) byKeys.getOrPut(keys) { ArrayDeque() }.addLast(row) }
+    next.forEachIndexed { row, keys ->
+      if (result[row] >= 0) return@forEachIndexed
+      val moved = byKeys[keys]?.removeFirstOrNull() ?: return@forEachIndexed
+      result[row] = moved
+      taken[moved] = true
+    }
+    next.indices.forEach { row ->
+      if (result[row] < 0 && row < previous.size && !taken[row]) {
+        result[row] = row
+        taken[row] = true
+      }
+    }
+    return result
+  }
 
   // The first cell that shows what a fresh render would: not one whose spoiler the reader revealed, which
   // must not pass to another cell.
