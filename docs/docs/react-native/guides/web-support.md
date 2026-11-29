@@ -182,11 +182,15 @@ registerKaTeX(katex);
 Components already on screen re-render with it, so registering late (for
 example after loading KaTeX lazily) also works.
 
-`registerKaTeX` is required with strict-ESM bundlers (Vite, Rollup, esbuild,
-webpack), where the library cannot look up an optional package by itself. Under
-Metro (Expo web) an installed `katex` is also found automatically, so the call
-is optional there. It is a no-op on iOS and Android, which render math with
-RaTeX, so shared code can call it unconditionally.
+Call `registerKaTeX` with every web bundler except Metro. The library can only
+look up an optional package with `require`, which bundlers handle unevenly: in
+our tests webpack 5 and Vite 7's production build show the raw source, while
+Vite 7's dev server and Vite 8 happen to find `katex` - so an app can render
+math in development and lose it in production. Under Metro (Expo web) an
+installed `katex` is found reliably, so the call is optional there. It is a
+no-op on iOS and Android, which render math with RaTeX, so shared code can call
+it unconditionally. In development, the library warns once when it meets math
+with no KaTeX available.
 
 If `katex` is not installed, the library skips math rendering and falls back to
 the raw `$...$` / `$$...$$` source text - everything else keeps working. Setting

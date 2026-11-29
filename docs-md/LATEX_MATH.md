@@ -73,7 +73,7 @@ npm install katex
 yarn add katex
 ```
 
-Then register it once, ideally at startup (components already on screen re-render with it). Strict-ESM bundlers (Vite, Rollup, esbuild, webpack) need this; Metro (Expo web) also finds an installed `katex` on its own. On iOS and Android the call is a no-op.
+Then register it once, ideally at startup (components already on screen re-render with it). Call it with every web bundler except Metro: the automatic lookup is a `require`, which webpack 5 and Vite 7 production builds don't resolve, while Vite's dev server does, so skipping it can work in development and break in production. Metro (Expo web) finds an installed `katex` on its own. On iOS and Android the call is a no-op.
 
 ```ts
 import katex from 'katex';

@@ -35,9 +35,9 @@ The package works in plain React projects with no React Native installed (see [W
 }
 ```
 
-### Web math with a strict-ESM bundler needs `registerKaTeX`
+### Web math outside Metro needs `registerKaTeX`
 
-On web, the library used to find an installed `katex` with `require`, which never worked in strict-ESM bundlers (Vite, Rollup, esbuild, webpack without extra rules): math silently fell back to raw `$...$` there. Call the new `registerKaTeX` once at startup instead. Metro (Expo web) still finds `katex` on its own, so nothing changes there.
+On web, the library used to find an installed `katex` with `require`, which bundlers resolve unevenly: webpack 5 and Vite 7 production builds never found it, so math silently fell back to raw `$...$`, sometimes only in production. Call the new `registerKaTeX` once at startup instead. Metro (Expo web) still finds `katex` on its own, so nothing changes there.
 
 **Migrate:** in your web entry file:
 

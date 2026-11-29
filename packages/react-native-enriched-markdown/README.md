@@ -96,7 +96,7 @@ We can help you build your next dream product –
 - Works in any React project (Vite, webpack, Next.js, Expo web) with no React Native or `react-native-web` installed; the package's `exports` map gives web bundlers the web build
 - No New Architecture requirement — the web renderer runs entirely in JavaScript via WebAssembly
 - `EnrichedMarkdownText` and `EnrichedMarkdownTextInput` both run on web; see [Web Support](../../docs-md/WEB.md) for what is not supported there. The web editor is covered in [Web Editor](../../docs-md/WEB_INPUT.md)
-- LaTeX math requires the optional [`katex`](https://katex.org/) peer dependency; with strict-ESM bundlers such as Vite, pass it to `registerKaTeX(katex)` once at startup
+- LaTeX math requires the optional [`katex`](https://katex.org/) peer dependency; with any web bundler other than Metro, pass it to `registerKaTeX(katex)` once at startup
 
 ## Installation
 
