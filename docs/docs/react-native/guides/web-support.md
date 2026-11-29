@@ -82,10 +82,11 @@ for how the check works and what `--force` does and doesn't override.
 
 ### Set up a web target
 
-The package's `exports` map picks the build for you: React Native's Metro gets
-the native build through the `react-native` condition, and everything else -
-browser bundlers and Node - gets the web build. Follow the path that matches
-your project.
+The package's `exports` map picks the build for you: Metro builds for iOS,
+Android and macOS get the native build through the `react-native` condition,
+and everything else - Metro for web (it asserts the `browser` condition, which
+is listed first), other bundlers and Node - gets the web build. Follow the path
+that matches your project.
 
 :::note TypeScript
 TypeScript picks the web types with `moduleResolution` set to `"bundler"` (the
