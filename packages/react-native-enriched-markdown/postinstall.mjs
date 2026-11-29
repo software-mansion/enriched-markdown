@@ -132,26 +132,25 @@ function readPnpmWorkspace(root) {
   try {
     text = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
   } catch {
-    return { hasPackages: false, patterns: [] };
+    return { hasPackages: false, patterns: [], complete: true };
   }
-  const hasPackages = /^packages\s*:/m.test(text);
+  // The key may be quoted (`"packages":`), as YAML allows.
+  const KEY = /^(["']?)packages\1\s*:(.*)$/;
+  const lines = text.split(/\r?\n/);
+  const hasPackages = lines.some((line) => KEY.test(line));
   const patterns = [];
+  let complete = true;
   let inPackages = false;
-  let flowText = null;
-  for (const line of text.split(/\r?\n/)) {
-    if (flowText !== null) {
-      // Inside a flow sequence spread over several lines: `packages: [` ... `]`.
-      flowText += ' ' + line.replace(/(^|\s)#.*$/, '');
-      if (flowText.includes(']')) break;
-      continue;
-    }
-    const key = line.match(/^packages\s*:(.*)$/);
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const key = line.match(KEY);
     if (key) {
-      const value = yamlScalar(key[1]);
+      const value = key[2].trim();
       if (value.startsWith('[')) {
-        flowText = value;
-        if (value.includes(']')) break;
-        continue;
+        // A flow sequence, on one line or several: `packages: [` ... `]`.
+        const items = parseFlowSequence([value, ...lines.slice(index + 1)].join('\n'));
+        if (items === null) return { hasPackages, patterns: [], complete: false };
+        return { hasPackages, patterns: items.filter(Boolean), complete };
       }
       inPackages = true;
       continue;
@@ -160,20 +159,72 @@ function readPnpmWorkspace(root) {
     if (/^\s*(#|$)/.test(line)) continue;
     const item = line.match(/^\s*-\s*(.+)$/);
     if (item) {
-      const pattern = yamlScalar(item[1]);
+      const raw = item[1].replace(/\s+#.*$/, '').trim();
+      // A quote that isn't closed at the end is a value this reader can't take.
+      if (/^["']/.test(raw) && !/^(["']).*\1$/.test(raw)) complete = false;
+      const pattern = yamlScalar(raw);
       if (pattern) patterns.push(pattern);
     } else if (/^\S/.test(line)) {
       break;
     }
   }
-  if (flowText !== null) {
-    const inner = flowText.match(/^\[(.*?)\]?\s*$/s)?.[1] ?? '';
-    return {
-      hasPackages,
-      patterns: inner.replace(/\].*$/, '').split(',').map(yamlScalar).filter(Boolean),
-    };
+  return { hasPackages, patterns, complete };
+}
+
+/**
+ * The items of a YAML flow sequence starting at `[`, honouring quotes (so
+ * `"apps/a,b"` stays one item) and `#` comments. Null when the sequence is
+ * unterminated or uses syntax this reader does not handle (escapes, text
+ * after a closing quote), so callers can treat the list as unknown.
+ */
+function parseFlowSequence(text) {
+  const items = [];
+  let current = '';
+  let quote = null;
+  let closedQuote = false;
+  for (let i = text.indexOf('[') + 1; i > 0 && i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"') return null;
+      if (ch === quote) {
+        if (quote === "'" && text[i + 1] === "'") {
+          current += "'";
+          i++;
+        } else {
+          quote = null;
+          closedQuote = true;
+        }
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === ',' || ch === ']') {
+      items.push(current.trim());
+      current = '';
+      closedQuote = false;
+      if (ch === ']') return items.filter((item, n) => item || n < items.length - 1);
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (!closedQuote) current += ch;
+      continue;
+    }
+    if (ch === '#' && /\s/.test(text[i - 1] ?? ' ')) {
+      const newline = text.indexOf('\n', i);
+      if (newline === -1) return null;
+      i = newline;
+      continue;
+    }
+    if (closedQuote) return null;
+    if ((ch === '"' || ch === "'") && !current.trim()) {
+      quote = ch;
+      current = '';
+      continue;
+    }
+    current += ch;
   }
-  return { hasPackages, patterns };
+  return null;
 }
 
 /** Workspace member directories declared by npm/yarn `workspaces` or pnpm-workspace.yaml. */
@@ -236,7 +287,7 @@ function inspectWorkspace(root) {
       : null;
   let complete =
     (declared == null || npmPatterns !== null) &&
-    (!pnpm.hasPackages || pnpm.patterns.length > 0);
+    (!pnpm.hasPackages || (pnpm.complete && pnpm.patterns.length > 0));
   const markIncomplete = () => {
     complete = false;
   };
