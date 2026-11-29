@@ -11,7 +11,7 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.8c2e36fe.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.da76e292.js" defer="defer"></script>
 <script src="/enriched-markdown/assets/js/main.4a2e8b3e.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
@@ -35,6 +35,7 @@
 <ul>
 <li class=""><strong>LaTeX math is unvalidated on macOS.</strong> The math engine (<a href="https://ratex.lites.dev/" target="_blank" rel="noopener noreferrer" class="">RaTeX</a>) ships as a vendored XCFramework that does include a macOS slice, and there is no macOS gate in the podspec, so <code>enableMath</code> defaults to on and math compiles into a macOS app. Inline math has a working macOS render path; block math has the bug above. To opt out of the engine entirely, set <code>&quot;enriched-markdown&quot;: { &quot;enableMath&quot;: false }</code> in your app&#x27;s <code>package.json</code> - see <a class="" href="/enriched-markdown/react-native/guides/native-assets#optional-features">Native assets</a>.</li>
 <li class=""><strong>Link pills</strong> (<code>linkVariants[pattern].pill</code>, <a class="" href="/enriched-markdown/react-native/api-reference/enriched-markdown-text#linkpillcontent"><code>linkPillContent</code></a>) are not rendered; such links appear as ordinary links with the variant&#x27;s colors and font. See <a class="" href="/enriched-markdown/react-native/guides/link-pills">Link pills</a>.</li>
+<li class=""><strong>Inline link icons</strong> (<code>linkVariants[pattern].inlineIcon</code>) are not drawn; such links render without the icon.</li>
 <li class=""><strong>Streaming animations</strong> (<code>&#x27;fade&#x27;</code> and <code>&#x27;gradient&#x27;</code>) fall back to an instant reveal (there is no <code>CADisplayLink</code> on macOS). The content still appears; it just does not animate. <code>smooth</code> pacing works.</li>
 <li class=""><strong>VoiceOver</strong> accessibility is stubbed, pending an <code>NSAccessibility</code> implementation - see <a class="" href="/enriched-markdown/user-experience/accessibility">Accessibility</a>.</li>
 <li class=""><strong>Font-scale observation</strong> does not respond to system font-size changes.</li>
