@@ -89,4 +89,8 @@ class StyleParser(
     map: ReadableMap,
     key: String,
   ): TextAlignment = TextAlignment.fromString(parseString(map, key, "left"))
+
+  fun parseLetterSpacing(map: ReadableMap): Float = toPixelFromSP(parseOptionalDouble(map, "letterSpacing").toFloat())
+
+  fun parseLineHeightMode(map: ReadableMap): LineHeightMode = LineHeightMode.fromString(parseString(map, "lineHeightMode"))
 }

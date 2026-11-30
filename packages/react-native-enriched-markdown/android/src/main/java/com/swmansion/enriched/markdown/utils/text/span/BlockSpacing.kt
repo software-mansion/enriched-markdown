@@ -1,15 +1,60 @@
 package com.swmansion.enriched.markdown.utils.text.span
 
 import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ReplacementSpan
 import com.swmansion.enriched.markdown.spans.CodeBlockSpan
 import com.swmansion.enriched.markdown.spans.ImageSpan
 import com.swmansion.enriched.markdown.spans.LineHeightSpan
+import com.swmansion.enriched.markdown.spans.LinkIconSpan
 import com.swmansion.enriched.markdown.spans.LinkPillSpan
 import com.swmansion.enriched.markdown.spans.MarginBottomSpan
+import com.swmansion.enriched.markdown.styles.LineHeightMode
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import android.text.style.LineHeightSpan as AndroidLineHeightSpan
 
-fun createLineHeightSpan(lineHeight: Float): AndroidLineHeightSpan = LineHeightSpan(lineHeight)
+/**
+ * Sets [lineHeight] on [start]..[end]. [LineHeightMode.EXACT] takes one span per
+ * paragraph, so a paragraph holding an image, math or a link pill keeps lineHeight
+ * as a floor and grows to fit them, as on iOS.
+ */
+fun setLineHeightSpans(
+  builder: SpannableStringBuilder,
+  start: Int,
+  end: Int,
+  lineHeight: Float,
+  mode: LineHeightMode,
+  spanFlags: Int = SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
+) {
+  if (mode == LineHeightMode.MINIMUM) {
+    builder.setSpan(LineHeightSpan(lineHeight), start, end, spanFlags)
+    return
+  }
+  var paragraphStart = start
+  while (paragraphStart < end) {
+    val paragraphEnd = builder.indexOf('\n', paragraphStart).let { if (it < 0 || it >= end) end else it + 1 }
+    val exact = !holdsAttachment(builder, paragraphStart, paragraphEnd)
+    builder.setSpan(LineHeightSpan(lineHeight, exact), paragraphStart, paragraphEnd, spanFlags)
+    paragraphStart = paragraphEnd
+  }
+}
+
+/**
+ * Whether the paragraph around [start]..[end] holds a replacement, other than a link icon, that
+ * can be taller than its line. The whole paragraph, because StaticLayout applies a paragraph's
+ * line height spans to all of its lines, and a block image left out of the range shares one.
+ */
+private fun holdsAttachment(
+  text: Spanned,
+  start: Int,
+  end: Int,
+): Boolean {
+  val paragraphStart = text.lastIndexOf('\n', start - 1) + 1
+  val paragraphEnd = text.indexOf('\n', maxOf(start, end - 1)).let { if (it < 0) text.length else it + 1 }
+  return text.getSpans(paragraphStart, paragraphEnd, ReplacementSpan::class.java).any {
+    it !is LinkIconSpan && text.getSpanStart(it) in paragraphStart until paragraphEnd
+  }
+}
 
 /** The line height floor that link pills ask of their paragraph. */
 private class LinkPillLineHeightSpan(
@@ -65,6 +110,7 @@ fun applyLineHeightSkippingImages(
   start: Int,
   end: Int,
   lineHeight: Float,
+  mode: LineHeightMode,
   spanFlags: Int = SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
 ) {
   val blockImageRanges =
@@ -83,23 +129,13 @@ fun applyLineHeightSkippingImages(
   var pos = start
   for ((exStart, exEnd) in excludedRanges) {
     if (pos < exStart) {
-      builder.setSpan(
-        createLineHeightSpan(lineHeight),
-        pos,
-        exStart,
-        spanFlags,
-      )
+      setLineHeightSpans(builder, pos, exStart, lineHeight, mode, spanFlags)
     }
     val skipEnd = if (exEnd < end && builder[exEnd] == '\n') exEnd + 1 else exEnd
     pos = maxOf(pos, skipEnd)
   }
   if (pos < end) {
-    builder.setSpan(
-      createLineHeightSpan(lineHeight),
-      pos,
-      end,
-      spanFlags,
-    )
+    setLineHeightSpans(builder, pos, end, lineHeight, mode, spanFlags)
   }
   applyLinkPillLineHeight(builder, start, end, spanFlags)
 }

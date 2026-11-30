@@ -6,6 +6,7 @@ import android.text.Spanned
 import android.text.style.LineHeightSpan
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.spans.BlockquoteSpan
+import com.swmansion.enriched.markdown.styles.LineHeightMode
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_LINE_HEIGHT_PRIORITY
@@ -78,7 +79,7 @@ class BlockquoteRenderer(
       SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY,
     )
 
-    applyLineHeightExcludingNested(builder, nestedRanges, contentStart, end, style.lineHeight)
+    applyLineHeightExcludingNested(builder, nestedRanges, contentStart, end, style.lineHeight, style.lineHeightMode)
 
     if (padding > 0) {
       builder.setSpan(
@@ -163,16 +164,17 @@ class BlockquoteRenderer(
     start: Int,
     end: Int,
     lineHeight: Float,
+    mode: LineHeightMode,
   ) {
     var currentPos = start
     for ((nestedStart, nestedEnd) in nestedRanges) {
       if (currentPos < nestedStart) {
-        applyLineHeightSkippingImages(builder, currentPos, nestedStart, lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+        applyLineHeightSkippingImages(builder, currentPos, nestedStart, lineHeight, mode, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
       }
       currentPos = nestedEnd
     }
     if (currentPos < end) {
-      applyLineHeightSkippingImages(builder, currentPos, end, lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+      applyLineHeightSkippingImages(builder, currentPos, end, lineHeight, mode, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
     }
   }
 }

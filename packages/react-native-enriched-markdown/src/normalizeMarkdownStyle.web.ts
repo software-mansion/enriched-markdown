@@ -2,10 +2,15 @@ import type { MarkdownStyle } from './types/MarkdownStyle';
 import type {
   BlockTextAlign,
   EmphasisFontStyle,
+  LineHeightMode,
   LinkVariantEntryInternal,
   MarkdownStyleInternal,
 } from './types/MarkdownStyleInternal';
-import { isStyleEqual, mergeSubStyle } from './styleUtils';
+import {
+  isStyleEqual,
+  mergeSubStyle,
+  resolveTextBlockTypography,
+} from './styleUtils';
 import {
   normalizeLinkVariantEntries,
   normalizeLinkInlineIcon,
@@ -30,12 +35,16 @@ const baseHeader: {
   marginTop: number;
   marginBottom: number;
   textAlign: BlockTextAlign;
+  letterSpacing: number;
+  lineHeightMode: LineHeightMode;
 } = {
   fontFamily: SYSTEM_FONT,
   fontWeight: DEFAULT_HEADING_FONT_WEIGHT,
   marginTop: 0,
   marginBottom: 8,
   textAlign: 'auto',
+  letterSpacing: 0,
+  lineHeightMode: 'minimum',
 };
 
 export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
@@ -45,6 +54,8 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     fontWeight: '',
     color: defaultTextColor,
     lineHeight: 26,
+    letterSpacing: 0,
+    lineHeightMode: 'minimum' as LineHeightMode,
     marginTop: 0,
     marginBottom: 16,
     textAlign: 'auto' as BlockTextAlign,
@@ -91,6 +102,8 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     fontWeight: '',
     color: '#4B5563',
     lineHeight: 26,
+    letterSpacing: 0,
+    lineHeightMode: 'minimum' as LineHeightMode,
     marginTop: 0,
     marginBottom: 16,
     borderColor: '#D1D5DB',
@@ -107,6 +120,8 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     fontWeight: '',
     color: defaultTextColor,
     lineHeight: 26,
+    letterSpacing: 0,
+    lineHeightMode: 'minimum' as LineHeightMode,
     marginTop: 0,
     marginBottom: 16,
     bulletColor: '#6B7280',
@@ -288,6 +303,7 @@ export const normalizeMarkdownStyle = (
       userValue as Record<string, unknown> | undefined
     );
   });
+  resolveTextBlockTypography(result, style);
 
   // Normalize variants longest-pattern-first so specific patterns win.
   const linkBase = result.link as MarkdownStyleInternal['link'];

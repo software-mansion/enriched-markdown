@@ -56,6 +56,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _paragraphMarginTop;
   CGFloat _paragraphMarginBottom;
   CGFloat _paragraphLineHeight;
+  CGFloat _paragraphLetterSpacing;
+  ENRMLineHeightMode _paragraphLineHeightMode;
   NSTextAlignment _paragraphTextAlign;
   ENRMFontSlot *_paragraphFont;
   // H1 properties
@@ -66,6 +68,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _h1MarginTop;
   CGFloat _h1MarginBottom;
   CGFloat _h1LineHeight;
+  CGFloat _h1LetterSpacing;
+  ENRMLineHeightMode _h1LineHeightMode;
   NSTextAlignment _h1TextAlign;
   ENRMFontSlot *_h1Font;
   // H2 properties
@@ -76,6 +80,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _h2MarginTop;
   CGFloat _h2MarginBottom;
   CGFloat _h2LineHeight;
+  CGFloat _h2LetterSpacing;
+  ENRMLineHeightMode _h2LineHeightMode;
   NSTextAlignment _h2TextAlign;
   ENRMFontSlot *_h2Font;
   // H3 properties
@@ -86,6 +92,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _h3MarginTop;
   CGFloat _h3MarginBottom;
   CGFloat _h3LineHeight;
+  CGFloat _h3LetterSpacing;
+  ENRMLineHeightMode _h3LineHeightMode;
   NSTextAlignment _h3TextAlign;
   ENRMFontSlot *_h3Font;
   // H4 properties
@@ -96,6 +104,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _h4MarginTop;
   CGFloat _h4MarginBottom;
   CGFloat _h4LineHeight;
+  CGFloat _h4LetterSpacing;
+  ENRMLineHeightMode _h4LineHeightMode;
   NSTextAlignment _h4TextAlign;
   ENRMFontSlot *_h4Font;
   // H5 properties
@@ -106,6 +116,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _h5MarginTop;
   CGFloat _h5MarginBottom;
   CGFloat _h5LineHeight;
+  CGFloat _h5LetterSpacing;
+  ENRMLineHeightMode _h5LineHeightMode;
   NSTextAlignment _h5TextAlign;
   ENRMFontSlot *_h5Font;
   // H6 properties
@@ -116,6 +128,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _h6MarginTop;
   CGFloat _h6MarginBottom;
   CGFloat _h6LineHeight;
+  CGFloat _h6LetterSpacing;
+  ENRMLineHeightMode _h6LineHeightMode;
   NSTextAlignment _h6TextAlign;
   ENRMFontSlot *_h6Font;
   // Link properties
@@ -174,6 +188,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _blockquoteMarginTop;
   CGFloat _blockquoteMarginBottom;
   CGFloat _blockquoteLineHeight;
+  CGFloat _blockquoteLetterSpacing;
+  ENRMLineHeightMode _blockquoteLineHeightMode;
   RCTUIColor *_blockquoteBorderColor;
   CGFloat _blockquoteBorderWidth;
   CGFloat _blockquoteGapWidth;
@@ -193,6 +209,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _listStyleMarginTop;
   CGFloat _listStyleMarginBottom;
   CGFloat _listStyleLineHeight;
+  CGFloat _listStyleLetterSpacing;
+  ENRMLineHeightMode _listStyleLineHeightMode;
   RCTUIColor *_listStyleBulletColor;
   CGFloat _listStyleBulletSize;
   CGFloat _listStyleMarkerMinWidth;
@@ -380,6 +398,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_paragraphMarginTop = _paragraphMarginTop;
   copy->_paragraphMarginBottom = _paragraphMarginBottom;
   copy->_paragraphLineHeight = _paragraphLineHeight;
+  copy->_paragraphLetterSpacing = _paragraphLetterSpacing;
+  copy->_paragraphLineHeightMode = _paragraphLineHeightMode;
   copy->_paragraphTextAlign = _paragraphTextAlign;
   copy->_h1FontSize = _h1FontSize;
   copy->_h1FontFamily = [_h1FontFamily copy];
@@ -388,6 +408,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_h1MarginTop = _h1MarginTop;
   copy->_h1MarginBottom = _h1MarginBottom;
   copy->_h1LineHeight = _h1LineHeight;
+  copy->_h1LetterSpacing = _h1LetterSpacing;
+  copy->_h1LineHeightMode = _h1LineHeightMode;
   copy->_h1TextAlign = _h1TextAlign;
   copy->_h2FontSize = _h2FontSize;
   copy->_h2FontFamily = [_h2FontFamily copy];
@@ -396,6 +418,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_h2MarginTop = _h2MarginTop;
   copy->_h2MarginBottom = _h2MarginBottom;
   copy->_h2LineHeight = _h2LineHeight;
+  copy->_h2LetterSpacing = _h2LetterSpacing;
+  copy->_h2LineHeightMode = _h2LineHeightMode;
   copy->_h2TextAlign = _h2TextAlign;
   copy->_h3FontSize = _h3FontSize;
   copy->_h3FontFamily = [_h3FontFamily copy];
@@ -404,6 +428,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_h3MarginTop = _h3MarginTop;
   copy->_h3MarginBottom = _h3MarginBottom;
   copy->_h3LineHeight = _h3LineHeight;
+  copy->_h3LetterSpacing = _h3LetterSpacing;
+  copy->_h3LineHeightMode = _h3LineHeightMode;
   copy->_h3TextAlign = _h3TextAlign;
   copy->_h4FontSize = _h4FontSize;
   copy->_h4FontFamily = [_h4FontFamily copy];
@@ -412,6 +438,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_h4MarginTop = _h4MarginTop;
   copy->_h4MarginBottom = _h4MarginBottom;
   copy->_h4LineHeight = _h4LineHeight;
+  copy->_h4LetterSpacing = _h4LetterSpacing;
+  copy->_h4LineHeightMode = _h4LineHeightMode;
   copy->_h4TextAlign = _h4TextAlign;
   copy->_h5FontSize = _h5FontSize;
   copy->_h5FontFamily = [_h5FontFamily copy];
@@ -420,6 +448,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_h5MarginTop = _h5MarginTop;
   copy->_h5MarginBottom = _h5MarginBottom;
   copy->_h5LineHeight = _h5LineHeight;
+  copy->_h5LetterSpacing = _h5LetterSpacing;
+  copy->_h5LineHeightMode = _h5LineHeightMode;
   copy->_h5TextAlign = _h5TextAlign;
   copy->_h6FontSize = _h6FontSize;
   copy->_h6FontFamily = [_h6FontFamily copy];
@@ -428,6 +458,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_h6MarginTop = _h6MarginTop;
   copy->_h6MarginBottom = _h6MarginBottom;
   copy->_h6LineHeight = _h6LineHeight;
+  copy->_h6LetterSpacing = _h6LetterSpacing;
+  copy->_h6LineHeightMode = _h6LineHeightMode;
   copy->_h6TextAlign = _h6TextAlign;
   copy->_linkFontFamily = [_linkFontFamily copy];
   copy->_linkColor = [_linkColor copy];
@@ -474,6 +506,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_blockquoteMarginTop = _blockquoteMarginTop;
   copy->_blockquoteMarginBottom = _blockquoteMarginBottom;
   copy->_blockquoteLineHeight = _blockquoteLineHeight;
+  copy->_blockquoteLetterSpacing = _blockquoteLetterSpacing;
+  copy->_blockquoteLineHeightMode = _blockquoteLineHeightMode;
   copy->_blockquoteBorderColor = [_blockquoteBorderColor copy];
   copy->_blockquoteBorderWidth = _blockquoteBorderWidth;
   copy->_blockquoteGapWidth = _blockquoteGapWidth;
@@ -490,6 +524,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_listStyleMarginTop = _listStyleMarginTop;
   copy->_listStyleMarginBottom = _listStyleMarginBottom;
   copy->_listStyleLineHeight = _listStyleLineHeight;
+  copy->_listStyleLetterSpacing = _listStyleLetterSpacing;
+  copy->_listStyleLineHeightMode = _listStyleLineHeightMode;
   copy->_listStyleBulletColor = [_listStyleBulletColor copy];
   copy->_listStyleBulletSize = _listStyleBulletSize;
   copy->_listStyleMarkerMinWidth = _listStyleMarkerMinWidth;
@@ -694,6 +730,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   _paragraphLineHeight = newValue;
 }
 
+- (CGFloat)paragraphLetterSpacing
+{
+  return _paragraphLetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setParagraphLetterSpacing:(CGFloat)newValue
+{
+  _paragraphLetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)paragraphLineHeightMode
+{
+  return _paragraphLineHeightMode;
+}
+
+- (void)setParagraphLineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _paragraphLineHeightMode = newValue;
+}
+
 - (NSTextAlignment)paragraphTextAlign
 {
   return _paragraphTextAlign;
@@ -789,6 +845,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
 - (void)setH1LineHeight:(CGFloat)newValue
 {
   _h1LineHeight = newValue;
+}
+
+- (CGFloat)h1LetterSpacing
+{
+  return _h1LetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setH1LetterSpacing:(CGFloat)newValue
+{
+  _h1LetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)h1LineHeightMode
+{
+  return _h1LineHeightMode;
+}
+
+- (void)setH1LineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _h1LineHeightMode = newValue;
 }
 
 - (NSTextAlignment)h1TextAlign
@@ -887,6 +963,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   _h2LineHeight = newValue;
 }
 
+- (CGFloat)h2LetterSpacing
+{
+  return _h2LetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setH2LetterSpacing:(CGFloat)newValue
+{
+  _h2LetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)h2LineHeightMode
+{
+  return _h2LineHeightMode;
+}
+
+- (void)setH2LineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _h2LineHeightMode = newValue;
+}
+
 - (NSTextAlignment)h2TextAlign
 {
   return _h2TextAlign;
@@ -981,6 +1077,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
 - (void)setH3LineHeight:(CGFloat)newValue
 {
   _h3LineHeight = newValue;
+}
+
+- (CGFloat)h3LetterSpacing
+{
+  return _h3LetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setH3LetterSpacing:(CGFloat)newValue
+{
+  _h3LetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)h3LineHeightMode
+{
+  return _h3LineHeightMode;
+}
+
+- (void)setH3LineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _h3LineHeightMode = newValue;
 }
 
 - (NSTextAlignment)h3TextAlign
@@ -1079,6 +1195,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   _h4LineHeight = newValue;
 }
 
+- (CGFloat)h4LetterSpacing
+{
+  return _h4LetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setH4LetterSpacing:(CGFloat)newValue
+{
+  _h4LetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)h4LineHeightMode
+{
+  return _h4LineHeightMode;
+}
+
+- (void)setH4LineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _h4LineHeightMode = newValue;
+}
+
 - (NSTextAlignment)h4TextAlign
 {
   return _h4TextAlign;
@@ -1175,6 +1311,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   _h5LineHeight = newValue;
 }
 
+- (CGFloat)h5LetterSpacing
+{
+  return _h5LetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setH5LetterSpacing:(CGFloat)newValue
+{
+  _h5LetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)h5LineHeightMode
+{
+  return _h5LineHeightMode;
+}
+
+- (void)setH5LineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _h5LineHeightMode = newValue;
+}
+
 - (NSTextAlignment)h5TextAlign
 {
   return _h5TextAlign;
@@ -1269,6 +1425,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
 - (void)setH6LineHeight:(CGFloat)newValue
 {
   _h6LineHeight = newValue;
+}
+
+- (CGFloat)h6LetterSpacing
+{
+  return _h6LetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setH6LetterSpacing:(CGFloat)newValue
+{
+  _h6LetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)h6LineHeightMode
+{
+  return _h6LineHeightMode;
+}
+
+- (void)setH6LineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _h6LineHeightMode = newValue;
 }
 
 - (NSTextAlignment)h6TextAlign
@@ -1774,6 +1950,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   _blockquoteLineHeight = newValue;
 }
 
+- (CGFloat)blockquoteLetterSpacing
+{
+  return _blockquoteLetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setBlockquoteLetterSpacing:(CGFloat)newValue
+{
+  _blockquoteLetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)blockquoteLineHeightMode
+{
+  return _blockquoteLineHeightMode;
+}
+
+- (void)setBlockquoteLineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _blockquoteLineHeightMode = newValue;
+}
+
 - (UIFont *)blockquoteFont
 {
   if (_blockquoteFont.needsRecreation || !_blockquoteFont.cachedFont) {
@@ -1955,6 +2151,26 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
 - (void)setListStyleLineHeight:(CGFloat)newValue
 {
   _listStyleLineHeight = newValue;
+}
+
+- (CGFloat)listStyleLetterSpacing
+{
+  return _listStyleLetterSpacing * ENRMCapFontScale(_fontScaleMultiplier, _maxFontSizeMultiplier);
+}
+
+- (void)setListStyleLetterSpacing:(CGFloat)newValue
+{
+  _listStyleLetterSpacing = newValue;
+}
+
+- (ENRMLineHeightMode)listStyleLineHeightMode
+{
+  return _listStyleLineHeightMode;
+}
+
+- (void)setListStyleLineHeightMode:(ENRMLineHeightMode)newValue
+{
+  _listStyleLineHeightMode = newValue;
 }
 
 - (RCTUIColor *)listStyleBulletColor

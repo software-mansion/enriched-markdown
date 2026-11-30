@@ -22,6 +22,7 @@ data class BlockStyle(
   val fontFamily: String,
   val fontWeight: String,
   val color: Int,
+  val letterSpacing: Float = 0f,
 )
 
 private data class BlockStyleEntry(
@@ -67,7 +68,7 @@ class BlockStyleContext {
     val entry =
       BlockStyleEntry(
         blockType = type,
-        blockStyle = BlockStyle(style.fontSize, style.fontFamily, style.fontWeight, style.color),
+        blockStyle = BlockStyle(style.fontSize, style.fontFamily, style.fontWeight, style.color, style.letterSpacing),
         headingLevel = headingLevel,
       )
 

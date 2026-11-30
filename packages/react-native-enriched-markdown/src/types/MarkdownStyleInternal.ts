@@ -19,6 +19,8 @@ export type ImageResizeMode =
   | 'none'
   | '';
 
+export type LineHeightMode = 'minimum' | 'exact';
+
 interface BaseBlockStyleInternal {
   fontSize: number;
   fontFamily: string;
@@ -29,11 +31,16 @@ interface BaseBlockStyleInternal {
   lineHeight: number;
 }
 
-interface ParagraphStyleInternal extends BaseBlockStyleInternal {
+export interface TextBlockStyleInternal extends BaseBlockStyleInternal {
+  letterSpacing: number;
+  lineHeightMode: LineHeightMode;
+}
+
+interface ParagraphStyleInternal extends TextBlockStyleInternal {
   textAlign: BlockTextAlign;
 }
 
-interface HeadingStyleInternal extends BaseBlockStyleInternal {
+interface HeadingStyleInternal extends TextBlockStyleInternal {
   textAlign: BlockTextAlign;
 }
 
@@ -50,7 +57,7 @@ export interface AdmonitionsStyleInternal {
   caution: AdmonitionColorsInternal;
 }
 
-interface BlockquoteStyleInternal extends BaseBlockStyleInternal {
+interface BlockquoteStyleInternal extends TextBlockStyleInternal {
   borderColor: string;
   borderWidth: number;
   gapWidth: number;
@@ -60,7 +67,7 @@ interface BlockquoteStyleInternal extends BaseBlockStyleInternal {
   admonitions: AdmonitionsStyleInternal;
 }
 
-interface ListStyleInternal extends BaseBlockStyleInternal {
+interface ListStyleInternal extends TextBlockStyleInternal {
   bulletColor: string;
   bulletSize: number;
   markerMinWidth: number;

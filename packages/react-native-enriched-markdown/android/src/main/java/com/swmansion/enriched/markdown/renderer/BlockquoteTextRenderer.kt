@@ -50,6 +50,7 @@ class BlockquoteTextRenderer(
         0,
         builder.length,
         style.lineHeight,
+        style.lineHeightMode,
         SPAN_FLAGS_LINE_HEIGHT_PRIORITY,
       )
     }

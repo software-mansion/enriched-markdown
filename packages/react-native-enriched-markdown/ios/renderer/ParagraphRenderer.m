@@ -27,7 +27,11 @@
   BOOL isTopLevel = (context.currentBlockType == BlockTypeNone);
 
   if (isTopLevel) {
-    [context setBlockStyle:BlockTypeParagraph font:_config.paragraphFont color:_config.paragraphColor headingLevel:0];
+    [context setBlockStyle:BlockTypeParagraph
+                      font:_config.paragraphFont
+                     color:_config.paragraphColor
+             letterSpacing:_config.paragraphLetterSpacing
+              headingLevel:0];
   }
 
   NSUInteger start = output.length;
@@ -60,7 +64,7 @@
 
   // Avoid standard line height on block images to prevent vertical alignment issues
   if (!isBlockImage) {
-    applyLineHeight(output, range, _config.paragraphLineHeight);
+    applyLineHeightWithMode(output, range, _config.paragraphLineHeight, _config.paragraphLineHeightMode);
     if (!ENRMBlockTypeReappliesBaselineOffset(context.currentBlockType)) {
       applyBaselineOffset(output, range);
     }

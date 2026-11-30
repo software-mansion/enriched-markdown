@@ -22,7 +22,11 @@
   // Unlike the commonmark inline path we do NOT bump blockquoteDepth: the ENRMBlockquoteContainerView
   // already insets its content by the quote's border/gap/padding, so bumping it here would make
   // ListItemRenderer add a second blockquoteIndentForDepth on top and over-indent nested lists.
-  [context setBlockStyle:BlockTypeBlockquote font:_config.blockquoteFont color:_config.blockquoteColor headingLevel:0];
+  [context setBlockStyle:BlockTypeBlockquote
+                    font:_config.blockquoteFont
+                   color:_config.blockquoteColor
+           letterSpacing:_config.blockquoteLetterSpacing
+            headingLevel:0];
 }
 
 - (void)postProcess:(NSMutableAttributedString *)text
@@ -35,11 +39,12 @@
   if (text.length == 0 || lineHeight <= 0) {
     return;
   }
+  ENRMLineHeightMode lineHeightMode = [_config blockquoteLineHeightMode];
   NSString *string = text.string;
   NSUInteger location = 0;
   while (location < text.length) {
     NSRange paragraph = [string paragraphRangeForRange:NSMakeRange(location, 0)];
-    applyLineHeight(text, paragraph, lineHeight);
+    applyLineHeightWithMode(text, paragraph, lineHeight, lineHeightMode);
     applyBaselineOffset(text, paragraph);
     location = NSMaxRange(paragraph);
   }

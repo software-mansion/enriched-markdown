@@ -56,6 +56,42 @@ export function mergeSubStyle<T extends Record<string, unknown>>(
   return result as T;
 }
 
+const TEXT_BLOCK_KEYS = [
+  'paragraph',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'list',
+] as const;
+
+// mergeSubStyle keeps an explicit `undefined` (it clears defaults like fontWeight), but native
+// needs a value for these, so `letterSpacing: token.letterSpacing` with no token means the default.
+export function resolveTextBlockTypography(
+  result: Record<string, unknown>,
+  style: MarkdownStyle
+): void {
+  for (const key of TEXT_BLOCK_KEYS) {
+    if (!style[key]) continue;
+    const block = result[key] as {
+      letterSpacing: unknown;
+      lineHeightMode: unknown;
+    };
+    if (
+      typeof block.letterSpacing !== 'number' ||
+      !Number.isFinite(block.letterSpacing)
+    ) {
+      block.letterSpacing = 0;
+    }
+    if (block.lineHeightMode !== 'exact') {
+      block.lineHeightMode = 'minimum';
+    }
+  }
+}
+
 // Sub-styles nest (linkVariants -> variant -> pill), so compare structurally all the way down.
 function isSubStyleEqual(
   a: Record<string, unknown>,

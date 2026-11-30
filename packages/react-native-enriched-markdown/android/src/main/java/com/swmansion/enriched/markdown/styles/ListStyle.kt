@@ -18,6 +18,8 @@ data class ListStyle(
   val gapWidth: Float,
   val marginLeft: Float,
   val itemSpacing: Float,
+  override val letterSpacing: Float,
+  override val lineHeightMode: LineHeightMode,
 ) : BaseBlockStyle {
   fun effectiveMarkerWidth(naturalWidth: Float): Float = naturalWidth.coerceAtLeast(markerMinWidth)
 
@@ -42,6 +44,8 @@ data class ListStyle(
       val gapWidth = parser.toPixelFromDIP(map.getDouble("gapWidth").toFloat())
       val marginLeft = parser.toPixelFromDIP(map.getDouble("marginLeft").toFloat())
       val itemSpacing = parser.toPixelFromDIP(map.getDouble("itemSpacing").toFloat().coerceAtLeast(0f))
+      val letterSpacing = parser.parseLetterSpacing(map)
+      val lineHeightMode = parser.parseLineHeightMode(map)
 
       return ListStyle(
         fontSize,
@@ -59,6 +63,8 @@ data class ListStyle(
         gapWidth,
         marginLeft,
         itemSpacing,
+        letterSpacing,
+        lineHeightMode,
       )
     }
   }

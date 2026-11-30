@@ -60,7 +60,11 @@
   if (block) {
     [block pushOnContext:context];
   } else {
-    [context setBlockStyle:BlockTypeParagraph font:_config.paragraphFont color:_config.paragraphColor headingLevel:0];
+    [context setBlockStyle:BlockTypeParagraph
+                      font:_config.paragraphFont
+                     color:_config.paragraphColor
+             letterSpacing:_config.paragraphLetterSpacing
+              headingLevel:0];
   }
 
   // 2. Iterate through the sibling nodes.

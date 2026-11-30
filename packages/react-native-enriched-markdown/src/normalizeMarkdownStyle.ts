@@ -3,10 +3,16 @@ import type { MarkdownStyle } from './types/MarkdownStyle';
 import type {
   BlockTextAlign,
   EmphasisFontStyle,
+  LineHeightMode,
   LinkVariantEntryInternal,
   MarkdownStyleInternal,
 } from './types/MarkdownStyleInternal';
-import { isStyleEqual, normalizeColor, mergeSubStyle } from './styleUtils';
+import {
+  isStyleEqual,
+  normalizeColor,
+  mergeSubStyle,
+  resolveTextBlockTypography,
+} from './styleUtils';
 import {
   normalizeLinkVariantEntries,
   normalizeLinkInlineIcon,
@@ -81,12 +87,16 @@ const baseHeader: {
   marginTop: number;
   marginBottom: number;
   textAlign: BlockTextAlign;
+  letterSpacing: number;
+  lineHeightMode: LineHeightMode;
 } = {
   fontFamily: getSystemFont(),
   fontWeight: DEFAULT_HEADING_FONT_WEIGHT,
   marginTop: 0,
   marginBottom: 8,
   textAlign: 'auto',
+  letterSpacing: 0,
+  lineHeightMode: 'minimum',
 };
 
 const DEFAULT_NORMALIZED_STYLE = Object.freeze({
@@ -96,6 +106,8 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     fontWeight: '',
     color: defaultTextColor,
     lineHeight: Platform.select({ ios: 24, android: 26, default: 26 })!,
+    letterSpacing: 0,
+    lineHeightMode: 'minimum' as LineHeightMode,
     marginTop: 0,
     marginBottom: 16,
     textAlign: 'auto' as BlockTextAlign,
@@ -142,6 +154,8 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     fontWeight: '',
     color: normalizeColor('#4B5563')!,
     lineHeight: Platform.select({ ios: 24, android: 26, default: 26 })!,
+    letterSpacing: 0,
+    lineHeightMode: 'minimum' as LineHeightMode,
     marginTop: 0,
     marginBottom: 16,
     borderColor: normalizeColor('#D1D5DB')!,
@@ -158,6 +172,8 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     fontWeight: '',
     color: defaultTextColor,
     lineHeight: Platform.select({ ios: 22, android: 26, default: 26 })!,
+    letterSpacing: 0,
+    lineHeightMode: 'minimum' as LineHeightMode,
     marginTop: 0,
     marginBottom: 16,
     bulletColor: normalizeColor('#6B7280')!,
@@ -335,6 +351,7 @@ export const normalizeMarkdownStyle = (
       userValue as Record<string, unknown> | undefined
     );
   });
+  resolveTextBlockTypography(result, style);
 
   // Normalize variants longest-pattern-first so specific patterns win.
   const transparent = normalizeColor('transparent')!;

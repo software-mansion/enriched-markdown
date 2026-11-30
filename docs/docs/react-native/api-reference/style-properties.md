@@ -22,6 +22,7 @@ import ThematicBreakSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import DarkModeSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/style-properties/DarkMode';
 import SyntaxColorsSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/style-properties/SyntaxColors';
 import BaseBlockSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/style-properties/BaseBlock';
+import ExactLineHeightSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/style-properties/ExactLineHeight';
 import InlineCodeSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/style-properties/InlineCode';
 import LinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/style-properties/Link';
 import StrongSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/style-properties/Strong';
@@ -191,6 +192,23 @@ The `codeBlock` default color is a near-white `#F3F4F6`, paired with the dark `#
 The playground below sets these on a heading and a paragraph; the element-specific sections that follow layer their own properties on top.
 
 <LivePreview src={BaseBlockSrc} />
+
+### Letter spacing and line height mode (paragraph, h1-h6, blockquote, list)
+
+| Property         | Type                   | Default     | Description                                                                                                         |
+| ---------------- | ---------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| `letterSpacing`  | `number`               | `0`         | Space added between characters, in points, scaled with the system font size like `fontSize`. Negative values tighten the text |
+| `lineHeightMode` | `'minimum' \| 'exact'` | `'minimum'` | Whether `lineHeight` is a minimum that a line can grow past, or the exact height of every line                     |
+
+By default `lineHeight` is a minimum: a line whose font needs more room grows past it, so a `40`-point heading with `lineHeight: 40` comes out taller than 40 points per line. `lineHeightMode: 'exact'` lays every line out at exactly `lineHeight`, the way React Native's `Text` does: the text is `lineHeight` times its line count tall, and tall glyphs may reach past their line. A paragraph that holds an inline image, inline math or a link pill still grows to fit them, so they are never clipped.
+
+Text inside a blockquote or a list takes both keys from the `blockquote` or `list` style, as it does its font and line height.
+
+:::note
+The web build follows CSS, where a line height is always exact, so `lineHeightMode` has no effect there and the preview below looks the same in either mode. `letterSpacing` applies on every platform.
+:::
+
+<LivePreview src={ExactLineHeightSrc} />
 
 ### Paragraph and heading-specific (paragraph, h1-h6)
 

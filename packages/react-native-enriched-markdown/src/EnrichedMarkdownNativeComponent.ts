@@ -16,11 +16,16 @@ interface BaseBlockStyleInternal {
   lineHeight: CodegenTypes.Float;
 }
 
-interface ParagraphStyleInternal extends BaseBlockStyleInternal {
+interface TextBlockStyleInternal extends BaseBlockStyleInternal {
+  letterSpacing: CodegenTypes.Float;
+  lineHeightMode: string;
+}
+
+interface ParagraphStyleInternal extends TextBlockStyleInternal {
   textAlign: string;
 }
 
-interface HeadingStyleInternal extends BaseBlockStyleInternal {
+interface HeadingStyleInternal extends TextBlockStyleInternal {
   textAlign: string;
 }
 
@@ -37,7 +42,7 @@ interface AdmonitionsStyleInternal {
   caution: AdmonitionColorsInternal;
 }
 
-interface BlockquoteStyleInternal extends BaseBlockStyleInternal {
+interface BlockquoteStyleInternal extends TextBlockStyleInternal {
   borderColor: ColorValue;
   borderWidth: CodegenTypes.Float;
   gapWidth: CodegenTypes.Float;
@@ -47,7 +52,7 @@ interface BlockquoteStyleInternal extends BaseBlockStyleInternal {
   admonitions: AdmonitionsStyleInternal;
 }
 
-interface ListStyleInternal extends BaseBlockStyleInternal {
+interface ListStyleInternal extends TextBlockStyleInternal {
   bulletColor: ColorValue;
   bulletSize: CodegenTypes.Float;
   markerMinWidth: CodegenTypes.Float;

@@ -15,6 +15,8 @@ typedef struct {
   CGFloat marginBottom;
   CGFloat lineHeight;
   NSTextAlignment textAlign;
+  CGFloat letterSpacing;
+  ENRMLineHeightMode lineHeightMode;
 } HeadingStyle;
 
 static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-2", @"heading-3",
@@ -40,7 +42,11 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
     level = 1;
 
   HeadingStyle style = [self styleForLevel:level];
-  [context setBlockStyle:BlockTypeHeading font:style.font color:style.color headingLevel:level];
+  [context setBlockStyle:BlockTypeHeading
+                    font:style.font
+                   color:style.color
+           letterSpacing:style.letterSpacing
+            headingLevel:level];
 
   NSUInteger start = output.length;
   NSUInteger contentStart = start;
@@ -65,7 +71,7 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
   // Metadata attribute used for post-processing (e.g., Export to Markdown/HTML)
   [output addAttribute:MarkdownTypeAttributeName value:kHeadingTypes[level] range:range];
 
-  applyLineHeight(output, range, style.lineHeight);
+  applyLineHeightWithMode(output, range, style.lineHeight, style.lineHeightMode);
   applyBaselineOffset(output, range);
   applyTextAlignment(output, range, style.textAlign);
 
@@ -84,17 +90,23 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
   StyleConfig *c = _config;
   switch (level) {
     case 1:
-      return (HeadingStyle){c.h1Font, c.h1Color, c.h1MarginTop, c.h1MarginBottom, c.h1LineHeight, c.h1TextAlign};
+      return (HeadingStyle){c.h1Font,       c.h1Color,     c.h1MarginTop,     c.h1MarginBottom,
+                            c.h1LineHeight, c.h1TextAlign, c.h1LetterSpacing, c.h1LineHeightMode};
     case 2:
-      return (HeadingStyle){c.h2Font, c.h2Color, c.h2MarginTop, c.h2MarginBottom, c.h2LineHeight, c.h2TextAlign};
+      return (HeadingStyle){c.h2Font,       c.h2Color,     c.h2MarginTop,     c.h2MarginBottom,
+                            c.h2LineHeight, c.h2TextAlign, c.h2LetterSpacing, c.h2LineHeightMode};
     case 3:
-      return (HeadingStyle){c.h3Font, c.h3Color, c.h3MarginTop, c.h3MarginBottom, c.h3LineHeight, c.h3TextAlign};
+      return (HeadingStyle){c.h3Font,       c.h3Color,     c.h3MarginTop,     c.h3MarginBottom,
+                            c.h3LineHeight, c.h3TextAlign, c.h3LetterSpacing, c.h3LineHeightMode};
     case 4:
-      return (HeadingStyle){c.h4Font, c.h4Color, c.h4MarginTop, c.h4MarginBottom, c.h4LineHeight, c.h4TextAlign};
+      return (HeadingStyle){c.h4Font,       c.h4Color,     c.h4MarginTop,     c.h4MarginBottom,
+                            c.h4LineHeight, c.h4TextAlign, c.h4LetterSpacing, c.h4LineHeightMode};
     case 5:
-      return (HeadingStyle){c.h5Font, c.h5Color, c.h5MarginTop, c.h5MarginBottom, c.h5LineHeight, c.h5TextAlign};
+      return (HeadingStyle){c.h5Font,       c.h5Color,     c.h5MarginTop,     c.h5MarginBottom,
+                            c.h5LineHeight, c.h5TextAlign, c.h5LetterSpacing, c.h5LineHeightMode};
     case 6:
-      return (HeadingStyle){c.h6Font, c.h6Color, c.h6MarginTop, c.h6MarginBottom, c.h6LineHeight, c.h6TextAlign};
+      return (HeadingStyle){c.h6Font,       c.h6Color,     c.h6MarginTop,     c.h6MarginBottom,
+                            c.h6LineHeight, c.h6TextAlign, c.h6LetterSpacing, c.h6LineHeightMode};
     default:
       return [self styleForLevel:1];
   }

@@ -22,5 +22,9 @@ class TextSpan(
     tp.textSize = blockStyle.fontSize
     tp.color = blockStyle.color
     tp.applyBlockStyleFont(blockStyle, context)
+    // Paint.letterSpacing is in ems, BlockStyle.letterSpacing in pixels.
+    if (blockStyle.letterSpacing != 0f && blockStyle.fontSize > 0f) {
+      tp.letterSpacing = blockStyle.letterSpacing / blockStyle.fontSize
+    }
   }
 }

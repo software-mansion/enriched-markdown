@@ -72,6 +72,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.paragraph.letterSpacing != oldStyle.paragraph.letterSpacing) {
+    [config setParagraphLetterSpacing:newStyle.paragraph.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.paragraph.lineHeightMode != oldStyle.paragraph.lineHeightMode) {
+    [config setParagraphLineHeightMode:ENRMResolveLineHeightMode(@(newStyle.paragraph.lineHeightMode.c_str()))];
+    changed = YES;
+  }
+
   if (newStyle.paragraph.textAlign != oldStyle.paragraph.textAlign) {
     [config setParagraphTextAlign:textAlignmentFromString(@(newStyle.paragraph.textAlign.c_str()))];
     changed = YES;
@@ -126,6 +136,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
 
   if (newStyle.h1.lineHeight != oldStyle.h1.lineHeight) {
     [config setH1LineHeight:newStyle.h1.lineHeight];
+    changed = YES;
+  }
+
+  if (newStyle.h1.letterSpacing != oldStyle.h1.letterSpacing) {
+    [config setH1LetterSpacing:newStyle.h1.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.h1.lineHeightMode != oldStyle.h1.lineHeightMode) {
+    [config setH1LineHeightMode:ENRMResolveLineHeightMode(@(newStyle.h1.lineHeightMode.c_str()))];
     changed = YES;
   }
 
@@ -186,6 +206,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.h2.letterSpacing != oldStyle.h2.letterSpacing) {
+    [config setH2LetterSpacing:newStyle.h2.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.h2.lineHeightMode != oldStyle.h2.lineHeightMode) {
+    [config setH2LineHeightMode:ENRMResolveLineHeightMode(@(newStyle.h2.lineHeightMode.c_str()))];
+    changed = YES;
+  }
+
   if (newStyle.h2.textAlign != oldStyle.h2.textAlign) {
     [config setH2TextAlign:textAlignmentFromString(@(newStyle.h2.textAlign.c_str()))];
     changed = YES;
@@ -240,6 +270,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
 
   if (newStyle.h3.lineHeight != oldStyle.h3.lineHeight) {
     [config setH3LineHeight:newStyle.h3.lineHeight];
+    changed = YES;
+  }
+
+  if (newStyle.h3.letterSpacing != oldStyle.h3.letterSpacing) {
+    [config setH3LetterSpacing:newStyle.h3.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.h3.lineHeightMode != oldStyle.h3.lineHeightMode) {
+    [config setH3LineHeightMode:ENRMResolveLineHeightMode(@(newStyle.h3.lineHeightMode.c_str()))];
     changed = YES;
   }
 
@@ -300,6 +340,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.h4.letterSpacing != oldStyle.h4.letterSpacing) {
+    [config setH4LetterSpacing:newStyle.h4.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.h4.lineHeightMode != oldStyle.h4.lineHeightMode) {
+    [config setH4LineHeightMode:ENRMResolveLineHeightMode(@(newStyle.h4.lineHeightMode.c_str()))];
+    changed = YES;
+  }
+
   if (newStyle.h4.textAlign != oldStyle.h4.textAlign) {
     [config setH4TextAlign:textAlignmentFromString(@(newStyle.h4.textAlign.c_str()))];
     changed = YES;
@@ -354,6 +404,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
 
   if (newStyle.h5.lineHeight != oldStyle.h5.lineHeight) {
     [config setH5LineHeight:newStyle.h5.lineHeight];
+    changed = YES;
+  }
+
+  if (newStyle.h5.letterSpacing != oldStyle.h5.letterSpacing) {
+    [config setH5LetterSpacing:newStyle.h5.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.h5.lineHeightMode != oldStyle.h5.lineHeightMode) {
+    [config setH5LineHeightMode:ENRMResolveLineHeightMode(@(newStyle.h5.lineHeightMode.c_str()))];
     changed = YES;
   }
 
@@ -414,6 +474,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.h6.letterSpacing != oldStyle.h6.letterSpacing) {
+    [config setH6LetterSpacing:newStyle.h6.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.h6.lineHeightMode != oldStyle.h6.lineHeightMode) {
+    [config setH6LineHeightMode:ENRMResolveLineHeightMode(@(newStyle.h6.lineHeightMode.c_str()))];
+    changed = YES;
+  }
+
   if (newStyle.h6.textAlign != oldStyle.h6.textAlign) {
     [config setH6TextAlign:textAlignmentFromString(@(newStyle.h6.textAlign.c_str()))];
     changed = YES;
@@ -456,6 +526,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
 
   if (newStyle.blockquote.lineHeight != oldStyle.blockquote.lineHeight) {
     [config setBlockquoteLineHeight:newStyle.blockquote.lineHeight];
+    changed = YES;
+  }
+
+  if (newStyle.blockquote.letterSpacing != oldStyle.blockquote.letterSpacing) {
+    [config setBlockquoteLetterSpacing:newStyle.blockquote.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.blockquote.lineHeightMode != oldStyle.blockquote.lineHeightMode) {
+    [config setBlockquoteLineHeightMode:ENRMResolveLineHeightMode(@(newStyle.blockquote.lineHeightMode.c_str()))];
     changed = YES;
   }
 
@@ -864,6 +944,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
 
   if (newStyle.list.lineHeight != oldStyle.list.lineHeight) {
     [config setListStyleLineHeight:newStyle.list.lineHeight];
+    changed = YES;
+  }
+
+  if (newStyle.list.letterSpacing != oldStyle.list.letterSpacing) {
+    [config setListStyleLetterSpacing:newStyle.list.letterSpacing];
+    changed = YES;
+  }
+
+  if (newStyle.list.lineHeightMode != oldStyle.list.lineHeightMode) {
+    [config setListStyleLineHeightMode:ENRMResolveLineHeightMode(@(newStyle.list.lineHeightMode.c_str()))];
     changed = YES;
   }
 

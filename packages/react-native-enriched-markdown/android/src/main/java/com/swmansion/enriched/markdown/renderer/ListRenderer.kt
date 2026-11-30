@@ -111,10 +111,26 @@ class ListRenderer(
       val end = builder.length
       itemStarts.forEachIndexed { i, from ->
         val to = itemStarts.getOrNull(i + 1) ?: end
-        if (to > from) applyLineHeightSkippingImages(builder, from, to, style.lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+        if (to > from) {
+          applyLineHeightSkippingImages(
+            builder,
+            from,
+            to,
+            style.lineHeight,
+            style.lineHeightMode,
+            SPAN_FLAGS_LINE_HEIGHT_PRIORITY,
+          )
+        }
       }
     } else {
-      applyLineHeightSkippingImages(builder, start, builder.length, style.lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+      applyLineHeightSkippingImages(
+        builder,
+        start,
+        builder.length,
+        style.lineHeight,
+        style.lineHeightMode,
+        SPAN_FLAGS_LINE_HEIGHT_PRIORITY,
+      )
     }
 
     // Item spacing and external bottom margin are only handled by the root-level list

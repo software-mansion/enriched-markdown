@@ -33,6 +33,7 @@ static NSString *const kNestedInfoRangeKey = @"range";
   [context setBlockStyle:BlockTypeBlockquote
                     font:[_config blockquoteFont]
                    color:[_config blockquoteColor]
+           letterSpacing:[_config blockquoteLetterSpacing]
             headingLevel:0];
 
   NSUInteger start = output.length;
@@ -157,7 +158,7 @@ static NSString *const kNestedInfoRangeKey = @"range";
                           paragraphStyle.tailIndent = -padding;
                         }
                         [output addAttribute:NSParagraphStyleAttributeName value:paragraphStyle range:nonListRange];
-                        applyLineHeight(output, nonListRange, lineHeight);
+                        applyLineHeightWithMode(output, nonListRange, lineHeight, [_config blockquoteLineHeightMode]);
                         applyBaselineOffset(output, nonListRange);
                       }];
 

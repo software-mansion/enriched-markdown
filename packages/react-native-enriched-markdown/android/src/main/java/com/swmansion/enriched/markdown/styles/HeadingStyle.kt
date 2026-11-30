@@ -11,6 +11,8 @@ data class HeadingStyle(
   override val marginBottom: Float,
   override val lineHeight: Float,
   val textAlign: TextAlignment,
+  override val letterSpacing: Float,
+  override val lineHeightMode: LineHeightMode,
 ) : BaseBlockStyle {
   companion object {
     fun fromReadableMap(
@@ -26,8 +28,21 @@ data class HeadingStyle(
       val lineHeightRaw = map.getDouble("lineHeight").toFloat()
       val lineHeight = parser.toPixelFromSP(lineHeightRaw)
       val textAlign = parser.parseTextAlign(map, "textAlign")
+      val letterSpacing = parser.parseLetterSpacing(map)
+      val lineHeightMode = parser.parseLineHeightMode(map)
 
-      return HeadingStyle(fontSize, fontFamily, fontWeight, color, marginTop, marginBottom, lineHeight, textAlign)
+      return HeadingStyle(
+        fontSize,
+        fontFamily,
+        fontWeight,
+        color,
+        marginTop,
+        marginBottom,
+        lineHeight,
+        textAlign,
+        letterSpacing,
+        lineHeightMode,
+      )
     }
   }
 }

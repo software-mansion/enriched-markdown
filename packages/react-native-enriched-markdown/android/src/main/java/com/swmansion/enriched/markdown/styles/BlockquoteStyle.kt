@@ -24,6 +24,8 @@ data class BlockquoteStyle(
   val borderRadius: Float,
   val padding: Float,
   val admonitions: Map<String, AdmonitionColors>,
+  override val letterSpacing: Float,
+  override val lineHeightMode: LineHeightMode,
 ) : BaseBlockStyle {
   companion object {
     private fun parseAdmonitions(
@@ -62,6 +64,8 @@ data class BlockquoteStyle(
       val borderRadius = parser.toPixelFromDIP(map.getDouble("borderRadius").toFloat())
       val padding = parser.toPixelFromDIP(map.getDouble("padding").toFloat())
       val admonitions = parseAdmonitions(map, parser)
+      val letterSpacing = parser.parseLetterSpacing(map)
+      val lineHeightMode = parser.parseLineHeightMode(map)
 
       return BlockquoteStyle(
         fontSize,
@@ -78,6 +82,8 @@ data class BlockquoteStyle(
         borderRadius,
         padding,
         admonitions,
+        letterSpacing,
+        lineHeightMode,
       )
     }
   }

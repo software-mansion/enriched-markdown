@@ -84,10 +84,14 @@ type BaseBlock = Pick<
   | 'fontWeight'
   | 'color'
   | 'lineHeight'
+  | 'letterSpacing'
   | 'marginTop'
   | 'marginBottom'
   | 'textAlign'
 >;
+
+const normalizeLetterSpacing = (value: number): number | undefined =>
+  value || undefined;
 
 function baseBlock(block: BaseBlock): CSSProperties {
   return {
@@ -96,6 +100,7 @@ function baseBlock(block: BaseBlock): CSSProperties {
     fontWeight: normalizeFontWeight(block.fontWeight),
     color: block.color,
     lineHeight: `${block.lineHeight}px`,
+    letterSpacing: normalizeLetterSpacing(block.letterSpacing),
     marginTop: block.marginTop,
     marginBottom: block.marginBottom,
     textAlign: normalizeTextAlign(block.textAlign),
@@ -132,6 +137,7 @@ function blockquoteStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(blockquote.fontWeight),
     color: blockquote.color,
     lineHeight: `${blockquote.lineHeight}px`,
+    letterSpacing: normalizeLetterSpacing(blockquote.letterSpacing),
     marginTop: blockquote.marginTop,
     marginBottom: blockquote.marginBottom,
     marginInlineStart: 0, // reset UA default (40px in LTR, auto in RTL)
@@ -156,6 +162,7 @@ function listStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(list.fontWeight),
     color: list.color,
     lineHeight: `${list.lineHeight}px`,
+    letterSpacing: normalizeLetterSpacing(list.letterSpacing),
     marginTop: list.marginTop,
     marginBottom: list.marginBottom,
   };

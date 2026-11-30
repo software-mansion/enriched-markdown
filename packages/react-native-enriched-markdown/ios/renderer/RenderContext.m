@@ -5,6 +5,14 @@
 @implementation BlockStyle
 @end
 
+static NSDictionary *ENRMBlockTextAttributes(UIFont *font, RCTUIColor *color, CGFloat letterSpacing)
+{
+  if (letterSpacing == 0) {
+    return @{NSFontAttributeName : font, NSForegroundColorAttributeName : color};
+  }
+  return @{NSFontAttributeName : font, NSForegroundColorAttributeName : color, NSKernAttributeName : @(letterSpacing)};
+}
+
 static NSArray<NSString *> *ENRMScopedKeyPaths(void)
 {
   static NSArray<NSString *> *keyPaths;
@@ -17,6 +25,7 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
       @"currentBlockStyle.fontFamily",
       @"currentBlockStyle.fontWeight",
       @"currentBlockStyle.color",
+      @"currentBlockStyle.letterSpacing",
       @"currentBlockStyle.cachedFont",
       @"currentBlockStyle.cachedTextAttributes",
       @"blockquoteDepth",
@@ -214,6 +223,7 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
   _currentBlockStyle.fontFamily = fontFamily ?: @"";
   _currentBlockStyle.fontWeight = fontWeight ?: @"normal";
   _currentBlockStyle.color = color ?: [RCTUIColor blackColor];
+  _currentBlockStyle.letterSpacing = 0;
 }
 
 - (void)setBlockStyle:(BlockType)type
@@ -227,17 +237,26 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
 
 - (void)setBlockStyle:(BlockType)type font:(UIFont *)font color:(RCTUIColor *)color headingLevel:(NSInteger)headingLevel
 {
+  [self setBlockStyle:type font:font color:color letterSpacing:0 headingLevel:headingLevel];
+}
+
+- (void)setBlockStyle:(BlockType)type
+                 font:(UIFont *)font
+                color:(RCTUIColor *)color
+        letterSpacing:(CGFloat)letterSpacing
+         headingLevel:(NSInteger)headingLevel
+{
   _currentBlockType = type;
   _currentHeadingLevel = headingLevel;
 
   RCTUIColor *finalColor = color ?: [RCTUIColor blackColor];
   _currentBlockStyle.cachedFont = font;
   _currentBlockStyle.color = finalColor;
+  _currentBlockStyle.letterSpacing = letterSpacing;
 
   // Pre-create text attributes dictionary if we have both font and color
   if (font) {
-    _currentBlockStyle.cachedTextAttributes =
-        @{NSFontAttributeName : font, NSForegroundColorAttributeName : finalColor};
+    _currentBlockStyle.cachedTextAttributes = ENRMBlockTextAttributes(font, finalColor, letterSpacing);
   }
 }
 
@@ -263,7 +282,7 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
   RCTUIColor *color = style.color ?: [RCTUIColor blackColor];
 
   // Cache for future calls within same block
-  style.cachedTextAttributes = @{NSFontAttributeName : font, NSForegroundColorAttributeName : color};
+  style.cachedTextAttributes = ENRMBlockTextAttributes(font, color, style.letterSpacing);
   return style.cachedTextAttributes;
 }
 
@@ -271,6 +290,7 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
 {
   _currentBlockType = BlockTypeNone;
   _currentHeadingLevel = 0;
+  _currentBlockStyle.letterSpacing = 0;
   _currentBlockStyle.cachedFont = nil;
   _currentBlockStyle.cachedTextAttributes = nil;
 }
