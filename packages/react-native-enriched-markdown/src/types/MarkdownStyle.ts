@@ -28,7 +28,8 @@ interface TextBlockStyle extends BaseBlockStyle {
    *   so glyphs may reach past it. A paragraph holding an inline image, inline
    *   math or a link pill still grows to fit them.
    *
-   * Web always lays text out like `'exact'`.
+   * On iOS and Android, a `lineHeight` of 0 leaves lines at their natural
+   * height in either mode. Web always lays text out like `'exact'`.
    * @default 'minimum'
    */
   lineHeightMode?: LineHeightMode;

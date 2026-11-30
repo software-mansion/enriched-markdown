@@ -4,6 +4,7 @@ import android.text.SpannableStringBuilder
 import android.text.style.AlignmentSpan
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.spans.HeadingSpan
+import com.swmansion.enriched.markdown.styles.LineHeightMode
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY
 import com.swmansion.enriched.markdown.utils.text.span.applyLinkPillLineHeight
@@ -54,7 +55,10 @@ class HeadingRenderer(
         SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY,
       )
 
-      setLineHeightSpans(builder, start, end, headingStyle.lineHeight, headingStyle.lineHeightMode)
+      // An exact list or quote holds its lines at its own line height, as on iOS.
+      if (!blockStyleContext.isInExactContainer()) {
+        setLineHeightSpans(builder, start, end, headingStyle.lineHeight, headingStyle.lineHeightMode)
+      }
       applyLinkPillLineHeight(builder, start, end)
 
       // Only apply AlignmentSpan for non-default alignments (Center/Right).
@@ -72,4 +76,8 @@ class HeadingRenderer(
       applyMarginBottom(builder, headingStyle.marginBottom)
     }
   }
+
+  private fun BlockStyleContext.isInExactContainer(): Boolean =
+    (listDepth > 0 && config.style.listStyle.lineHeightMode == LineHeightMode.EXACT) ||
+      (blockquoteDepth > 0 && config.style.blockquoteStyle.lineHeightMode == LineHeightMode.EXACT)
 }

@@ -58,6 +58,24 @@ class TextBlockTypographyTest {
     for (line in lines) assertEquals("line $line", 24, lineHeight(layout, line))
   }
 
+  // As on iOS, where the container's paragraph style replaces the heading's.
+  @Test
+  fun aHeadingInAnExactListOrQuoteTakesItsLineHeight() {
+    val exact = mapOf("lineHeight" to 30.0, "lineHeightMode" to "exact")
+    val style =
+      styleConfig(
+        list = exact,
+        blockquote = exact,
+        elements = mapOf("h1" to mapOf("fontSize" to 20.0, "lineHeight" to 10.0, "lineHeightMode" to "exact")),
+      )
+    val quote = MarkdownASTNode(MarkdownASTNode.NodeType.Blockquote, children = listOf(heading(1, text("quoted"))))
+
+    for (container in listOf(unorderedList(listItem(heading(1, text("listed")))), quote)) {
+      val layout = layout(render(style, container))
+      assertEquals(30, lineHeight(layout, textLines(layout).single()))
+    }
+  }
+
   // A block image is left out of its paragraph's line height range, but StaticLayout applies the
   // spans of the text after it to the image's line too.
   @Test
@@ -128,6 +146,11 @@ class TextBlockTypographyTest {
   fun lineHeightRoundsUpButNotPastFloatError() {
     assertEquals(55, chosenHeight(LineHeightSpan(55.00001f, exact = true)))
     assertEquals(55, chosenHeight(LineHeightSpan(54.6f, exact = true)))
+  }
+
+  @Test
+  fun aZeroLineHeightKeepsTheNaturalHeightInExactMode() {
+    assertEquals(50, chosenHeight(LineHeightSpan(0f, exact = true)))
   }
 
   private fun chosenHeight(span: LineHeightSpan): Int {

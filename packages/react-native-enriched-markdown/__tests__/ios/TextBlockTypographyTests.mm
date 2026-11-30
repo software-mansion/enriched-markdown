@@ -142,6 +142,34 @@ static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
   XCTAssertEqual(quote.maximumLineHeight, 0);
 }
 
+// A quote with no line height of its own leaves its paragraphs at the paragraph's floor, not its cap.
+- (void)testAQuoteWithoutALineHeightKeepsTheParagraphsFloor
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setParagraphLineHeight:18];
+  [config setParagraphLineHeightMode:ENRMLineHeightModeExact];
+  [config setBlockquoteLineHeight:0];
+
+  NSParagraphStyle *quote = [self styleOf:@"quoted" inMarkdown:@"> quoted" config:config];
+  XCTAssertEqual(quote.minimumLineHeight, 18);
+  XCTAssertEqual(quote.maximumLineHeight, 0);
+}
+
+// Code in a quote keeps the quote's line height as a floor, so a larger code font isn't clipped.
+- (void)testACodeBlockInAnExactQuoteKeepsTheFloor
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setBlockquoteLineHeight:12];
+  [config setBlockquoteLineHeightMode:ENRMLineHeightModeExact];
+  NSString *markdown = @"> quoted\n>\n> ```\n> code\n> ```";
+
+  NSParagraphStyle *quote = [self styleOf:@"quoted" inMarkdown:markdown config:config];
+  XCTAssertEqual(quote.maximumLineHeight, 12);
+  NSParagraphStyle *code = [self styleOf:@"code" inMarkdown:markdown config:config];
+  XCTAssertEqual(code.minimumLineHeight, 12);
+  XCTAssertEqual(code.maximumLineHeight, 0);
+}
+
 // Images, math and pills are taller than the text around them, so their paragraph keeps the floor
 // instead of being clipped.
 - (void)testAParagraphWithAnAttachmentKeepsTheFloor

@@ -17,6 +17,7 @@ export default function App() {
     () => ({
       ...defaultMarkdownStyle(isDark),
       h1: {
+        ...defaultMarkdownStyle(isDark).h1,
         fontSize: 40,
         lineHeight: 40,
         letterSpacing: -0.8,
@@ -24,6 +25,7 @@ export default function App() {
         marginBottom: 12,
       },
       paragraph: {
+        ...defaultMarkdownStyle(isDark).paragraph,
         fontSize: 16,
         lineHeight: 22,
         letterSpacing: 0.5,

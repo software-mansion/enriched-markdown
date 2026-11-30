@@ -119,7 +119,10 @@ function paragraphInBlockquoteStyle(
   // child's trailing margin is zeroed by a global blockquote :last-child rule
   // (see globalStyles), mirroring native's trailing-margin trim - the quote is a
   // flex-item BFC, so that margin would otherwise not collapse out of the box.
-  return baseBlock(style.paragraph);
+  return {
+    ...baseBlock(style.paragraph),
+    letterSpacing: normalizeLetterSpacing(style.blockquote.letterSpacing),
+  };
 }
 
 function headingStyle(
@@ -176,6 +179,7 @@ function codeBlockStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(codeBlock.fontWeight),
     color: codeBlock.color,
     lineHeight: `${codeBlock.lineHeight}px`,
+    letterSpacing: 'normal', // not inherited from an enclosing list or quote
     backgroundColor: codeBlock.backgroundColor,
     border: `${codeBlock.borderWidth}px solid ${codeBlock.borderColor}`,
     borderRadius: codeBlock.borderRadius,
@@ -465,6 +469,7 @@ function tableStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(table.fontWeight),
     color: table.color,
     lineHeight: `${table.lineHeight}px`,
+    letterSpacing: 'normal', // not inherited from an enclosing list or quote
     border: `${table.borderWidth}px solid ${table.borderColor}`,
   };
 }

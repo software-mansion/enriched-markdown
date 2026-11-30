@@ -26,7 +26,7 @@ class LineHeightSpan(
    *
    * [exact] (`lineHeightMode: 'exact'`) applies negative leading too, as React
    * Native's CustomLineHeightSpan does, so every line is lineHeight tall and
-   * taller glyphs overflow it.
+   * taller glyphs overflow it. A lineHeight of 0 is unset in both modes.
    */
   override fun chooseHeight(
     text: CharSequence?,
@@ -36,7 +36,7 @@ class LineHeightSpan(
     v: Int,
     fm: Paint.FontMetricsInt?,
   ) {
-    if (fm == null) return
+    if (fm == null || lineHeight <= 0) return
 
     val leading = lineHeight - ((-fm.ascent) + fm.descent)
     if (leading <= 0 && !exact) return

@@ -158,7 +158,18 @@ static NSString *const kNestedInfoRangeKey = @"range";
                           paragraphStyle.tailIndent = -padding;
                         }
                         [output addAttribute:NSParagraphStyleAttributeName value:paragraphStyle range:nonListRange];
-                        applyLineHeightWithMode(output, nonListRange, lineHeight, [_config blockquoteLineHeightMode]);
+                        applyLineHeight(output, nonListRange, lineHeight);
+                        if ([_config blockquoteLineHeightMode] == ENRMLineHeightModeExact && lineHeight > 0) {
+                          // Code keeps the quote's line height as a floor: a cap would clip a larger code font.
+                          [output enumerateAttribute:CodeBlockAttributeName
+                                             inRange:nonListRange
+                                             options:0
+                                          usingBlock:^(id isCodeBlock, NSRange subrange, __unused BOOL *innerStop) {
+                                            if (![isCodeBlock boolValue]) {
+                                              ENRMCapLineHeights(output, subrange);
+                                            }
+                                          }];
+                        }
                         applyBaselineOffset(output, nonListRange);
                       }];
 
