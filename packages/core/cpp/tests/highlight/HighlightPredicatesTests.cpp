@@ -1,0 +1,66 @@
+#include "doctest/doctest.h"
+
+#include "HighlightPredicates.hpp"
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+extern "C" const TSLanguage *tree_sitter_python(void);
+
+namespace {
+std::vector<std::string> captures(const char *querySource, const std::string &code) {
+  uint32_t errorOffset = 0;
+  TSQueryError error = TSQueryErrorNone;
+  TSQuery *query = ts_query_new(tree_sitter_python(), querySource, static_cast<uint32_t>(std::strlen(querySource)),
+                                &errorOffset, &error);
+  REQUIRE(query != nullptr);
+  const auto predicates = Markdown::highlight::parseQueryPredicates(query);
+
+  TSParser *parser = ts_parser_new();
+  ts_parser_set_language(parser, tree_sitter_python());
+  TSTree *tree = ts_parser_parse_string(parser, nullptr, code.c_str(), static_cast<uint32_t>(code.size()));
+  TSQueryCursor *cursor = ts_query_cursor_new();
+  ts_query_cursor_exec(cursor, query, ts_tree_root_node(tree));
+
+  std::vector<std::string> out;
+  TSQueryMatch match;
+  uint32_t index = 0;
+  while (ts_query_cursor_next_capture(cursor, &match, &index)) {
+    if (!Markdown::highlight::satisfiesPredicates(predicates[match.pattern_index], match, code)) {
+      ts_query_cursor_remove_match(cursor, match.id);
+      continue;
+    }
+    const TSQueryCapture &capture = match.captures[index];
+    uint32_t length = 0;
+    const char *name = ts_query_capture_name_for_id(query, capture.index, &length);
+    const uint32_t start = ts_node_start_byte(capture.node);
+    out.push_back(std::string(name, length) + "=" + code.substr(start, ts_node_end_byte(capture.node) - start));
+  }
+
+  ts_query_cursor_delete(cursor);
+  ts_tree_delete(tree);
+  ts_parser_delete(parser);
+  ts_query_delete(query);
+  return out;
+}
+
+using List = std::vector<std::string>;
+} // namespace
+
+TEST_CASE("#match?, #eq? and #any-of? need every node of the capture to pass") {
+  CHECK(captures(R"(((identifier) @id (#match? @id "^B")))", "foo = Bar") == List{"id=Bar"});
+  CHECK(captures(R"(((identifier) @id (#eq? @id "foo")))", "foo = Bar") == List{"id=foo"});
+  CHECK(captures(R"(((identifier) @id (#any-of? @id "foo" "baz")))", "foo = Bar") == List{"id=foo"});
+  CHECK(captures(R"(((comment)+ @c (#match? @c "^# a")))", "# a\n# a\n").size() == 2);
+  CHECK(captures(R"(((comment)+ @c (#match? @c "^# a")))", "# a\n# b\n").empty());
+}
+
+TEST_CASE("a pattern with an unsupported predicate is disabled") {
+  for (const char *predicate : {R"((#match? @bad "^a{2}"))", R"((#not-match? @bad "^b"))", R"((#any-of? @bad @plain))",
+                                R"((#eq? @bad @bad))"}) {
+    CAPTURE(predicate);
+    const std::string query = std::string("(identifier) @plain\n((identifier) @bad ") + predicate + ")";
+    CHECK(captures(query.c_str(), "aa") == List{"plain=aa"});
+  }
+}

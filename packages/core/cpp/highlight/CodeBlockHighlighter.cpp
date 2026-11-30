@@ -18,6 +18,7 @@ std::vector<HighlightToken> highlightCode(const std::string & /*code*/, const st
 
 #include "CodeBlockLanguages.hpp"
 #include "HighlightGrammars.hpp"
+#include "HighlightPredicates.hpp"
 
 #include <tree_sitter/api.h>
 
@@ -98,25 +99,35 @@ bool mapCaptureName(const char *name, uint32_t length, HighlightTokenType &out) 
   return found;
 }
 
+struct HighlightQuery {
+  std::unique_ptr<TSQuery, decltype(&ts_query_delete)> query{nullptr, ts_query_delete};
+  std::vector<std::vector<highlight::TextPredicate>> predicates; // indexed by pattern
+};
+
 // Compiled queries are immutable after creation and reused across calls. Access
 // is serialized on the main thread today; the mutex is cheap insurance should
 // highlighting ever move off-main. A cached nullptr marks a query that failed to
 // compile so it is not retried.
-TSQuery *queryForLanguage(const TSLanguage *language, const char *source) {
+const HighlightQuery *queryForLanguage(const TSLanguage *language, const char *source) {
   static std::mutex mutex;
-  static std::unordered_map<const TSLanguage *, TSQuery *> cache;
+  static std::unordered_map<const TSLanguage *, std::unique_ptr<HighlightQuery>> cache;
 
   std::lock_guard<std::mutex> lock(mutex);
   auto it = cache.find(language);
   if (it != cache.end()) {
-    return it->second;
+    return it->second.get();
   }
 
   uint32_t errorOffset = 0;
   TSQueryError errorType = TSQueryErrorNone;
+  std::unique_ptr<HighlightQuery> compiled;
   TSQuery *query = ts_query_new(language, source, static_cast<uint32_t>(std::strlen(source)), &errorOffset, &errorType);
-  cache.emplace(language, query);
-  return query;
+  if (query != nullptr) {
+    compiled = std::make_unique<HighlightQuery>();
+    compiled->query.reset(query);
+    compiled->predicates = highlight::parseQueryPredicates(query);
+  }
+  return cache.emplace(language, std::move(compiled)).first->second.get();
 }
 
 // Precomputes, for every byte offset that starts a code point, the number of
@@ -202,10 +213,11 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       return {};
     }
 
-    TSQuery *query = queryForLanguage(tsLanguage, grammar->highlightsQuery);
-    if (query == nullptr) {
+    const HighlightQuery *highlightQuery = queryForLanguage(tsLanguage, grammar->highlightsQuery);
+    if (highlightQuery == nullptr) {
       return {};
     }
+    TSQuery *query = highlightQuery->query.get();
 
     TreePtr tree(ts_parser_parse_string(parser.get(), nullptr, code.c_str(), static_cast<uint32_t>(code.size())),
                  ts_tree_delete);
@@ -230,6 +242,10 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     TSQueryMatch match;
     uint32_t captureIndex = 0;
     while (ts_query_cursor_next_capture(cursor.get(), &match, &captureIndex)) {
+      if (!highlight::satisfiesPredicates(highlightQuery->predicates[match.pattern_index], match, code)) {
+        ts_query_cursor_remove_match(cursor.get(), match.id);
+        continue;
+      }
       const TSQueryCapture &capture = match.captures[captureIndex];
       uint32_t nameLength = 0;
       const char *name = ts_query_capture_name_for_id(query, capture.index, &nameLength);

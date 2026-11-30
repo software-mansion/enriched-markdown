@@ -43,6 +43,9 @@ jobs:
           filters: |
             core:
               - 'packages/core/**'
+              - 'vendor/vendor-grammars.mjs'
+              - 'vendor/gen-registry.mjs'
+              - 'vendor/grammar-versions.json'
               - 'package.json'
               - '.github/**'
             react-native:
@@ -138,6 +141,9 @@ jobs:
       - name: Lint C++ core formatting
         if: matrix.build_type == 'RelWithDebInfo'
         run: yarn workspace @enriched-markdown/core lint-clang
+
+      - name: Restore tree-sitter grammars for the highlight tests
+        run: node vendor/vendor-grammars.mjs
 
       - name: Build and run C++ core tests (${{ matrix.build_type }}${{ matrix.sanitize && ', sanitized' || '' }})
         env:
