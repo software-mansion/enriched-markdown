@@ -50,8 +50,13 @@ final class MarkdownRenderStore: ObservableObject {
     /// Ordinals (see `SpoilerInteraction.spoilerRanges`) of spoilers revealed
     /// since the markdown last changed. Re-applied after a re-render of the
     /// same source (a theme change, say) so a revealed spoiler does not snap
-    /// shut; a new source starts concealed.
+    /// shut; a new source starts concealed. Table cells keep theirs on the
+    /// table attachment, carried over by the same rule.
     private var revealedSpoilers: Set<Int> = []
+
+    /// The caller's markdown behind `attributedText`. A render superseded
+    /// before it applied leaves this behind `baseMarkdown`.
+    private var shownBaseMarkdown: String?
 
     private let coordinator = AsyncRenderCoordinator()
 
@@ -63,10 +68,12 @@ final class MarkdownRenderStore: ObservableObject {
             baseMarkdown = nil
             currentMarkdown = nil
             revealedSpoilers = []
+            shownBaseMarkdown = nil
             return
         }
-        let resolved = markdown == baseMarkdown ? (currentMarkdown ?? markdown) : markdown
-        if markdown != baseMarkdown {
+        let keepsReveals = markdown == baseMarkdown
+        let resolved = keepsReveals ? (currentMarkdown ?? markdown) : markdown
+        if !keepsReveals {
             revealedSpoilers = []
         }
         baseMarkdown = markdown
@@ -89,7 +96,12 @@ final class MarkdownRenderStore: ObservableObject {
             )
         } apply: { [weak self] result in
             guard let self else { return }
-            attributedText = SpoilerInteraction.revealing(in: result, ordinals: revealedSpoilers) ?? result
+            let shown = SpoilerInteraction.revealing(in: result, ordinals: revealedSpoilers) ?? result
+            if keepsReveals, shownBaseMarkdown == markdown {
+                TableAttachment.carryRevealedSpoilers(from: attributedText, to: shown)
+            }
+            attributedText = shown
+            shownBaseMarkdown = markdown
             source = RenderedSource(markdown: resolved, options: effectiveOptions)
         }
     }
