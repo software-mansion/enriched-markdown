@@ -7,6 +7,7 @@ const REVEAL_VELOCITY_MULTIPLIER = 10;
 const REVEAL_ALPHA_SPEED_MULTIPLIER = 6;
 const SEED_SECONDS = 1.6;
 const MAX_STEP_SECONDS = 0.064;
+const MAX_DOTS = 50_000;
 
 const LIFETIME_RANGE = 0.3;
 const VELOCITY_RANGE = 0.5;
@@ -104,7 +105,10 @@ export class ParticleField {
       const area = this.width * this.height * this.densityFactor;
       for (const birth of this.births) {
         const { minBirthRate, birthRatePerArea } = birth.type;
-        birth.pending += Math.max(minBirthRate, area * birthRatePerArea) * dt;
+        birth.pending = Math.min(
+          birth.pending + Math.max(minBirthRate, area * birthRatePerArea) * dt,
+          MAX_DOTS - this.dots.length
+        );
         for (; birth.pending >= 1; birth.pending--) this.emit(birth.type);
       }
     }
@@ -117,27 +121,33 @@ export class ParticleField {
       const step = Math.round(dot.alpha * alpha * ALPHA_STEPS);
       if (step > 0) opacityGroups[Math.min(step, ALPHA_STEPS)]!.push(dot);
     }
-    for (let step = 1; step <= ALPHA_STEPS; step++) {
-      const group = opacityGroups[step]!;
-      if (group.length === 0) continue;
-      context.globalAlpha = step / ALPHA_STEPS;
-      context.beginPath();
-      for (const { x, y, radius } of group) {
-        context.moveTo(x + radius, y);
-        context.arc(x, y, radius, 0, Math.PI * 2);
+    try {
+      for (let step = 1; step <= ALPHA_STEPS; step++) {
+        const group = opacityGroups[step]!;
+        if (group.length === 0) continue;
+        context.globalAlpha = step / ALPHA_STEPS;
+        context.beginPath();
+        for (const { x, y, radius } of group) {
+          context.moveTo(x + radius, y);
+          context.arc(x, y, radius, 0, Math.PI * 2);
+        }
+        context.fill();
       }
-      context.fill();
-      group.length = 0;
+    } finally {
+      for (const group of opacityGroups) group.length = 0;
+      context.globalAlpha = 1;
     }
-    context.globalAlpha = 1;
   }
 
   private fill(): void {
     const area = this.width * this.height * this.densityFactor;
     for (const birth of this.births) {
       const { minBirthRate, birthRatePerArea } = birth.type;
-      birth.pending +=
-        Math.max(minBirthRate, area * birthRatePerArea) * SEED_SECONDS;
+      birth.pending = Math.min(
+        birth.pending +
+          Math.max(minBirthRate, area * birthRatePerArea) * SEED_SECONDS,
+        MAX_DOTS - this.dots.length
+      );
       for (; birth.pending >= 1; birth.pending--) {
         this.emit(birth.type, this.random() * SEED_SECONDS);
       }

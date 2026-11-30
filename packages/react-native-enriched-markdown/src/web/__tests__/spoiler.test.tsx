@@ -517,4 +517,9 @@ it('leaves an image spoiler to the particles of a concealed spoiler around it', 
 
   press(outer!);
   expect(particleCanvas(cover())).not.toBeNull();
+
+  render({
+    markdown: '||[||![a](https://example.com/a.png)||](https://example.com)||',
+  });
+  expect(particleCanvas(cover())).not.toBeNull();
 });

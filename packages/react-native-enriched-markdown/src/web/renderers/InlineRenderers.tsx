@@ -82,13 +82,7 @@ function SpoilerRenderer({
   const [particlesOn, fallBackToSolid] = useSpoilerParticles(
     capabilities.spoilerOverlay
   );
-  const particlesContext = useMemo(
-    () =>
-      particlesOn
-        ? { onUnavailable: fallBackToSolid, covered: isAncestorConcealed }
-        : null,
-    [particlesOn, fallBackToSolid, isAncestorConcealed]
-  );
+  const parentParticles = useContext(SpoilerParticlesContext);
   const text = extractNodeText(node);
   const [isRevealed, setIsRevealed] = useState(false);
   const [seenText, setSeenText] = useState(text);
@@ -121,6 +115,12 @@ function SpoilerRenderer({
   const isActive = !isRevealed && !isAncestorConcealed;
   const isImageOnly = !hasNonImageContent(node);
   const hasParticles = particlesOn && !isImageOnly;
+  const covered =
+    (parentParticles?.covered ?? false) || (hasParticles && !isRevealed);
+  const particlesContext = useMemo(
+    () => (particlesOn ? { onUnavailable: fallBackToSolid, covered } : null),
+    [particlesOn, fallBackToSolid, covered]
+  );
   const baseCoverStyle = isRevealed
     ? styles.spoilerRevealed
     : isImageOnly || hasParticles

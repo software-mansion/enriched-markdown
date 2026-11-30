@@ -76,11 +76,15 @@ export function SpoilerParticles({
       }
     }
     const particles = particlesRef.current;
-    if (!concealed && !particles?.reveal()) {
+    const finish = () => {
+      particlesRef.current = null;
       setDone(true);
+    };
+    if (!concealed && !particles?.reveal()) {
+      finish();
       return undefined;
     }
-    return particles?.run(() => setDone(true));
+    return particles?.run(finish);
   }, [concealed, density, speed, onUnavailable, shadow]);
 
   if (done && !concealed) return null;

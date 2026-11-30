@@ -12,7 +12,8 @@ export const ImageOnlySpoilerContext = createContext(false);
 /**
  * Under a spoiler that draws particles: `onUnavailable` switches it to the solid
  * cover when a canvas can't be drawn, and `covered` is true while a concealed
- * ancestor's particles already cover it. Null under a spoiler with the solid cover.
+ * spoiler around it already draws particles over it. Null under a spoiler with
+ * the solid cover.
  */
 export const SpoilerParticlesContext = createContext<{
   onUnavailable: () => void;
