@@ -9,6 +9,7 @@
 #import "ENRMSegmentHeightMeasurer.h"
 #import "ENRMSpoilerTapUtils.h"
 #import "ENRMTableIOSGridView.h"
+#import "ENRMTextHitTest.h"
 #import "ENRMTextInteractionUtils.h"
 #import "ENRMTextRenderer.h"
 #import "EnrichedMarkdownInternalText.h"
@@ -592,6 +593,51 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
       self.onTextPress(index, text);
     }
   }
+}
+
+static BOOL ENRMQuoteTextHandlesTapAtPoint(ENRMPlatformTextView *textView, CGPoint point, BOOL includeImages,
+                                           BOOL includeTextPress)
+{
+  if (includeTextPress && textView.selectedRange.length == 0 && textPressIndexAtPoint(textView, point) != NSNotFound)
+    return YES;
+  NSUInteger index = ENRMCharacterIndexAtPoint(textView, point);
+  if (index == NSNotFound)
+    return NO;
+  NSDictionary *attrs = [ENRMGetAttributedText(textView) attributesAtIndex:index effectiveRange:NULL];
+  return attrs[SpoilerAttributeName] != nil || attrs[@"linkURL"] != nil || (includeImages && attrs[@"imageURL"] != nil);
+}
+
+- (BOOL)handlesTapAtPoint:(CGPoint)point includeImages:(BOOL)includeImages includeTextPress:(BOOL)includeTextPress
+{
+  for (RCTUIView *child in self.subviews) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+      ENRMPlatformTextView *textView = ((EnrichedMarkdownInternalText *)child).textView;
+      CGPoint textPoint = [self convertPoint:point toView:textView];
+#if !TARGET_OS_OSX
+      BOOL inside = [textView pointInside:textPoint withEvent:nil];
+#else
+      BOOL inside = CGRectContainsPoint(textView.bounds, textPoint);
+#endif
+      if (inside)
+        return ENRMQuoteTextHandlesTapAtPoint(textView, textPoint, includeImages, includeTextPress);
+    } else if ([child isKindOfClass:[TableContainerView class]]) {
+      CGPoint tablePoint = [self convertPoint:point toView:child];
+#if !TARGET_OS_OSX
+      if ([child pointInside:tablePoint withEvent:nil])
+        return [(TableContainerView *)child hasPressableItemAtPoint:tablePoint includeImages:includeImages];
+#else
+      if (CGRectContainsPoint(child.bounds, tablePoint))
+        return YES;
+#endif
+    } else if ([child isKindOfClass:[ENRMBlockquoteContainerView class]]) {
+      CGPoint quotePoint = [self convertPoint:point toView:child];
+      if (CGRectContainsPoint(child.bounds, quotePoint))
+        return [(ENRMBlockquoteContainerView *)child handlesTapAtPoint:quotePoint
+                                                         includeImages:includeImages
+                                                      includeTextPress:includeTextPress];
+    }
+  }
+  return NO;
 }
 
 - (CGFloat)measureHeight:(CGFloat)maxWidth

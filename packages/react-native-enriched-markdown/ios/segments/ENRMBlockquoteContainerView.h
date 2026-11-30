@@ -49,6 +49,12 @@ typedef void (^ENRMBlockquoteLinkBlock)(NSString *url);
 // lays it out at, before this view's own inset).
 - (CGFloat)measureHeight:(CGFloat)maxWidth;
 
+// Whether a tap at `point` (in this view's coordinates) lands on something the quote
+// handles itself, at any depth: a hidden spoiler, a link, an image when
+// `includeImages` is set, or text when `includeTextPress` is set. The root keeps
+// these taps from a parent press handler, as it does for top-level text.
+- (BOOL)handlesTapAtPoint:(CGPoint)point includeImages:(BOOL)includeImages includeTextPress:(BOOL)includeTextPress;
+
 // View-free height for the shadow-node measurement pass: the same height an
 // instance's measureHeight: reports for the node, without building a view. It
 // sums the child segments at the reduced inner width and adds the vertical

@@ -425,6 +425,11 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, CGR
   return hit.kind == ENRMTableIOSItemKindLink ? hit : nil;
 }
 
+- (BOOL)hasHiddenSpoilerAtPoint:(CGPoint)point
+{
+  return [_spoilers hasSpoilerAtPoint:point];
+}
+
 #pragma mark - Gesture handlers
 
 - (void)handleLinkGesture:(UIGestureRecognizer *)recognizer block:(ENRMTableIOSLinkBlock)block

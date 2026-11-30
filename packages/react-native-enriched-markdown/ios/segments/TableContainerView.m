@@ -554,7 +554,11 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
 - (BOOL)hasPressableItemAtPoint:(CGPoint)point includeImages:(BOOL)includeImages
 {
   ENRMTableIOSGridView *gridView = (ENRMTableIOSGridView *)_gridContainer;
-  ENRMTableIOSItemHit *hit = [gridView itemAtPoint:[self convertPoint:point toView:gridView]];
+  CGPoint gridPoint = [self convertPoint:point toView:gridView];
+  if ([gridView hasHiddenSpoilerAtPoint:gridPoint]) {
+    return YES;
+  }
+  ENRMTableIOSItemHit *hit = [gridView itemAtPoint:gridPoint];
   return hit != nil && (hit.kind == ENRMTableIOSItemKindLink || includeImages);
 }
 #endif

@@ -2370,6 +2370,18 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
 #endif
     }
 
+    if ([segment isKindOfClass:[ENRMBlockquoteContainerView class]]) {
+      CGPoint segmentPoint = [self convertPoint:point toView:segment];
+      if (CGRectContainsPoint(segment.bounds, segmentPoint)) {
+        if ([(ENRMBlockquoteContainerView *)segment handlesTapAtPoint:segmentPoint
+                                                        includeImages:_enableImagePress
+                                                     includeTextPress:_enableTextPress]) {
+          return nil;
+        }
+        break;
+      }
+    }
+
     if (![segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {
       continue;
     }

@@ -46,6 +46,8 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 - (nullable ENRMTableIOSItemHit *)linkAtPoint:(CGPoint)point;
 /// The link or image under a point of the grid, if any.
 - (nullable ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point;
+/// Whether a tap at a point of the grid would reveal a spoiler.
+- (BOOL)hasHiddenSpoilerAtPoint:(CGPoint)point;
 
 @property (nonatomic, strong, nullable) StyleConfig *spoilerConfig;
 @property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;

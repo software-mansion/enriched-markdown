@@ -24,8 +24,27 @@ static id ENRMFindSubview(UIView *view, Class cls)
 @interface TablePressableItemTests : XCTestCase
 @end
 
-// The root hands a table touch to React Native unless it lands on a link, or an image with image
-// presses on (#1252).
+@interface ENRMTableIOSGridView (TablePressableItemTests)
+- (void)handleTap:(UITapGestureRecognizer *)recognizer;
+@end
+
+@interface ENRMEndedTableTap : UITapGestureRecognizer
+@property (nonatomic) CGPoint point;
+@end
+
+@implementation ENRMEndedTableTap
+- (UIGestureRecognizerState)state
+{
+  return UIGestureRecognizerStateEnded;
+}
+- (CGPoint)locationInView:(UIView *)view
+{
+  return self.point;
+}
+@end
+
+// The root hands a table touch to React Native unless it lands on a link, an image with image
+// presses on (#1252), or a hidden spoiler.
 @implementation TablePressableItemTests {
   TableContainerView *_table;
   ENRMTableIOSGridView *_grid;
@@ -33,16 +52,20 @@ static id ENRMFindSubview(UIView *view, Class cls)
 
 - (void)setUp
 {
+  [self loadTable:
+            @"| A | B | C |\n| --- | --- | --- |\n| [link](https://l.example) | plain text here | "
+            @"![img](https://i.example/a.png) |\n"];
+}
+
+- (void)loadTable:(NSString *)markdown
+{
   StyleConfig *config = [[StyleConfig alloc] init];
   [config setTableFontSize:16];
   [config setInlineImageSize:16];
   [config setImageHeight:16];
-  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init]
-      parseMarkdown:
-          @"| A | B | C |\n| --- | --- | --- |\n| [link](https://l.example) | plain text here | "
-          @"![img](https://i.example/a.png) |\n"
-              flags:[ENRMMd4cFlags defaultFlags]
-              isGFM:YES];
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown
+                                                                    flags:[ENRMMd4cFlags defaultFlags]
+                                                                    isGFM:YES];
   MarkdownASTNode *tableNode = nil;
   for (MarkdownASTNode *node in ast.children) {
     if (node.type == MarkdownNodeTypeTable) {
@@ -100,6 +123,29 @@ static id ENRMFindSubview(UIView *view, Class cls)
   scrollView.contentOffset = CGPointMake(offset, 0);
   XCTAssertTrue([_table hasPressableItemAtPoint:CGPointMake(unscrolled.x - offset, unscrolled.y) includeImages:YES]);
   XCTAssertFalse([_table hasPressableItemAtPoint:unscrolled includeImages:YES]);
+}
+
+- (void)testAHiddenSpoilerBelongsToTheTableUntilRevealed
+{
+  [self loadTable:@"| A |\n| --- |\n| ||secret|| plain |\n"];
+  NSValue *spoiler = nil;
+  for (CGFloat y = 1; y < _grid.bounds.size.height && !spoiler; y += 2) {
+    for (CGFloat x = 1; x < _grid.bounds.size.width && !spoiler; x += 2) {
+      if ([_grid hasHiddenSpoilerAtPoint:CGPointMake(x, y)]) {
+        spoiler = [NSValue valueWithCGPoint:CGPointMake(x, y)];
+      }
+    }
+  }
+  XCTAssertNotNil(spoiler);
+  CGPoint spoilerPoint = spoiler.CGPointValue;
+  XCTAssertTrue([self pressableAtGridPoint:spoilerPoint includeImages:NO]);
+
+  ENRMEndedTableTap *tap = [[ENRMEndedTableTap alloc] init];
+  tap.point = spoilerPoint;
+  [_grid handleTap:tap];
+
+  XCTAssertFalse([_grid hasHiddenSpoilerAtPoint:spoilerPoint]);
+  XCTAssertFalse([self pressableAtGridPoint:spoilerPoint includeImages:YES]);
 }
 
 @end
