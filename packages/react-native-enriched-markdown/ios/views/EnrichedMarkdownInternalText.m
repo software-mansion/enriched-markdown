@@ -129,6 +129,11 @@
   ENRMSetNeedsDisplay(_textView);
 }
 
+- (void)prepareForWidth:(CGFloat)width
+{
+  [_viewport prepareForWidth:width];
+}
+
 - (CGFloat)measureHeight:(CGFloat)maxWidth
 {
   return [self measureSize:maxWidth].height;
