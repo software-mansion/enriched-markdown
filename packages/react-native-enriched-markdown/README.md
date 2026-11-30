@@ -102,7 +102,7 @@ We can help you build your next dream product –
 
 ### Web
 
-No steps beyond having `react-native-web` configured. For LaTeX math, install the optional peer dependency:
+Install the package as usual. You don't need `react-native`, `react-native-web` or any bundler configuration. For LaTeX math, install the optional peer dependency and, with any bundler other than Metro, call `registerKaTeX(katex)` once at startup:
 
 ```sh
 npm install katex

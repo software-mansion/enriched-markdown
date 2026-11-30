@@ -221,16 +221,19 @@ it can't fully list (glob syntax beyond `*` and `**`, such as
 `apps/{mobile,web}`, or a `**` deeper than six levels).
 
 If you add React Native to a web-first project later, run the download once
-with `--force`:
+with `--force`, from the folder you install in:
 
 ```bash
-node node_modules/react-native-enriched-markdown/postinstall.mjs --force
+INIT_CWD="$PWD" node node_modules/react-native-enriched-markdown/postinstall.mjs --force
 ```
 
 `--force`, or `ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1` in the environment of an
 install, only turns this web-only check off. It does not override the
 [opt-out flags](#reducing-binary-size): an asset you disabled there is still
-skipped.
+skipped. Package managers set `INIT_CWD` during an install, and the script needs
+it to find those flags. When you run it by hand, set it as above (in PowerShell,
+run `$env:INIT_CWD = $PWD` first). Without it, the flags are ignored and every
+asset is downloaded.
 
 ### Recovering a failed or skipped download
 

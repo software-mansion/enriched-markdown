@@ -50,13 +50,13 @@ To fix a missing download, re-run the recovery command below.
 
 Every asset here is native-only, so the postinstall downloads nothing when it finds **no `react-native`** in the project: not resolvable from the package, not declared by the project you install from, and not declared or installed by any member of its workspace (read from the outermost workspace root above you). Whenever it can't tell it downloads: no `INIT_CWD`, an unreadable `package.json`, or workspace patterns it can't fully list (glob syntax beyond `*` and `**`, such as `apps/{mobile,web}`, or a `**` deeper than six levels).
 
-If you add React Native to a web-first project later, run the download once with `--force`:
+If you add React Native to a web-first project later, run the download once with `--force`, from the folder you install in:
 
 ```sh
-node node_modules/react-native-enriched-markdown/postinstall.mjs --force
+INIT_CWD="$PWD" node node_modules/react-native-enriched-markdown/postinstall.mjs --force
 ```
 
-`--force`, or `ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1` in the environment of an install, only turns this web-only check off. It does not override the opt-out flags in [Skipping the download](#skipping-the-download-opt-out): an asset you disabled there is still skipped.
+`--force`, or `ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1` in the environment of an install, only turns this web-only check off. It does not override the opt-out flags in [Skipping the download](#skipping-the-download-opt-out): an asset you disabled there is still skipped. Package managers set `INIT_CWD` during an install, and the script needs it to find those flags. When you run it by hand, set it as above (in PowerShell, run `$env:INIT_CWD = $PWD` first). Without it, the flags are ignored and every asset is downloaded.
 
 ## Re-running or recovering
 

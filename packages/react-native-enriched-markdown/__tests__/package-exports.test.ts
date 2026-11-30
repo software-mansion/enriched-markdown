@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,10 +31,10 @@ const ROOT = 'react-native-enriched-markdown';
 
 it.each([
   ['web bundlers and Node (no conditions)', [], 'lib/module/index.web.js'],
-  ['browser bundlers, Expo web', ['browser'], 'lib/module/index.web.js'],
+  ['Node with the browser condition', ['browser'], 'lib/module/index.web.js'],
   ['Metro on iOS/Android/macOS', ['react-native'], 'lib/module/index.js'],
   [
-    'Metro for web with both conditions',
+    'Node with both conditions',
     ['react-native', 'browser'],
     'lib/module/index.web.js',
   ],
@@ -41,6 +42,30 @@ it.each([
   ['monorepo apps on web', ['source'], 'src/index.web.tsx'],
 ])('%s', (_, conditions, expected) => {
   expect(resolveWith(conditions, ROOT)).toBe(expected);
+});
+
+// Node always sets the `node` condition, so its resolver can't reach this one.
+it('sends bundlers with the browser condition to the platform entry', () => {
+  const { exports } = JSON.parse(
+    readFileSync(path.join(PKG, 'package.json'), 'utf8')
+  );
+  expect(Object.keys(exports['.'])[0]).toBe('browser');
+  expect(exports['.'].browser.default).toBe('./entry/index.js');
+});
+
+// `./platform` has no extension so Metro can pick the platform file, and
+// platform.web.js must exist because Metro for web also tries `.native.js`.
+it.each([
+  ['index.js', './platform'],
+  ['platform.js', '../lib/module/index.web.js'],
+  ['platform.web.js', '../lib/module/index.web.js'],
+  ['platform.native.js', '../lib/module/index.js'],
+])('entry/%s re-exports everything, the default included', (file, target) => {
+  const source = readFileSync(path.join(PKG, 'entry', file), 'utf8');
+  const code = source.replace(/^\/\/.*\n/gm, '');
+  expect(code).toBe(
+    `export * from '${target}';\nexport { default } from '${target}';\n`
+  );
 });
 
 it('exports the jest mock and package.json subpaths', () => {

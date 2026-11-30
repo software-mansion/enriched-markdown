@@ -13,7 +13,8 @@
       "browser": {
         "source": "./src/index.web.tsx",
         "types": "./lib/typescript/src/index.web.d.ts",
-        "default": "./lib/module/index.web.js"
+        "node": "./lib/module/index.web.js",
+        "default": "./entry/index.js"
       },
       "react-native": {
         "source": "./src/index.tsx",
@@ -30,6 +31,7 @@
   "files": [
     "src",
     "lib",
+    "entry",
     "android",
     "ios",
     "cpp",

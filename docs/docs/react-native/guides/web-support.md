@@ -71,10 +71,10 @@ skips downloading its native assets (tree-sitter grammars and RaTeX). It looks
 for `react-native` in the project you install from and, in a monorepo, in every
 workspace member, and downloads whenever it is unsure. If your iOS or Android
 build ever lacks code highlighting or math after a web-first install, run the
-download once with `--force`:
+download once with `--force`, from the folder you install in:
 
 ```bash
-node node_modules/react-native-enriched-markdown/postinstall.mjs --force
+INIT_CWD="$PWD" node node_modules/react-native-enriched-markdown/postinstall.mjs --force
 ```
 
 See [Web-only installs](/react-native/guides/native-assets#web-only-installs)
@@ -87,6 +87,14 @@ Android and macOS get the native build through the `react-native` condition,
 and everything else - Metro for web (it asserts the `browser` condition, which
 is listed first), other bundlers and Node - gets the web build. Follow the path
 that matches your project.
+
+:::note Custom Metro conditions
+If you set `resolver.unstable_conditionNames` in your Metro config, include
+`react-native`. Without `react-native` or `browser`, as in
+`['require', 'import']`, iOS and Android bundles get the web build, with no
+build error. If the list includes `browser`, Metro still picks the native build
+on iOS, Android and macOS, whatever the order.
+:::
 
 :::note TypeScript
 TypeScript picks the web types with `moduleResolution` set to `"bundler"` (the

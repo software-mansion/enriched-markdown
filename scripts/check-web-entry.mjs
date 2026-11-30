@@ -8,7 +8,7 @@
  * the bundle; a type import (erased from the JS, so bundlers never see it)
  * leaves web consumers with unresolved types. Walks the relative import graph
  * of lib/module/index.web.js and lib/typescript/src/index.web.d.ts from
- * `yarn prepare` output.
+ * `yarn prepare` output, and of the `browser` entry files in entry/.
  *
  * Usage:
  *   node scripts/check-web-entry.mjs
@@ -22,6 +22,8 @@ const PKG = join(
   '../packages/react-native-enriched-markdown'
 );
 const ENTRIES = [
+  { entry: 'entry/index.js', exts: ['', '.js'] },
+  { entry: 'entry/platform.web.js', exts: ['', '.js'] },
   { entry: 'lib/module/index.web.js', exts: ['', '.js', '/index.js'] },
   {
     entry: 'lib/typescript/src/index.web.d.ts',
