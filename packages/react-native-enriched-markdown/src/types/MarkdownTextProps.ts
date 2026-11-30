@@ -330,10 +330,9 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    *   Choreographer-driven Canvas particles on Android).
    * - `'solid'`: opaque rectangle covering the text (Discord-style).
    *
-   * Both modes support tap-to-reveal. Web ignores this prop and always draws
-   * the solid cover.
+   * Both modes support tap-to-reveal.
    * @default 'particles'
-   * @platform ios, android
+   * @platform ios, android, web
    */
   spoilerOverlay?: 'particles' | 'solid';
   /**

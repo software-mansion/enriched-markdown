@@ -607,9 +607,9 @@ Controls how spoiler text (`||hidden text||`) is displayed before being revealed
 
 | Type                          | Default Value | Platform |
 | ----------------------------- | ------------- | -------- |
-| `'particles' \| 'solid'`     | `'particles'` | Both     |
+| `'particles' \| 'solid'`     | `'particles'` | Both, Web |
 
-- **`'particles'`**: Animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android).
+- **`'particles'`**: Animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android, a `<canvas>` on web).
 - **`'solid'`**: Opaque rectangle covering the text (Discord-style).
 
 Both modes support tap-to-reveal.

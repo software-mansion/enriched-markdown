@@ -114,6 +114,7 @@ export interface RenderCapabilities {
   admonitionTitles?: ResolvedAdmonitionTitles;
   /** `linkPillContent` prop: per-link pill label and icon, keyed by exact URL. */
   linkPillContent?: Readonly<Record<string, LinkPillContent>>;
+  spoilerOverlay: 'particles' | 'solid';
 }
 
 export interface RendererProps {

@@ -551,10 +551,6 @@ Styles for spoiler text (`||hidden text||`). The text is concealed behind an ove
 
 Which overlay preset is used - `'particles'` or `'solid'` - is not a style property; it is chosen with the [`spoilerOverlay`](/react-native/api-reference/enriched-markdown-text#spoileroverlay) prop on the component. The keys below only tune appearance: `color` applies to both presets, while `particles.*` and `solid.*` each affect only their matching preset.
 
-:::note
-The web build always draws the solid cover, so `color` and `solid.borderRadius` apply there while `particles.*` has no effect. The preview below runs the web build, so it shows the solid cover whatever `spoilerOverlay` says.
-:::
-
 | Property             | Type     | Default   | Description                                             |
 | -------------------- | -------- | --------- | ------------------------------------------------------- |
 | `color`              | `string` | `#374151` | Color used by all presets for the spoiler overlay       |

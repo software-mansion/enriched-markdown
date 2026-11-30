@@ -76,6 +76,7 @@ function html(
             katex: null,
             enableTaskListItemToggle: true,
             blockDir,
+            spoilerOverlay: 'particles',
           }}
         />
       ))}
