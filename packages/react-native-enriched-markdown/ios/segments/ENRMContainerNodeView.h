@@ -36,6 +36,15 @@ NS_ASSUME_NONNULL_BEGIN
 // Inset applied to all children. A plain container leaves this zero.
 @property (nonatomic, assign) UIEdgeInsets contentInsets;
 
+// The width this container will be laid out at, set before its first children when it is known (0
+// otherwise). New text children are sized to the content width before their first text, so that text
+// is laid out once. A hint: a wrong width costs one more layout pass, never a wrong layout.
+@property (nonatomic, assign) CGFloat preparedOuterWidth;
+
+// The width new text children will be measured at: the bounds width, or preparedOuterWidth before the
+// container is framed, less the content insets. 0 when neither is known, or the insets take it all.
+@property (nonatomic, readonly) CGFloat preparedContentWidth;
+
 // Whether the last child contributes its trailing bottom margin.
 @property (nonatomic, assign) BOOL allowTrailingMargin;
 

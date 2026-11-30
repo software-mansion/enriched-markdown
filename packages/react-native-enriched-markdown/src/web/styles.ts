@@ -3,6 +3,10 @@ import type {
   BlockTextAlign,
   MarkdownStyleInternal,
 } from '../types/MarkdownStyleInternal';
+import {
+  ENRM_CHECKMARK_COLOR_VAR,
+  ENRM_CHECKMARK_SHAPE_VAR,
+} from './globalStyles';
 
 const normalizeFontFamily = (value: string): string | undefined =>
   value || undefined;
@@ -142,13 +146,11 @@ function blockquoteStyle(style: MarkdownStyleInternal): CSSProperties {
   };
 }
 
-function listStyle(
-  style: MarkdownStyleInternal,
-  isTaskList = false
-): CSSProperties {
+function listStyle(style: MarkdownStyleInternal): CSSProperties {
   const list = style.list;
   return {
     listStylePosition: 'outside',
+    paddingInlineStart: 0,
     fontSize: list.fontSize,
     fontFamily: normalizeFontFamily(list.fontFamily),
     fontWeight: normalizeFontWeight(list.fontWeight),
@@ -156,7 +158,6 @@ function listStyle(
     lineHeight: `${list.lineHeight}px`,
     marginTop: list.marginTop,
     marginBottom: list.marginBottom,
-    paddingInlineStart: isTaskList ? 0 : list.marginLeft,
   };
 }
 
@@ -461,17 +462,104 @@ function tableStyle(style: MarkdownStyleInternal): CSSProperties {
   };
 }
 
+const MIN_LIST_GAP = 4;
+
+export function listGap(style: MarkdownStyleInternal): number {
+  return Math.max(style.list.gapWidth, MIN_LIST_GAP);
+}
+
 export function listItemStyle(
   style: MarkdownStyleInternal,
   isTask: boolean,
-  isFirstChild: boolean
-): CSSProperties | undefined {
+  isFirstChild: boolean,
+  column: number
+): CSSProperties {
   const { itemSpacing } = style.list;
   const marginTop = !isFirstChild && itemSpacing > 0 ? itemSpacing : undefined;
   if (isTask) {
-    return { listStyle: 'none', marginTop };
+    return { marginTop, listStyleType: 'none' };
   }
-  return marginTop !== undefined ? { marginTop } : undefined;
+  return {
+    marginTop,
+    position: 'relative',
+    marginInlineStart: column + listGap(style),
+  };
+}
+
+export function listMarkerStyle(
+  style: MarkdownStyleInternal,
+  column: number,
+  top = 0
+): CSSProperties {
+  return {
+    position: 'absolute',
+    top,
+    insetInlineStart: -(column + listGap(style)),
+    width: column,
+    textAlign: 'end',
+    userSelect: 'none',
+  };
+}
+
+export function leadingCodeBlockMarkerTop(
+  style: MarkdownStyleInternal
+): number {
+  const { borderWidth, padding, lineHeight } = style.codeBlock;
+  return borderWidth + padding + (lineHeight - style.list.lineHeight) / 2;
+}
+
+export function leadingHeadingMarkerTop(
+  style: MarkdownStyleInternal,
+  level: string
+): number {
+  return (style[toHeadingLevel(level)].lineHeight - style.list.lineHeight) / 2;
+}
+
+export const ORDERED_MARKER_NUMBER_STYLE: CSSProperties = { gridArea: '1 / 1' };
+
+export const ORDERED_MARKER_SIZER_STYLE: CSSProperties = {
+  gridArea: '1 / 1',
+  visibility: 'hidden',
+};
+
+export function bulletStyle(
+  style: MarkdownStyleInternal,
+  depth: number
+): CSSProperties {
+  const { bulletSize: size, bulletColor: color } = style.list;
+  const shape: CSSProperties =
+    depth === 1
+      ? {
+          border: `${Math.min(size / 2, Math.max(1, size * 0.15))}px solid ${color}`,
+        }
+      : { backgroundColor: color, borderRadius: depth === 0 ? '50%' : 0 };
+  return {
+    display: 'inline-block',
+    boxSizing: 'border-box',
+    width: size,
+    height: size,
+    borderRadius: '50%',
+    verticalAlign: 'middle',
+    marginInlineEnd: -size / 2,
+    marginTop: -size / 2,
+    marginBottom: -size / 2,
+    printColorAdjust: 'exact',
+    WebkitPrintColorAdjust: 'exact',
+    ...shape,
+  };
+}
+
+export function orderedMarkerStyle(
+  style: MarkdownStyleInternal
+): CSSProperties {
+  const list = style.list;
+  return {
+    display: 'inline-grid',
+    justifyItems: 'end',
+    fontVariantNumeric: 'tabular-nums',
+    color: list.markerColor,
+    fontWeight: normalizeFontWeight(list.markerFontWeight),
+  };
 }
 
 export function checkedTaskTextStyle(
@@ -486,31 +574,83 @@ export function checkedTaskTextStyle(
   };
 }
 
-/**
- * Checkbox style used when `enableTaskListItemToggle` is `false`. Pointer-inert
- * so the browser paints no hover/active state on a checkbox that cannot be
- * toggled; appearance is otherwise identical to the enabled checkbox.
- */
-function taskCheckboxDisabledStyle(
-  style: MarkdownStyleInternal
-): CSSProperties {
-  return {
-    ...taskCheckboxStyle(style),
-    pointerEvents: 'none',
-    cursor: 'default',
-  };
-}
+// Checkbox used when `enableTaskListItemToggle` is `false`. Pointer-inert so the
+// browser paints no hover/active state on a checkbox that cannot be toggled.
+export const TASK_CHECKBOX_INERT_STYLE: CSSProperties = {
+  pointerEvents: 'none',
+  cursor: 'default',
+};
+
+const checkboxBorderWidth = (size: number): number => Math.max(1, size * 0.09);
 
 function taskCheckboxStyle(style: MarkdownStyleInternal): CSSProperties {
   const taskList = style.taskList;
   return {
+    appearance: 'none',
+    boxSizing: 'border-box',
+    position: 'relative',
     width: taskList.checkboxSize,
     height: taskList.checkboxSize,
     borderRadius: taskList.checkboxBorderRadius,
+    borderStyle: 'solid',
+    borderWidth: checkboxBorderWidth(taskList.checkboxSize),
+    borderColor: taskList.borderColor,
+    backgroundColor: 'transparent',
+    backgroundImage: 'none',
+    printColorAdjust: 'exact',
+    WebkitPrintColorAdjust: 'exact',
     marginInlineEnd: 6,
-    accentColor: taskList.checkedColor,
     verticalAlign: 'middle',
   };
+}
+
+type Point = readonly [x: number, y: number];
+
+const checkmarkPolygons = new Map<number, string>();
+
+function checkmarkPolygon(size: number): string {
+  const cached = checkmarkPolygons.get(size);
+  if (cached !== undefined) return cached;
+
+  const border = checkboxBorderWidth(size);
+  const inner = size - border * 2;
+  const half = Math.max(1.5, size * 0.12) / 2;
+  const start: Point = [size * 0.22, size * 0.5];
+  const corner: Point = [size * 0.45, size * 0.78];
+  const end: Point = [size * 0.78, size * 0.22];
+  const down = Math.atan2(corner[1] - start[1], corner[0] - start[0]);
+  const up = Math.atan2(end[1] - corner[1], end[0] - corner[0]);
+  const points: Point[] = [];
+  const arc = ([x, y]: Point, from: number, sweep: number) => {
+    const steps = Math.ceil(Math.abs(sweep) / (Math.PI / 8));
+    for (let i = 0; i <= steps; i++) {
+      const angle = from + (sweep * i) / steps;
+      points.push([x + half * Math.cos(angle), y + half * Math.sin(angle)]);
+    }
+  };
+  arc(start, down - Math.PI / 2, -Math.PI);
+  arc(corner, down + Math.PI / 2, up - down);
+  arc(end, up + Math.PI / 2, -Math.PI);
+  const miter = half / (1 + Math.cos(up - down));
+  points.push([
+    corner[0] + miter * (Math.sin(down) + Math.sin(up)),
+    corner[1] - miter * (Math.cos(down) + Math.cos(up)),
+  ]);
+  const percent = (value: number) =>
+    `${+(((value - border) / inner) * 100).toFixed(2)}%`;
+  const polygon = `polygon(${points.map(([x, y]) => `${percent(x)} ${percent(y)}`).join(', ')})`;
+  checkmarkPolygons.set(size, polygon);
+  return polygon;
+}
+
+function taskCheckboxCheckedStyle(style: MarkdownStyleInternal): CSSProperties {
+  const { checkboxSize, checkedColor, checkmarkColor } = style.taskList;
+  return {
+    borderColor: 'transparent',
+    backgroundColor: checkedColor,
+    [ENRM_CHECKMARK_COLOR_VAR]: checkmarkColor,
+    [ENRM_CHECKMARK_SHAPE_VAR]: checkmarkPolygon(checkboxSize),
+  } as CSSProperties;
 }
 
 export function tableBodyRowStyle(
@@ -528,14 +668,7 @@ export function tableBodyRowStyle(
 
 function tableWrapperStyle(style: MarkdownStyleInternal): CSSProperties {
   const table = style.table;
-  const alignment: CSSProperties = table.align
-    ? {
-        width: 'fit-content',
-        maxWidth: '100%',
-        marginLeft: table.align === 'left' ? 0 : 'auto',
-        marginRight: table.align === 'right' ? 0 : 'auto',
-      }
-    : {};
+  const overhang = Math.max(table.horizontalOverflow, 0);
   return {
     overflowX: 'auto',
     overflowY: 'hidden',
@@ -545,8 +678,26 @@ function tableWrapperStyle(style: MarkdownStyleInternal): CSSProperties {
     overflowWrap: 'normal',
     marginTop: table.marginTop,
     marginBottom: table.marginBottom,
+    ...(overhang > 0 && {
+      marginInline: -overhang,
+      paddingInline: overhang,
+    }),
+  };
+}
+
+function tableFrameStyle(style: MarkdownStyleInternal): CSSProperties {
+  const table = style.table;
+  const alignment: CSSProperties = table.align
+    ? {
+        marginLeft: table.align === 'left' ? 0 : 'auto',
+        marginRight: table.align === 'right' ? 0 : 'auto',
+      }
+    : { minWidth: '100%' };
+  return {
+    width: 'fit-content',
+    overflow: 'hidden',
     ...alignment,
-    // borderRadius must live on the wrapper, not the <table> — border-collapse:
+    // borderRadius must live on the frame, not the <table> — border-collapse:
     // collapse causes browsers to ignore border-radius on the table element itself.
     borderRadius: table.borderRadius,
   };
@@ -599,7 +750,6 @@ export interface Styles {
   blockquote: CSSProperties;
   list: CSSProperties;
   listNested: CSSProperties;
-  listTask: CSSProperties;
   codeBlock: CSSProperties;
   codeBlockFont: CSSProperties;
   thematicBreak: CSSProperties;
@@ -620,10 +770,11 @@ export interface Styles {
   mathDisplay: CSSProperties;
   table: CSSProperties;
   tableWrapper: CSSProperties;
+  tableFrame: CSSProperties;
   tableHeaderCell: Record<ColumnAlign, CSSProperties>;
   tableCell: Record<ColumnAlign, CSSProperties>;
   taskCheckbox: CSSProperties;
-  taskCheckboxDisabled: CSSProperties;
+  taskCheckboxChecked: CSSProperties;
   video: CSSProperties;
 }
 
@@ -649,12 +800,11 @@ export function buildStyles(style: MarkdownStyleInternal): Styles {
     list: listStyle(style),
     listNested: {
       ...listStyle(style),
-      // A nested list sits directly under its parent item's text; itemSpacing
-      // (not the list's outer margins) controls that gap, like on native.
+      // itemSpacing (not the list's outer margins) sets the gap above a
+      // nested list, as on native.
       marginTop: Math.max(0, style.list.itemSpacing),
       marginBottom: 0,
     },
-    listTask: listStyle(style, true),
     codeBlock,
     codeBlockFont: { fontFamily: codeBlock.fontFamily },
     thematicBreak: thematicBreakStyle(style),
@@ -675,6 +825,7 @@ export function buildStyles(style: MarkdownStyleInternal): Styles {
     mathDisplay: mathDisplayStyle(style),
     table: tableStyle(style),
     tableWrapper: tableWrapperStyle(style),
+    tableFrame: tableFrameStyle(style),
     tableHeaderCell: {
       left: tableHeaderCellStyle(style, 'left'),
       center: tableHeaderCellStyle(style, 'center'),
@@ -688,7 +839,7 @@ export function buildStyles(style: MarkdownStyleInternal): Styles {
       default: tableCellStyle(style, 'default'),
     },
     taskCheckbox: taskCheckboxStyle(style),
-    taskCheckboxDisabled: taskCheckboxDisabledStyle(style),
+    taskCheckboxChecked: taskCheckboxCheckedStyle(style),
     video: videoStyle(style),
   };
 

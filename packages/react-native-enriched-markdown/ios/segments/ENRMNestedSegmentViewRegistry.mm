@@ -51,6 +51,7 @@ ENRMSegmentViewRegistry *ENRMCreateNestedSegmentRegistry(id<ENRMNestedSegmentHos
                       view.lastElementMarginBottom = segment.textResult.lastElementMarginBottom;
                       view.accessibilityInfo = segment.textResult.accessibilityInfo;
                       view.accessibilityLabels = strongSelf.accessibilityLabels;
+                      [view prepareForWidth:strongSelf.preparedContentWidth];
                       [view applyAttributedText:segment.textResult.attributedText context:segment.textResult.context];
                       if (strongSelf) {
                         [strongSelf configureNestedTextView:view];
@@ -155,6 +156,7 @@ ENRMSegmentViewRegistry *ENRMCreateNestedSegmentRegistry(id<ENRMNestedSegmentHos
                             if (strongSelf)
                               ENRMConfigureNestedHost(view, strongSelf);
                             view.listContext = segment.blockquoteSegment.listContext;
+                            view.preparedOuterWidth = strongSelf.preparedContentWidth;
                             [view applyBlockquoteNode:segment.blockquoteSegment.blockquoteNode
                                       taskIndexOffset:segment.blockquoteSegment.taskIndexOffset];
                             return view;
@@ -224,19 +226,20 @@ ENRMSegmentViewRegistry *ENRMCreateNestedSegmentRegistry(id<ENRMNestedSegmentHos
 
   NSMutableArray *configuredHandlers = [NSMutableArray arrayWithCapacity:handlers.count];
   for (ENRMSegmentViewHandler *handler in handlers) {
-    [configuredHandlers addObject:[ENRMSegmentViewHandler handlerWithKind:handler.kind
-                                      matchesView:handler.matchesView
-                                      createView:^RCTUIView *(ENRMRenderedSegment *segment) {
-                                        id<ENRMNestedSegmentHost> parent = weakSelf;
-                                        RCTUIView *configured =
-                                            parent.createLeafView ? parent.createLeafView(segment) : nil;
-                                        return configured ?: handler.createView(segment);
-                                      }
-                                      updateView:^(RCTUIView *view, ENRMRenderedSegment *segment) {
-                                        id<ENRMNestedSegmentHost> parent = weakSelf;
-                                        if (!parent.updateLeafView || !parent.updateLeafView(view, segment))
-                                          handler.updateView(view, segment);
-                                      }]];
+    [configuredHandlers
+        addObject:[ENRMSegmentViewHandler handlerWithKind:handler.kind
+                      matchesView:handler.matchesView
+                      createView:^RCTUIView *(ENRMRenderedSegment *segment) {
+                        id<ENRMNestedSegmentHost> parent = weakSelf;
+                        RCTUIView *configured =
+                            parent.createLeafView ? parent.createLeafView(segment, parent.preparedContentWidth) : nil;
+                        return configured ?: handler.createView(segment);
+                      }
+                      updateView:^(RCTUIView *view, ENRMRenderedSegment *segment) {
+                        id<ENRMNestedSegmentHost> parent = weakSelf;
+                        if (!parent.updateLeafView || !parent.updateLeafView(view, segment))
+                          handler.updateView(view, segment);
+                      }]];
   }
   return [[ENRMSegmentViewRegistry alloc] initWithHandlers:configuredHandlers];
 }

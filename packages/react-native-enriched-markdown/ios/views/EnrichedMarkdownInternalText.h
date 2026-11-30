@@ -25,6 +25,10 @@ NS_ASSUME_NONNULL_BEGIN
 // Replaces the shown text from `start` on with `tail`, keeping the selection and the layout before it.
 - (void)applyAttributedTextPatch:(NSAttributedString *)tail from:(NSUInteger)start;
 
+/// Sizes this new text for the width it will be measured at, before its first text, so that text is laid
+/// out once (see ENRMTextViewport's prepareForWidth:).
+- (void)prepareForWidth:(CGFloat)width;
+
 - (CGFloat)measureHeight:(CGFloat)maxWidth;
 - (CGSize)measureSize:(CGFloat)maxWidth;
 

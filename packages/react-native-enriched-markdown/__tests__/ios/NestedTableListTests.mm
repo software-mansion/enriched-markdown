@@ -630,7 +630,7 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
   ENRMListContainerView *view = [[ENRMListContainerView alloc] initWithConfig:config];
   __block NSInteger created = 0;
   __block NSInteger updated = 0;
-  view.createLeafView = ^UIView *(ENRMRenderedSegment *part) {
+  view.createLeafView = ^UIView *(ENRMRenderedSegment *part, CGFloat width) {
     if (part.kind != ENRMSegmentKindText)
       return nil;
     created++;
@@ -671,7 +671,7 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
   ENRMListContainerView *view = [[ENRMListContainerView alloc] initWithConfig:config];
   NSTextAttachment *attachment = [NSTextAttachment new];
   attachment.bounds = CGRectMake(0, -12, 20, 32);
-  view.createLeafView = ^UIView *(ENRMRenderedSegment *part) {
+  view.createLeafView = ^UIView *(ENRMRenderedSegment *part, CGFloat width) {
     if (part.kind != ENRMSegmentKindText)
       return nil;
     EnrichedMarkdownInternalText *text = [[EnrichedMarkdownInternalText alloc] initWithConfig:config];

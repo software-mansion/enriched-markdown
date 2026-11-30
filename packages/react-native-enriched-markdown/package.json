@@ -35,6 +35,7 @@
     "!android/gradlew.bat",
     "!android/local.properties",
     "!android/src/test",
+    "!android/src/mathTest",
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",

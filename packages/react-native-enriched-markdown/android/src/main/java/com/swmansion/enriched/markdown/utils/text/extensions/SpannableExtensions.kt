@@ -43,12 +43,14 @@ fun Spannable.replaceMathSpansWithPlaceholders(context: Context) {
 
     val fontSizeField = spanClass.getDeclaredField("fontSize").apply { isAccessible = true }
     val latexField = spanClass.getDeclaredField("latex").apply { isAccessible = true }
+    val colorField = spanClass.getDeclaredField("textColor").apply { isAccessible = true }
 
     val requests =
       mathSpans.map { span ->
         MathMeasureRequest(
           fontSize = fontSizeField.getFloat(span),
           latex = latexField.get(span) as String,
+          color = colorField.getInt(span),
         )
       }
 

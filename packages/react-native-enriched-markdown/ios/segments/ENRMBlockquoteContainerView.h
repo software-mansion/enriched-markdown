@@ -101,7 +101,8 @@ typedef void (^ENRMBlockquoteLinkBlock)(NSString *url);
 // depth 0. Set by the parent quote's child registry.
 @property (nonatomic, assign) BOOL nested;
 @property (nonatomic, strong, nullable) ENRMListSegment *listContext;
-@property (nonatomic, copy, nullable) RCTUIView *_Nullable (^createLeafView)(ENRMRenderedSegment *segment);
+@property (nonatomic, copy, nullable) RCTUIView *_Nullable (^createLeafView)
+    (ENRMRenderedSegment *segment, CGFloat width);
 @property (nonatomic, copy, nullable) BOOL (^updateLeafView)(RCTUIView *view, ENRMRenderedSegment *segment);
 @property (nonatomic, copy, nullable) BOOL (^onTaskListItemPress)(NSInteger index, BOOL checked, NSString *text);
 

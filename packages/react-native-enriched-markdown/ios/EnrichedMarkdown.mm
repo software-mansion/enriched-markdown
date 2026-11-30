@@ -394,7 +394,8 @@ static const uint64_t kENRMUnknownSignature = UINT64_MAX;
                             }
 
                             EnrichedMarkdownInternalText *view =
-                                [strongSelf createTextViewForRenderedSegment:segment.textResult];
+                                [strongSelf createTextViewForRenderedSegment:segment.textResult
+                                                                     atWidth:[strongSelf contentBounds].size.width];
                             [strongSelf configureStreamingEffectsOfTextSegment:view];
                             [strongSelf animateTextView:view fromTailStart:0];
                             return view;
@@ -575,6 +576,7 @@ static const uint64_t kENRMUnknownSignature = UINT64_MAX;
   ENRMSetWritingDirection(view, _writingDirectionMode, _resolvedLayoutDirection);
   view.listContext = blockquoteSegment.listContext;
   [self configureNestedContainer:view];
+  view.preparedOuterWidth = [self contentBounds].size.width;
   [view applyBlockquoteNode:blockquoteSegment.blockquoteNode];
   return view;
 }
@@ -589,13 +591,13 @@ static const uint64_t kENRMUnknownSignature = UINT64_MAX;
   view.onSelectionCopy = [self selectionCopyHandler];
 
   __weak EnrichedMarkdown *weakSelf = self;
-  view.createLeafView = ^RCTUIView *(ENRMRenderedSegment *segment) {
+  view.createLeafView = ^RCTUIView *(ENRMRenderedSegment *segment, CGFloat width) {
     EnrichedMarkdown *host = weakSelf;
     if (!host)
       return nil;
     switch (segment.kind) {
       case ENRMSegmentKindText:
-        return [host createTextViewForRenderedSegment:segment.textResult];
+        return [host createTextViewForRenderedSegment:segment.textResult atWidth:width];
       case ENRMSegmentKindTable:
         return [host createTableViewForSegment:segment.tableSegment];
       case ENRMSegmentKindCodeBlock:
@@ -1523,10 +1525,11 @@ static CGSize ENRMRoundedContentSize(CGSize contentSize, CGFloat width)
   ENRMApplySelectionColor(view.textView, selectionProps.selectionColor);
 }
 
-- (EnrichedMarkdownInternalText *)createTextViewForRenderedSegment:(ENRMRenderResult *)segment
+- (EnrichedMarkdownInternalText *)createTextViewForRenderedSegment:(ENRMRenderResult *)segment atWidth:(CGFloat)width
 {
   EnrichedMarkdownInternalText *view = [[EnrichedMarkdownInternalText alloc] initWithConfig:_config];
   view.visibleArea = _visibleArea;
+  [view prepareForWidth:width];
   [self configureTextView:view withRenderedSegment:segment];
   view.onSelectionCopy = [self selectionCopyHandler];
 
