@@ -34,6 +34,10 @@ tags:
         g(x) = x^3
         $$
 
+# The playground controls push the preview down; scroll to the end so all of it is on screen.
+- scroll
+- scroll
+
 - runFlow:
     file: '../../../subflows/capture_or_assert_screenshot.yaml'
     env:
