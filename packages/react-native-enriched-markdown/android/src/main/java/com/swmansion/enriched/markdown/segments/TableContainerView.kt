@@ -20,7 +20,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AnimationUtils
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -31,6 +33,7 @@ import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.spans.ImageSpan
 import com.swmansion.enriched.markdown.spans.LinkIconSpan
 import com.swmansion.enriched.markdown.spans.LinkPillSpan
+import com.swmansion.enriched.markdown.spans.SpoilerSpan
 import com.swmansion.enriched.markdown.spans.TextBackgroundDrawer
 import com.swmansion.enriched.markdown.spoiler.SpoilerCapable
 import com.swmansion.enriched.markdown.spoiler.SpoilerOverlayDrawer
@@ -38,6 +41,7 @@ import com.swmansion.enriched.markdown.spoiler.SpoilerOverlayMode
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.styles.TableStyle
 import com.swmansion.enriched.markdown.utils.common.BoundsForWidthUtils
+import com.swmansion.enriched.markdown.utils.common.animatorDurationScale
 import com.swmansion.enriched.markdown.utils.common.findEnrichedMarkdownAncestor
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
@@ -96,6 +100,10 @@ class TableContainerView(
     durationMs: Long,
   ) {
     if (rowCount <= previousRowCount) return
+    // The animator stretches the fade below by the system's animator duration scale, so it ends then.
+    rowFadeScale = animatorDurationScale(context)
+    val endMs = AnimationUtils.currentAnimationTimeMillis() + (durationMs * rowFadeScale).toLong()
+    for (row in previousRowCount until rowCount) rowFadeEndsMs[row] = endMs
     // By row, not child index: the rows' accessibility overlays come first among the grid's children.
     for (cell in placedCells) {
       if (cell.row < previousRowCount) continue
@@ -109,6 +117,7 @@ class TableContainerView(
   }
 
   fun finishRowFade() {
+    rowFadeEndsMs.clear()
     for (cell in placedCells) {
       cell.view.animate().cancel()
       cell.view.alpha = 1f
@@ -119,14 +128,36 @@ class TableContainerView(
     }
   }
 
-  // The cells as placed by [renderGrid], to move while the columns animate.
+  // The cells as placed by [renderGrid], to move while the columns animate and to reuse on the next
+  // apply. [data] is null for the blank cells of a short row.
   private class PlacedCell(
-    val view: View,
+    val view: CellBackgroundView,
     val row: Int,
     val column: Int,
+    val data: TableCellData?,
+    val rowBackground: Int,
   )
 
   private val placedCells = mutableListOf<PlacedCell>()
+
+  // The last apply's cells by node signature and header flag, for the next apply to reuse: a streamed
+  // table is applied again on every chunk, and usually only its last cell changed. A list per key, so
+  // that repeated cells are reused too and no two cells share one (their spans hold the view they draw
+  // in). Style and font scale changes recreate the whole view, so the cells never outlive their style.
+  private var cellPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
+
+  // The last apply's cell keys, by row: which old row each new row continues (see [previousRowIndices]).
+  private var rowKeys: List<List<CellKey>> = emptyList()
+
+  private data class CellKey(
+    val signature: Long,
+    val isHeader: Boolean,
+  )
+
+  // When each row's fade from [animateNewRows] ends, by row index: a cell replaced part way through
+  // finishes with its own row, not with a newer row that started fading after it.
+  private val rowFadeEndsMs = HashMap<Int, Long>()
+  private var rowFadeScale = 1f
 
   // The rows' accessibility overlays, as wide as the table: the scroll view sizes the grid to them.
   private val rowOverlays = mutableListOf<View>()
@@ -197,7 +228,7 @@ class TableContainerView(
       params.leftMargin = ceil(lefts[cell.column]).toInt()
       cell.view.layoutParams = params
       // Text keeps its laid-out width; while its column is narrower it keeps its side.
-      val text = (cell.view as? ViewGroup)?.getChildAt(0) as? TextView ?: continue
+      val text = cell.view.getChildAt(0) as? TextView ?: continue
       text.translationX = (widths[cell.column] - columnWidths[cell.column]) * textAnchor(text)
     }
     for (overlay in rowOverlays) {
@@ -227,36 +258,88 @@ class TableContainerView(
   }
 
   fun applyTableNode(tableNode: MarkdownASTNode) {
-    rows =
+    val cells =
       tableNode.children.flatMap { section ->
         val isSectionHead = section.type == NodeType.TableHead
         section.children.filter { it.type == NodeType.TableRow }.map { row ->
           row.children.map { cell ->
             val isHeader = isSectionHead || cell.type == NodeType.TableHeaderCell
-            val align = textAlignmentFromString(cell.getAttribute("align"))
-            val plainText = extractPlainText(cell)
-            TableCellData(
-              attributedText = renderCellNode(cell, isHeader, align),
-              plainText = plainText,
-              linkedPlainText = extractPlainText(cell, linksAsMarkdown = true).takeIf { it != plainText },
-              markdownText = MarkdownASTSerializer.serializeTableCell(cell),
-              isHeader = isHeader,
-              alignment = align,
-            )
+            cell to CellKey(SegmentSignature.signatureForNode(cell), isHeader)
           }
         }
       }
+    val previousPool = cellPool
+    // First the cells that stayed in their row keep their own data, and with it what the reader did to
+    // them, such as a revealed spoiler. Otherwise a repeated cell could take another one's data, or a row
+    // moved by an insert or a delete above it could take the reveals of the row that was there before.
+    val previousAt = placedCells.associate { cellPosition(it.row, it.column) to it.data }
+    val newRowKeys = cells.map { row -> row.map { it.second } }
+    val previousRows = previousRowIndices(rowKeys, newRowKeys)
+    rowKeys = newRowKeys
+    val kept =
+      cells.mapIndexed { rowIndex, row ->
+        val previousRow = previousRows[rowIndex]
+        row.mapIndexed { column, (_, key) ->
+          if (previousRow < 0) return@mapIndexed null
+          previousAt[cellPosition(previousRow, column)]?.takeIf { previousPool[key]?.remove(it) == true }
+        }
+      }
+    val nextPool = HashMap<CellKey, ArrayDeque<TableCellData>>()
+    rows =
+      cells.mapIndexed { rowIndex, row ->
+        row.mapIndexed { column, (cell, key) ->
+          // The rest reuse what is left: a repeated cell, or a cell whose row moved. A cell's own data with
+          // a failed image is rendered again, so the image is asked for again, keeping its reveals.
+          val own = kept[rowIndex][column]
+          val data =
+            when {
+              own == null -> previousPool[key]?.removeFirstUntouched() ?: renderCellData(cell, key.isHeader)
+              own.hasFailedImage() -> renderCellDataAgain(own, cell, key.isHeader)
+              else -> own
+            }
+          nextPool.getOrPut(key) { ArrayDeque() }.addLast(data)
+          data
+        }
+      }
+    cellPool = nextPool
 
     columnCount = rows.maxOfOrNull { it.size } ?: 0
     tableMarkdown = buildMarkdownFromRows()
 
-    val (widths, heights) = computeTableDimensions(rows.map { row -> row.map { it.attributedText } }, styleConfig, context)
+    val (widths, heights) = measureRows()
     columnWidths = widths
     rowHeights = heights
     totalTableWidth = columnWidths.sum() + tableStyle.borderWidth
     totalTableHeight = rowHeights.sum() + tableStyle.borderWidth
 
     renderGrid()
+  }
+
+  // The column widths and row heights, measuring only the cells no earlier apply measured at these widths.
+  private fun measureRows() =
+    computeTableDimensions(
+      rows.map { row ->
+        row.map { it.attributedText }
+      },
+      styleConfig,
+      context,
+      rows.map { row -> row.map { it.measure } },
+    )
+
+  private fun renderCellData(
+    cell: MarkdownASTNode,
+    isHeader: Boolean,
+  ): TableCellData {
+    val align = textAlignmentFromString(cell.getAttribute("align"))
+    val plainText = extractPlainText(cell)
+    return TableCellData(
+      attributedText = renderCellNode(cell, isHeader, align),
+      plainText = plainText,
+      linkedPlainText = extractPlainText(cell, linksAsMarkdown = true).takeIf { it != plainText },
+      markdownText = MarkdownASTSerializer.serializeTableCell(cell),
+      isHeader = isHeader,
+      alignment = align,
+    )
   }
 
   private fun renderCellNode(
@@ -301,6 +384,8 @@ class TableContainerView(
 
   private fun renderGrid() {
     stopWidthsAnimation()
+    // A cell keeps its view while its data and row colour stay: by position, as the grid is rebuilt.
+    val previousCells = placedCells.associateBy { cellPosition(it.row, it.column) }
     placedCells.clear()
     rowOverlays.clear()
     gridContainer.removeAllViews()
@@ -331,11 +416,21 @@ class TableContainerView(
             xOffset
           }
 
+        val data = row.getOrNull(col)
+        val previous = previousCells[cellPosition(rowIndex, col)]
+        val reused = previous?.takeIf { it.data === data && it.rowBackground == rowBg }?.view
         val cellBg =
-          CellBackgroundView(context).apply {
-            configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth)
-            setOnLongClickListener { view -> showContextMenu(view) }
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+          if (reused != null) {
+            reused.also { reuseCellText(it, columnWidth, rowHeight) }
+          } else {
+            CellBackgroundView(context).apply {
+              configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth)
+              setOnLongClickListener { view -> showContextMenu(view) }
+              importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+              // A cell whose text grew while its row fades in fades with its neighbours.
+              val previousAlpha = previous?.view?.alpha ?: 1f
+              if (previousAlpha < 1f) continueRowFade(this, previousAlpha, rowIndex)
+            }
           }
 
         gridContainer.addView(
@@ -346,8 +441,8 @@ class TableContainerView(
           },
         )
 
-        placedCells.add(PlacedCell(cellBg, rowIndex, col))
-        if (col < row.size) addTextToCell(cellBg, row[col], columnWidth, rowHeight)
+        placedCells.add(PlacedCell(cellBg, rowIndex, col, data, rowBg))
+        if (reused == null && col < row.size) addTextToCell(cellBg, row[col], columnWidth, rowHeight)
         if (!isRtl) xOffset += columnWidth
       }
 
@@ -357,6 +452,89 @@ class TableContainerView(
       yOffset += rowHeight
     }
     gridContainer.layoutParams = LayoutParams(ceil(totalTableWidth).toInt(), ceil(totalTableHeight).toInt())
+  }
+
+  private fun cellPosition(
+    row: Int,
+    column: Int,
+  ): Long = (row.toLong() shl 32) or column.toLong()
+
+  // For each new row, the old row it continues, or -1. A row unchanged in place continues itself; a row
+  // equal to another old row moved there, as rows do when one is inserted or deleted above them;
+  // otherwise a row continues the old row in its place, if that one was not taken: a cell of it was
+  // edited, as the last row's last cell is while it streams. Not when rows were removed: the old row in
+  // that place may be a deleted one, and its revealed spoilers must not pass to the row that took its place.
+  private fun previousRowIndices(
+    previous: List<List<CellKey>>,
+    next: List<List<CellKey>>,
+  ): IntArray {
+    val result = IntArray(next.size) { -1 }
+    val taken = BooleanArray(previous.size)
+    next.forEachIndexed { row, keys ->
+      if (row < previous.size && previous[row] == keys) {
+        result[row] = row
+        taken[row] = true
+      }
+    }
+    // Old rows by their keys, for the moved rows to find, in order so that repeated rows keep their order.
+    val byKeys = HashMap<List<CellKey>, ArrayDeque<Int>>()
+    previous.forEachIndexed { row, keys -> if (!taken[row]) byKeys.getOrPut(keys) { ArrayDeque() }.addLast(row) }
+    next.forEachIndexed { row, keys ->
+      if (result[row] >= 0) return@forEachIndexed
+      val moved = byKeys[keys]?.removeFirstOrNull() ?: return@forEachIndexed
+      result[row] = moved
+      taken[moved] = true
+    }
+    if (next.size < previous.size) return result
+    next.indices.forEach { row ->
+      if (result[row] < 0 && row < previous.size && !taken[row]) {
+        result[row] = row
+        taken[row] = true
+      }
+    }
+    return result
+  }
+
+  // The first cell that shows what a fresh render would: not one whose spoiler the reader revealed, which
+  // must not pass to another cell.
+  private fun ArrayDeque<TableCellData>.removeFirstUntouched(): TableCellData? {
+    val index =
+      indexOfFirst { data ->
+        val text = data.attributedText
+        text.getSpans(0, text.length, SpoilerSpan::class.java).none { it.revealed || it.revealing } && !data.hasFailedImage()
+      }
+    return if (index >= 0) removeAt(index) else null
+  }
+
+  // A cell with an image that failed to load is rendered again rather than reused: its new image span asks
+  // for the image again, as every chunk did before cells were reused. Once the stream ends, no more tries.
+  private fun TableCellData.hasFailedImage(): Boolean =
+    attributedText.getSpans(0, attributedText.length, ImageSpan::class.java).any { it.hasFailed }
+
+  // The same content rendered again, with the spoilers the reader revealed in it still revealed.
+  private fun renderCellDataAgain(
+    previous: TableCellData,
+    cell: MarkdownASTNode,
+    isHeader: Boolean,
+  ): TableCellData =
+    renderCellData(cell, isHeader).also { SpoilerOverlayDrawer.carryOverReveals(previous.attributedText, it.attributedText) }
+
+  private fun continueRowFade(
+    view: View,
+    alpha: Float,
+    row: Int,
+  ) {
+    val now = AnimationUtils.currentAnimationTimeMillis()
+    val remainingMs = ((rowFadeEndsMs[row] ?: now) - now).coerceAtLeast(0)
+    view.alpha = alpha
+    view
+      .animate()
+      .alpha(1f)
+      // Linear: the cell is replaced again on most chunks, and an easing restarted each time would lag.
+      .setInterpolator(LinearInterpolator())
+      // The animator scales this duration again; at scale 0 it ends at once anyway.
+      .setDuration(if (rowFadeScale > 0f) (remainingMs / rowFadeScale).toLong() else 0L)
+      .start()
   }
 
   private fun addRowAccessibilityOverlay(
@@ -436,6 +614,24 @@ class TableContainerView(
     LinkIconSpan.registerView(data.attributedText, cellTextView) { scheduleImageRemeasure() }
   }
 
+  // A reused cell keeps its text view: a column that widened or a row that grew only resizes it.
+  private fun reuseCellText(
+    container: CellBackgroundView,
+    width: Float,
+    height: Float,
+  ) {
+    val text = container.getChildAt(0) as? CellTextView ?: return
+    // A column animation stopped part way leaves its offset; the grid is placed at its final widths.
+    text.translationX = 0f
+    val params = text.layoutParams as LayoutParams
+    val textWidth = (width - tableStyle.cellPaddingHorizontal * 2).toInt().coerceAtLeast(1)
+    val textHeight = (height - tableStyle.cellPaddingVertical * 2).toInt().coerceAtLeast(1)
+    if (params.width == textWidth && params.height == textHeight) return
+    params.width = textWidth
+    params.height = textHeight
+    text.layoutParams = params
+  }
+
   private var imageRemeasurePending = false
 
   private fun scheduleImageRemeasure() {
@@ -449,8 +645,9 @@ class TableContainerView(
 
   private fun remeasureForImageLoad() {
     if (rows.isEmpty()) return
-    val (widths, heights) =
-      computeTableDimensions(rows.map { row -> row.map { it.attributedText } }, styleConfig, context)
+    // An image or chip resized in place: every cell is measured again.
+    rows.forEach { row -> row.forEach { it.measure.reset() } }
+    val (widths, heights) = measureRows()
     if (widths == columnWidths && heights == rowHeights) return
 
     columnWidths = widths
@@ -580,10 +777,26 @@ class TableContainerView(
       return spanned.getSpans(0, spanned.length, ImageSpan::class.java).any { !it.isInline }
     }
 
+    // A cell's measurements, kept with its data from one apply to the next. The height is kept for the
+    // last width only: measuring sizes the cell's images and chips for that width, so a hit must mean
+    // they are still sized for it.
+    private class CellMeasure {
+      var effectiveWidth = Float.NaN
+      var heightWidth = -1
+      var height = 0f
+
+      fun reset() {
+        effectiveWidth = Float.NaN
+        heightWidth = -1
+      }
+    }
+
     private fun computeTableDimensions(
       texts: List<List<CharSequence>>,
       config: StyleConfig,
       context: Context,
+      // Per cell, like [texts]: what earlier applies measured, filled in by this one.
+      measures: List<List<CellMeasure>>? = null,
     ): Pair<List<Float>, List<Float>> {
       val style = config.tableStyle
       val density = context.resources.displayMetrics.density
@@ -596,42 +809,54 @@ class TableContainerView(
         }
 
       val columnWidths = FloatArray(texts.maxOfOrNull { it.size } ?: 0)
-      texts.forEach { row ->
+      texts.forEachIndexed { rowIndex, row ->
         row.forEachIndexed { colIndex, cellText ->
-          // Block images are sized in the row pass below, once the column width is known. A
-          // failure chip is sized now, or it keeps the width of the column it failed in.
-          prepareWidthAwareSpans(cellText, maxColumnWidth.toInt(), includeBlockImages = false)
-          val layout =
-            StaticLayout.Builder
-              .obtain(cellText, 0, cellText.length, paint, maxColumnWidth.toInt())
-              .setIncludePad(false)
-              .apply { BoundsForWidthUtils.applyTo(this) }
-              .build()
-          val textWidth: Float = (0 until layout.lineCount).maxOfOrNull { line -> layout.getLineWidth(line) } ?: 0f
-          val effectiveWidth = if (cellHasBlockImage(cellText)) maxColumnWidth else ceil(textWidth)
+          val measure = measures?.get(rowIndex)?.get(colIndex)
+          val effectiveWidth =
+            measure?.effectiveWidth?.takeUnless { it.isNaN() } ?: run {
+              // Block images are sized in the row pass below, once the column width is known. A
+              // failure chip is sized now, or it keeps the width of the column it failed in.
+              prepareWidthAwareSpans(cellText, maxColumnWidth.toInt(), includeBlockImages = false)
+              val layout =
+                StaticLayout.Builder
+                  .obtain(cellText, 0, cellText.length, paint, maxColumnWidth.toInt())
+                  .setIncludePad(false)
+                  .apply { BoundsForWidthUtils.applyTo(this) }
+                  .build()
+              val textWidth: Float = (0 until layout.lineCount).maxOfOrNull { line -> layout.getLineWidth(line) } ?: 0f
+              (if (cellHasBlockImage(cellText)) maxColumnWidth else ceil(textWidth)).also { measure?.effectiveWidth = it }
+            }
           columnWidths[colIndex] =
             max(columnWidths[colIndex], min(max(effectiveWidth + horizontalPadding, minColumnWidth), maxColumnWidth + horizontalPadding))
         }
       }
 
       val rowHeights =
-        texts.map { row ->
+        texts.mapIndexed { rowIndex, row ->
           row
             .mapIndexed { colIndex, cellText ->
               val contentWidth = (columnWidths[colIndex] - horizontalPadding).toInt().coerceAtLeast(1)
-              prepareWidthAwareSpans(cellText, contentWidth)
-              val layout =
-                StaticLayout.Builder
-                  .obtain(
-                    cellText,
-                    0,
-                    cellText.length,
-                    paint,
-                    contentWidth,
-                  ).setIncludePad(false)
-                  .apply { BoundsForWidthUtils.applyTo(this) }
-                  .build()
-              ceil(layout.height.toFloat()) + verticalPadding
+              val cached = measures?.get(rowIndex)?.get(colIndex)
+              if (cached != null && cached.heightWidth == contentWidth) {
+                cached.height
+              } else {
+                prepareWidthAwareSpans(cellText, contentWidth)
+                val layout =
+                  StaticLayout.Builder
+                    .obtain(
+                      cellText,
+                      0,
+                      cellText.length,
+                      paint,
+                      contentWidth,
+                    ).setIncludePad(false)
+                    .apply { BoundsForWidthUtils.applyTo(this) }
+                    .build()
+                (ceil(layout.height.toFloat()) + verticalPadding).also {
+                  cached?.heightWidth = contentWidth
+                  cached?.height = it
+                }
+              }
             }.maxOfOrNull { it } ?: 0f
         }
       return columnWidths.toList() to rowHeights
@@ -804,7 +1029,7 @@ class TableContainerView(
     }
   }
 
-  private data class TableCellData(
+  private class TableCellData(
     val attributedText: Spannable,
     val plainText: String,
     // plainText with links as `[label](url)`, for `copyLinksAs: 'markdown'`; null when that changes nothing.
@@ -812,5 +1037,8 @@ class TableContainerView(
     val markdownText: String,
     val isHeader: Boolean,
     val alignment: Layout.Alignment,
-  )
+  ) {
+    // Kept with the cell, so an apply that reuses it skips measuring it again.
+    val measure = CellMeasure()
+  }
 }
