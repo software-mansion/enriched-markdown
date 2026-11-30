@@ -11,8 +11,8 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.e30b4bd5.js" defer="defer"></script>
-<script src="/enriched-markdown/assets/js/main.4a2e8b3e.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.7dd2bdf4.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/main.33409b67.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
 <svg style="display: none;"><defs>
@@ -31,7 +31,7 @@
 <li class=""><strong>iOS</strong> - React Native&#x27;s own minimum deployment target; a few features additionally require iOS 16+ (for example <a class="" href="/enriched-markdown/react-native/api-reference/enriched-markdown-text#contextmenuitems"><code>contextMenuItems</code></a>).</li>
 <li class=""><strong>macOS</strong> (via <a href="https://github.com/microsoft/react-native-macos" target="_blank" rel="noopener noreferrer" class="">react-native-macos</a>) - 14.0. See <a class="" href="/enriched-markdown/react-native/guides/macos">macOS support</a> for what differs there.</li>
 </ul>
-<p>The package declares no runtime dependencies. Its one optional peer dependency is <a href="https://katex.org/" target="_blank" rel="noopener noreferrer" class=""><code>katex</code></a>, used only by the web build to typeset LaTeX; npm&#x27;s warning about a missing optional peer is safe to ignore unless you render math on web.</p>
+<p>The package declares no runtime dependencies. Its optional peer dependencies are <a href="https://katex.org/" target="_blank" rel="noopener noreferrer" class=""><code>katex</code></a>, used only by the web build to typeset LaTeX, and <code>react-native</code>, which only web-only projects leave out; npm&#x27;s warning about a missing optional peer is safe to ignore unless you render math on web. On web the package also works without React Native - see <a class="" href="/enriched-markdown/react-native/guides/web-support">Web support</a>.</p>
 <p>For the exact React Native versions we support, see <a class="" href="/enriched-markdown/misc/compatibility">Compatibility</a>.</p>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="install-the-package">Install the package<a href="#install-the-package" class="hash-link" aria-label="Direct link to Install the package" title="Direct link to Install the package" translate="no">​</a></h2>
 <p>Install the package with your package manager of choice:</p>
