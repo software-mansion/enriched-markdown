@@ -108,11 +108,12 @@ export class ParticleCanvas {
     this.lastTime = time;
 
     const { canvas, context } = this;
-    const color = getComputedStyle(canvas).color;
+    const view = viewOf(this.host);
+    const color = view.getComputedStyle(canvas).color;
     const rects = this.place();
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = view.devicePixelRatio || 1;
     context.setTransform(ratio * this.scaleX, 0, 0, ratio * this.scaleY, 0, 0);
     context.fillStyle = color;
     const visible = new Map<string, ParticleField>();
@@ -156,8 +157,9 @@ export class ParticleCanvas {
     const width = right - left;
     let top = hostTop;
     let height = hostBottom - hostTop;
-    if (height > window.innerHeight) {
-      height = window.innerHeight;
+    const view = viewOf(this.host);
+    if (height > view.innerHeight) {
+      height = view.innerHeight;
       top = Math.min(Math.max(0, hostTop), hostBottom - height);
     }
 
@@ -168,7 +170,7 @@ export class ParticleCanvas {
     this.scaleX = scaleX;
     this.scaleY = scaleY;
 
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = view.devicePixelRatio || 1;
     const pixelWidth = Math.ceil(width * ratio);
     const pixelHeight = Math.ceil(height * ratio);
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
@@ -234,12 +236,17 @@ function nearlyEqual(a: number, b: number): boolean {
 
 function isOnScreen(element: Element): boolean {
   const box = element.getBoundingClientRect();
+  const view = viewOf(element);
   return (
     box.bottom > 0 &&
-    box.top < window.innerHeight &&
+    box.top < view.innerHeight &&
     box.right > 0 &&
-    box.left < window.innerWidth
+    box.left < view.innerWidth
   );
+}
+
+function viewOf(element: Element): Window {
+  return element.ownerDocument.defaultView ?? window;
 }
 
 // One loop for every spoiler, capped at ~60 fps.

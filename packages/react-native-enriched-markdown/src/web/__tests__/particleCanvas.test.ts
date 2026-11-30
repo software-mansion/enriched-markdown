@@ -52,9 +52,9 @@ function fakeObserver() {
   return observer;
 }
 
-function setup() {
-  const host = document.createElement('span');
-  const canvas = host.appendChild(document.createElement('canvas'));
+function setup(doc = document) {
+  const host = doc.createElement('span');
+  const canvas = host.appendChild(doc.createElement('canvas'));
   const line = {
     left: 10,
     top: 20,
@@ -214,4 +214,26 @@ it('keeps animating the other spoilers when one of them throws', () => {
   expect(second.arc).toHaveBeenCalled();
   expect(frames.pending()).toBe(1);
   expect(reported[0]).toThrow('broken');
+});
+
+it('measures the viewport of the iframe it is rendered into', () => {
+  const frame = document.body.appendChild(document.createElement('iframe'));
+  Object.defineProperty(frame.contentWindow!, 'innerHeight', { value: 3000 });
+  const { particles, canvas, host } = setup(frame.contentDocument!);
+  const tall = {
+    left: 0,
+    top: 1000,
+    right: 100,
+    bottom: 3000,
+    width: 100,
+    height: 2000,
+  };
+  host.getClientRects = () => [tall] as unknown as DOMRectList;
+  host.getBoundingClientRect = () => tall as DOMRect;
+
+  particles.render(0);
+
+  expect(canvas.style.height).toBe('2000px');
+  expect(particles.reveal()).toBe(true);
+  frame.remove();
 });
