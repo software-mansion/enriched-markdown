@@ -115,7 +115,9 @@ it('keeps lists native and hides only their own markers', async () => {
   const css = document.getElementById('enrm-list-markers')!.textContent;
   expect(css).toContain('[data-enrm-list] > li::marker');
   expect(css).toContain(
-    '@media (forced-colors: active) { .enrm-text [data-enrm-marker] { visibility: hidden; } }'
+    '@media (forced-colors: active) { ' +
+      '.enrm-text [data-enrm-list] > li::marker { color: CanvasText; } ' +
+      '.enrm-text [data-enrm-marker] { visibility: hidden; } }'
   );
 });
 
