@@ -62,6 +62,8 @@ export default defineConfig([
     ignores: [
       'node_modules/',
       'packages/react-native-enriched-markdown/lib/',
+      // Build output of the Vite web example; linting the minified bundle hangs
+      'apps/web-example/dist/',
       // Emscripten-generated WASM glue — not human-authored
       'packages/react-native-enriched-markdown/src/web/wasm/md4c.js',
       // Standalone ESM postinstall script — not part of the library source
