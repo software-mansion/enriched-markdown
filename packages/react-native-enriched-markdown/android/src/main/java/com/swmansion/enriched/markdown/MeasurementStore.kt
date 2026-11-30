@@ -32,7 +32,7 @@ import com.swmansion.enriched.markdown.spans.LinkPillSpan
 import com.swmansion.enriched.markdown.spans.MarginBottomSpan
 import com.swmansion.enriched.markdown.spans.MathMeasureRequest
 import com.swmansion.enriched.markdown.spans.MathMetrics
-import com.swmansion.enriched.markdown.spans.MathRenderMode
+import com.swmansion.enriched.markdown.spans.blockMathMeasureRequest
 import com.swmansion.enriched.markdown.styles.LinkPillContent
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.BoundsForWidthUtils
@@ -1156,13 +1156,7 @@ object MeasurementStore {
       for ((i, segment) in renderedSegments.withIndex()) {
         if (segment is RenderedSegment.Math) {
           mathSegmentIndices.add(i)
-          mathRequests.add(
-            MathMeasureRequest(
-              fontSize = style.mathStyle.fontSize,
-              latex = segment.latex,
-              mode = MathRenderMode.Display,
-            ),
-          )
+          mathRequests.add(blockMathMeasureRequest(segment.latex, style.mathStyle))
         }
       }
       if (mathRequests.isNotEmpty()) {
