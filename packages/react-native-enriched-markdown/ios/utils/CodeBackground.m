@@ -74,6 +74,11 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
     return;
 
   CGFloat referenceHeight = [self findReferenceHeightForRange:range textStorage:layoutManager.textStorage];
+  NSParagraphStyle *paragraphStyle = [layoutManager.textStorage attribute:NSParagraphStyleAttributeName
+                                                                  atIndex:range.location
+                                                           effectiveRange:NULL];
+  BOOL exactLines =
+      paragraphStyle.minimumLineHeight > 0 && paragraphStyle.maximumLineHeight == paragraphStyle.minimumLineHeight;
 
   [layoutManager
       enumerateLineFragmentsForGlyphRange:glyphRange
@@ -108,6 +113,16 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
                                  // Ensure consistent height and no gaps
                                  if (finalRect.size.height < referenceHeight) {
                                    finalRect.size.height = referenceHeight;
+                                 }
+
+                                 // An exact line can be shorter than the font's own line height. Keep the box
+                                 // inside it, as Text keeps a background, rather than over the next line.
+                                 if (exactLines) {
+                                   CGRect line = CGRectOffset(usedRect, origin.x, origin.y);
+                                   CGFloat top = MAX(CGRectGetMinY(finalRect), CGRectGetMinY(line));
+                                   CGFloat bottom = MIN(CGRectGetMaxY(finalRect), CGRectGetMaxY(line));
+                                   finalRect.origin.y = top;
+                                   finalRect.size.height = MAX(bottom - top, 0);
                                  }
 
                                  // A streaming effect's characters take their box with them.

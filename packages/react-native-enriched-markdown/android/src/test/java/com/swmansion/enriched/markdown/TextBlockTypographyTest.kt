@@ -1,12 +1,17 @@
 package com.swmansion.enriched.markdown
 
+import android.graphics.Paint
 import android.text.Layout
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
+import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+import com.swmansion.enriched.markdown.spans.LineHeightSpan
 import com.swmansion.enriched.markdown.spans.TextSpan
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.render
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleConfig
+import com.swmansion.enriched.markdown.test.TestAstFactory.code
 import com.swmansion.enriched.markdown.test.TestAstFactory.heading
 import com.swmansion.enriched.markdown.test.TestAstFactory.image
 import com.swmansion.enriched.markdown.test.TestAstFactory.listItem
@@ -81,6 +86,72 @@ class TextBlockTypographyTest {
     assertEquals(0.1f, letterSpacingAt(rendered, "Body"), 0.0001f)
   }
 
+  // Letter spacing is a length, as NSKernAttributeName is on iOS, so it doesn't shrink with a smaller run.
+  @Test
+  fun inlineRunsInAnotherSizeKeepTheBlocksLetterSpacing() {
+    val style =
+      styleConfig(
+        elements =
+          mapOf(
+            "paragraph" to mapOf("fontSize" to 16.0, "letterSpacing" to 1.6),
+            "code" to mapOf("fontSize" to 12.0),
+          ),
+      )
+    val superscript = MarkdownASTNode(MarkdownASTNode.NodeType.Superscript, children = listOf(text("sup")))
+    val rendered = render(style, paragraph(text("Body "), code("code"), text(" "), superscript))
+
+    val body = paintAt(rendered, "Body")
+    assertTrue(body.letterSpacing > 0f)
+    for (word in listOf("code", "sup")) {
+      val paint = paintAt(rendered, word)
+      assertTrue(word, paint.textSize < body.textSize)
+      assertEquals(word, body.letterSpacing * body.textSize, paint.letterSpacing * paint.textSize, 0.0001f)
+    }
+  }
+
+  @Test
+  fun exactModeKeepsBlockMargins() {
+    val style =
+      styleConfig(
+        elements = mapOf("paragraph" to mapOf("lineHeight" to 30.0, "lineHeightMode" to "exact", "marginBottom" to 12.0)),
+      )
+    val layout = layout(render(style, paragraph(text("one")), paragraph(text("two"))))
+
+    val one = (0 until layout.lineCount).single { lineText(layout, it) == "one" }
+    val two = (0 until layout.lineCount).single { lineText(layout, it) == "two" }
+    assertEquals(30 + 12, layout.getLineTop(two) - layout.getLineTop(one))
+    assertEquals(30, lineHeight(layout, two))
+  }
+
+  // Line heights arrive in pixels converted from floating point dp, a hair over a whole pixel.
+  @Test
+  fun lineHeightRoundsUpButNotPastFloatError() {
+    assertEquals(55, chosenHeight(LineHeightSpan(55.00001f, exact = true)))
+    assertEquals(55, chosenHeight(LineHeightSpan(54.6f, exact = true)))
+  }
+
+  private fun chosenHeight(span: LineHeightSpan): Int {
+    val fm =
+      Paint.FontMetricsInt().apply {
+        ascent = -40
+        descent = 10
+      }
+    span.chooseHeight("x", 0, 1, 0, 0, fm)
+    return fm.descent - fm.ascent
+  }
+
+  // As TextLine measures a run: its metric affecting spans, in getSpans order.
+  private fun paintAt(
+    text: Spanned,
+    word: String,
+  ): TextPaint {
+    val index = text.indexOf(word)
+    assertTrue(word, index >= 0)
+    val paint = TextPaint()
+    text.getSpans(index, index + 1, MetricAffectingSpan::class.java).forEach { it.updateMeasureState(paint) }
+    return paint
+  }
+
   private fun headline(mode: String) =
     styleConfig(
       elements = mapOf("h1" to mapOf("fontSize" to 40.0, "lineHeight" to HEADLINE_LINE_HEIGHT.toDouble(), "lineHeightMode" to mode)),
@@ -125,7 +196,7 @@ class TextBlockTypographyTest {
 
   private companion object {
     const val WIDTH = 200
-    const val HEADLINE = "Get paid up to 2 days early"
+    const val HEADLINE = "Display headlines sit on a tight grid"
     const val HEADLINE_LINE_HEIGHT = 40
     const val IMAGE_HEIGHT = 100
   }

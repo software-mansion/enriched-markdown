@@ -9,7 +9,9 @@ class LineHeightSpan(
   height: Float,
   private val exact: Boolean = false,
 ) : AndroidLineHeightSpan {
-  private val lineHeight: Int = ceil(height.toDouble()).toInt()
+  // Lines are a whole number of pixels tall. Round up, but not past a whole pixel that the height,
+  // converted from floating point dp, only exceeds by rounding error (as React Native does).
+  private val lineHeight: Int = ceil(height - PIXEL_SIZE_TOLERANCE).toInt()
 
   /**
    * Distributes the leading evenly above and below the line to reach
@@ -40,5 +42,9 @@ class LineHeightSpan(
     if (leading <= 0 && !exact) return
     fm.ascent -= ceil(leading / 2.0f).toInt()
     fm.descent += floor(leading / 2.0f).toInt()
+  }
+
+  private companion object {
+    const val PIXEL_SIZE_TOLERANCE = 0.001f
   }
 }

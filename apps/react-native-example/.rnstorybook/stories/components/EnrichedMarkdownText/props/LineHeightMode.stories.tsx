@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
 import type { MarkdownStyle } from 'react-native-enriched-markdown';
@@ -16,8 +24,9 @@ type Mode = 'minimum' | 'exact';
 
 type Sample = {
   label: string;
+  note?: string;
   markdown: string;
-  text: string;
+  text: React.ReactNode;
   block: 'h1' | 'paragraph';
   fontSize: number;
   lineHeight: number;
@@ -25,11 +34,26 @@ type Sample = {
   letterSpacing: number;
 };
 
+const IMAGE_URI = 'https://placehold.co/100x100/png?text=I';
+
+// EnrichedMarkdownText's default inline code font and colors, and inline image size.
+const inlineStyles = StyleSheet.create({
+  code: {
+    fontFamily: Platform.select({ ios: 'ui-monospace', default: 'monospace' }),
+    color: '#E01E5A',
+    backgroundColor: '#FDF2F4',
+  },
+  image: {
+    width: 20,
+    height: 20,
+  },
+});
+
 const SAMPLES: Sample[] = [
   {
     label: 'Headline 40/40, letterSpacing -0.8',
-    markdown: '# Get paid up to 2 days early',
-    text: 'Get paid up to 2 days early',
+    markdown: '# Display headlines sit on a tight grid',
+    text: 'Display headlines sit on a tight grid',
     block: 'h1',
     fontSize: 40,
     lineHeight: 40,
@@ -39,8 +63,54 @@ const SAMPLES: Sample[] = [
   {
     label: 'Body 16/18, letterSpacing 1',
     markdown:
-      'Direct deposit lands as soon as your employer sends it, so the money is yours sooner.',
-    text: 'Direct deposit lands as soon as your employer sends it, so the money is yours sooner.',
+      'Body copy keeps a steady rhythm when every line is exactly as tall as its lineHeight.',
+    text: 'Body copy keeps a steady rhythm when every line is exactly as tall as its lineHeight.',
+    block: 'paragraph',
+    fontSize: 16,
+    lineHeight: 18,
+    fontWeight: '400',
+    letterSpacing: 1,
+  },
+  {
+    label: 'Accents and descenders 40/40',
+    note: 'Glyphs taller than an exact line overflow it, and at the edges of the frame they can be clipped, as they are in Text.',
+    markdown: '# Ángel ÉÑÓ gjpqy Ångström',
+    text: 'Ángel ÉÑÓ gjpqy Ångström',
+    block: 'h1',
+    fontSize: 40,
+    lineHeight: 40,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+  },
+  {
+    label: 'Inline code 16/18, letterSpacing 1',
+    note: "Inline code takes the paragraph's letterSpacing, as nested Text does.",
+    markdown:
+      'Call `measure()` once the layout settles, then `render()` on every frame.',
+    text: (
+      <>
+        Call <Text style={inlineStyles.code}>measure()</Text> once the layout
+        settles, then <Text style={inlineStyles.code}>render()</Text> on every
+        frame.
+      </>
+    ),
+    block: 'paragraph',
+    fontSize: 16,
+    lineHeight: 18,
+    fontWeight: '400',
+    letterSpacing: 1,
+  },
+  {
+    label: 'Inline image 16/18',
+    note: 'A paragraph holding an inline image keeps lineHeight as a floor, so the image is not clipped and the paragraph can come out taller than Text.',
+    markdown: `An inline image ![placeholder](${IMAGE_URI}) sits in this paragraph, which wraps onto a second line.`,
+    text: (
+      <>
+        An inline image{' '}
+        <Image source={{ uri: IMAGE_URI }} style={inlineStyles.image} /> sits in
+        this paragraph, which wraps onto a second line.
+      </>
+    ),
     block: 'paragraph',
     fontSize: 16,
     lineHeight: 18,
@@ -150,8 +220,11 @@ const SampleComparison = ({
     marginBottom: 0,
     lineHeightMode: mode,
   };
-  const markdownStyle: MarkdownStyle =
-    sample.block === 'h1' ? { h1: blockStyle } : { paragraph: blockStyle };
+  const markdownStyle: MarkdownStyle = {
+    ...(sample.block === 'h1' ? { h1: blockStyle } : { paragraph: blockStyle }),
+    // Nested Text takes its paragraph's font size, so inline code gets the same.
+    code: { fontSize: sample.fontSize },
+  };
   const matches =
     textHeight === undefined || markdownHeight === undefined
       ? undefined
@@ -160,6 +233,9 @@ const SampleComparison = ({
   return (
     <View style={styles.sample}>
       <Text style={styles.sampleLabel}>{sample.label}</Text>
+      {sample.note !== undefined && (
+        <Text style={styles.sampleNote}>{sample.note}</Text>
+      )}
       <Frame
         title="React Native <Text>"
         height={textHeight}
@@ -275,6 +351,10 @@ const styles = StyleSheet.create({
   sampleLabel: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  sampleNote: {
+    fontSize: 13,
+    color: '#555',
   },
   frameWrap: {
     gap: 4,

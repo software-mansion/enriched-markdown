@@ -1,18 +1,22 @@
 #include "../../ios/internals/MeasurementCache.h"
 #import "../../ios/parser/ENRMMarkdownParser.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/CodeBackground.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/ENRMTextViewSetup.h"
 #import "../../ios/utils/ParagraphStyleUtils.h"
 #import <XCTest/XCTest.h>
 #include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
 
+static ENRMRenderResult *ENRMTypographyRenderWithFlags(NSString *markdown, StyleConfig *config, ENRMMd4cFlags *flags)
+{
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown flags:flags isGFM:YES];
+  return ENRMRenderASTNodes(ast.children, config, NO, YES, 0, NSLineBreakStrategyStandard, 0);
+}
+
 static ENRMRenderResult *ENRMTypographyRender(NSString *markdown, StyleConfig *config)
 {
-  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown
-                                                                    flags:[ENRMMd4cFlags defaultFlags]
-                                                                    isGFM:YES];
-  return ENRMRenderASTNodes(ast.children, config, NO, YES, 0, NSLineBreakStrategyStandard, 0);
+  return ENRMTypographyRenderWithFlags(markdown, config, [ENRMMd4cFlags defaultFlags]);
 }
 
 static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
@@ -79,7 +83,7 @@ static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
 - (void)testExactLinesAreTheirLineHeightTall
 {
   CGFloat measured = 0;
-  NSArray<NSNumber *> *lines = [self lineHeightsOf:@"# Get paid up to 2 days early"
+  NSArray<NSNumber *> *lines = [self lineHeightsOf:@"# Display headlines sit on a tight grid"
                                             config:ENRMTypographyHeadlineConfig(ENRMLineHeightModeExact)
                                           maxWidth:200
                                     measuredHeight:&measured];
@@ -93,7 +97,7 @@ static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
 - (void)testMinimumLinesGrowToTheFont
 {
   CGFloat measured = 0;
-  NSArray<NSNumber *> *lines = [self lineHeightsOf:@"# Get paid up to 2 days early"
+  NSArray<NSNumber *> *lines = [self lineHeightsOf:@"# Display headlines sit on a tight grid"
                                             config:ENRMTypographyHeadlineConfig(ENRMLineHeightModeMinimum)
                                           maxWidth:200
                                     measuredHeight:&measured];
@@ -166,6 +170,73 @@ static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
 
   XCTAssertEqualWithAccuracy([self kernOf:@"Title" inMarkdown:markdown config:config], -0.8, 0.001);
   XCTAssertEqualWithAccuracy([self kernOf:@"Body" inMarkdown:markdown config:config], 1.5, 0.001);
+}
+
+// Letter spacing is a length, so inline code and superscript in a smaller size keep the block's.
+- (void)testInlineRunsInAnotherSizeKeepTheBlocksKern
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setParagraphFontSize:16];
+  [config setParagraphLetterSpacing:1.6];
+  [config setCodeFontSize:12];
+  ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
+  flags.superscript = YES;
+  NSAttributedString *text = ENRMTypographyRenderWithFlags(@"Body `code` x^sup^", config, flags).attributedText;
+
+  for (NSString *word in @[ @"Body", @"code", @"sup" ]) {
+    NSRange range = [text.string rangeOfString:word];
+    XCTAssertNotEqual(range.location, NSNotFound, @"%@", word);
+    CGFloat kern = [[text attribute:NSKernAttributeName atIndex:range.location effectiveRange:NULL] doubleValue];
+    XCTAssertEqualWithAccuracy(kern, 1.6, 0.001, @"%@", word);
+  }
+}
+
+// The font's own line height is taller than an exact 12-point line, so the box would spill onto the next line.
+- (void)testInlineCodeBackgroundStaysInsideAnExactLine
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setParagraphFontSize:16];
+  [config setParagraphLineHeight:12];
+  [config setParagraphLineHeightMode:ENRMLineHeightModeExact];
+  [config setCodeBackgroundColor:[UIColor colorWithRed:1 green:0 blue:0 alpha:1]];
+  NSTextStorage *storage =
+      [[NSTextStorage alloc] initWithAttributedString:ENRMTypographyRender(@"`code`", config).attributedText];
+  NSTextContainer *container = [[NSTextContainer alloc] initWithSize:CGSizeMake(200, CGFLOAT_MAX)];
+  container.lineFragmentPadding = 0;
+  NSLayoutManager *manager = [[NSLayoutManager alloc] init];
+  [manager addTextContainer:container];
+  [storage addLayoutManager:manager];
+  [manager ensureLayoutForTextContainer:container];
+
+  NSMutableData *pixels = [NSMutableData dataWithLength:200 * 40 * 4];
+  CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+  CGContextRef bitmap = CGBitmapContextCreate(pixels.mutableBytes, 200, 40, 8, 200 * 4, colorSpace,
+                                              (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+  CGColorSpaceRelease(colorSpace);
+  // Flipped like a UIKit context, so pixel rows run top to bottom as the layout's lines do.
+  CGContextTranslateCTM(bitmap, 0, 40);
+  CGContextScaleCTM(bitmap, 1, -1);
+  UIGraphicsPushContext(bitmap);
+  [[[CodeBackground alloc] initWithConfig:config] drawBackgroundsForGlyphRange:NSMakeRange(0, manager.numberOfGlyphs)
+                                                                 layoutManager:manager
+                                                                 textContainer:container
+                                                                       atPoint:CGPointZero];
+  UIGraphicsPopContext();
+  CGContextRelease(bitmap);
+  BOOL (^rowIsPainted)(NSInteger) = ^BOOL(NSInteger y) {
+    const uint8_t *row = (const uint8_t *)pixels.bytes + y * 200 * 4;
+    for (NSInteger x = 0; x < 200; x++) {
+      if (row[x * 4 + 3] > 200) {
+        return YES;
+      }
+    }
+    return NO;
+  };
+
+  XCTAssertTrue(rowIsPainted(6));
+  for (NSInteger y = 13; y < 24; y++) {
+    XCTAssertFalse(rowIsPainted(y), @"row %ld", (long)y);
+  }
 }
 
 - (void)testNoLetterSpacingAddsNoKern
