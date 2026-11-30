@@ -25,6 +25,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// text out at the frame's width again.
 - (ENRMTextLayoutResult)measureLayoutAtWidth:(CGFloat)width;
 
+/// Sizes the text container for `width` before the text view is framed there, so the text set next is
+/// laid out once, at that width, rather than at no width and again when it is measured. Does nothing
+/// for a width of 0. The next `update` sizes the container to the frame again.
+- (void)prepareForWidth:(CGFloat)width;
+
 /// Moves the drawn rect to where the enclosing scroll views show the text now. Cheap when it has
 /// not moved: call it whenever the text may have moved on screen.
 - (void)update;

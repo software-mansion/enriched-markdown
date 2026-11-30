@@ -15,7 +15,20 @@ const REVEALED_IMAGE_LAYERS =
   `${REVEALED_SPOILER} .${ENRM_SPOILER_IMAGE_COVER_CLASS}, ` +
   `${REVEALED_SPOILER} .${ENRM_SPOILER_IMAGE_CLASS}`;
 
+export const ENRM_LIST_ATTR = 'data-enrm-list';
+export const ENRM_LIST_MARKER_ATTR = 'data-enrm-marker';
+export const ENRM_TASK_CHECKBOX_CLASS = 'enrm-task-checkbox';
+export const ENRM_CHECKMARK_COLOR_VAR = '--enrm-checkmark-color';
+export const ENRM_CHECKMARK_SHAPE_VAR = '--enrm-checkmark-shape';
+
 const RULES: ReadonlyArray<readonly [id: string, css: string]> = [
+  [
+    'enrm-list-markers',
+    `.${ENRM_TEXT_CLASS} [${ENRM_LIST_ATTR}] > li::marker { color: transparent; } ` +
+      `@media (forced-colors: active) { ` +
+      `.${ENRM_TEXT_CLASS} [${ENRM_LIST_ATTR}] > li::marker { color: CanvasText; } ` +
+      `.${ENRM_TEXT_CLASS} [${ENRM_LIST_MARKER_ATTR}] { visibility: hidden; } }`,
+  ],
   [
     'enrm-selection-style',
     `.${ENRM_TEXT_CLASS} ::selection { background-color: var(${ENRM_SELECTION_BG_VAR}); }`,
@@ -36,8 +49,25 @@ const RULES: ReadonlyArray<readonly [id: string, css: string]> = [
       `@media (prefers-reduced-motion: reduce) { ` +
       `${REVEALED_SPOILER}, ${REVEALED_CONTENT}, ${REVEALED_IMAGE_LAYERS} { transition: none; } }`,
   ],
+  [
+    'enrm-task-checkmark',
+    `.${ENRM_TEXT_CLASS} .${ENRM_TASK_CHECKBOX_CLASS}:checked::before { ` +
+      'content: ""; position: absolute; inset: 0; ' +
+      `background-color: var(${ENRM_CHECKMARK_COLOR_VAR}); ` +
+      `clip-path: var(${ENRM_CHECKMARK_SHAPE_VAR}); }`,
+  ],
+  [
+    'enrm-task-checkbox-forced-colors',
+    '@media (forced-colors: active) { ' +
+      `.${ENRM_TEXT_CLASS} .${ENRM_TASK_CHECKBOX_CLASS}:checked { background-color: CanvasText !important; } ` +
+      `.${ENRM_TEXT_CLASS} .${ENRM_TASK_CHECKBOX_CLASS}:checked::before { background-color: Canvas; } }`,
+  ],
 ];
 
-for (const [id, css] of RULES) {
-  injectStyleOnce(id, css);
+export function injectGlobalStyles(doc?: Document): void {
+  for (const [id, css] of RULES) {
+    injectStyleOnce(id, css, doc);
+  }
 }
+
+injectGlobalStyles();

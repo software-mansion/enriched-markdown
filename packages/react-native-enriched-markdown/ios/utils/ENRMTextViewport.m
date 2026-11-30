@@ -70,17 +70,30 @@ static const CGFloat kENRMViewportStep = 256;
   if (heldContainer == nil) {
     return ENRMMeasureTextLayout(_textView, width);
   }
-  [heldContainer setHeldSize:CGSizeMake(width, CGFLOAT_MAX)];
-  if (width != _appliedContentFrame.size.width) {
-    // The next update sizes the container back to the frame.
-    _appliedContentFrame = CGRectNull;
-  }
+  [self holdContainer:heldContainer atWidth:width];
   NSLayoutManager *layoutManager = _textView.layoutManager;
   [layoutManager ensureLayoutForTextContainer:heldContainer];
   ENRMTextLayoutResult result;
   result.usedRect = [layoutManager usedRectForTextContainer:heldContainer];
   result.extraLineFragmentRect = layoutManager.extraLineFragmentRect;
   return result;
+}
+
+- (void)prepareForWidth:(CGFloat)width
+{
+  ENRMTextViewportContainer *heldContainer = [self heldContainer];
+  if (width > 0 && heldContainer != nil) {
+    [self holdContainer:heldContainer atWidth:width];
+  }
+}
+
+- (void)holdContainer:(ENRMTextViewportContainer *)heldContainer atWidth:(CGFloat)width
+{
+  [heldContainer setHeldSize:CGSizeMake(width, CGFLOAT_MAX)];
+  if (width != _appliedContentFrame.size.width) {
+    // The next update sizes the container back to the frame.
+    _appliedContentFrame = CGRectNull;
+  }
 }
 
 - (CGRect)visibleRectInHost:(nullable UIView *)host
@@ -169,6 +182,11 @@ static const CGFloat kENRMViewportStep = 256;
 - (ENRMTextLayoutResult)measureLayoutAtWidth:(CGFloat)width
 {
   return ENRMMeasureTextLayout(_textView, width);
+}
+
+// NSTextView lays its text out when it is drawn or measured, not when the text is set.
+- (void)prepareForWidth:(CGFloat)width
+{
 }
 
 - (void)update

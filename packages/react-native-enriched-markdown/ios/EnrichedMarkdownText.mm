@@ -701,9 +701,9 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
                  withAttributedString:result.patchTail];
     [storage endEditing];
   } else if (attributedText) {
+    // Replacing the whole storage invalidates its layout already. Invalidating it again would drop the
+    // layout the text view makes while setting the text, and lay it out twice.
     _textView.attributedText = attributedText;
-    [_textView.layoutManager invalidateLayoutForCharacterRange:NSMakeRange(0, attributedText.length)
-                                          actualCharacterRange:NULL];
   }
   // Otherwise the view shows this text already (the cache handed the same segment back).
   _renderedRevision = result.revision;
