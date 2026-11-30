@@ -50,7 +50,9 @@ const parserReadyListeners = new Set<() => void>();
 // network fetch is needed — only a one-time decode + compile on first call.
 function initializeParser(): Promise<ParseFn> {
   if (!parserPromise) {
-    parserPromise = import('./wasm/md4c')
+    // Full specifier: the build leaves dynamic imports as written, and strict-ESM
+    // bundlers (webpack, Node) do not add the extension.
+    parserPromise = import('./wasm/md4c.js')
       .then((module) => module.default())
       .then((wasmModule) => {
         loadedModule = wasmModule;

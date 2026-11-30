@@ -38,9 +38,32 @@ export default defineConfig([
     },
   },
   {
+    // Node ES-module scripts (import.meta, top-level await): parse them as
+    // modules instead of with the React Native preset's Babel settings.
+    // Listed one by one until the other .mjs scripts are formatted.
+    files: [
+      'eslint.config.mjs',
+      'scripts/add-dts-extensions.mjs',
+      'scripts/check-native-types.mjs',
+      'scripts/check-web-entry.mjs',
+      'scripts/test-web-bundle.mjs',
+    ],
+    languageOptions: {
+      sourceType: 'module',
+      ecmaVersion: 'latest',
+      parserOptions: {
+        requireConfigFile: false,
+        babelOptions: { babelrc: false, configFile: false },
+      },
+      globals: { console: 'readonly', process: 'readonly', URL: 'readonly' },
+    },
+  },
+  {
     ignores: [
       'node_modules/',
       'packages/react-native-enriched-markdown/lib/',
+      // Build output of the Vite web example; linting the minified bundle hangs
+      'apps/web-example/dist/',
       // Emscripten-generated WASM glue — not human-authored
       'packages/react-native-enriched-markdown/src/web/wasm/md4c.js',
       // Standalone ESM postinstall script — not part of the library source

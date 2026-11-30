@@ -10,6 +10,7 @@
     "react-native-example": "yarn workspace react-native-enriched-markdown-example",
     "react-native-macos-example": "yarn workspace react-native-enriched-markdown-macos-example",
     "react-native-web-example": "yarn workspace react-native-enriched-markdown-web-example",
+    "web-example": "yarn workspace react-native-enriched-markdown-vite-example",
     "android-example": "yarn workspace enriched-markdown-android-example start",
     "ios-example": "yarn workspace enriched-markdown-ios-example start",
     "build:wasm": "yarn workspace react-native-enriched-markdown build:wasm",
