@@ -94,13 +94,13 @@ TEST_CASE("property 3, by example: typed text comes back as typed") {
   }
 }
 
-TEST_CASE("property 3, by example: typed text survives inside a heading, a list item and bold") {
+TEST_CASE("property 3, by example: typed text survives inside a heading, a list item, a quote and bold") {
   for (const auto &fixture : FixtureFile::load("plain-text.json")) {
     const std::u16string &text = fixture[0];
     if (text.find(u'\n') != std::u16string::npos) {
       continue;
     }
-    for (BlockType type : {BlockType::H2, BlockType::UnorderedListItem}) {
+    for (BlockType type : {BlockType::H2, BlockType::UnorderedListItem, BlockType::Blockquote}) {
       const uint32_t length = static_cast<uint32_t>(text.size());
       FormattingRange bold;
       bold.type = StyleType::Strong;
@@ -199,6 +199,17 @@ TEST_CASE("the whitespace after a list or heading marker is kept as text") {
   CHECK(parsed.blockRanges[0].type == BlockType::UnorderedListItem);
   CHECK(parsed.blockRanges[0].end == 5);
   CHECK(parsed.blockRanges[1].type == BlockType::H1);
+  CHECK(parsed.blockRanges[1].start == 6);
+}
+
+TEST_CASE("the whitespace after a quote marker is kept as text") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 5), block(BlockType::Blockquote, 6, 10)};
+  const std::u16string markdown = serialize(u"  foo\n\tbar", {}, blocks);
+  CHECK(show(markdown) == show(u">   foo\n> \tbar"));
+  const ParseResult parsed = parse(markdown);
+  CHECK(parsed.plainText == u"  foo\n\tbar");
+  REQUIRE(parsed.blockRanges.size() == 2);
+  CHECK(parsed.blockRanges[0].type == BlockType::Blockquote);
   CHECK(parsed.blockRanges[1].start == 6);
 }
 

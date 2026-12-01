@@ -72,6 +72,7 @@ const BLOCK_TYPES: readonly BlockType[] = [
   'paragraph',
   ...HEADING_BLOCK_TYPES,
   ...LIST_ITEM_BLOCK_TYPES,
+  'blockquote',
 ];
 
 function pack(snapshot: ModelSnapshot): PackedSnapshot {

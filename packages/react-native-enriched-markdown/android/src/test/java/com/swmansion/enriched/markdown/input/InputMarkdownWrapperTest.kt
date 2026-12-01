@@ -52,6 +52,32 @@ class InputMarkdownWrapperTest {
   }
 
   @Test
+  fun carriesQuoteLinesAcrossTheBoundary() {
+    val markdown = "> a\n>\n> b"
+    val parsed = InputParser.parseToPlainTextAndRanges(markdown)
+
+    assertEquals("a\n\nb", parsed.plainText)
+    assertEquals(
+      listOf(Triple(BlockType.BLOCKQUOTE, 0, 1), Triple(BlockType.BLOCKQUOTE, 2, 2), Triple(BlockType.BLOCKQUOTE, 3, 4)),
+      parsed.blockRanges.map { Triple(it.type, it.start, it.end) },
+    )
+    assertEquals(markdown, MarkdownSerializer.serialize(parsed.plainText, parsed.formattingRanges, parsed.blockRanges))
+  }
+
+  @Test
+  fun keepsAnEmptyQuoteLineThroughAnEdit() {
+    view.setValueFromJS("> a\n>\n> b")
+    view.setSelection(view.text!!.length)
+    view.text!!.insert(view.selectionStart, "c")
+
+    assertEquals("a\n\nbc", view.text.toString())
+    assertEquals(
+      "> a\n>\n> bc",
+      MarkdownSerializer.serialize(view.text.toString(), view.allFormattingRangesForSerialization(), view.blockStore.allRanges),
+    )
+  }
+
+  @Test
   fun anchorsAnImportedEmptyListItemAwayFromTheCaret() {
     val parsed = InputParser.parseToPlainTextAndRanges("- a\n- \n- c")
 

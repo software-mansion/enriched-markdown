@@ -47,7 +47,7 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
   std::vector<Markdown::Input::BlockRange> result;
   result.reserve(blocks.count);
   for (ENRMBlockRange *block in blocks) {
-    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeOrderedListItem) {
+    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeBlockquote) {
       continue;
     }
     Markdown::Input::BlockRange converted;
