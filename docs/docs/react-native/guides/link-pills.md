@@ -12,7 +12,7 @@ import PerLinkContentSrc from '!!raw-loader!@site/src/examples/react-native/guid
 `EnrichedMarkdownText` can present a link as a **pill**: a rounded box with an optional icon and a label, wrapped as one unit. A file link becomes a chip with a file icon and a short name, a mention becomes an avatar with the user's name, and the Markdown underneath stays an ordinary link.
 
 :::caution
-Pills render on **iOS, Android and web**, with the same API. macOS renders the same links as ordinary links - with the variant's colors and font - and ignores everything on this page. On web, plain-text copy and tinted icons behave slightly differently; see [Web support](/react-native/guides/web-support#not-supported-on-web) and [macOS support](/react-native/guides/macos).
+Pills render on **iOS, Android and web**, with the same API. macOS renders the same links as ordinary links - with the variant's colors and font - and ignores everything on this page. See [macOS support](/react-native/guides/macos).
 :::
 
 ## Two halves: presentation and content
