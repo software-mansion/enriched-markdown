@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 
 const PKG_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const LOG = '[react-native-enriched-markdown]';
@@ -27,6 +28,9 @@ const LOG = '[react-native-enriched-markdown]';
 
 const PACKAGE_NAME = 'react-native-enriched-markdown';
 const MAX_WALK_DEPTH = 6;
+const FORCE =
+  process.argv.includes('--force') ||
+  process.env.ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS === '1';
 
 function readJson(file) {
   try {
@@ -49,14 +53,18 @@ function configOf(pkg) {
   return config && typeof config === 'object' && !Array.isArray(config) ? config : null;
 }
 
-/** True for any `*ependencies` map (dependencies, devDependencies, peerDependencies, ...). */
-function dependsOnPackage(pkg) {
+/** True when any `*ependencies` map (dependencies, devDependencies, peerDependencies, ...) lists `name`. */
+function declaresDependency(pkg, name) {
   return Object.entries(pkg ?? {}).some(
     ([field, value]) =>
       /[dD]ependencies$/.test(field) &&
       value && typeof value === 'object' && !Array.isArray(value) &&
-      Object.hasOwn(value, PACKAGE_NAME)
+      Object.hasOwn(value, name)
   );
+}
+
+function dependsOnPackage(pkg) {
+  return declaresDependency(pkg, PACKAGE_NAME);
 }
 
 function subdirs(dir) {
@@ -67,13 +75,18 @@ function subdirs(dir) {
     return [];
   }
   return entries
-    .filter((e) => e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.'))
+    .filter((e) => e.name !== 'node_modules' && !e.name.startsWith('.'))
+    // Symlinked members count: a linked app could be the React Native one.
+    .filter((e) => e.isDirectory() || (e.isSymbolicLink() && isDir(path.join(dir, e.name))))
     .map((e) => path.join(dir, e.name));
 }
 
-function walk(dir, depth = 0) {
-  if (depth >= MAX_WALK_DEPTH) return [dir];
-  return [dir, ...subdirs(dir).flatMap((child) => walk(child, depth + 1))];
+function walk(dir, depth = 0, onTruncated) {
+  if (depth >= MAX_WALK_DEPTH) {
+    if (onTruncated && subdirs(dir).length > 0) onTruncated();
+    return [dir];
+  }
+  return [dir, ...subdirs(dir).flatMap((child) => walk(child, depth + 1, onTruncated))];
 }
 
 function segmentToRegExp(segment) {
@@ -82,14 +95,14 @@ function segmentToRegExp(segment) {
 }
 
 /** Directories matched by one workspace pattern such as `apps/*` or `packages/**`. */
-function expand(root, pattern) {
+function expand(root, pattern, onTruncated) {
   const segments = pattern.split('/').filter((s) => s && s !== '.');
   let dirs = [root];
   for (const segment of segments) {
     const next = [];
     for (const dir of dirs) {
       if (segment === '**') {
-        next.push(...walk(dir));
+        next.push(...walk(dir, 0, onTruncated));
       } else if (segment.includes('*')) {
         const re = segmentToRegExp(segment);
         next.push(...subdirs(dir).filter((d) => re.test(path.basename(d))));
@@ -108,61 +121,122 @@ function yamlScalar(text) {
 }
 
 /**
- * The `packages:` list of pnpm-workspace.yaml, read without a YAML parser. Covers
- * the block form (`- apps/*`) and the one-line flow form (`packages: ["apps/*"]`),
- * which is all pnpm's own docs use.
+ * pnpm-workspace.yaml's `packages:` list, read without a YAML parser, plus
+ * whether the key exists at all: a file holding only settings
+ * (`onlyBuiltDependencies`) does not make a workspace. Covers the block form
+ * (`- apps/*`, indented or not) and the flow form (`packages: ["apps/*"]`, on
+ * one line or several).
  */
-function readPnpmWorkspacePatterns(root) {
+function readPnpmWorkspace(root) {
   let text;
   try {
     text = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
   } catch {
-    return [];
+    return { hasPackages: false, patterns: [], complete: true };
+  }
+  // The key may be quoted (`"packages":`), as YAML allows.
+  const KEY = /^(["']?)packages\1\s*:(.*)$/;
+  const lines = text.split(/\r?\n/);
+  const hasPackages = lines.some((line) => KEY.test(line));
+  // `packages` written some other way (a flow-mapping document, a complex
+  // key): a declaration this reader can't take apart.
+  if (!hasPackages && /(^|[\s{,"'])packages["']?\s*:/m.test(text)) {
+    return { hasPackages: true, patterns: [], complete: false };
   }
   const patterns = [];
+  let complete = true;
   let inPackages = false;
-  for (const line of text.split(/\r?\n/)) {
-    const key = line.match(/^packages\s*:(.*)$/);
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const key = line.match(KEY);
     if (key) {
-      const flow = yamlScalar(key[1]).match(/^\[(.*)\]$/);
-      if (flow) {
-        return flow[1].split(',').map(yamlScalar).filter(Boolean);
+      const value = key[2].trim();
+      if (value.startsWith('[')) {
+        // A flow sequence, on one line or several: `packages: [` ... `]`.
+        const items = parseFlowSequence([value, ...lines.slice(index + 1)].join('\n'));
+        if (items === null) return { hasPackages, patterns: [], complete: false };
+        return { hasPackages, patterns: items.filter(Boolean), complete };
       }
       inPackages = true;
       continue;
     }
     if (!inPackages) continue;
     if (/^\s*(#|$)/.test(line)) continue;
-    const item = line.match(/^\s+-\s*(.+)$/);
+    const item = line.match(/^\s*-(?:\s+(.*))?$/);
     if (item) {
-      const pattern = yamlScalar(item[1]);
+      const raw = (item[1] ?? '').replace(/\s+#.*$/, '').trim();
+      // Values this reader can't take: a quote left open, an empty item (the
+      // value on the next line), anchors, aliases, tags and block scalars.
+      if (/^["']/.test(raw) && !/^(["']).*\1$/.test(raw)) complete = false;
+      if (!raw || /^[&*!|>%@`]/.test(raw)) complete = false;
+      const pattern = yamlScalar(raw);
       if (pattern) patterns.push(pattern);
     } else if (/^\S/.test(line)) {
       break;
     }
   }
-  return patterns;
+  return { hasPackages, patterns, complete };
+}
+
+/**
+ * The items of a YAML flow sequence starting at `[`, honouring quotes (so
+ * `"apps/a,b"` stays one item) and `#` comments. Null when the sequence is
+ * unterminated or uses syntax this reader does not handle (escapes, text
+ * after a closing quote), so callers can treat the list as unknown.
+ */
+function parseFlowSequence(text) {
+  const items = [];
+  let current = '';
+  let quote = null;
+  let closedQuote = false;
+  for (let i = text.indexOf('[') + 1; i > 0 && i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"') return null;
+      if (ch === quote) {
+        if (quote === "'" && text[i + 1] === "'") {
+          current += "'";
+          i++;
+        } else {
+          quote = null;
+          closedQuote = true;
+        }
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === ',' || ch === ']') {
+      items.push(current.trim());
+      current = '';
+      closedQuote = false;
+      if (ch === ']') return items.filter((item, n) => item || n < items.length - 1);
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (!closedQuote) current += ch;
+      continue;
+    }
+    if (ch === '#' && /\s/.test(text[i - 1] ?? ' ')) {
+      const newline = text.indexOf('\n', i);
+      if (newline === -1) return null;
+      i = newline;
+      continue;
+    }
+    if (closedQuote) return null;
+    if ((ch === '"' || ch === "'") && !current.trim()) {
+      quote = ch;
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  return null;
 }
 
 /** Workspace member directories declared by npm/yarn `workspaces` or pnpm-workspace.yaml. */
-function listWorkspaceDirs(root, rootPkg = readJson(path.join(root, 'package.json'))) {
-  const declared = rootPkg?.workspaces;
-  const patterns = Array.isArray(declared)
-    ? declared
-    : Array.isArray(declared?.packages)
-      ? declared.packages
-      : [];
-  const dirs = new Set();
-  const excluded = new Set();
-  for (const pattern of [...patterns, ...readPnpmWorkspacePatterns(root)]) {
-    if (typeof pattern !== 'string') continue;
-    if (pattern.startsWith('!')) {
-      for (const dir of expand(root, pattern.slice(1))) excluded.add(dir);
-    } else {
-      for (const dir of expand(root, pattern)) dirs.add(dir);
-    }
-  }
-  return [...dirs].filter((dir) => !excluded.has(dir));
+function listWorkspaceDirs(root) {
+  return inspectWorkspace(root).dirs;
 }
 
 /**
@@ -176,7 +250,7 @@ function resolveConsumerConfig(initCwd) {
   const rootConfig = configOf(rootPkg);
   if (rootConfig) return rootConfig;
 
-  const consumers = listWorkspaceDirs(initCwd, rootPkg)
+  const consumers = listWorkspaceDirs(initCwd)
     .map((dir) => readJson(path.join(dir, 'package.json')))
     .filter(dependsOnPackage);
   if (consumers.length === 0) return {};
@@ -191,13 +265,123 @@ function resolveConsumerConfig(initCwd) {
   return merged;
 }
 
+function declaresWorkspaces(dir) {
+  return (
+    readJson(path.join(dir, 'package.json'))?.workspaces != null ||
+    readPnpmWorkspace(dir).hasPackages
+  );
+}
+
+// Glob syntax `expand` does not implement; only literal segments, `*` inside a
+// segment and `**` are. A pattern using any of these may match members we miss.
+// Extglobs (`@(a|b)`, `!(x)`) always carry parentheses; a bare `@` is a scope
+// directory (`packages/@acme/*`) and a leading `!` a negation, both supported.
+const UNSUPPORTED_GLOB = /[?[\]{}()]/;
+
+/**
+ * The members of the workspace rooted at `root`, and whether that list is
+ * complete: false when a pattern uses glob syntax this script does not
+ * implement, a `**` walk stopped at its depth limit, or a declaration could
+ * not be read. A missed member could be the React Native app.
+ */
+function inspectWorkspace(root) {
+  const declared = readJson(path.join(root, 'package.json'))?.workspaces;
+  const pnpm = readPnpmWorkspace(root);
+  const npmPatterns = Array.isArray(declared)
+    ? declared
+    : Array.isArray(declared?.packages)
+      ? declared.packages
+      : null;
+  let complete =
+    (declared == null || npmPatterns !== null) &&
+    (!pnpm.hasPackages || (pnpm.complete && pnpm.patterns.length > 0));
+  const markIncomplete = () => {
+    complete = false;
+  };
+  const dirs = new Set();
+  const excluded = new Set();
+  for (const pattern of [...(npmPatterns ?? []), ...pnpm.patterns]) {
+    if (typeof pattern !== 'string') {
+      complete = false;
+      continue;
+    }
+    const negated = pattern.startsWith('!');
+    const body = negated ? pattern.slice(1) : pattern;
+    if (UNSUPPORTED_GLOB.test(body)) complete = false;
+    for (const dir of expand(root, body, markIncomplete)) {
+      (negated ? excluded : dirs).add(dir);
+    }
+  }
+  return { dirs: [...dirs].filter((dir) => !excluded.has(dir)), complete };
+}
+
+/**
+ * The workspace root containing `dir`: the outermost ancestor (or `dir` itself)
+ * that declares workspaces, else `dir`. An install run from inside a member
+ * (`npm install` in apps/web) still has to see its sibling apps, and a member
+ * that declares workspaces of its own (nested worktrees) must not hide them.
+ */
+function findWorkspaceRoot(dir) {
+  let root = dir;
+  for (let current = dir; ; ) {
+    if (declaresWorkspaces(current)) root = current;
+    const parent = path.dirname(current);
+    if (parent === current) return root;
+    current = parent;
+  }
+}
+
+/**
+ * True only on positive evidence of a web-only install (Vite, Next, ...): no
+ * `react-native` resolvable from, or declared by, this package, the directory
+ * the install ran from, its workspace root, or any member of that workspace.
+ * Every asset this script fetches is native-only, so such an install needs
+ * none of them. When in doubt it answers false and the downloads run - no
+ * INIT_CWD, an unreadable manifest, or a workspace whose members can't all be
+ * listed - because a skipped download is far cheaper to recover from than a
+ * silently missing feature. `--force` or ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1
+ * turns the check off.
+ */
+function isWebOnlyInstall(initCwd) {
+  if (FORCE) return false;
+  // Without a readable project manifest there is nothing to judge by.
+  if (!initCwd || !readJson(path.join(initCwd, 'package.json'))) return false;
+  const root = findWorkspaceRoot(initCwd);
+  const workspace = inspectWorkspace(root);
+  if (!workspace.complete) return false;
+  const dirs = [...new Set([PKG_ROOT, process.cwd(), initCwd, root, ...workspace.dirs])];
+  return !dirs.some((dir) => {
+    const manifest = path.join(dir, 'package.json');
+    const pkg = readJson(manifest);
+    if (!pkg && dir !== PKG_ROOT) {
+      // A manifest that exists but can't be read or parsed could be the React
+      // Native app's; plain folders matched by a broad pattern (`packages/**`)
+      // have none and are not projects.
+      return fs.existsSync(manifest);
+    }
+    // This package lists react-native as a peer; only consumers count.
+    if (pkg?.name !== PACKAGE_NAME && declaresDependency(pkg, 'react-native')) {
+      return true;
+    }
+    try {
+      createRequire(path.join(dir, 'package.json')).resolve('react-native/package.json');
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 // `--resolve-config` prints the lookup result and exits, for tests and debugging.
+// Written synchronously: process.exit right after console.log can cut piped
+// output short.
 if (process.argv.includes('--resolve-config')) {
   const initCwd = process.env.INIT_CWD;
-  console.log(JSON.stringify({
+  fs.writeSync(1, JSON.stringify({
     workspaceDirs: initCwd ? listWorkspaceDirs(initCwd) : [],
     config: resolveConsumerConfig(initCwd),
-  }));
+    webOnly: isWebOnlyInstall(initCwd),
+  }) + '\n');
   process.exit(0);
 }
 
@@ -205,6 +389,12 @@ const grammarManifest = path.join(PKG_ROOT, 'cpp/highlight/grammar-versions.json
 if (!fs.existsSync(grammarManifest)) {
   console.log(`${LOG} grammar-versions.json not found; skipping postinstall.`);
   console.log(`${LOG} This is expected in monorepo development (use \`yarn prepare\`).`);
+  process.exit(0);
+}
+
+if (isWebOnlyInstall(process.env.INIT_CWD)) {
+  console.log(`${LOG} no react-native found; skipping native asset downloads (web-only install).`);
+  console.log(`${LOG} If this project builds for iOS or Android, run: node node_modules/${PACKAGE_NAME}/postinstall.mjs --force`);
   process.exit(0);
 }
 

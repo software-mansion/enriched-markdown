@@ -1,7 +1,4 @@
-import type { LinkPillContentInternal } from './EnrichedMarkdownNativeComponent';
 import type { LinkVariantStyle } from './types/MarkdownStyle';
-import type { LinkPillContent } from './types/linkPill';
-import { normalizeColor } from './styleUtils';
 import { isDev } from './utils/isDev';
 
 type LinkPatternEntry<T> = [pattern: string, value: T];
@@ -84,37 +81,22 @@ export function normalizeLinkPillStyle(style: LinkVariantStyle) {
   };
 }
 
-/** Flattens `linkPillContent` for native; sorted so equal maps produce the same array. */
-export function normalizeLinkPillContent(
-  content: Record<string, LinkPillContent> | undefined
-): LinkPillContentInternal[] | undefined {
-  if (!content) return undefined;
-  return Object.entries(content)
-    .map(([url, { label, iconUri, iconTintColor }]) => ({
-      url,
-      label: label ?? '',
-      iconUri: iconUri ?? '',
-      iconTintColor: normalizeColor(iconTintColor),
-    }))
-    .sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-}
-
-type NativeLinkPillContent = ReturnType<typeof normalizeLinkPillContent>;
-
-/** Whether two flattened `linkPillContent` arrays hold the same entries. */
-export function isLinkPillContentEqual(
-  a: NativeLinkPillContent,
-  b: NativeLinkPillContent
-): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.length !== b.length) return false;
-  return a.every((entry, index) => {
-    const other = b[index]!;
-    return (
-      entry.url === other.url &&
-      entry.label === other.label &&
-      entry.iconUri === other.iconUri &&
-      entry.iconTintColor === other.iconTintColor
+/** A pill wins over an inline icon, so a variant never asks for both. */
+export function normalizeLinkInlineIcon(
+  style: LinkVariantStyle,
+  pattern: string
+) {
+  const pill =
+    style.pill === true ||
+    (typeof style.pill === 'object' && style.pill !== null);
+  if (isDev && pill && style.inlineIcon) {
+    console.warn(
+      `[MarkdownStyle] linkVariants pattern "${pattern}" sets both pill and inlineIcon; ` +
+        'pill takes precedence and inlineIcon is ignored.'
     );
-  });
+  }
+  return {
+    iconUri: pill ? '' : (style.inlineIcon?.iconUri ?? ''),
+    iconTintColor: pill ? undefined : style.inlineIcon?.iconTintColor,
+  };
 }

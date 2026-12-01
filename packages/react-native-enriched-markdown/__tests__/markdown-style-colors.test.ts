@@ -1,5 +1,5 @@
 import { normalizeMarkdownStyle } from '../src/normalizeMarkdownStyle';
-import { normalizeColor } from '../src/styleUtils';
+import { normalizeColor } from '../src/normalizeColor';
 
 const defaultMarkerColor = normalizeColor('#6B7280');
 

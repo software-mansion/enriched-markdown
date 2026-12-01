@@ -11,7 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 typedef void (^TableLinkPressBlock)(NSString *url);
 
-@interface TableContainerView : RCTUIView
+@interface TableContainerView : RCTUIView <ENRMWritingDirectionTarget>
 
 - (instancetype)initWithConfig:(StyleConfig *)config;
 
@@ -56,7 +56,19 @@ typedef void (^TableLinkPressBlock)(NSString *url);
 
 @property (nonatomic, readonly) NSUInteger rowCount;
 
+#if !TARGET_OS_OSX
+/// Whether a link, or an image when `includeImages` is set, lies under `point` (in this view's coordinates).
+/// The table handles taps on these itself; other points of the table are plain content.
+- (BOOL)hasPressableItemAtPoint:(CGPoint)point includeImages:(BOOL)includeImages;
+#endif
+
 - (void)animateNewRowsFromPreviousCount:(NSUInteger)previousRowCount duration:(NSTimeInterval)duration;
+/// Shows rows that are still fading in at once.
+- (void)finishRowFade;
+/// The column widths as drawn now: moving from earlier ones while they animate.
+@property (nonatomic, readonly) NSArray<NSNumber *> *shownColumnWidths;
+/// Moves the columns from `widths` to the laid-out ones over `duration` instead of jumping.
+- (void)animateColumnWidthsFrom:(NSArray<NSNumber *> *)widths duration:(NSTimeInterval)duration;
 
 @end
 

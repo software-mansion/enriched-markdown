@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { extractNodeText, filenameFromUrl } from '../utils';
 import type {
@@ -12,16 +13,30 @@ import { KaTeXRenderer } from './KaTeXRenderer';
 import {
   ADMONITION_ICON_PATHS,
   ADMONITION_ICON_VIEWBOX,
-  ADMONITION_TITLES,
 } from './admonitionIcons';
-import type { AdmonitionType } from '../../admonitionDefaults';
-import { ENRM_ADMONITION_CLASS } from '../globalStyles';
+import {
+  DEFAULT_ADMONITION_TITLES,
+  type AdmonitionType,
+} from '../../admonitionDefaults';
+import {
+  ENRM_ADMONITION_CLASS,
+  ENRM_SPOILER_IMAGE_CLASS,
+  ENRM_SPOILER_IMAGE_COVER_CLASS,
+} from '../globalStyles';
+import {
+  ConcealedSpoilerContext,
+  ImageOnlySpoilerContext,
+  InsideLinkContext,
+} from './ConcealedSpoilerContext';
+
+const LIST_ITEM_PARAGRAPH_STYLE: CSSProperties = { display: 'block' };
 
 function ParagraphRenderer({
   node,
   style,
   styles,
   parentType,
+  index,
   capabilities,
   renderChildren,
 }: RendererProps) {
@@ -58,7 +73,11 @@ function ParagraphRenderer({
 
   // The list item raises its own line height for pills.
   if (parentType === 'ListItem') {
-    return <span>{renderChildren(node)}</span>;
+    return (
+      <span style={index ? LIST_ITEM_PARAGRAPH_STYLE : undefined}>
+        {renderChildren(node)}
+      </span>
+    );
   }
 
   return (
@@ -112,6 +131,16 @@ function BlockquoteRenderer({
   );
 }
 
+// A long title must not squeeze the icon.
+const ADMONITION_ICON_STYLE: CSSProperties = { flexShrink: 0 };
+
+const ADMONITION_TITLE_STYLE: CSSProperties = {
+  minWidth: 0,
+  overflowX: 'clip',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+
 function AdmonitionRenderer({
   node,
   style,
@@ -122,6 +151,8 @@ function AdmonitionRenderer({
   const type = (node.attributes?.admonitionType ?? 'note') as AdmonitionType;
   const blockquote = style.blockquote;
   const colors = blockquote.admonitions[type] ?? blockquote.admonitions.note;
+  const title =
+    capabilities.admonitionTitles?.[type] ?? DEFAULT_ADMONITION_TITLES[type];
   const tint = colors.color;
   const iconSize = Math.ceil(blockquote.fontSize);
   // Reuse the blockquote box geometry; override the accent bar + fill per type.
@@ -152,12 +183,13 @@ function AdmonitionRenderer({
           height={iconSize}
           viewBox={`0 0 ${ADMONITION_ICON_VIEWBOX} ${ADMONITION_ICON_VIEWBOX}`}
           fill={tint}
+          style={ADMONITION_ICON_STYLE}
           aria-hidden="true"
         >
           <path d={ADMONITION_ICON_PATHS[type]} />
         </svg>
-        {/* The English title must not decide the box's direction. */}
-        <span dir="ltr">{ADMONITION_TITLES[type]}</span>
+        {/* <bdi>: own direction, skipped by the box's dir="auto". */}
+        {title ? <bdi style={ADMONITION_TITLE_STYLE}>{title}</bdi> : null}
       </div>
       {renderChildren(node)}
     </div>
@@ -169,7 +201,13 @@ function CodeBlockRenderer({
   styles,
   renderChildren,
   callbacks,
+  capabilities,
 }: RendererProps) {
+  const slot = blockSlotFor(node, capabilities);
+  if (slot !== undefined) {
+    return <div style={slotSpacing(styles.codeBlock)}>{slot}</div>;
+  }
+
   const language = node.attributes?.language;
   const label = language ? `Code block: ${language}` : 'Code block';
 
@@ -261,6 +299,9 @@ function ImageRenderer({
   callbacks,
   capabilities,
 }: RendererProps) {
+  const isConcealed = useContext(ConcealedSpoilerContext);
+  const isInsideLink = useContext(InsideLinkContext);
+  const isInImageOnlySpoiler = useContext(ImageOnlySpoilerContext);
   const url = node.attributes?.url;
   if (!url) return null;
 
@@ -275,17 +316,35 @@ function ImageRenderer({
   const title = node.attributes?.title;
   const markdownAlt = extractNodeText(node).trim();
   const alt = markdownAlt || title || filenameFromUrl(url) || 'Image';
-  const imgStyle = node.attributes?.isInline
-    ? styles.inlineImage
-    : styles.image;
+  const isInline = node.attributes?.isInline === true;
+  const baseStyle = isInline ? styles.inlineImage : styles.image;
+  let imgStyle: CSSProperties = baseStyle;
+  if (isInImageOnlySpoiler) {
+    imgStyle = { ...imgStyle, opacity: isConcealed ? 0 : 1 };
+    if (isInline) {
+      imgStyle = { ...imgStyle, display: 'block', verticalAlign: undefined };
+    }
+  }
 
   const interactive =
     callbacks.onImagePress != null &&
-    parentType !== 'Link' &&
+    !isConcealed &&
+    !isInsideLink &&
     parentType !== 'TableCell' &&
     parentType !== 'TableHeaderCell';
   if (!interactive) {
-    return <img src={src} alt={alt} title={title} style={imgStyle} />;
+    const img = (
+      <img
+        src={src}
+        alt={alt}
+        title={title}
+        style={imgStyle}
+        className={isInImageOnlySpoiler ? ENRM_SPOILER_IMAGE_CLASS : undefined}
+      />
+    );
+    return isInImageOnlySpoiler
+      ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+      : img;
   }
 
   const press = () => callbacks.onImagePress?.({ url, altText: markdownAlt });
@@ -297,18 +356,62 @@ function ImageRenderer({
     }
   };
 
-  return (
+  const img = (
     <img
       src={src}
       alt={alt}
       title={title}
       style={imgStyle}
+      className={isInImageOnlySpoiler ? ENRM_SPOILER_IMAGE_CLASS : undefined}
       role="button"
       tabIndex={0}
       aria-label={alt}
       onClick={press}
       onKeyDown={handleKeyDown}
     />
+  );
+  return isInImageOnlySpoiler
+    ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+    : img;
+}
+
+function withSpoilerCover(
+  img: ReactNode,
+  imgStyle: CSSProperties,
+  isInline: boolean,
+  isConcealed: boolean,
+  styles: RendererProps['styles']
+): ReactNode {
+  const boxStyle: CSSProperties = isInline
+    ? {
+        position: 'relative',
+        display: 'inline-block',
+        verticalAlign: imgStyle.verticalAlign,
+        lineHeight: 0,
+      }
+    : {
+        position: 'relative',
+        display: 'block',
+        width: imgStyle.width === '100%' ? '100%' : 'fit-content',
+        maxWidth: '100%',
+      };
+  const coverStyle: CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    backgroundColor: styles.spoiler.backgroundColor,
+    borderRadius: styles.spoiler.borderRadius,
+    opacity: isConcealed ? 1 : 0,
+    pointerEvents: 'none',
+  };
+  return (
+    <span style={boxStyle}>
+      {img}
+      <span
+        className={ENRM_SPOILER_IMAGE_COVER_CLASS}
+        style={coverStyle}
+        aria-hidden
+      />
+    </span>
   );
 }
 

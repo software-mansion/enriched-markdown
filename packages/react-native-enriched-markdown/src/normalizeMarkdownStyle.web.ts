@@ -5,9 +5,10 @@ import type {
   LinkVariantEntryInternal,
   MarkdownStyleInternal,
 } from './types/MarkdownStyleInternal';
-import { isStyleEqual, mergeSubStyle } from './styleUtils';
+import { isStyleEqual, mergeSubStyle, passthroughColor } from './styleUtils';
 import {
   normalizeLinkVariantEntries,
+  normalizeLinkInlineIcon,
   normalizeLinkPillStyle,
 } from './linkVariantUtils';
 import { resolveAdmonitionColors } from './admonitionDefaults';
@@ -98,7 +99,7 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     backgroundColor: '#F9FAFB',
     borderRadius: 0,
     padding: 0,
-    admonitions: resolveAdmonitionColors(undefined),
+    admonitions: resolveAdmonitionColors(undefined, passthroughColor),
   },
   list: {
     fontSize: 16,
@@ -232,7 +233,7 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     checkedTextColor: '#000000',
     checkedStrikethrough: false,
   },
-  // Spoiler rendering is not supported on web yet — defaults kept for type compatibility.
+  // Web draws only the solid cover. `particles` is kept for type compatibility.
   spoiler: {
     color: '#374151',
     particles: { density: 8, speed: 20 },
@@ -284,7 +285,8 @@ export const normalizeMarkdownStyle = (
       | undefined;
     result[key] = mergeSubStyle(
       DEFAULT_NORMALIZED_STYLE[key] as unknown as Record<string, unknown>,
-      userValue as Record<string, unknown> | undefined
+      userValue as Record<string, unknown> | undefined,
+      passthroughColor
     );
   });
 
@@ -295,6 +297,7 @@ export const normalizeMarkdownStyle = (
       return {
         pattern,
         pill: normalizeLinkPillStyle(override),
+        inlineIcon: normalizeLinkInlineIcon(override, pattern),
         fontFamily: override.fontFamily ?? linkBase.fontFamily,
         color: override.color ?? linkBase.color,
         underline: override.underline ?? linkBase.underline,
@@ -328,7 +331,8 @@ export const normalizeMarkdownStyle = (
   // deeper than mergeSubStyle merges, so resolve the full per-type palette here.
   (result.blockquote as MarkdownStyleInternal['blockquote']).admonitions =
     resolveAdmonitionColors(
-      style.blockquote?.admonitions
+      style.blockquote?.admonitions,
+      passthroughColor
     ) as MarkdownStyleInternal['blockquote']['admonitions'];
 
   // The public API exposes `operator`, but the internal token is `operatorColor`

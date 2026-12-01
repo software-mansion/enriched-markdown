@@ -11,17 +11,13 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.math.LatexErrorReporter
+import com.swmansion.enriched.markdown.math.MathDisplayLists
 import com.swmansion.enriched.markdown.math.mathLabel
-import com.swmansion.enriched.markdown.spans.MathMeasureHelper
-import com.swmansion.enriched.markdown.spans.MathMeasureRequest
-import com.swmansion.enriched.markdown.spans.MathRenderMode
 import com.swmansion.enriched.markdown.styles.MathStyle
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.views.ContextMenuPopup
-import io.ratex.RaTeXEngine
 import io.ratex.RaTeXFontLoader
 import io.ratex.RaTeXRenderer
 import kotlin.math.ceil
@@ -32,7 +28,7 @@ class MathContainerView(
 ) : FrameLayout(context),
   BlockSegmentView {
   private val mathStyle: MathStyle = styleConfig.mathStyle
-  private val scrollView = HorizontalScrollView(context)
+  private val scrollView = OverflowScrollView(context)
   private var cachedLatex: String = ""
 
   var accessibilityLabels: AccessibilityLabels = AccessibilityLabels()
@@ -74,7 +70,6 @@ class MathContainerView(
     mathWrapper.addView(mathView, mathLayoutParams)
 
     scrollView.apply {
-      isHorizontalScrollBarEnabled = true
       overScrollMode = View.OVER_SCROLL_NEVER
       isFillViewport = true
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -95,7 +90,7 @@ class MathContainerView(
   fun applyLatex(latex: String) {
     cachedLatex = latex
     try {
-      val displayList = RaTeXEngine.parseBlocking(latex, displayMode = true, color = mathStyle.color)
+      val displayList = MathDisplayLists.get(latex, displayMode = true, color = mathStyle.color)
       mathView.renderer = RaTeXRenderer(displayList, mathStyle.fontSize) { RaTeXFontLoader.getTypeface(it) }
       mathView.fallbackText = null
     } catch (e: Exception) {
@@ -181,21 +176,6 @@ class MathContainerView(
   }
 
   companion object {
-    fun measureMathHeight(
-      latex: String,
-      mathStyle: MathStyle,
-      context: Context,
-    ): Float {
-      val request =
-        MathMeasureRequest(
-          fontSize = mathStyle.fontSize,
-          latex = latex,
-          mode = MathRenderMode.Display,
-        )
-      val metrics = MathMeasureHelper.measure(context, listOf(request)).first()
-      return ceil(metrics.ascent + metrics.descent).toInt() + (mathStyle.padding * 2)
-    }
-
     private const val TAG = "MathContainerView"
   }
 }

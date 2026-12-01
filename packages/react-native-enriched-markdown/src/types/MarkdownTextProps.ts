@@ -1,14 +1,18 @@
 import type { ColorValue, ViewProps, ViewStyle, TextStyle } from 'react-native';
+import type { MarkdownStream } from '../markdownStream';
 import type { MarkdownStyle, Md4cFlags } from './MarkdownStyle';
 import type { AccessibilityLabels } from './AccessibilityLabels';
+import type { AdmonitionTitles } from './admonitionTitles';
 import type {
   LinkPressEvent,
   LinkLongPressEvent,
   ImagePressEvent,
+  TextPressEvent,
   TaskListItemPressEvent,
   CopyPressEvent,
   LatexErrorEvent,
   CodeBlockPressEvent,
+  SelectionCopyEvent,
 } from './events';
 import type { LinkPillContent } from './linkPill';
 import type { LinkRecognition } from './linkRecognition';
@@ -16,7 +20,18 @@ import type {
   MarkdownRenderers,
   MarkdownImageOccurrence,
   MarkdownImageSource,
+  MarkdownLinkOccurrence,
 } from './markdownBlocks';
+import type {
+  ContextMenuItem,
+  LinkContextMenuItem,
+  SelectionMenuConfig,
+  SelectionMenuPluralLabels,
+  StreamingAnimation as SharedStreamingAnimation,
+  StreamingConfig as SharedStreamingConfig,
+  StreamingFade,
+  StreamingGradient as SharedStreamingGradient,
+} from './sharedTextProps';
 
 // Defined apart so code shared with web can import them: under a `.web`
 // module suffix this file resolves to `MarkdownTextProps.web.ts`.
@@ -28,151 +43,43 @@ export type {
   MarkdownImageBlock,
   MarkdownVideoBlock,
   MarkdownLinkBlock,
+  MarkdownCodeBlock,
   MarkdownBlock,
   MarkdownRenderers,
   MarkdownImagePlacement,
   MarkdownImageOccurrence,
   MarkdownImageSource,
+  MarkdownLinkOccurrence,
 } from './markdownBlocks';
 
-/**
- * An item of a link's long-press menu. `text` identifies the item, so it must be
- * unique within one pattern.
- */
-export interface LinkContextMenuItem {
-  text: string;
-  /** SF Symbol name, as in `contextMenuItems`. */
-  icon?: string;
-  visible?: boolean;
-  disabled?: boolean;
-  destructive?: boolean;
-  onPress: (event: LinkPressEvent) => void;
-}
-
-/**
- * Public context menu item. Each item includes a JS-side `onPress` callback
- * that is called when the user taps the item in the selection context menu.
- */
-export interface ContextMenuItem {
-  text: string;
-  onPress: (event: {
-    text: string;
-    selection: { start: number; end: number };
-  }) => void;
-  icon?: string;
-  visible?: boolean;
-}
-
-/**
- * Plural forms for the "Copy Image URL(s)" action, keyed by CLDR plural
- * category. The right form is chosen at runtime from the number of selected
- * images using `Intl.PluralRules` (resolved against the app's default locale).
- *
- * Each value is a template where the `{count}` token is replaced with the
- * number of selected images. Only `other` is required by CLDR; any category
- * left `undefined` falls back to `other`.
- *
- * @example
- * // Polish: one / few / many / other
- * pluralLabels: {
- *   one: 'Kopiuj adres URL obrazu',
- *   few: 'Kopiuj adresy URL {count} obrazów',
- *   many: 'Kopiuj adresy URL {count} obrazów',
- *   other: 'Kopiuj adresy URL {count} obrazu',
- * }
- */
-export interface SelectionMenuPluralLabels {
-  /**
-   * Required base form. Any category left `undefined` falls back to `other`,
-   * so the menu never shows the English default once `pluralLabels` is set.
-   */
-  other: string;
-  zero?: string;
-  one?: string;
-  two?: string;
-  few?: string;
-  many?: string;
-}
-
-/**
- * Controls the built-in items added to the native text selection menu and
- * lets you localize their labels.
- *
- * Each item accepts an object: `{ enabled }` toggles visibility (the system
- * `copy` item can't be hidden — only relabeled) and `label` overrides the
- * English default. Wire `label` to your i18n library to match the rest of your
- * app's UI. Labels apply to the main text selection menu as well as the table
- * and math block copy menus.
- *
- * @platform ios, android, macos
- */
-export interface SelectionMenuConfig {
-  /**
-   * The system "Copy" item. It can't be hidden — only its label is configurable.
-   * @default { label: "Copy" }
-   */
-  copy?: { label?: string };
-  /**
-   * The built-in "Copy as Markdown" action for text selections.
-   * @default { enabled: true, label: "Copy as Markdown" }
-   */
-  copyAsMarkdown?: { enabled?: boolean; label?: string };
-  /**
-   * The built-in "Copy Image URL" action, shown when the selection contains
-   * images. `label` is used for a single image; `pluralLabels` provides the
-   * forms for multiple images.
-   * @default { enabled: true, label: "Copy Image URL" }
-   */
-  copyImageUrl?: {
-    enabled?: boolean;
-    label?: string;
-    pluralLabels?: SelectionMenuPluralLabels;
-  };
-}
-
-export interface StreamingConfig {
-  /**
-   * Controls how incomplete tables are handled during streaming.
-   * - `'hidden'`: hide the entire table until it's complete.
-   * - `'progressive'` (default): show the table row-by-row as rows complete.
-   * Only effective when `streamingAnimation` is `true`.
-   * @default 'progressive'
-   * @platform ios, android
-   */
-  tableMode?: 'hidden' | 'progressive';
-  /**
-   * Controls how a fenced code block whose closing fence has not arrived yet
-   * is handled during streaming.
-   * - `'hidden'`: hide the entire code block until its closing fence arrives.
-   * - `'progressive'` (default): show the code as it streams in with its header
-   *   visible but non-interactive (copying is disabled); syntax highlighting is
-   *   deferred until the closing fence arrives, so it appears once atomically.
-   * Only effective when `streamingAnimation` is `true`.
-   * @default 'progressive'
-   * @platform ios, android
-   */
-  codeBlockMode?: 'hidden' | 'progressive';
-  /**
-   * Controls how a trailing image paragraph or video block is handled during
-   * streaming. Applies to native images and to blocks drawn by `renderers`.
-   * - `'hidden'`: hide the block until a blank line follows it, so it never
-   *   appears before the chunk after it has arrived.
-   * - `'progressive'` (default): show the block as soon as its syntax is
-   *   complete (`)` for an image, `>` for a `<video>` tag); the partial line is
-   *   hidden until then instead of rendering as text.
-   * Only effective when `streamingAnimation` is `true`.
-   * @default 'progressive'
-   * @platform ios, android
-   */
-  mediaMode?: 'hidden' | 'progressive';
-}
+export type {
+  ContextMenuItem,
+  LinkContextMenuItem,
+  SelectionMenuConfig,
+  SelectionMenuPluralLabels,
+  StreamingFade,
+};
+// Generic like the web entry's, so `StreamingConfig<string>` compiles against
+// either; native defaults to React Native colors (including `PlatformColor`).
+export type StreamingConfig<Color = ColorValue> = SharedStreamingConfig<Color>;
+export type StreamingAnimation<Color = ColorValue> =
+  SharedStreamingAnimation<Color>;
+export type StreamingGradient<Color = ColorValue> =
+  SharedStreamingGradient<Color>;
 
 export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
   /**
-   * Markdown content to render.
+   * Markdown content to render. Ignored while `stream` is set.
    * @platform ios, android, web
    */
-  markdown: string;
+  markdown?: string;
+  /**
+   * Markdown arriving in pieces, from `createMarkdownStream()`. Shown instead of
+   * `markdown` and updated about every other frame without re-rendering your component;
+   * streams until `stream.end()` unless `streaming` says otherwise.
+   * @platform ios, android, web
+   */
+  stream?: MarkdownStream;
   /**
    * Style configuration for markdown elements.
    * @platform ios, android, web
@@ -221,6 +128,15 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * @platform ios, android, macos, web
    */
   onImagePress?: (event: ImagePressEvent) => void;
+  /**
+   * Callback fired when plain text is tapped, anywhere a link, image, checkbox
+   * or other interactive element doesn't take the tap. Receives the UTF-16
+   * index of the character under the tap within the tapped text block, and
+   * that block's rendered text (which differs from the Markdown source). A tap
+   * beside a line reports its nearest character; table cells don't fire it.
+   * @platform ios, android
+   */
+  onTextPress?: (event: TextPressEvent) => void;
   /**
    * Callback fired when a task list checkbox is tapped.
    *
@@ -380,26 +296,42 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    */
   flavor?: 'commonmark' | 'github';
   /**
-   * When true, newly appended content fades in during streaming updates.
-   * Only the tail (new characters beyond the previous content) is animated.
-   * Recommended for LLM streaming use cases with `flavor="commonmark"`.
+   * Set while `markdown` is still arriving (an LLM answer streaming in).
+   * Incomplete syntax at the end is held back or repaired instead of rendering
+   * as raw markdown, and new content fades in (see `streamingConfig`). Set it
+   * back to `false` when the stream ends: the final render shows everything.
    * @default false
    * @platform ios, android
    */
+  streaming?: boolean;
+  /**
+   * @deprecated Use `streaming` instead.
+   */
   streamingAnimation?: boolean;
   /**
-   * Fine-grained control over streaming behavior for block-level elements.
-   * Only effective when `streamingAnimation` is `true`.
+   * Fine-grained control over streaming behavior.
+   * Only effective while streaming (`streaming`, or a `stream` that hasn't
+   * ended).
    * @platform ios, android
    */
   streamingConfig?: StreamingConfig;
+  /**
+   * Called when the view stops streaming: once `streaming` turns `false` (or
+   * the `stream` ends) and, with `smooth`, the last words have appeared. Fires
+   * after the final render shows the whole text, once per stream, and not when
+   * the view unmounts while streaming. Not called on web, where a `stream`
+   * still shows its text.
+   * @platform ios, android
+   */
+  onStreamingEnd?: () => void;
   /**
    * Controls how spoiler text is displayed before being revealed.
    * - `'particles'` (default): animated particle overlay (CAEmitterLayer on iOS,
    *   Choreographer-driven Canvas particles on Android).
    * - `'solid'`: opaque rectangle covering the text (Discord-style).
    *
-   * Both modes support tap-to-reveal.
+   * Both modes support tap-to-reveal. Web ignores this prop and always draws
+   * the solid cover.
    * @default 'particles'
    * @platform ios, android
    */
@@ -469,6 +401,30 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * @platform ios, android, macos
    */
   selectionMenuConfig?: SelectionMenuConfig;
+  /**
+   * How links appear in copied plain text (a selection, or a table's or
+   * quote's long-press Copy): `'label'` (the default) copies the link's text,
+   * `'markdown'` copies `[label](url)` so the URL survives a paste. Other
+   * clipboard formats are unchanged. Recognized links (`linkRecognition`) and
+   * autolinks, whose text is the URL, are copied as their text either way.
+   * @platform ios, android, macos
+   */
+  copyLinksAs?: 'label' | 'markdown';
+  /**
+   * Callback fired after a text selection is copied: from the selection menu's
+   * Copy, Copy as Markdown, or Copy Image URL(s) item, the keyboard shortcut
+   * (⌘C / Ctrl+C), or TalkBack's copy action. Receives the copied text, its
+   * format, and the copied range. Code block copies are reported by
+   * `onCopyPress` instead.
+   * @platform ios, android, macos
+   */
+  onSelectionCopy?: (event: SelectionCopyEvent) => void;
+  /**
+   * Admonition header titles by type. Omitted types keep the English title;
+   * an empty string shows the icon only.
+   * @platform ios, android, macos, web
+   */
+  admonitionTitles?: AdmonitionTitles;
   /**
    * Translations for VoiceOver / TalkBack announcements (list items, table
    * rows, math, and the iOS rotor). All keys are optional and fall back to
@@ -555,17 +511,22 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    */
   ellipsizeMode?: 'head' | 'middle' | 'tail' | 'clip';
   /**
-   * React replacements for block media, keyed by kind. Each renderer receives the
+   * React replacements for blocks, keyed by kind. Each renderer receives the
    * block and returns the element to show in its place, or nothing (`undefined`)
    * to keep the native rendering. The element is laid out by React at the block's
    * width and must have an intrinsic height; the surrounding Markdown stays
    * native and keeps its position, selection and accessibility.
    *
-   * Applies to a paragraph whose only content is an image or a link, and to
-   * `<video>` blocks, directly in the document, a blockquote or an admonition
-   * outside any list. Images and links in lists, tables, headings and running
-   * text stay native. A link block keeps its native tappable link when no
-   * renderer claims it.
+   * Applies to a paragraph whose only content is an image or a link, to
+   * `<video>` blocks and to code blocks, directly in the document, a blockquote
+   * or an admonition outside any list. Images, links and code blocks in lists,
+   * tables, headings and running text stay native. A link block keeps its
+   * native tappable link when no renderer claims it.
+   *
+   * `code` receives every code block with its fence `language`; return
+   * `undefined` for the languages that should stay native. While a fence
+   * streams in, the same element re-renders with the growing `code`, and
+   * `isComplete` turns `true` at the closing fence.
    *
    * A renderer runs once per block and again only when that block or any
    * renderer function changes, so a streaming append does not re-render the
@@ -575,7 +536,8 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * text, keeps the native block (with a dev warning) until it runs again.
    *
    * A replaced block's element owns its presses: `onImagePress`,
-   * `onLinkPress`, `onLinkLongPress` and the link menu do not fire for it.
+   * `onLinkPress`, `onLinkLongPress`, `onCodeBlockPress` and the link menu do
+   * not fire for it.
    *
    * Only applies when `flavor="github"`.
    *
@@ -583,6 +545,7 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * renderers={{
    *   image: ({ url, altText }) => <FastImage source={{ uri: url }} accessibilityLabel={altText} />,
    *   video: ({ url }) => <Video source={{ uri: url }} />,
+   *   code: ({ language, code }) => (language === 'mermaid' ? <Mermaid source={code} /> : undefined),
    * }}
    * @platform ios, android, web
    */
@@ -612,4 +575,21 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
     | MarkdownImageSource
     | undefined
     | Promise<MarkdownImageSource | undefined>;
+  /**
+   * Called with the document's links whenever they change, and once with the
+   * first ones: every inline link, autolink and bare URL in document order,
+   * including those in lists, tables, headings and quotes. Use it to set
+   * `linkPillContent`, `markdownStyle.linkVariants` or `linkContextMenuItems`
+   * for the links a document contains; a state update made here lands before
+   * the frame is drawn. Links that `linkRecognition` adds are not reported,
+   * since recognition runs as the text is drawn.
+   *
+   * It is read like an event handler: changing the function does not report
+   * again. While streaming, it sees the links the streaming options let
+   * through, including a bare URL still being written, reported again as it grows.
+   *
+   * Only applies when `flavor="github"`.
+   * @platform ios, android, web
+   */
+  onLinksChange?: (links: MarkdownLinkOccurrence[]) => void;
 }
