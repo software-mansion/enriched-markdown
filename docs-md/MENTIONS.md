@@ -75,7 +75,7 @@ Each key is a regex tested against the link URL. First match wins. Unspecified `
 
 ## Native link pills
 
-Readonly `EnrichedMarkdownText` can present links as pills on iOS and Android: a rounded box with an optional icon and label that wraps as one unit. It works everywhere links render, including GFM table cells. This does not change the text-input mention API.
+Readonly `EnrichedMarkdownText` can present links as pills on iOS, Android and web: a rounded box with an optional icon and label that wraps as one unit. It works everywhere links render, including GFM table cells. This does not change the text-input mention API.
 
 Pills have two parts:
 

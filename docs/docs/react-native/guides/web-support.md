@@ -305,7 +305,6 @@ Most of `markdownStyle` applies, but these keys are accepted and ignored:
 | --- | --- |
 | `codeBlock.syntaxColors` | Code blocks are not syntax-highlighted on web, so per-token colors have nothing to color |
 | `spoiler.particles` | Web always draws the solid cover, so the particle preset has nothing to tune |
-| `linkVariants[pattern].pill` | [Link pills](/react-native/guides/link-pills) are native-only; such links render as ordinary links with the variant's colors |
 | `linkVariants[pattern].inlineIcon` | [Inline link icons](/react-native/guides/link-pills#inline-icons) are native-only; such links render without the icon |
 
 ### Accessibility
@@ -356,7 +355,6 @@ it is exactly the native-only surface:
 | `spoilerOverlay`                             | Web always draws the solid cover. The particle preset is native-only.                                                                                                                                   |
 | `contextMenuItems`                           | Not supported - browsers don't allow extending the native context menu.                                                                                                                                 |
 | `linkContextMenuItems`                       | iOS 17+ [link menus](/react-native/guides/link-menus). On web a link long press is the `contextmenu` event, delivered to `onLinkLongPress`.                                                                  |
-| `linkPillContent`                            | Per-link content for [link pills](/react-native/guides/link-pills), which are not rendered on web.                                                                                                     |
 | `selectionMenuConfig`                        | Not supported - native-only built-in selection menu actions.                                                                                                                                            |
 | `onCopyPress`                                | There is no code-block header or copy button on web, so it can never fire.                                                                                                                              |
 | `onLatexError`                               | Web renders math through KaTeX and does not report failures through this callback.                                                                                                                      |
@@ -382,5 +380,6 @@ unknown DOM attributes. Use `id`, `aria-label` and CSS rather than `nativeID`,
 - Code-block syntax highlighting - fenced code blocks render as plain monospaced text with no per-token colors, no header bar and no copy button
 - Particle spoilers - every spoiler uses the solid cover, whatever `spoilerOverlay` says
 - Configurable link `target` - all links open in a new tab (`target="_blank" rel="noopener noreferrer"`). Use `onLinkPress` for custom navigation.
+- [Link pills](/react-native/guides/link-pills) - plain-text copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon (`iconTintColor`) is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon. Untinted icons have no such requirement.
 - Line clamping - `numberOfLines` and `ellipsizeMode` are native-only and are not part of the web props type
 - Clipboard integration - the web build never writes to the clipboard, so none of the [copy options](/user-experience/copy-options) apply
