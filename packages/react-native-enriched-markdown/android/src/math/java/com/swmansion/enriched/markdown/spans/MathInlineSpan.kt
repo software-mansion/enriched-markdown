@@ -1,16 +1,15 @@
 package com.swmansion.enriched.markdown.spans
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RenderNode
-import android.os.Build
 import android.text.Spanned
 import android.text.style.ReplacementSpan
-import androidx.annotation.RequiresApi
 import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.accessibility.SpokenSpan
 import com.swmansion.enriched.markdown.math.LatexErrorReporter
+import com.swmansion.enriched.markdown.math.MathBitmaps
 import com.swmansion.enriched.markdown.math.MathDisplayLists
 import com.swmansion.enriched.markdown.math.mathLabel
 import com.swmansion.enriched.markdown.spoiler.colorWithAlpha
@@ -28,20 +27,17 @@ class MathInlineSpan(
   private val onLatexError: LatexErrorReporter? = null,
 ) : ReplacementSpan(),
   SpokenSpan {
-  // Measuring needs only the formula's metrics. Its glyphs used to be drawn into a bitmap then, in
-  // software and again for every new span: most of the time a text with math took to measure on the main
-  // thread. They are now drawn when the line is (see [draw]).
+  // Measuring needs only the formula's metrics. Its bitmap used to be drawn then, in software and again
+  // for every new span: most of the time a text with math took to measure on the main thread. It is now
+  // drawn when the formula first is, and shared with other spans showing it (see [MathBitmaps]).
   private var renderer: RaTeXRenderer? = null
+  private var cachedBitmap: Bitmap? = null
 
-  // The formula's box: its width cut to a whole pixel and its height rounded up. The glyphs are clipped
-  // to it, and the line is measured with it.
+  // The bitmap's size: the formula's width cut to a whole pixel, and its height rounded up.
   private var cachedWidth = 0
   private var cachedHeight = 0
   private var mathAscent = 0f
   private var renderFailed = false
-
-  // On a hardware canvas from Android 10: the formula recorded once (see [FormulaLayer]).
-  private var layer: FormulaLayer? = null
 
   private var fallbackText: String? = null
 
@@ -62,6 +58,23 @@ class MathInlineSpan(
       renderFailed = true
       fallbackText = "\$" + latex + "\$"
       onLatexError?.report(latex, e.message, false)
+    }
+  }
+
+  // A formula that fails to draw is reported and left blank: its line was already measured with it.
+  private fun bitmap(): Bitmap? {
+    cachedBitmap?.let { return it }
+    val prepared = renderer ?: return null
+    return try {
+      MathBitmaps
+        .get(context, latex, fontSize, textColor) {
+          Bitmap.createBitmap(cachedWidth, cachedHeight, Bitmap.Config.ARGB_8888).also { prepared.draw(Canvas(it)) }
+        }.also { cachedBitmap = it }
+    } catch (e: Exception) {
+      renderer = null
+      renderFailed = true
+      onLatexError?.report(latex, e.message, false)
+      null
     }
   }
 
@@ -116,22 +129,13 @@ class MathInlineSpan(
 
     prepareResources()
 
-    val prepared = renderer
-    if (prepared != null) {
-      // Drawn as a whole with the text paint's alpha and a spoiler's fade, over glyphs already in the
-      // text colour, as the formula always was: in a light theme the text paint carries its theme's alpha.
-      val alpha = (paint.alpha * visibility).roundToInt()
-      val saved = canvas.save()
-      canvas.translate(x, y - ceil(mathAscent))
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && canvas.isHardwareAccelerated) {
-        val formulaLayer = layer ?: FormulaLayer(prepared, cachedWidth, cachedHeight).also { layer = it }
-        formulaLayer.draw(canvas, alpha)
-      } else {
-        canvas.clipRect(0, 0, cachedWidth, cachedHeight)
-        if (alpha < 255) canvas.saveLayerAlpha(0f, 0f, cachedWidth.toFloat(), cachedHeight.toFloat(), alpha)
-        prepared.draw(canvas)
-      }
-      canvas.restoreToCount(saved)
+    val bitmap = bitmap()
+    if (bitmap != null) {
+      val bitmapY = y - ceil(mathAscent)
+      val originalAlpha = paint.alpha
+      paint.alpha = (originalAlpha * visibility).roundToInt()
+      canvas.drawBitmap(bitmap, x, bitmapY, paint)
+      paint.alpha = originalAlpha
       return
     }
 
@@ -141,37 +145,5 @@ class MathInlineSpan(
       canvas.drawText(fallback, x, y.toFloat(), paint)
       paint.color = originalColor
     }
-  }
-}
-
-// The text view records its drawing again on every invalidation, as on each frame of a streamed tail's
-// fade: recorded once into its own node, the formula is replayed rather than built again glyph by glyph.
-// As a compositing layer, the GPU draws it once and keeps it, and its alpha applies to it as a whole
-// without an offscreen pass on every frame. The node clips to the formula's box. A class of its own, so
-// that RenderNode is only referenced where it exists.
-@RequiresApi(Build.VERSION_CODES.Q)
-private class FormulaLayer(
-  renderer: RaTeXRenderer,
-  width: Int,
-  height: Int,
-) {
-  private val node =
-    RenderNode("MathInlineSpan").apply {
-      setPosition(0, 0, width, height)
-      val recording = beginRecording(width, height)
-      try {
-        renderer.draw(recording)
-      } finally {
-        endRecording()
-      }
-      setUseCompositingLayer(true, null)
-    }
-
-  fun draw(
-    canvas: Canvas,
-    alpha: Int,
-  ) {
-    node.setAlpha(alpha / 255f)
-    canvas.drawRenderNode(node)
   }
 }

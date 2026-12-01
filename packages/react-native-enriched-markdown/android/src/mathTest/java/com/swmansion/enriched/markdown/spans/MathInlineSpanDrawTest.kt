@@ -5,16 +5,16 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RenderNode
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import com.swmansion.enriched.markdown.math.LatexErrorReporter
+import com.swmansion.enriched.markdown.math.MathBitmaps
 import com.swmansion.enriched.markdown.math.MathDisplayLists
 import io.ratex.DisplayItem
 import io.ratex.DisplayList
 import io.ratex.RaTeXColor
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,10 +23,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// An inline formula is measured from its metrics alone and drawn when its line is, clipped to its box and
-// with the text paint's alpha over it as a whole. RaTeX's native engine does not load on the JVM, so a
-// stand-in parser returns a formula of black rectangles: 2 em wide, 0.75 em above the baseline and 0.25
-// below, so 80 by 40 px at 40 px, 30 of them above the baseline. These canvases draw in software.
+// An inline formula is measured from its metrics alone. It is drawn into its bitmap when first drawn, once
+// for all the spans showing it, and the bitmap is drawn in its box with the text paint's alpha over it as a
+// whole. RaTeX's native engine does not load on the JVM, so a stand-in parser returns a formula of black
+// rectangles: 2 em wide, 0.75 em above the baseline and 0.25 below, so 80 px wide at 40 px.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -35,22 +35,12 @@ class MathInlineSpanDrawTest {
   private lateinit var realParser: (String, Boolean, Int) -> DisplayList
   private var items: List<DisplayItem> = emptyList()
 
-  @Before
-  fun useStandInParser() {
-    MathDisplayLists.clearForTesting()
-    realParser = MathDisplayLists.parser
-    MathDisplayLists.parser = { _, _, _ -> DisplayList(width = 2.0, height = 0.75, depth = 0.25, items = items) }
-  }
+  // How many times the formula's items were walked, as drawing it does: see [countWalks].
+  private var walks = 0
+  private var failWalks = false
 
-  @After
-  fun restoreParser() {
-    MathDisplayLists.parser = realParser
-    MathDisplayLists.clearForTesting()
-  }
-
-  @Test
-  fun measuringAFormulaDrawsNothingAndDrawingItDrawsItOnce() {
-    var walks = 0
+  // One rectangle, counting the walks over it, or failing them as a formula RaTeX cannot draw.
+  private fun countWalks() {
     val rect = DisplayItem.Rect(0.0, 0.0, 1.0, 0.5, BLACK)
     items =
       object : AbstractList<DisplayItem>() {
@@ -59,10 +49,33 @@ class MathInlineSpanDrawTest {
         override fun get(index: Int) = rect
 
         override fun iterator(): Iterator<DisplayItem> {
+          if (failWalks) throw IllegalStateException("Cannot draw")
           walks++
           return super.iterator()
         }
       }
+  }
+
+  @Before
+  fun useStandInParser() {
+    MathDisplayLists.clearForTesting()
+    MathBitmaps.clearForTesting()
+    realParser = MathDisplayLists.parser
+    MathDisplayLists.parser = { _, _, _ -> DisplayList(width = 2.0, height = 0.75, depth = 0.25, items = items) }
+  }
+
+  @After
+  fun restoreParser() {
+    // The caches walk a formula's items to size it as they drop it.
+    failWalks = false
+    MathDisplayLists.parser = realParser
+    MathDisplayLists.clearForTesting()
+    MathBitmaps.clearForTesting()
+  }
+
+  @Test
+  fun measuringAFormulaDrawsNothingAndDrawingItDrawsItOnce() {
+    countWalks()
     // Parsed first: the cache walks a formula's items once to size it.
     MathDisplayLists.get("x", displayMode = false, color = Color.BLACK)
     walks = 0
@@ -77,35 +90,46 @@ class MathInlineSpanDrawTest {
   }
 
   @Test
-  fun onAHardwareCanvasAFormulaIsRecordedOnceAndReplayed() {
-    var walks = 0
-    val rect = DisplayItem.Rect(0.0, 0.0, 1.0, 0.5, BLACK)
-    items =
-      object : AbstractList<DisplayItem>() {
-        override val size = 1
-
-        override fun get(index: Int) = rect
-
-        override fun iterator(): Iterator<DisplayItem> {
-          walks++
-          return super.iterator()
-        }
-      }
+  fun spansShowingTheSameFormulaShareItsDrawingAndOthersDoNot() {
+    countWalks()
     MathDisplayLists.get("x", displayMode = false, color = Color.BLACK)
+    MathDisplayLists.get("x", displayMode = false, color = Color.RED)
     walks = 0
-    val span = span()
-    val text = text(span)
-    span.getSize(Paint(), text, 0, 1, Paint.FontMetricsInt())
 
-    // A text view's recording, as on every invalidation: the second replays the first's.
+    // A text rendered again, as on every chunk of a streamed answer: new spans, drawn twice each.
     repeat(2) {
-      val node = RenderNode("text")
-      val canvas = node.beginRecording(200, 100)
-      assertTrue(canvas.isHardwareAccelerated)
-      span.draw(canvas, text, 0, 1, X.toFloat(), 0, BASELINE, 100, Paint())
-      node.endRecording()
+      val span = span()
+      repeat(2) { draw(span) }
     }
     assertEquals(1, walks)
+
+    // Another size or color is drawn for itself.
+    draw(MathInlineSpan(context, "x", fontSize = 20f, textColor = Color.BLACK))
+    draw(MathInlineSpan(context, "x", fontSize = 40f, textColor = Color.RED))
+    assertEquals(3, walks)
+  }
+
+  @Test
+  fun aFormulaThatFailsToDrawIsReportedOnceAndLeftBlankInItsBox() {
+    countWalks()
+    MathDisplayLists.get("x", displayMode = false, color = Color.BLACK)
+    val reports = mutableListOf<String>()
+    val reporter = LatexErrorReporter { source, _, _ -> reports.add(source) }
+    val span = MathInlineSpan(context, "x", fontSize = 40f, textColor = Color.BLACK, onLatexError = reporter)
+    val text = text(span)
+    val before = Paint.FontMetricsInt()
+    val width = span.getSize(Paint(), text, 0, 1, before)
+    failWalks = true
+    val bitmap = blank()
+
+    repeat(2) { span.draw(Canvas(bitmap), text, 0, 1, X.toFloat(), 0, BASELINE, 100, Paint()) }
+
+    assertEquals(listOf("x"), reports)
+    assertEquals(0, (0 until 100).sumOf { y -> (0 until 200).count { bitmap.isInked(it, y) } })
+    // Its line keeps the box it was laid out with.
+    val after = Paint.FontMetricsInt()
+    assertEquals(width, span.getSize(Paint(), text, 0, 1, after))
+    assertEquals(before.ascent to before.descent, after.ascent to after.descent)
   }
 
   @Test
@@ -166,6 +190,12 @@ class MathInlineSpanDrawTest {
   private fun span() = MathInlineSpan(context, "x", fontSize = 40f, textColor = Color.BLACK)
 
   private fun text(span: MathInlineSpan) = SpannableStringBuilder("￼").apply { setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+
+  private fun draw(span: MathInlineSpan) {
+    val text = text(span)
+    span.getSize(Paint(), text, 0, 1, Paint.FontMetricsInt())
+    span.draw(Canvas(blank()), text, 0, 1, X.toFloat(), 0, BASELINE, 100, Paint())
+  }
 
   private fun blank() = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
 
