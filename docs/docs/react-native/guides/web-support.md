@@ -134,6 +134,10 @@ npx expo start --web
 Metro resolves the web build through the `browser` condition with no extra
 configuration.
 
+[Exact](https://github.com/expo/exact) is a different Expo product, not
+React Native. To use the web build there, see
+[Using Enriched Markdown in Exact](/integrations/exact).
+
 #### Bare React Native with react-native-web
 
 Your bundler needs the usual react-native-web setup for your own app code (for
