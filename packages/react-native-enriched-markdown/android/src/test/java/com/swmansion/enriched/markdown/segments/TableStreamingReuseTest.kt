@@ -2,6 +2,7 @@ package com.swmansion.enriched.markdown.segments
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.text.NoCopySpan
 import android.text.Spanned
@@ -9,8 +10,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.uimanager.DisplayMetricsHolder
+import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
 import com.swmansion.enriched.markdown.spans.SpoilerSpan
@@ -182,6 +185,7 @@ class TableStreamingReuseTest {
     assertEquals(fresh.shownColumnWidths, streamed.shownColumnWidths)
     assertEquals(layout(fresh), layout(streamed))
     assertEquals(cellTexts(fresh).map { it.text.toString() }, cellTexts(streamed).map { it.text.toString() })
+    assertEquals(rowLabelTexts(fresh), rowLabelTexts(streamed))
   }
 
   @Test
@@ -324,19 +328,173 @@ class TableStreamingReuseTest {
   }
 
   @Test
-  fun cellsKeptWhenAnAttachedTableIsRebuiltFinishTheirRowFade() {
+  fun cellsKeptWhenRowsArriveFinishTheirRowFade() {
     val view = attachedTableView()
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
     view.animateNewRows(previousRowCount = 2, durationMs = 200)
     val fading = cellBackgrounds(view).takeLast(2)
 
-    // The next chunk rebuilds the grid, taking every cell off the window and putting the kept ones back.
+    // The next chunk adds a row: the kept cells stay where they are, fading.
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2"), listOf("c", "3")))
     assertEquals(fading, cellBackgrounds(view).subList(4, 6))
 
     ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
     assertEquals(listOf(1f, 1f), fading.map { it.alpha })
+  }
+
+  @Test
+  fun cellsKeptWhenTheGridIsRebuiltFinishTheirRowFade() {
+    val view = attachedTableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")))
+    view.animateNewRows(previousRowCount = 2, durationMs = 200)
+    val fading = cellBackgrounds(view).takeLast(2)
+
+    // A third column rebuilds the grid: every cell leaves the window, and the kept ones come back.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2"), listOf("c", "3", "x")))
+    val cells = cellBackgrounds(view)
+    assertTrue(fading.all { it in cells })
+
+    ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+    assertEquals(listOf(1f, 1f), fading.map { it.alpha })
+  }
+
+  @Test
+  fun rowsArrivingLeaveTheCellsAndRowLabelsInTheWindow() {
+    val view = attachedTableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    layOut(view)
+    val cells = cellBackgrounds(view)
+    val labels = rowLabels(view)
+    var detached = 0
+    val listener =
+      object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+
+        override fun onViewDetachedFromWindow(v: View) {
+          detached++
+        }
+      }
+    (cells + labels).forEach { it.addOnAttachStateChangeListener(listener) }
+
+    // The new row widens the first column: the kept cells are resized where they are.
+    val last = table(listOf("Name", "Value"), listOf("a", "1"), listOf("a much longer name", "2"))
+    view.applyTableNode(last)
+    layOut(view)
+
+    assertEquals(0, detached)
+    assertEquals(cells, cellBackgrounds(view).take(4))
+    assertEquals(labels, rowLabels(view).takeLast(2))
+    val fresh = attachedTableView().apply { applyTableNode(last) }
+    layOut(fresh)
+    assertEquals(layout(fresh), layout(view))
+    // Laid out where a fresh table lays them out, not only given the same params.
+    assertEquals(frames(fresh), frames(view))
+    assertEquals(rowLabelTexts(fresh), rowLabelTexts(view))
+  }
+
+  @Test
+  fun aRowWideningAColumnOfARightToLeftTableMovesTheKeptCellsLikeAFreshTable() {
+    // Without it, Android lays an app out left to right whatever its locale.
+    context.applicationInfo.flags = context.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+    RuntimeEnvironment.setQualifiers("+ldrtl")
+    val view = attachedTableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    layOut(view)
+    val cells = cellBackgrounds(view)
+
+    val last = table(listOf("Name", "Value"), listOf("a", "1"), listOf("a much longer name", "2"))
+    view.applyTableNode(last)
+    layOut(view)
+
+    assertEquals(cells, cellBackgrounds(view).take(4))
+    // Right to left indeed: the first column is on the right.
+    assertTrue(cells[0].left > cells[1].left)
+    val fresh = attachedTableView().apply { applyTableNode(last) }
+    layOut(fresh)
+    assertEquals(layout(fresh), layout(view))
+    assertEquals(frames(fresh), frames(view))
+  }
+
+  @Test
+  fun newLabelsReachTheRowsInPlace() {
+    val view = tableView()
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
+    val labels = rowLabels(view)
+
+    view.accessibilityLabels = AccessibilityLabels(tableRow = "Line {n}, {content}")
+
+    assertEquals(labels, rowLabels(view))
+    // The overlays come last row first (see rowLabels).
+    assertEquals(listOf("Line 2, a, 1", "Line 1, Name, Value"), rowLabelTexts(view))
+  }
+
+  @Test
+  fun aRowThatBecomesAHeaderRowIsMarkedAsOneAndBack() {
+    fun withSecondRow(type: NodeType) =
+      MarkdownASTNode(
+        NodeType.Table,
+        children =
+          listOf(
+            MarkdownASTNode(
+              NodeType.TableHead,
+              children =
+                listOf(
+                  MarkdownASTNode(
+                    NodeType.TableRow,
+                    children = listOf(MarkdownASTNode(NodeType.TableHeaderCell, children = listOf(text("Name")))),
+                  ),
+                ),
+            ),
+            MarkdownASTNode(
+              NodeType.TableBody,
+              children = listOf(MarkdownASTNode(NodeType.TableRow, children = listOf(MarkdownASTNode(type, children = listOf(text("a")))))),
+            ),
+          ),
+      )
+    val view = tableView()
+    view.applyTableNode(withSecondRow(NodeType.TableCell))
+    val labels = rowLabels(view)
+
+    view.applyTableNode(withSecondRow(NodeType.TableHeaderCell))
+    assertEquals(labels, rowLabels(view))
+    assertTrue(ViewCompat.isAccessibilityHeading(labels[0]))
+    assertEquals(
+      cellBackgrounds(
+        tableView().apply {
+          applyTableNode(withSecondRow(NodeType.TableHeaderCell))
+        },
+      ).map { pixelAt(it) },
+      cellBackgrounds(view).map { pixelAt(it) },
+    )
+
+    view.applyTableNode(withSecondRow(NodeType.TableCell))
+    assertTrue(!ViewCompat.isAccessibilityHeading(labels[0]))
+  }
+
+  @Test
+  fun aTableThatGainsAColumnOrLosesARowMatchesOneBuiltAtOnce() {
+    val steps =
+      listOf(
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2")),
+        // A row with a third cell adds a column to every row.
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2", "x")),
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("b", "2", "x"), listOf("c", "3")),
+        // The middle row deleted: the rows below it move up.
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("c", "3")),
+        table(listOf("Name", "Value"), listOf("a", "1"), listOf("c", "3"), listOf("d", "4")),
+      )
+    val streamed = tableView()
+    steps.forEach { streamed.applyTableNode(it) }
+
+    val fresh = tableView()
+    fresh.applyTableNode(steps.last())
+
+    assertEquals(fresh.shownColumnWidths, streamed.shownColumnWidths)
+    assertEquals(layout(fresh), layout(streamed))
+    assertEquals(cellTexts(fresh).map { it.text.toString() }, cellTexts(streamed).map { it.text.toString() })
+    assertEquals(rowLabelTexts(fresh), rowLabelTexts(streamed))
   }
 
   @Test
@@ -439,7 +597,8 @@ class TableStreamingReuseTest {
     }
   }
 
-  private fun tableView() = TableContainerView(context, style())
+  // Real row labels, so that comparing them compares their text, not only how many there are.
+  private fun tableView() = TableContainerView(context, style()).apply { accessibilityLabels = LABELS }
 
   // A table in an activity's window, laid out by its own passes like one on screen.
   private fun attachedTableView(style: StyleConfig = style()): TableContainerView {
@@ -449,7 +608,7 @@ class TableStreamingReuseTest {
         .setup()
         .visible()
         .get()
-    val view = TableContainerView(activity, style)
+    val view = TableContainerView(activity, style).apply { accessibilityLabels = LABELS }
     activity.setContentView(
       FrameLayout(activity).apply {
         addView(view, FrameLayout.LayoutParams(SCREEN_WIDTH, FrameLayout.LayoutParams.WRAP_CONTENT))
@@ -534,6 +693,33 @@ class TableStreamingReuseTest {
   // The cells' text views in reading order: each cell's background holds its text.
   private fun cellTexts(view: TableContainerView): List<TextView> = cellBackgrounds(view).mapNotNull { it.getChildAt(0) as? TextView }
 
+  // The rows' accessibility labels, in the grid's order: the views among its children that are not cells.
+  private fun rowLabels(view: TableContainerView): List<View> {
+    val grid = grid(view)
+    return (0 until grid.childCount).map { grid.getChildAt(it) }.filterNot { it is ViewGroup }
+  }
+
+  // Each of the grid's children as laid out: where it is and how large.
+  private fun frames(view: TableContainerView): List<List<Int>> {
+    val grid = grid(view)
+    return (0 until grid.childCount).map { grid.getChildAt(it).let { child -> listOf(child.left, child.top, child.width, child.height) } }
+  }
+
+  // The colour a cell's background draws, read from a drawing of it without its text.
+  private fun pixelAt(cell: ViewGroup): Int {
+    (0 until cell.childCount).forEach { cell.getChildAt(it).visibility = View.INVISIBLE }
+    val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+    cell.measure(
+      View.MeasureSpec.makeMeasureSpec(8, View.MeasureSpec.EXACTLY),
+      View.MeasureSpec.makeMeasureSpec(8, View.MeasureSpec.EXACTLY),
+    )
+    cell.layout(0, 0, 8, 8)
+    cell.draw(android.graphics.Canvas(bitmap))
+    return bitmap.getPixel(4, 4)
+  }
+
+  private fun rowLabelTexts(view: TableContainerView): List<String> = rowLabels(view).map { it.contentDescription.toString() }
+
   // The text's own spans, without the TextView's selection markers (shared singletons).
   private fun spans(text: TextView): List<Any> =
     (text.text as Spanned).let { it.getSpans(0, it.length, Any::class.java).filterNot { span -> span is NoCopySpan } }
@@ -556,6 +742,7 @@ class TableStreamingReuseTest {
   }
 
   private companion object {
+    val LABELS = AccessibilityLabels(tableRow = "Row {n}: {content}")
     const val LINKED = "<link>"
     const val SPOILER = "<spoiler>"
     const val SPOILED_IMAGE = "<spoiler with an image>"
