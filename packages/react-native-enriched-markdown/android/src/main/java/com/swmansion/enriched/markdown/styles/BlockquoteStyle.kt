@@ -55,8 +55,8 @@ data class BlockquoteStyle(
       val color = parser.parseColor(map, "color")
       val marginTop = parser.toPixelFromDIP(map.getDouble("marginTop").toFloat())
       val marginBottom = parser.toPixelFromDIP(map.getDouble("marginBottom").toFloat())
-      val lineHeightRaw = map.getDouble("lineHeight").toFloat()
-      val lineHeight = parser.toPixelFromSP(lineHeightRaw)
+      val lineHeightMode = parser.parseLineHeightMode(map)
+      val lineHeight = parser.parseLineHeight(map, lineHeightMode)
       val borderColor = parser.parseColor(map, "borderColor")
       val borderWidth = parser.toPixelFromDIP(map.getDouble("borderWidth").toFloat())
       val gapWidth = parser.toPixelFromDIP(map.getDouble("gapWidth").toFloat())
@@ -65,7 +65,6 @@ data class BlockquoteStyle(
       val padding = parser.toPixelFromDIP(map.getDouble("padding").toFloat())
       val admonitions = parseAdmonitions(map, parser)
       val letterSpacing = parser.parseLetterSpacing(map)
-      val lineHeightMode = parser.parseLineHeightMode(map)
 
       return BlockquoteStyle(
         fontSize,

@@ -90,17 +90,40 @@ type BaseBlock = Pick<
   | 'textAlign'
 >;
 
-const normalizeLetterSpacing = (value: number): number | undefined =>
-  value || undefined;
+const LETTER_SPACED_BLOCKS = [
+  'paragraph',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'list',
+] as const;
 
-function baseBlock(block: BaseBlock): CSSProperties {
+// CSS letter-spacing inherits, and on native a block only ever takes its own. So once any block
+// sets it, every block states its value, 0 included. If none does, the page's still applies.
+function resolveLetterSpacing<T>(
+  style: MarkdownStyleInternal,
+  value: T
+): T | undefined {
+  return LETTER_SPACED_BLOCKS.some((key) => style[key].letterSpacing !== 0)
+    ? value
+    : undefined;
+}
+
+function baseBlock(
+  style: MarkdownStyleInternal,
+  block: BaseBlock
+): CSSProperties {
   return {
     fontSize: block.fontSize,
     fontFamily: normalizeFontFamily(block.fontFamily),
     fontWeight: normalizeFontWeight(block.fontWeight),
     color: block.color,
     lineHeight: `${block.lineHeight}px`,
-    letterSpacing: normalizeLetterSpacing(block.letterSpacing),
+    letterSpacing: resolveLetterSpacing(style, block.letterSpacing),
     marginTop: block.marginTop,
     marginBottom: block.marginBottom,
     textAlign: normalizeTextAlign(block.textAlign),
@@ -108,7 +131,7 @@ function baseBlock(block: BaseBlock): CSSProperties {
 }
 
 function paragraphStyle(style: MarkdownStyleInternal): CSSProperties {
-  return baseBlock(style.paragraph);
+  return baseBlock(style, style.paragraph);
 }
 
 function paragraphInBlockquoteStyle(
@@ -120,8 +143,8 @@ function paragraphInBlockquoteStyle(
   // (see globalStyles), mirroring native's trailing-margin trim - the quote is a
   // flex-item BFC, so that margin would otherwise not collapse out of the box.
   return {
-    ...baseBlock(style.paragraph),
-    letterSpacing: normalizeLetterSpacing(style.blockquote.letterSpacing),
+    ...baseBlock(style, style.paragraph),
+    letterSpacing: resolveLetterSpacing(style, style.blockquote.letterSpacing),
   };
 }
 
@@ -129,7 +152,7 @@ function headingStyle(
   style: MarkdownStyleInternal,
   level: string
 ): CSSProperties {
-  return baseBlock(style[toHeadingLevel(level)]);
+  return baseBlock(style, style[toHeadingLevel(level)]);
 }
 
 function blockquoteStyle(style: MarkdownStyleInternal): CSSProperties {
@@ -140,7 +163,7 @@ function blockquoteStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(blockquote.fontWeight),
     color: blockquote.color,
     lineHeight: `${blockquote.lineHeight}px`,
-    letterSpacing: normalizeLetterSpacing(blockquote.letterSpacing),
+    letterSpacing: resolveLetterSpacing(style, blockquote.letterSpacing),
     marginTop: blockquote.marginTop,
     marginBottom: blockquote.marginBottom,
     marginInlineStart: 0, // reset UA default (40px in LTR, auto in RTL)
@@ -165,7 +188,7 @@ function listStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(list.fontWeight),
     color: list.color,
     lineHeight: `${list.lineHeight}px`,
-    letterSpacing: normalizeLetterSpacing(list.letterSpacing),
+    letterSpacing: resolveLetterSpacing(style, list.letterSpacing),
     marginTop: list.marginTop,
     marginBottom: list.marginBottom,
   };
@@ -179,7 +202,7 @@ function codeBlockStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(codeBlock.fontWeight),
     color: codeBlock.color,
     lineHeight: `${codeBlock.lineHeight}px`,
-    letterSpacing: 'normal', // not inherited from an enclosing list or quote
+    letterSpacing: resolveLetterSpacing(style, 'normal'),
     backgroundColor: codeBlock.backgroundColor,
     border: `${codeBlock.borderWidth}px solid ${codeBlock.borderColor}`,
     borderRadius: codeBlock.borderRadius,
@@ -469,7 +492,7 @@ function tableStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(table.fontWeight),
     color: table.color,
     lineHeight: `${table.lineHeight}px`,
-    letterSpacing: 'normal', // not inherited from an enclosing list or quote
+    letterSpacing: resolveLetterSpacing(style, 'normal'),
     border: `${table.borderWidth}px solid ${table.borderColor}`,
   };
 }

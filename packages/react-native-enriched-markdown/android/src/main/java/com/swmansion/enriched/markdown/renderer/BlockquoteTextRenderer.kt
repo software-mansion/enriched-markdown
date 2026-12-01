@@ -32,11 +32,13 @@ class BlockquoteTextRenderer(
 
   fun push(context: BlockStyleContext) {
     context.blockquoteDepth += 1
+    context.isInQuoteContainer = true
     context.setBlockquoteStyle(style)
   }
 
   fun pop(context: BlockStyleContext) {
     context.popBlockStyle()
+    context.isInQuoteContainer = false
     context.blockquoteDepth -= 1
   }
 

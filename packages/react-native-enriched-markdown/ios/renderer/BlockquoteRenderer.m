@@ -7,6 +7,7 @@
 #import "ParagraphStyleUtils.h"
 #import "RenderContext.h"
 #import "RendererFactory.h"
+#import "RuntimeKeys.h"
 #import "StyleConfig.h"
 
 static NSString *const kNestedInfoDepthKey = @"depth";
@@ -150,6 +151,10 @@ static NSString *const kNestedInfoRangeKey = @"range";
   [self enumerateNonListRangesIn:output
                            range:innerRange
                       usingBlock:^(NSRange nonListRange) {
+                        if (lineHeight <= 0 && [self hasExactHeadingIn:output range:nonListRange]) {
+                          [self indentEachParagraphIn:output range:nonListRange by:totalIndent padding:padding];
+                          return;
+                        }
                         NSMutableParagraphStyle *paragraphStyle =
                             getOrCreateParagraphStyle(output, nonListRange.location);
                         paragraphStyle.firstLineHeadIndent = totalIndent;
@@ -176,6 +181,54 @@ static NSString *const kNestedInfoRangeKey = @"range";
   if (padding > 0) {
     [self applyTailIndent:-padding toListRangesIn:output range:innerRange];
   }
+}
+
+/// Only headings set their own line height mode inside a quote.
+- (BOOL)hasExactHeadingIn:(NSAttributedString *)output range:(NSRange)range
+{
+  __block BOOL hasExactHeading = NO;
+  [output enumerateAttribute:MarkdownTypeAttributeName
+                     inRange:range
+                     options:0
+                  usingBlock:^(NSString *headingType, NSRange headingRange, BOOL *stop) {
+                    if (!headingType) {
+                      return;
+                    }
+                    [output
+                        enumerateAttribute:NSParagraphStyleAttributeName
+                                   inRange:headingRange
+                                   options:0
+                                usingBlock:^(NSParagraphStyle *style, __unused NSRange styleRange, BOOL *innerStop) {
+                                  if (style.maximumLineHeight > 0) {
+                                    hasExactHeading = YES;
+                                    *innerStop = YES;
+                                  }
+                                }];
+                    *stop = hasExactHeading;
+                  }];
+  return hasExactHeading;
+}
+
+/// Gives each paragraph the quote's indent but leaves it its own line height and mode. One style
+/// over the whole quote would cap all of its lines like an exact heading's.
+- (void)indentEachParagraphIn:(NSMutableAttributedString *)output
+                        range:(NSRange)range
+                           by:(CGFloat)indent
+                      padding:(CGFloat)padding
+{
+  [output enumerateAttribute:NSParagraphStyleAttributeName
+                     inRange:range
+                     options:0
+                  usingBlock:^(NSParagraphStyle *style, NSRange styleRange, __unused BOOL *stop) {
+                    NSMutableParagraphStyle *indented = style ? [style mutableCopy] : [NSMutableParagraphStyle new];
+                    indented.firstLineHeadIndent = indent;
+                    indented.headIndent = indent;
+                    if (padding > 0) {
+                      indented.tailIndent = -padding;
+                    }
+                    [output addAttribute:NSParagraphStyleAttributeName value:indented range:styleRange];
+                    applyBaselineOffset(output, styleRange);
+                  }];
 }
 
 - (void)applyTailIndent:(CGFloat)tailIndent toListRangesIn:(NSMutableAttributedString *)output range:(NSRange)range

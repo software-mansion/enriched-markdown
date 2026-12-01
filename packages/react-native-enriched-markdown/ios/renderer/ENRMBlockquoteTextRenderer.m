@@ -1,4 +1,5 @@
 #import "ENRMBlockquoteTextRenderer.h"
+#import "LastElementUtils.h"
 #import "ParagraphStyleUtils.h"
 #import "RenderContext.h"
 #import "StyleConfig.h"
@@ -44,7 +45,10 @@
   NSUInteger location = 0;
   while (location < text.length) {
     NSRange paragraph = [string paragraphRangeForRange:NSMakeRange(location, 0)];
-    applyLineHeightWithMode(text, paragraph, lineHeight, lineHeightMode);
+    // As in BlockquoteRenderer, a cap would clip a larger code font.
+    BOOL isCodeBlock = [[text attribute:CodeBlockAttributeName atIndex:paragraph.location
+                         effectiveRange:NULL] boolValue];
+    applyLineHeightWithMode(text, paragraph, lineHeight, isCodeBlock ? ENRMLineHeightModeMinimum : lineHeightMode);
     applyBaselineOffset(text, paragraph);
     location = NSMaxRange(paragraph);
   }

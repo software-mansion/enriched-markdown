@@ -1,10 +1,14 @@
 #include "../../ios/internals/MeasurementCache.h"
 #import "../../ios/parser/ENRMMarkdownParser.h"
+#import "../../ios/parser/MarkdownASTNode.h"
+#import "../../ios/renderer/RenderContext.h"
+#import "../../ios/segments/TableContainerView.h"
 #import "../../ios/styles/StyleConfig.h"
 #import "../../ios/utils/CodeBackground.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/ENRMTextViewSetup.h"
 #import "../../ios/utils/ParagraphStyleUtils.h"
+#import "../../ios/utils/StylePropsUtils.h"
 #import <XCTest/XCTest.h>
 #include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
 
@@ -29,6 +33,10 @@ static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
   [config setH1LineHeightMode:mode];
   return config;
 }
+
+@interface TableContainerView (TextBlockTypographyTests)
+- (NSArray<NSArray<NSDictionary *> *> *)rowDictionariesForHTML;
+@end
 
 @interface ENRMTextBlockTypographyTests : XCTestCase
 @end
@@ -189,6 +197,246 @@ static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
   XCTAssertEqual(imageStyle.maximumLineHeight, 0);
 }
 
+- (CGFloat)heightOfTitleIn:(NSAttributedString *)text
+{
+  NSTextContainer *container = [[NSTextContainer alloc] initWithSize:CGSizeMake(600, CGFLOAT_MAX)];
+  container.lineFragmentPadding = 0;
+  NSLayoutManager *manager = [[NSLayoutManager alloc] init];
+  manager.usesFontLeading = ENRMLayoutManagerUsesFontLeading;
+  [manager addTextContainer:container];
+  NSTextStorage *storage = [[NSTextStorage alloc] initWithAttributedString:text];
+  [storage addLayoutManager:manager];
+  [manager ensureLayoutForTextContainer:container];
+  NSRange title = [text.string rangeOfString:@"Title"];
+  XCTAssertNotEqual(title.location, NSNotFound);
+  NSUInteger glyph = [manager glyphIndexForCharacterAtIndex:title.location];
+  return [manager lineFragmentRectForGlyphAtIndex:glyph effectiveRange:NULL].size.height;
+}
+
+- (CGFloat)titleHeightInMarkdown:(NSString *)markdown config:(StyleConfig *)config
+{
+  return [self heightOfTitleIn:ENRMTypographyRender(markdown, config).attributedText];
+}
+
+- (CGFloat)titleHeightInGithubQuote:(NSString *)markdown config:(StyleConfig *)config
+{
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown
+                                                                    flags:[ENRMMd4cFlags defaultFlags]
+                                                                    isGFM:YES];
+  return [self
+      heightOfTitleIn:ENRMRenderBlockquoteContentNodes(ast.children, config, YES, 0, NSLineBreakStrategyStandard, 0)
+                          .attributedText];
+}
+
+// The cases of Android's aHeadingInAListOrQuoteTakesItsLineHeight.
+- (void)testAHeadingInAListOrQuoteTakesItsLineHeight
+{
+  const CGFloat natural = [UIFont systemFontOfSize:20].lineHeight;
+  struct Case {
+    ENRMLineHeightMode mode;
+    CGFloat lineHeight;
+    ENRMLineHeightMode headingMode;
+    CGFloat inList, inQuote;
+  };
+  const Case cases[] = {
+      {ENRMLineHeightModeMinimum, 0, ENRMLineHeightModeMinimum, natural, natural},
+      {ENRMLineHeightModeMinimum, 0, ENRMLineHeightModeExact, natural, 10},
+      {ENRMLineHeightModeMinimum, 30, ENRMLineHeightModeMinimum, 30, 30},
+      {ENRMLineHeightModeMinimum, 30, ENRMLineHeightModeExact, 30, 30},
+      {ENRMLineHeightModeExact, 0, ENRMLineHeightModeMinimum, natural, natural},
+      {ENRMLineHeightModeExact, 0, ENRMLineHeightModeExact, natural, 10},
+      {ENRMLineHeightModeExact, 30, ENRMLineHeightModeMinimum, 30, 30},
+      {ENRMLineHeightModeExact, 30, ENRMLineHeightModeExact, 30, 30},
+  };
+  for (const Case &c : cases) {
+    StyleConfig *config = [[StyleConfig alloc] init];
+    [config setH1FontSize:20];
+    [config setH1LineHeight:10];
+    [config setH1LineHeightMode:c.headingMode];
+    [config setListStyleLineHeight:c.lineHeight];
+    [config setListStyleLineHeightMode:c.mode];
+    [config setBlockquoteLineHeight:c.lineHeight];
+    [config setBlockquoteLineHeightMode:c.mode];
+    NSString *name =
+        [NSString stringWithFormat:@"container %ld/%.0f, heading %ld", (long)c.mode, c.lineHeight, (long)c.headingMode];
+
+    XCTAssertEqualWithAccuracy([self titleHeightInMarkdown:@"- # Title" config:config], c.inList, 0.5, @"%@", name);
+    XCTAssertEqualWithAccuracy([self titleHeightInMarkdown:@"> # Title" config:config], c.inQuote, 0.5, @"%@", name);
+    XCTAssertEqualWithAccuracy([self titleHeightInGithubQuote:@"# Title" config:config], c.inQuote, 0.5, @"%@", name);
+  }
+}
+
+// The cases of Android's nestedListsAndQuotesTakeOneLineHeight where a quote's or list's line
+// height leaves no baseline offset on the text it no longer lays out.
+- (void)testNestedListsAndQuotesTakeOneLineHeight
+{
+  const CGFloat natural = [UIFont systemFontOfSize:20].lineHeight;
+  struct Case {
+    ENRMLineHeightMode quoteMode;
+    CGFloat quoteLineHeight;
+    ENRMLineHeightMode listMode;
+    CGFloat listLineHeight, listInQuote, quoteInList, listInGithubQuote;
+  };
+  const Case cases[] = {
+      {ENRMLineHeightModeMinimum, 14, ENRMLineHeightModeExact, 12, 12, 12, natural},
+      {ENRMLineHeightModeMinimum, 40, ENRMLineHeightModeExact, 12, 12, 12, 40},
+      {ENRMLineHeightModeMinimum, 40, ENRMLineHeightModeExact, 30, 30, 30, 40},
+      {ENRMLineHeightModeExact, 14, ENRMLineHeightModeMinimum, 30, 30, 30, 14},
+      {ENRMLineHeightModeExact, 14, ENRMLineHeightModeExact, 12, 12, 12, 14},
+      {ENRMLineHeightModeExact, 40, ENRMLineHeightModeExact, 30, 30, 30, 40},
+      {ENRMLineHeightModeExact, 14, ENRMLineHeightModeExact, 0, natural, natural, 14},
+      {ENRMLineHeightModeExact, 0, ENRMLineHeightModeMinimum, 30, 30, 30, 30},
+      {ENRMLineHeightModeExact, 0, ENRMLineHeightModeExact, 12, 12, 12, 12},
+  };
+  for (const Case &c : cases) {
+    StyleConfig *config = [[StyleConfig alloc] init];
+    [config setListStyleFontSize:20];
+    [config setBlockquoteFontSize:20];
+    [config setH1FontSize:20];
+    [config setH1LineHeight:10];
+    [config setH1LineHeightMode:ENRMLineHeightModeExact];
+    [config setListStyleLineHeight:c.listLineHeight];
+    [config setListStyleLineHeightMode:c.listMode];
+    [config setBlockquoteLineHeight:c.quoteLineHeight];
+    [config setBlockquoteLineHeightMode:c.quoteMode];
+    NSString *name = [NSString stringWithFormat:@"quote %ld/%.0f, list %ld/%.0f", (long)c.quoteMode, c.quoteLineHeight,
+                                                (long)c.listMode, c.listLineHeight];
+
+    for (NSString *leaf in @[ @"Title", @"# Title" ]) {
+      CGFloat listInQuote = [self titleHeightInMarkdown:[@"> - " stringByAppendingString:leaf] config:config];
+      XCTAssertEqualWithAccuracy(listInQuote, c.listInQuote, 0.5, @"%@, %@", leaf, name);
+      CGFloat quoteInList = [self titleHeightInMarkdown:[@"- > " stringByAppendingString:leaf] config:config];
+      XCTAssertEqualWithAccuracy(quoteInList, c.quoteInList, 0.5, @"%@, %@", leaf, name);
+      CGFloat inGithubQuote = [self titleHeightInGithubQuote:[@"- " stringByAppendingString:leaf] config:config];
+      XCTAssertEqualWithAccuracy(inGithubQuote, c.listInGithubQuote, 0.5, @"%@, %@", leaf, name);
+    }
+  }
+}
+
+- (NSParagraphStyle *)styleOf:(NSString *)word inText:(NSAttributedString *)text
+{
+  NSRange range = [text.string rangeOfString:word];
+  XCTAssertNotEqual(range.location, NSNotFound, @"%@", word);
+  return [text attribute:NSParagraphStyleAttributeName atIndex:range.location effectiveRange:NULL];
+}
+
+// Without a line height, a quote leaves every block its own: an exact heading doesn't cap the text after it.
+- (void)testAQuoteWithoutALineHeightLeavesEachBlockItsOwn
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setBlockquoteFontSize:20];
+  [config setBlockquoteLineHeight:0];
+  [config setBlockquoteBorderWidth:3];
+  [config setBlockquoteGapWidth:16];
+  [config setParagraphLineHeight:40];
+  for (NSNumber *level in @[ @1, @2 ]) {
+    [config setValue:@20 forKey:[NSString stringWithFormat:@"h%@FontSize", level]];
+    [config setValue:@10 forKey:[NSString stringWithFormat:@"h%@LineHeight", level]];
+    [config setValue:@(ENRMLineHeightModeExact) forKey:[NSString stringWithFormat:@"h%@LineHeightMode", level]];
+  }
+
+  for (NSString *prefix in @[ @"> ", @"> > " ]) {
+    NSString *markdown = [@[ @"# first", @"", @"quoted", @"", @"## second", @"", @"after" ]
+        componentsJoinedByString:[@"\n" stringByAppendingString:prefix]];
+    NSAttributedString *text = ENRMTypographyRender([prefix stringByAppendingString:markdown], config).attributedText;
+    for (NSString *heading in @[ @"first", @"second" ]) {
+      XCTAssertEqual([self styleOf:heading inText:text].maximumLineHeight, 10, @"%@%@", prefix, heading);
+    }
+    for (NSString *paragraph in @[ @"quoted", @"after" ]) {
+      XCTAssertEqual([self styleOf:paragraph inText:text].minimumLineHeight, 40, @"%@%@", prefix, paragraph);
+      XCTAssertEqual([self styleOf:paragraph inText:text].maximumLineHeight, 0, @"%@%@", prefix, paragraph);
+      NSUInteger location = [text.string rangeOfString:paragraph].location;
+      NSNumber *offset = [text attribute:NSBaselineOffsetAttributeName atIndex:location effectiveRange:NULL];
+      XCTAssertGreaterThan(offset.doubleValue, 0, @"%@%@", prefix, paragraph);
+    }
+    CGFloat indent = [self styleOf:@"first" inText:text].headIndent;
+    XCTAssertGreaterThan(indent, 0);
+    for (NSString *word in @[ @"quoted", @"second", @"after" ]) {
+      XCTAssertEqual([self styleOf:word inText:text].headIndent, indent, @"%@%@", prefix, word);
+    }
+  }
+}
+
+// Its spacers are capped, but without an exact heading it lays out as it always has: the style its
+// first block starts with covers the quote.
+- (void)testAQuoteWithoutALineHeightOrAnExactHeadingKeepsItsLayout
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setBlockquoteLineHeight:0];
+  [config setParagraphLineHeight:40];
+  [config setH1FontSize:20];
+  [config setH1LineHeight:26];
+  [config setH1MarginTop:12];
+  [config setH1MarginBottom:8];
+  NSAttributedString *text = ENRMTypographyRender(@"> # first\n> \n> quoted", config).attributedText;
+
+  XCTAssertEqual([self styleOf:@"quoted" inText:text].minimumLineHeight,
+                 [self styleOf:@"first" inText:text].minimumLineHeight);
+}
+
+- (void)testAnAttachmentInANestedExactQuoteKeepsTheFloor
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setBlockquoteLineHeight:18];
+  [config setBlockquoteLineHeightMode:ENRMLineHeightModeExact];
+  NSAttributedString *text =
+      ENRMTypographyRender(@"> > plain\n> >\n> > image ![i](https://example.com/i.png) here", config).attributedText;
+
+  XCTAssertEqual([self styleOf:@"plain" inText:text].maximumLineHeight, 18);
+  XCTAssertEqual([self styleOf:@"image" inText:text].minimumLineHeight, 18);
+  XCTAssertEqual([self styleOf:@"image" inText:text].maximumLineHeight, 0);
+}
+
+- (void)testACodeBlockInAListInAnExactGithubQuoteKeepsTheFloor
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setBlockquoteLineHeight:14];
+  [config setBlockquoteLineHeightMode:ENRMLineHeightModeExact];
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:@"- item\n\n  ```\n  code\n  ```"
+                                                                    flags:[ENRMMd4cFlags defaultFlags]
+                                                                    isGFM:YES];
+  NSAttributedString *text =
+      ENRMRenderBlockquoteContentNodes(ast.children, config, YES, 0, NSLineBreakStrategyStandard, 0).attributedText;
+
+  XCTAssertEqual([self styleOf:@"item" inText:text].maximumLineHeight, 14);
+  XCTAssertEqual([self styleOf:@"code" inText:text].minimumLineHeight, 14);
+  XCTAssertEqual([self styleOf:@"code" inText:text].maximumLineHeight, 0);
+}
+
+template <typename Block> static void ENRMSetTypography(Block &block, float letterSpacing)
+{
+  block.letterSpacing = letterSpacing;
+  block.lineHeightMode = "exact";
+}
+
+- (void)testEveryTextBlocksPropsReachTheConfigAndItsCopy
+{
+  facebook::react::EnrichedMarkdownTextMarkdownStyleStruct oldStyle{};
+  facebook::react::EnrichedMarkdownTextMarkdownStyleStruct newStyle{};
+  ENRMSetTypography(newStyle.paragraph, 1);
+  ENRMSetTypography(newStyle.h1, 2);
+  ENRMSetTypography(newStyle.h2, 3);
+  ENRMSetTypography(newStyle.h3, 4);
+  ENRMSetTypography(newStyle.h4, 5);
+  ENRMSetTypography(newStyle.h5, 6);
+  ENRMSetTypography(newStyle.h6, 7);
+  ENRMSetTypography(newStyle.blockquote, 8);
+  ENRMSetTypography(newStyle.list, 9);
+  StyleConfig *config = [[StyleConfig alloc] init];
+  XCTAssertTrue(applyMarkdownStyleToConfig(config, newStyle, oldStyle));
+
+  NSArray<NSString *> *blocks =
+      @[ @"paragraph", @"h1", @"h2", @"h3", @"h4", @"h5", @"h6", @"blockquote", @"listStyle" ];
+  for (StyleConfig *each in @[ config, [config copy] ]) {
+    [blocks enumerateObjectsUsingBlock:^(NSString *block, NSUInteger index, BOOL *) {
+      NSString *spacing = [block stringByAppendingString:@"LetterSpacing"];
+      XCTAssertEqualObjects([each valueForKey:spacing], @(index + 1), @"%@", spacing);
+      NSString *mode = [block stringByAppendingString:@"LineHeightMode"];
+      XCTAssertEqualObjects([each valueForKey:mode], @(ENRMLineHeightModeExact), @"%@", mode);
+    }];
+  }
+}
+
 - (void)testLetterSpacingIsKernForItsBlock
 {
   StyleConfig *config = [[StyleConfig alloc] init];
@@ -271,6 +519,58 @@ static StyleConfig *ENRMTypographyHeadlineConfig(ENRMLineHeightMode mode)
 {
   NSAttributedString *text = ENRMTypographyRender(@"Body text", [[StyleConfig alloc] init]).attributedText;
   XCTAssertNil([text attribute:NSKernAttributeName atIndex:0 effectiveRange:NULL]);
+}
+
+// A cell renders as a paragraph, but takes its typography from the table.
+- (void)testTableCellsDontTakeTheParagraphsTypography
+{
+  StyleConfig *config = [[StyleConfig alloc] init];
+  [config setParagraphFontSize:20];
+  [config setParagraphLetterSpacing:4];
+  [config setParagraphLineHeight:10];
+  [config setParagraphLineHeightMode:ENRMLineHeightModeExact];
+  [config setTableFontSize:20];
+  [config setTableLineHeight:10];
+  [config setTableColor:[UIColor blackColor]];
+  [config setTableHeaderTextColor:[UIColor blackColor]];
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:@"| head |\n| --- |\n| body |\n"
+                                                                    flags:[ENRMMd4cFlags defaultFlags]
+                                                                    isGFM:YES];
+  TableContainerView *table = [[TableContainerView alloc] initWithConfig:config];
+  [table applyTableNode:ast.children.firstObject];
+
+  NSArray<NSArray<NSDictionary *> *> *rows = [table rowDictionariesForHTML];
+  XCTAssertEqual(rows.count, 2u);
+  for (NSArray<NSDictionary *> *row in rows) {
+    NSAttributedString *cell = row.firstObject[@"attributedText"];
+    XCTAssertGreaterThan(cell.length, 0u);
+    NSParagraphStyle *style = [cell attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
+    XCTAssertEqual(style.maximumLineHeight, 0);
+    XCTAssertNil([cell attribute:NSKernAttributeName atIndex:0 effectiveRange:NULL]);
+  }
+}
+
+- (void)testRestoringAScopeRestoresItsLetterSpacing
+{
+  UIFont *font = [UIFont systemFontOfSize:16];
+  for (NSArray<NSNumber *> *pair in @[ @[ @1.5, @0 ], @[ @0, @1.5 ] ]) {
+    RenderContext *context = [RenderContext new];
+    void (^setSpacing)(CGFloat) = ^(CGFloat spacing) {
+      [context setBlockStyle:BlockTypeParagraph
+                        font:font
+                       color:[UIColor blackColor]
+               letterSpacing:spacing
+                headingLevel:0];
+    };
+    setSpacing(pair[0].doubleValue);
+    id scope = [context snapshotScope];
+    setSpacing(pair[1].doubleValue);
+
+    [context restoreScope:scope];
+
+    XCTAssertEqual([context getBlockStyle].letterSpacing, pair[0].doubleValue);
+    XCTAssertEqual([[context getTextAttributes][NSKernAttributeName] doubleValue], pair[0].doubleValue);
+  }
 }
 
 - (void)testLetterSpacingScalesLikeTheFont

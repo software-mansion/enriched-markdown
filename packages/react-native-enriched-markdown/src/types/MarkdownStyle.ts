@@ -24,12 +24,12 @@ interface TextBlockStyle extends BaseBlockStyle {
   /**
    * How `lineHeight` treats a line whose text is taller than it:
    * - `'minimum'` lets the line grow to fit its text.
-   * - `'exact'` keeps every line at `lineHeight`, as React Native `Text` does,
-   *   so glyphs may reach past it. A paragraph holding an inline image, inline
+   * - `'exact'` keeps every line at `lineHeight`, as React Native `Text` does
+   *   for ordinary text, so glyphs may reach past it. A paragraph holding an inline image, inline
    *   math or a link pill still grows to fit them.
    *
    * On iOS and Android, a `lineHeight` of 0 leaves lines at their natural
-   * height in either mode. Web always lays text out like `'exact'`.
+   * height in either mode. It has no effect on web, which follows CSS.
    * @default 'minimum'
    */
   lineHeightMode?: LineHeightMode;

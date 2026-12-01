@@ -34,8 +34,8 @@ data class ListStyle(
       val color = parser.parseColor(map, "color")
       val marginTop = parser.toPixelFromDIP(map.getDouble("marginTop").toFloat())
       val marginBottom = parser.toPixelFromDIP(map.getDouble("marginBottom").toFloat())
-      val lineHeightRaw = map.getDouble("lineHeight").toFloat()
-      val lineHeight = parser.toPixelFromSP(lineHeightRaw)
+      val lineHeightMode = parser.parseLineHeightMode(map)
+      val lineHeight = parser.parseLineHeight(map, lineHeightMode)
       val bulletColor = parser.parseColor(map, "bulletColor")
       val bulletSize = parser.toPixelFromSP(map.getDouble("bulletSize").toFloat())
       val markerMinWidth = parser.toPixelFromDIP(map.getDouble("markerMinWidth").toFloat().coerceAtLeast(0f))
@@ -45,7 +45,6 @@ data class ListStyle(
       val marginLeft = parser.toPixelFromDIP(map.getDouble("marginLeft").toFloat())
       val itemSpacing = parser.toPixelFromDIP(map.getDouble("itemSpacing").toFloat().coerceAtLeast(0f))
       val letterSpacing = parser.parseLetterSpacing(map)
-      val lineHeightMode = parser.parseLineHeightMode(map)
 
       return ListStyle(
         fontSize,

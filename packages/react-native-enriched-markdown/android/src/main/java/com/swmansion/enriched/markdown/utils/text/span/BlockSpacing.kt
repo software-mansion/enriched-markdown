@@ -14,9 +14,9 @@ import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCL
 import android.text.style.LineHeightSpan as AndroidLineHeightSpan
 
 /**
- * Sets [lineHeight] on [start]..[end]. [LineHeightMode.EXACT] takes one span per
- * paragraph, so a paragraph holding an image, math or a link pill keeps lineHeight
- * as a floor and grows to fit them, as on iOS.
+ * Sets [lineHeight] on [start]..[end]. In [LineHeightMode.EXACT], a paragraph holding
+ * an image, math or a link pill keeps lineHeight as a floor and grows to fit them, as on
+ * iOS. Other paragraphs share a span, as each span added to a builder slows down the rest.
  */
 fun setLineHeightSpans(
   builder: SpannableStringBuilder,
@@ -26,22 +26,29 @@ fun setLineHeightSpans(
   mode: LineHeightMode,
   spanFlags: Int = SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
 ) {
-  if (mode == LineHeightMode.MINIMUM) {
-    builder.setSpan(LineHeightSpan(lineHeight), start, end, spanFlags)
+  if (mode == LineHeightMode.MINIMUM || !holdsAttachment(builder, start, end)) {
+    builder.setSpan(LineHeightSpan(lineHeight, exact = mode == LineHeightMode.EXACT), start, end, spanFlags)
     return
   }
+  var spanStart = start
+  var spanExact: Boolean? = null
   var paragraphStart = start
   while (paragraphStart < end) {
     val paragraphEnd = builder.indexOf('\n', paragraphStart).let { if (it < 0 || it >= end) end else it + 1 }
     val exact = !holdsAttachment(builder, paragraphStart, paragraphEnd)
-    builder.setSpan(LineHeightSpan(lineHeight, exact), paragraphStart, paragraphEnd, spanFlags)
+    if (spanExact != null && exact != spanExact) {
+      builder.setSpan(LineHeightSpan(lineHeight, spanExact), spanStart, paragraphStart, spanFlags)
+      spanStart = paragraphStart
+    }
+    spanExact = exact
     paragraphStart = paragraphEnd
   }
+  builder.setSpan(LineHeightSpan(lineHeight, spanExact == true), spanStart, end, spanFlags)
 }
 
 /**
- * Whether the paragraph around [start]..[end] holds a replacement, other than a link icon, that
- * can be taller than its line. The whole paragraph, because StaticLayout applies a paragraph's
+ * Whether the paragraphs around [start]..[end] hold a replacement, other than a link icon, that
+ * can be taller than its line. Whole paragraphs, because StaticLayout applies a paragraph's
  * line height spans to all of its lines, and a block image left out of the range shares one.
  */
 private fun holdsAttachment(

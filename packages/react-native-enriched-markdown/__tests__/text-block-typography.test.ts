@@ -83,7 +83,18 @@ describe('letterSpacing and lineHeightMode', () => {
     expect(styles.h1.letterSpacing).toBe(-0.8);
     expect(styles.blockquote.letterSpacing).toBe(1);
     expect(styles.list.letterSpacing).toBe(0.25);
-    // Unset, so a paragraph inside a quote takes the quote's letter spacing.
-    expect(styles.paragraph.letterSpacing).toBeUndefined();
+    expect(styles.paragraphInBlockquote.letterSpacing).toBe(1);
+    // letter-spacing inherits, so once one block sets it the others state theirs.
+    expect(styles.paragraph.letterSpacing).toBe(0);
+    expect(styles.h2.letterSpacing).toBe(0);
+    expect(styles.codeBlock.letterSpacing).toBe('normal');
+    expect(styles.table.letterSpacing).toBe('normal');
+  });
+
+  it("leave the page's letter-spacing alone when no block sets one", () => {
+    const styles = buildStyles(normalizeWebStyle({}));
+    for (const style of Object.values(styles)) {
+      expect(style).not.toHaveProperty('letterSpacing', expect.anything());
+    }
   });
 });

@@ -25,11 +25,10 @@ data class HeadingStyle(
       val color = parser.parseColor(map, "color")
       val marginTop = parser.toPixelFromDIP(map.getDouble("marginTop").toFloat())
       val marginBottom = parser.toPixelFromDIP(map.getDouble("marginBottom").toFloat())
-      val lineHeightRaw = map.getDouble("lineHeight").toFloat()
-      val lineHeight = parser.toPixelFromSP(lineHeightRaw)
+      val lineHeightMode = parser.parseLineHeightMode(map)
+      val lineHeight = parser.parseLineHeight(map, lineHeightMode)
       val textAlign = parser.parseTextAlign(map, "textAlign")
       val letterSpacing = parser.parseLetterSpacing(map)
-      val lineHeightMode = parser.parseLineHeightMode(map)
 
       return HeadingStyle(
         fontSize,

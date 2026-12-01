@@ -39,6 +39,9 @@ class BlockStyleContext {
   private val blockStyleStack = ArrayDeque<BlockStyleEntry>()
 
   var blockquoteDepth = 0
+
+  /** Inside a github quote, whose own view draws its box. */
+  var isInQuoteContainer = false
   var listDepth = 0
   var listType: ListType? = null
   var listItemNumber = 0
@@ -158,6 +161,7 @@ class BlockStyleContext {
     currentBlockType = BlockType.NONE
     currentHeadingLevel = 0
     blockquoteDepth = 0
+    isInQuoteContainer = false
     listDepth = 0
     listType = null
     listItemNumber = 0

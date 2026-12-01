@@ -13,6 +13,10 @@ static NSDictionary *ENRMBlockTextAttributes(UIFont *font, RCTUIColor *color, CG
   return @{NSFontAttributeName : font, NSForegroundColorAttributeName : color, NSKernAttributeName : @(letterSpacing)};
 }
 
+// Saved without key-value coding, and only when set: scopes are saved for every block, and each
+// key path is measurable in render time.
+static NSString *const kScopedLetterSpacingKey = @"letterSpacing";
+
 static NSArray<NSString *> *ENRMScopedKeyPaths(void)
 {
   static NSArray<NSString *> *keyPaths;
@@ -25,7 +29,6 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
       @"currentBlockStyle.fontFamily",
       @"currentBlockStyle.fontWeight",
       @"currentBlockStyle.color",
-      @"currentBlockStyle.letterSpacing",
       @"currentBlockStyle.cachedFont",
       @"currentBlockStyle.cachedTextAttributes",
       @"blockquoteDepth",
@@ -302,6 +305,9 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
   for (NSString *keyPath in keyPaths) {
     snapshot[keyPath] = [self valueForKeyPath:keyPath] ?: [NSNull null];
   }
+  if (_currentBlockStyle.letterSpacing != 0) {
+    snapshot[kScopedLetterSpacingKey] = @(_currentBlockStyle.letterSpacing);
+  }
   return snapshot;
 }
 
@@ -312,6 +318,7 @@ static NSArray<NSString *> *ENRMScopedKeyPaths(void)
     id value = frame[keyPath];
     [self setValue:(value == [NSNull null] ? nil : value) forKeyPath:keyPath];
   }
+  _currentBlockStyle.letterSpacing = [frame[kScopedLetterSpacingKey] doubleValue];
 }
 
 #pragma mark - Reset
