@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.Layout
 import android.text.Spannable
 import android.text.Spanned
@@ -737,10 +738,23 @@ class TableContainerView(
       }
 
       else -> {
+        cancelLinkTouch(text)
         reuseCellText(container, width, height)
         showCellData(text, data)
       }
     }
+  }
+
+  // A cell whose content changes under a finger on a link or spoiler stops that press, as taking the cell
+  // off the grid did: a long-press still pending would otherwise fire for a link no longer shown. A cell
+  // that did not change keeps its press.
+  private fun cancelLinkTouch(text: CellTextView) {
+    val movement = text.movementMethod as? LinkLongPressMovementMethod ?: return
+    if (!movement.isLinkTouchActive) return
+    val now = SystemClock.uptimeMillis()
+    val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+    text.dispatchTouchEvent(cancel)
+    cancel.recycle()
   }
 
   // A reused cell keeps its text view: a column that widened or a row that grew only resizes it.

@@ -4,9 +4,13 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.text.NoCopySpan
+import android.text.Spannable
 import android.text.Spanned
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -418,6 +422,35 @@ class TableStreamingReuseTest {
   }
 
   @Test
+  fun aLinkHeldWhileItsCellChangesDoesNotFireItsLongPress() {
+    val longPressed = mutableListOf<String>()
+    val view = attachedTableView().apply { onLinkLongPress = { longPressed += it } }
+    view.applyTableNode(table(listOf("Name", "Value"), listOf(LINKED, "1")))
+    layOut(view)
+    press(cellTexts(view)[2])
+
+    // The next chunk replaces the held cell: its link is gone.
+    view.applyTableNode(table(listOf("Name", "Value"), listOf("plain", "1")))
+    ShadowLooper.idleMainLooper(LONG_PRESS_WAIT_MS, TimeUnit.MILLISECONDS)
+
+    assertEquals(emptyList<String>(), longPressed)
+  }
+
+  @Test
+  fun aLinkHeldWhileOtherRowsArriveStillFiresItsLongPress() {
+    val longPressed = mutableListOf<String>()
+    val view = attachedTableView().apply { onLinkLongPress = { longPressed += it } }
+    view.applyTableNode(table(listOf("Name", "Value"), listOf(LINKED, "1")))
+    layOut(view)
+    press(cellTexts(view)[2])
+
+    view.applyTableNode(table(listOf("Name", "Value"), listOf(LINKED, "1"), listOf("b", "2")))
+    ShadowLooper.idleMainLooper(LONG_PRESS_WAIT_MS, TimeUnit.MILLISECONDS)
+
+    assertEquals(listOf("https://example.com"), longPressed)
+  }
+
+  @Test
   fun newLabelsReachTheRowsInPlace() {
     val view = tableView()
     view.applyTableNode(table(listOf("Name", "Value"), listOf("a", "1")))
@@ -720,6 +753,15 @@ class TableStreamingReuseTest {
 
   private fun rowLabelTexts(view: TableContainerView): List<String> = rowLabels(view).map { it.contentDescription.toString() }
 
+  // A finger put down on the start of a cell's text, and kept there. Given to the movement method, as
+  // SpoilerInteractionTest does: the view would also tell React Native's gesture handling, absent here.
+  private fun press(text: TextView) {
+    val now = SystemClock.uptimeMillis()
+    val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 2f, text.height / 2f, 0)
+    text.movementMethod.onTouchEvent(text, text.text as Spannable, down)
+    down.recycle()
+  }
+
   // The text's own spans, without the TextView's selection markers (shared singletons).
   private fun spans(text: TextView): List<Any> =
     (text.text as Spanned).let { it.getSpans(0, it.length, Any::class.java).filterNot { span -> span is NoCopySpan } }
@@ -742,6 +784,7 @@ class TableStreamingReuseTest {
   }
 
   private companion object {
+    val LONG_PRESS_WAIT_MS = ViewConfiguration.getLongPressTimeout() + 100L
     val LABELS = AccessibilityLabels(tableRow = "Row {n}: {content}")
     const val LINKED = "<link>"
     const val SPOILER = "<spoiler>"
