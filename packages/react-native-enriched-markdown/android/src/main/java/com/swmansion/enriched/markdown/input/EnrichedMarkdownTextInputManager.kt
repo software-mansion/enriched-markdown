@@ -173,6 +173,7 @@ class EnrichedMarkdownTextInputManager :
           heading = value.getBoolean("heading"),
           unorderedList = value.getBoolean("unorderedList"),
           orderedList = value.getBoolean("orderedList"),
+          blockquote = value.getBoolean("blockquote"),
         )
       }
   }

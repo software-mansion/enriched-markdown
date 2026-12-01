@@ -56,9 +56,9 @@ class InputMarkdownWrapperTest {
     val markdown = "> a\n>\n> b"
     val parsed = InputParser.parseToPlainTextAndRanges(markdown)
 
-    assertEquals("a\n\nb", parsed.plainText)
+    assertEquals("a\n${ZWSP}\nb", parsed.plainText)
     assertEquals(
-      listOf(Triple(BlockType.BLOCKQUOTE, 0, 1), Triple(BlockType.BLOCKQUOTE, 2, 2), Triple(BlockType.BLOCKQUOTE, 3, 4)),
+      listOf(Triple(BlockType.BLOCKQUOTE, 0, 1), Triple(BlockType.BLOCKQUOTE, 2, 3), Triple(BlockType.BLOCKQUOTE, 4, 5)),
       parsed.blockRanges.map { Triple(it.type, it.start, it.end) },
     )
     assertEquals(markdown, MarkdownSerializer.serialize(parsed.plainText, parsed.formattingRanges, parsed.blockRanges))
@@ -70,7 +70,7 @@ class InputMarkdownWrapperTest {
     view.setSelection(view.text!!.length)
     view.text!!.insert(view.selectionStart, "c")
 
-    assertEquals("a\n\nbc", view.text.toString())
+    assertEquals("a\n${ZWSP}\nbc", view.text.toString())
     assertEquals(
       "> a\n>\n> bc",
       MarkdownSerializer.serialize(view.text.toString(), view.allFormattingRangesForSerialization(), view.blockStore.allRanges),
