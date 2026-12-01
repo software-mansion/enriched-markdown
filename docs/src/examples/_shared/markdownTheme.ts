@@ -121,6 +121,12 @@ function buildInputMarkdownStyle(isDark: boolean): MarkdownTextInputStyle {
     h4: { color: text },
     h5: { color: text },
     h6: { color: muted },
+    blockquote: {
+      color: text,
+      borderColor: accent,
+      borderWidth: 4,
+      gapWidth: 12,
+    },
   };
 }
 
