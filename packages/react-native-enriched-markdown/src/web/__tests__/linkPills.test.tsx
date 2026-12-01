@@ -136,6 +136,54 @@ describe('web link pills', () => {
     expect(paragraph().style.lineHeight).not.toBe('40px');
   });
 
+  it('centres the marker on a leading heading whose pill raises the item', () => {
+    const style = normalizeMarkdownStyle({
+      ...markdownStyle,
+      list: { lineHeight: 24 },
+      h1: { lineHeight: 32 },
+    });
+    const markerTop = (heading: ASTNode[]) => {
+      act(() =>
+        root.render(
+          <RenderNode
+            node={{
+              type: 'UnorderedList',
+              children: [
+                {
+                  type: 'ListItem',
+                  children: [
+                    {
+                      type: 'Heading',
+                      attributes: { level: '1' },
+                      children: heading,
+                    },
+                  ],
+                },
+              ],
+            }}
+            style={style}
+            styles={buildStyles(style)}
+            callbacks={{}}
+            capabilities={{
+              katex: null,
+              enableTaskListItemToggle: true,
+              blockDir: undefined,
+            }}
+          />
+        )
+      );
+      return container.querySelector<HTMLElement>('[data-enrm-marker]')!.style
+        .top;
+    };
+
+    // The item and the heading both get the pill's 40px lines.
+    expect(markerTop([text('Heading '), link('cite:h', [text('h')])])).toBe(
+      '0px'
+    );
+    // Without a pill: (32 - 24) / 2, as before.
+    expect(markerTop([text('Heading')])).toBe('4px');
+  });
+
   it('skips a source that failed for 30 seconds, then asks again while mounted', () => {
     jest.useFakeTimers();
     try {
