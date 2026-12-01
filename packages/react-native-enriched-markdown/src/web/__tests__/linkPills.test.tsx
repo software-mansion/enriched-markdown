@@ -101,13 +101,15 @@ describe('web link pills', () => {
     expect(onLinkPress).toHaveBeenCalledWith({ url });
   });
 
-  it('falls back to the variant label, then keeps ordinary links for images', () => {
+  it('falls back to the variant label, then keeps ordinary links for images and empty links', () => {
     expect(render([link('cite:a', [text('a')])]).textContent).toBe('source');
 
     const withImage = render([
       link('cite:b', [{ type: 'Image', attributes: { url: 'x.png' } }]),
     ]);
     expect(withImage.style.display).not.toBe('inline-flex');
+
+    expect(render([link('cite:f', [])]).style.display).not.toBe('inline-flex');
   });
 
   it('drops a failed icon and tries again when the source changes', () => {
@@ -134,7 +136,7 @@ describe('web link pills', () => {
     expect(paragraph().style.lineHeight).not.toBe('40px');
   });
 
-  it('skips a source that failed for 30 seconds', () => {
+  it('skips a source that failed for 30 seconds, then asks again while mounted', () => {
     jest.useFakeTimers();
     try {
       const url = 'cite:e';
@@ -149,11 +151,14 @@ describe('web link pills', () => {
         icon.dispatchEvent(new Event('error'));
       });
       act(() => root.render(null));
-      expect(pill().querySelector('img')).toBeNull();
+      const mounted = pill();
+      expect(mounted.querySelector('img')).toBeNull();
 
-      jest.advanceTimersByTime(30_000);
-      act(() => root.render(null));
-      expect(pill().querySelector('img')).not.toBeNull();
+      act(() => {
+        jest.advanceTimersByTime(30_000);
+      });
+      expect(container.querySelector('a')).toBe(mounted);
+      expect(mounted.querySelector('img')).not.toBeNull();
     } finally {
       jest.useRealTimers();
     }

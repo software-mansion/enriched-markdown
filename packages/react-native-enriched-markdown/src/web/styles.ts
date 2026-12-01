@@ -363,8 +363,13 @@ export function linkStyleForUrl(
   style: MarkdownStyleInternal,
   url: string
 ): CSSProperties {
-  const resolved = linkVariantForUrl(style, url) ?? style.link;
+  return linkStyleForVariant(linkVariantForUrl(style, url) ?? style.link);
+}
 
+/** The link style of a resolved variant, or of `style.link`. */
+export function linkStyleForVariant(
+  resolved: MarkdownStyleInternal['link']
+): CSSProperties {
   const backgroundColor = resolved.backgroundColor;
   return {
     color: resolved.color,
@@ -385,10 +390,7 @@ export function linkStyleForUrl(
  * the label takes part in baseline alignment (the icon is centered), so the
  * flex container's baseline is the label's.
  */
-export function linkPillStyle(
-  pill: LinkPillInternal,
-  backgroundColor: string
-): CSSProperties {
+export function linkPillStyle(pill: LinkPillInternal): CSSProperties {
   return {
     display: 'inline-flex',
     alignItems: 'baseline',
@@ -404,7 +406,6 @@ export function linkPillStyle(
     borderStyle: 'solid',
     borderWidth: pill.borderWidth,
     borderColor: pill.borderColor,
-    ...(backgroundColor !== 'transparent' ? { backgroundColor } : undefined),
   };
 }
 
@@ -429,7 +430,12 @@ export function linkPillIconStyle(
     alignSelf: 'center',
   };
   if (!tintColor) return { ...size, objectFit: 'contain' };
-  const mask = `url("${iconUri.replace(/"/g, '%22')}") center / contain no-repeat`;
+  // Percent-encode what would end or change a CSS string: quote, backslash, newlines.
+  const cssUri = iconUri.replace(
+    /["\\\n\r\f]/g,
+    (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')
+  );
+  const mask = `url("${cssUri}") center / contain no-repeat`;
   return {
     ...size,
     display: 'inline-block',

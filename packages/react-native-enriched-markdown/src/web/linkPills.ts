@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { MarkdownStyleInternal } from '../types/MarkdownStyleInternal';
 import { linkVariantForUrl } from './styles';
 import type { ASTNode } from './types';
+import { extractNodeText } from './utils';
 
 // Same rule as native: links holding these stay ordinary links.
 const NON_PILL_CONTENT = new Set<ASTNode['type']>([
@@ -22,7 +23,12 @@ export function linkPillFor(style: MarkdownStyleInternal, node: ASTNode) {
   const url = node.attributes?.url;
   if (!url) return undefined;
   const variant = linkVariantForUrl(style, url);
-  return variant?.pill.enabled && canBePill(node) ? variant : undefined;
+  // Like iOS, an empty link (`[](cite:x)`) is not a pill.
+  return variant?.pill.enabled &&
+    canBePill(node) &&
+    extractNodeText(node) !== ''
+    ? variant
+    : undefined;
 }
 
 /**
@@ -62,13 +68,17 @@ export function withPillLineHeight(
 const ICON_RETRY_MS = 30_000;
 const failedIcons = new Map<string, number>();
 
-/** Like native, a source that failed is not requested again for 30 seconds. */
-export function iconFailedRecently(iconUri: string): boolean {
+/**
+ * Like native, a source that failed is not requested again for 30 seconds.
+ * Returns the milliseconds left before it may be requested again, or 0.
+ */
+export function iconRetryDelay(iconUri: string): number {
   const failedAt = failedIcons.get(iconUri);
-  if (failedAt === undefined) return false;
-  if (Date.now() - failedAt < ICON_RETRY_MS) return true;
+  if (failedAt === undefined) return 0;
+  const remaining = failedAt + ICON_RETRY_MS - Date.now();
+  if (remaining > 0) return remaining;
   failedIcons.delete(iconUri);
-  return false;
+  return 0;
 }
 
 export function markIconFailed(iconUri: string): void {

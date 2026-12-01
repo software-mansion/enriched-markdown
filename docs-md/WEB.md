@@ -86,5 +86,5 @@ exception: it is mapped to `data-testid`.
 - Editor features — see [Web Editor](WEB_INPUT.md#not-supported-on-web) for what `EnrichedMarkdownTextInput` does not support on web.
 - Particle spoilers — every spoiler uses the solid cover.
 - Configurable link `target` — all links open in a new tab (`target="_blank"`). Use `onLinkPress` for custom navigation.
-- Link pills — plain copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL.
+- Link pills — plain copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon.
 - Inline link icons — `linkVariants[pattern].inlineIcon` is ignored; such links render without the icon.

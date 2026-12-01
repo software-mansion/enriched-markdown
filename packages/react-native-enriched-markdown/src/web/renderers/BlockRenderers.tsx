@@ -63,7 +63,7 @@ function ParagraphRenderer({
           styles.paragraphInBlockquote,
           style,
           node,
-          style.blockquote.lineHeight
+          style.paragraph.lineHeight
         )}
       >
         {renderChildren(node)}
