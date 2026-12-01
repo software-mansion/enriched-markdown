@@ -57,6 +57,10 @@
 - [macOS support](https://docs.swmansion.com/enriched-markdown/react-native/guides/macos): Requirements and the known differences from iOS, including silently dropped block math.
 - [Custom block renderers](https://docs.swmansion.com/enriched-markdown/react-native/guides/custom-block-renderers): Replacing standalone images, standalone links, videos and code blocks with your own React components through `renderers`, how the native host sizes them, block ids, streaming, and swapping an image's request with `resolveImageSource`.
 
+## Integrations
+
+- [Exact](https://docs.swmansion.com/enriched-markdown/integrations/exact): Using the iOS, Android and web packages in an Exact app (an app framework from Expo, separate from React Native): declaring the view in `app.json`, a native module per platform, and tapping tasks in web tests.
+
 ## Rich text formatting
 
 - [Mentions](https://docs.swmansion.com/enriched-markdown/rich-text-formatting/mentions): Mentions as ordinary links with custom URL schemes - styling with `linkVariants`, and the editor's mention-authoring flow.
