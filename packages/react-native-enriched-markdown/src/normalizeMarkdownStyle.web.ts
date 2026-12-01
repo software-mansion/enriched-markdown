@@ -9,6 +9,7 @@ import type {
 import {
   isStyleEqual,
   mergeSubStyle,
+  passthroughColor,
   resolveTextBlockTypography,
 } from './styleUtils';
 import {
@@ -112,7 +113,7 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     backgroundColor: '#F9FAFB',
     borderRadius: 0,
     padding: 0,
-    admonitions: resolveAdmonitionColors(undefined),
+    admonitions: resolveAdmonitionColors(undefined, passthroughColor),
   },
   list: {
     fontSize: 16,
@@ -300,7 +301,8 @@ export const normalizeMarkdownStyle = (
       | undefined;
     result[key] = mergeSubStyle(
       DEFAULT_NORMALIZED_STYLE[key] as unknown as Record<string, unknown>,
-      userValue as Record<string, unknown> | undefined
+      userValue as Record<string, unknown> | undefined,
+      passthroughColor
     );
   });
   resolveTextBlockTypography(result, style);
@@ -346,7 +348,8 @@ export const normalizeMarkdownStyle = (
   // deeper than mergeSubStyle merges, so resolve the full per-type palette here.
   (result.blockquote as MarkdownStyleInternal['blockquote']).admonitions =
     resolveAdmonitionColors(
-      style.blockquote?.admonitions
+      style.blockquote?.admonitions,
+      passthroughColor
     ) as MarkdownStyleInternal['blockquote']['admonitions'];
 
   // The public API exposes `operator`, but the internal token is `operatorColor`

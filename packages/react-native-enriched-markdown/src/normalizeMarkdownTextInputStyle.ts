@@ -11,7 +11,7 @@ import {
   DEFAULT_SPOILER_COLOR,
 } from './inputStyleDefaults';
 import { normalizeLinkVariantEntries } from './linkVariantUtils';
-import { normalizeColor } from './styleUtils';
+import { normalizeColor } from './normalizeColor';
 import {
   DEFAULT_HEADING_FONT_WEIGHT,
   HEADING_DEFAULTS,

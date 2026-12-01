@@ -61,7 +61,7 @@ Each `EnrichedMarkdownText` instance remembers the failures it has already repor
 
 ## Web
 
-On web the library renders LaTeX via [KaTeX](https://katex.org/) in **MathML output mode**. Browsers render MathML natively — no CSS or font files are required.
+On web the library renders LaTeX via [KaTeX](https://katex.org/) in **MathML output mode**, which browsers render natively.
 
 ### Installation
 
@@ -73,7 +73,16 @@ npm install katex
 yarn add katex
 ```
 
-KaTeX is required whenever the component renders with `latexMath` enabled (the default), whether or not the content contains math; set `md4cFlags={{ latexMath: false }}` to skip it. No stylesheet or `<link>` tag is needed.
+Then register it once, ideally at startup (components already on screen re-render with it). Call it with every web bundler except Metro: the automatic lookup is a `require`, which webpack 5 and Vite 7 production builds don't resolve, while Vite's dev server does, so skipping it can work in development and break in production. Metro (Expo web) finds an installed `katex` on its own. On iOS and Android the call is a no-op.
+
+```ts
+import katex from 'katex';
+import { registerKaTeX } from 'react-native-enriched-markdown';
+
+registerKaTeX(katex);
+```
+
+KaTeX is required whenever the component renders with `latexMath` enabled (the default), whether or not the content contains math; set `md4cFlags={{ latexMath: false }}` to skip it. Importing `katex/dist/katex.min.css` once is recommended: KaTeX's stylesheet sets the font and metrics on the `.katex` wrapper it emits even in MathML mode, so without it equations render with the wrong font and spacing.
 
 > [!NOTE]
 > MathML is supported natively in Chrome 109+, Firefox, and Safari. Older browsers will display the raw LaTeX source as a text fallback.

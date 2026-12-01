@@ -1,5 +1,8 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useEffect, useMemo, type CSSProperties } from 'react';
 import type { KaTeXInstance } from '../katex';
+import { isDev } from '../../utils/isDev';
+
+let warnedMissingKaTeX = false;
 
 interface KaTeXRendererProps {
   content: string;
@@ -25,6 +28,16 @@ export function KaTeXRenderer({
       trust: false,
     });
   }, [katex, content, displayMode]);
+
+  useEffect(() => {
+    if (katex || !isDev || warnedMissingKaTeX) return;
+    warnedMissingKaTeX = true;
+    console.warn(
+      '[EnrichedMarkdownText] LaTeX math is shown as source because KaTeX is not available. ' +
+        "Install `katex` and call `registerKaTeX(katex)` from 'react-native-enriched-markdown' once at startup, " +
+        'or set `md4cFlags={{ latexMath: false }}` to treat dollar signs as text.'
+    );
+  }, [katex]);
 
   const displayStyle = displayMode
     ? { ...style, display: 'block' as const, whiteSpace: 'pre-wrap' as const }

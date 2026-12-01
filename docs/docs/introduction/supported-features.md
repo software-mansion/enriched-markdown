@@ -149,8 +149,9 @@ Each has its own page - under **Rich text formatting**, or under the React Nativ
 | Link pills              |     Yes      | No  |   No    | No  | [Link pills](/react-native/guides/link-pills)                      |
 | Link menus              |     Yes      | No  |   No    | No  | [Link menus](/react-native/guides/link-menus)                      |
 
-LaTeX math on web needs the optional `katex` peer dependency; without it the
-formula falls back to its raw `$...$` source. Code-block highlighting on web
+LaTeX math on web needs the optional `katex` peer dependency, passed to
+`registerKaTeX` with bundlers other than Metro; without it the formula falls back to
+its raw `$...$` source. Code-block highlighting on web
 renders a plain, uncolored `<pre><code>`. `streaming` and `streamingConfig` are
 stripped on web; a `stream` still shows its text as it grows. Link pills are
 drawn by the native text stack, so on web those links render as ordinary links

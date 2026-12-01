@@ -5,7 +5,7 @@
 > [!NOTE]
 > The web editor (`EnrichedMarkdownTextInput`) is documented separately in [Web Editor](WEB_INPUT.md). This page covers `EnrichedMarkdownText` and the setup both share.
 
-The package's `browser` field points web bundlers (webpack, Vite, Next.js, Expo web) at the web entry, so no extra resolver configuration is needed for that. One shared style module still imports `Platform` and `processColor` from `react-native`, so outside React Native the bundler has to resolve `react-native`: alias it to `react-native-web` (as most React Native web setups already do).
+React Native is not required on web: the `react-native` peer dependency is optional, and the web build never imports it. The package's `exports` map sends Metro builds for iOS, Android and macOS to the native build (`react-native` condition). Everything else gets the web build and its types: Metro for web (Expo web), which asserts the `browser` condition listed first, webpack, Vite, Next.js, Node, and TypeScript with `bundler`, `node16` or `nodenext` resolution. If you set `resolver.unstable_conditionNames` in your Metro config, include `react-native`: without `react-native` or `browser`, native bundles get the web build, with no build error. No other resolver configuration, `react-native` alias or `__DEV__` define is needed. For LaTeX math with any bundler other than Metro, call `registerKaTeX(katex)` once at startup (see [LaTeX math](LATEX_MATH.md#web)).
 
 Markdown parsing is handled by [md4c](https://github.com/mity/md4c) compiled to WebAssembly. The WASM binary is inlined as base64 inside the bundle (`SINGLE_FILE=1`), so there is no separate `.wasm` file to serve and no build step required by consumers — just import the component and it works.
 
