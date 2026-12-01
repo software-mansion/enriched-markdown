@@ -145,7 +145,8 @@ export default function App() {
 
   const onLinkPress = useCallback(({ url }: LinkPressEvent) => {
     setLastEvent({ kind: 'link', label: 'onLinkPress', detail: url });
-    Linking.openURL(url);
+    // Citation links carry the page behind a `cite:` prefix.
+    Linking.openURL(url.replace(/^cite:/, ''));
   }, []);
 
   const onLinkLongPress = useCallback(({ url }: LinkLongPressEvent) => {

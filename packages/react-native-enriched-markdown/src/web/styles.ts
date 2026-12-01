@@ -395,7 +395,7 @@ export function linkPillStyle(pill: LinkPillInternal): CSSProperties {
     display: 'inline-flex',
     alignItems: 'baseline',
     gap: '0.25em',
-    maxWidth: pill.maxWidth > 0 ? pill.maxWidth : '100%',
+    maxWidth: pill.maxWidth > 0 ? `min(100%, ${pill.maxWidth}px)` : '100%',
     boxSizing: 'border-box',
     verticalAlign: 'baseline',
     lineHeight: 'normal',
