@@ -102,15 +102,35 @@ class TableMeasureCacheTest {
   }
 
   @Test
-  fun cellsTheLastMeasureDidNotUseAreDropped() {
+  fun cellsTheLastMeasureDidNotUseAreLetGoAsItFinishes() {
     keptHeight(table(listOf("Name"), listOf("a"), listOf("b")))
     val dropped = cells().take(key("a"))
 
-    // A measure without the row, then one with it again: its cell is rendered anew.
+    // A measure without the row: its cell is not held while the view is not measured again.
     keptHeight(table(listOf("Name"), listOf("b")))
-    keptHeight(table(listOf("Name"), listOf("a"), listOf("b")))
+    assertNull(cells().take(key("a")))
 
+    // With it again: its cell is rendered anew.
+    keptHeight(table(listOf("Name"), listOf("a"), listOf("b")))
     assertNotSame(dropped, cells().take(key("a")))
+  }
+
+  @Test
+  fun cellsAreLetGoOnlyOnceNoMeasureOfTheViewIsRunning() {
+    keptHeight(table(listOf("Name"), listOf("a"), listOf("b")))
+    val kept = cells().take(key("a"))
+
+    // Two measures at once: the first to finish leaves the other the cells it has yet to use.
+    val first = TableContainerView.MeasuredCells.forDocument(views, VIEW, LAYOUT)
+    TableContainerView.measureTableNodeHeight(table(listOf("Name"), listOf("a"), listOf("b")), style(), context, first)
+    val second = TableContainerView.MeasuredCells.forDocument(views, VIEW, LAYOUT)
+    first.finishDocument()
+    assertSame(kept, second.take(key("a")))
+
+    // Both done: what neither used since is let go, and what the second used stays.
+    second.finishDocument()
+    assertNull(cells().take(key("b")))
+    assertSame(kept, cells().take(key("a")))
   }
 
   @Test
@@ -163,8 +183,14 @@ class TableMeasureCacheTest {
   private fun freshHeight(table: MarkdownASTNode) = TableContainerView.measureTableNodeHeight(table, style(), context)
 
   // A document measure of the view, as MeasurementStore makes one.
-  private fun keptHeight(table: MarkdownASTNode) =
-    TableContainerView.measureTableNodeHeight(table, style(), context, TableContainerView.MeasuredCells.forDocument(views, VIEW, LAYOUT))
+  private fun keptHeight(table: MarkdownASTNode): Float {
+    val cells = TableContainerView.MeasuredCells.forDocument(views, VIEW, LAYOUT)
+    try {
+      return TableContainerView.measureTableNodeHeight(table, style(), context, cells)
+    } finally {
+      cells.finishDocument()
+    }
+  }
 
   // The view's cells, without starting another measure.
   private fun cells() = requireNotNull(views[VIEW])

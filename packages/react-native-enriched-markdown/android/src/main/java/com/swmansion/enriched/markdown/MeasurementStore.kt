@@ -1173,37 +1173,42 @@ object MeasurementStore {
         }
       }
 
+      // Everything besides the markdown a table cell is rendered with: links in a right-to-left layout drop
+      // their icons (LinkRenderer), and I18nUtil can force the direction.
+      val documentCells =
+        id?.let {
+          val layoutKey =
+            listOf(
+              config.key,
+              allowFontScaling,
+              fontScale,
+              maxFontSizeMultiplier,
+              density,
+              context.resources.isLayoutRTL(),
+              I18nUtil.instance.isRTL(context),
+            )
+          TableContainerView.MeasuredCells.forDocument(tableCells, it, layoutKey)
+        }
       // One walk for the root stack and for nested quotes (SegmentHeightMeasurer),
       // so measure and render cannot drift between the two.
       val stack =
-        SegmentHeightMeasurer.measureRootStack(
-          renderedSegments,
-          style,
-          context,
-          width,
-          fontSize,
-          resolveBreakStrategy(id),
-          allowTrailingMargin,
-          mathHeightForIndex = { mathHeightByIndex[it] ?: 0f },
-          wrapCursor = CodeBlockWrapCursor(wrapped),
-          slotMeasurer = slotMeasurer,
-          tableCells =
-            id?.let {
-              // Everything besides the markdown a cell is rendered with: links in a right-to-left layout drop
-              // their icons (LinkRenderer), and I18nUtil can force the direction.
-              val layoutKey =
-                listOf(
-                  config.key,
-                  allowFontScaling,
-                  fontScale,
-                  maxFontSizeMultiplier,
-                  density,
-                  context.resources.isLayoutRTL(),
-                  I18nUtil.instance.isRTL(context),
-                )
-              TableContainerView.MeasuredCells.forDocument(tableCells, it, layoutKey)
-            },
-        )
+        try {
+          SegmentHeightMeasurer.measureRootStack(
+            renderedSegments,
+            style,
+            context,
+            width,
+            fontSize,
+            resolveBreakStrategy(id),
+            allowTrailingMargin,
+            mathHeightForIndex = { mathHeightByIndex[it] ?: 0f },
+            wrapCursor = CodeBlockWrapCursor(wrapped),
+            slotMeasurer = slotMeasurer,
+            tableCells = documentCells,
+          )
+        } finally {
+          documentCells?.finishDocument()
+        }
       val totalHeightPx = stack.heightPx
       val maxContentWidthPx = stack.maxContentWidthPx
 

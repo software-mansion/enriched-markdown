@@ -849,7 +849,8 @@ class TableContainerView(
    * Cells with images, link pills or link icons are not kept: they change size as they load. A cell is
    * kept per column, as a value repeated across columns ("Yes", an empty cell) is laid out at each one's
    * width. Locked on itself while a table is measured with it. Two measures of one view at once share
-   * these: the second may drop cells the first had yet to use, which only renders them again.
+   * these: the second may drop cells the first had yet to use, which only renders them again. Cells no
+   * measure used are let go once none is running ([finishDocument]), not held until the next measure.
    */
   class MeasuredCells private constructor(
     private val key: Any,
@@ -857,11 +858,25 @@ class TableContainerView(
     private var previous = HashMap<MeasuredCellKey, MeasuredCell>()
     private var current = HashMap<MeasuredCellKey, MeasuredCell>()
 
+    // Document measures started and not yet finished.
+    private var running = 0
+
     // A document measure starts: the cells the last one used stay available to it, until it uses them.
     @Synchronized
     private fun startDocument() {
       previous = current
       current = HashMap()
+      running++
+    }
+
+    /**
+     * A document measure started by [forDocument] is done, finished or failed. Once no measure of the
+     * view is running, the cells none of them used are let go: a table removed or cut short does not
+     * keep its rendered cells while the view is not measured again.
+     */
+    @Synchronized
+    fun finishDocument() {
+      if (running > 0 && --running == 0) previous = HashMap()
     }
 
     @Synchronized
@@ -879,7 +894,7 @@ class TableContainerView(
       /**
        * The cells of view [id] for a document measure with [key] (what besides the markdown lays it out:
        * its style, font scale, density and direction). Another key starts over, with cells of its own: a
-       * measure still running with the old ones keeps them to itself.
+       * measure still running with the old ones keeps them to itself. Pair each with [finishDocument].
        */
       fun forDocument(
         cells: ConcurrentHashMap<Int, MeasuredCells>,
