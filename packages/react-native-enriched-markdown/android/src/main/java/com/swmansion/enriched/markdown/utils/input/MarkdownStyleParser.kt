@@ -15,6 +15,7 @@ object MarkdownStyleParser {
     val linkMap = map.getMap("link")
     val spoilerMap = map.getMap("spoiler")
     val listMap = map.getMap("list")
+    val blockquoteMap = map.getMap("blockquote")
 
     return InputFormatterStyle(
       boldColor = if (strongMap?.hasKey("color") == true) strongMap.getInt("color") else null,
@@ -28,6 +29,12 @@ object MarkdownStyleParser {
       headings = parseHeadings(map),
       listItemSpacing =
         if (listMap?.hasKey("itemSpacing") == true) listMap.getDouble("itemSpacing").toFloat() else 0f,
+      blockquoteBorderColor = if (blockquoteMap?.hasKey("borderColor") == true) blockquoteMap.getInt("borderColor") else 0,
+      blockquoteBorderWidth =
+        if (blockquoteMap?.hasKey("borderWidth") == true) blockquoteMap.getDouble("borderWidth").toFloat() else 0f,
+      blockquoteGapWidth =
+        if (blockquoteMap?.hasKey("gapWidth") == true) blockquoteMap.getDouble("gapWidth").toFloat() else 0f,
+      blockquoteColor = if (blockquoteMap?.hasKey("color") == true) blockquoteMap.getInt("color") else null,
     )
   }
 

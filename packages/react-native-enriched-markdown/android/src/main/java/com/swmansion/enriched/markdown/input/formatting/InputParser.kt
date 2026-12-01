@@ -93,7 +93,7 @@ object InputParser {
   private fun seedEmptyListAnchors(parsed: ParseResult): ParseResult {
     val seeds =
       parsed.blockRanges
-        .filter { it.type in BlockType.LIST_ITEMS && it.length == 0 }
+        .filter { it.type in BlockType.LINE_ANCHORED && it.length == 0 }
         .map { it.start }
     if (seeds.isEmpty()) return parsed
 
@@ -121,7 +121,7 @@ object InputParser {
     val blockRanges =
       parsed.blockRanges.map { block ->
         val start = shifted(block.start)
-        val isSeeded = block.type in BlockType.LIST_ITEMS && block.length == 0
+        val isSeeded = block.type in BlockType.LINE_ANCHORED && block.length == 0
         BlockRange(block.type, start, if (isSeeded) start + 1 else shifted(block.end), block.level, block.ordinal)
       }
     return ParseResult(text.toString(), formattingRanges, blockRanges)

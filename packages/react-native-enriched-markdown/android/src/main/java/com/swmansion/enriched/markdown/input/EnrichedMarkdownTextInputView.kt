@@ -276,7 +276,7 @@ class EnrichedMarkdownTextInputView(
     keyCode: Int,
     event: KeyEvent?,
   ): Boolean {
-    val listBlock = listBlockAtCursor() ?: return false
+    val listBlock = listBlockAtCursor() ?: return handleBlockquoteKey(keyCode)
     val depth = listBlock.level
     when (keyCode) {
       KeyEvent.KEYCODE_TAB -> {
@@ -687,7 +687,26 @@ class EnrichedMarkdownTextInputView(
 
   fun toggleOrderedList() = toggleListType(BlockType.ORDERED_LIST_ITEM)
 
-  fun toggleBlockquote() = toggleBlockType(BlockType.BLOCKQUOTE, 0)
+  fun toggleBlockquote() {
+    val editable = text ?: return
+    val selStart = selectionStart.coerceIn(0, editable.length)
+    val selEnd = selectionEnd.coerceIn(selStart, editable.length)
+    blockCoordinator.toggleBlock(editable, BlockType.BLOCKQUOTE, 0, selStart, selEnd)
+    syncEmptyListAnchor(restamp = false)
+    applyFormattingAndEmit()
+  }
+
+  fun blockquoteAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.BLOCKQUOTE
+
+  private fun handleBlockquoteKey(keyCode: Int): Boolean {
+    if (keyCode != KeyEvent.KEYCODE_DEL || selectionStart != selectionEnd || !blockquoteAtCursor()) return false
+    val editable = text ?: return false
+    val ls = blockCoordinator.lineStartOf(editable, selectionStart)
+    val content = editable.subSequence(ls, blockCoordinator.lineEndOf(editable, selectionStart)).toString()
+    if (selectionStart != ls && content != ZWSP.toString()) return false
+    toggleBlockquote()
+    return true
+  }
 
   private fun toggleListType(type: BlockType) {
     val editable = text ?: return
@@ -760,7 +779,7 @@ class EnrichedMarkdownTextInputView(
             val ls = blockCoordinator.lineStartOf(editable, i)
             val le = blockCoordinator.lineEndOf(editable, i)
             val onlyZwsp = le - ls == 1 && editable[ls] == ZWSP
-            val isEmptyListLine = onlyZwsp && blockCoordinator.listBlockAtLineStart(ls) != null
+            val isEmptyListLine = onlyZwsp && blockCoordinator.lineAnchoredBlockAtLineStart(ls) != null
             if (!isEmptyListLine) {
               runAsATransaction { editable.delete(i, i + 1) }
               formattingStore.adjustForEdit(i, 1, 0)
@@ -801,7 +820,7 @@ class EnrichedMarkdownTextInputView(
     lineStart: Int,
   ): Boolean {
     if (blockCoordinator.lineEndOf(editable, lineStart) != lineStart) return false
-    if (blockCoordinator.listBlockAtLineStart(lineStart) == null) return false
+    if (blockCoordinator.lineAnchoredBlockAtLineStart(lineStart) == null) return false
     runAsATransaction { editable.insert(lineStart, ZWSP.toString()) }
     formattingStore.adjustForEdit(lineStart, 0, 1)
     blockStore.adjustForEdit(lineStart, 0, 1)

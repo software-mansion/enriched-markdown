@@ -37,6 +37,9 @@ enum class BlockType {
      */
     val ANCHORED: Set<BlockType> = HEADINGS.toSet() + LIST_ITEMS + BLOCKQUOTE
 
+    /** Block types whose empty line holds a ZWSP anchor, so its marker or bar and indent show. */
+    val LINE_ANCHORED: Set<BlockType> = LIST_ITEMS + BLOCKQUOTE
+
     /**
      * Maps an H-level (1-6) to its [BlockType], or null when out of range. Used by
      * the parser to turn an AST heading node's `level` attribute into a block type.
