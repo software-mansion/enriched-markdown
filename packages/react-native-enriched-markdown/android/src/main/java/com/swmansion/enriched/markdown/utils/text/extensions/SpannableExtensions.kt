@@ -24,7 +24,7 @@ private val mathInlineSpanClass: Class<*>? by lazy {
   }
 }
 
-/** Whether this holds a MathInlineSpan, which caches its rendering per layout and is not safe off the main thread. */
+/** Whether this holds a MathInlineSpan, which keeps its renderer and drawing state unsynchronised and is not safe off the main thread. */
 fun Spanned.hasMathInlineSpans(): Boolean {
   val spanClass = mathInlineSpanClass ?: return false
   return getSpans(0, length, spanClass).isNotEmpty()
