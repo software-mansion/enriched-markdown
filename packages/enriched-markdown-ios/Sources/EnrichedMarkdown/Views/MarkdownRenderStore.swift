@@ -54,8 +54,9 @@ final class MarkdownRenderStore: ObservableObject {
     /// table attachment, carried over by the same rule.
     private var revealedSpoilers: Set<Int> = []
 
-    /// The caller's markdown behind `attributedText`. A render superseded
-    /// before it applied leaves this behind `baseMarkdown`.
+    /// The caller's markdown behind `attributedText`, while its table reveals
+    /// still count. A change of markdown clears it, so a detour such as
+    /// A → B → A whose renders never applied can't bring A's reveals back.
     private var shownBaseMarkdown: String?
 
     private let coordinator = AsyncRenderCoordinator()
@@ -75,6 +76,7 @@ final class MarkdownRenderStore: ObservableObject {
         let resolved = keepsReveals ? (currentMarkdown ?? markdown) : markdown
         if !keepsReveals {
             revealedSpoilers = []
+            shownBaseMarkdown = nil
         }
         baseMarkdown = markdown
         currentMarkdown = resolved

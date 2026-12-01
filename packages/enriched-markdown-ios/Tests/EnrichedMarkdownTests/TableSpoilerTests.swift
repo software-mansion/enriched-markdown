@@ -85,6 +85,45 @@ final class TableSpoilerTests: XCTestCase {
         XCTAssertEqual(concealedCount(in: try XCTUnwrap(tableAttachment(in: store.attributedText)), bodyCell), 1)
     }
 
+    func testStoreDropsTableRevealsAfterARoundTripThroughOtherMarkdown() throws {
+        let markdown = "| A |\n|---|\n| ||kept|| |"
+        let store = MarkdownRenderStore()
+        renderSynchronously(store, markdown: markdown, config: config)
+        XCTAssertTrue(try XCTUnwrap(tableAttachment(in: store.attributedText)).revealSpoiler(at: 0, in: bodyCell))
+
+        var restyled = config!
+        restyled.table.foregroundColor = .systemRed
+        let applied = expectation(description: "restyled render applied")
+        let cancellable = store.$source.dropFirst().sink { _ in applied.fulfill() }
+        store.schedule(MarkdownRenderInputs(markdown: markdown + "\n\nmore", config: config))
+        store.schedule(MarkdownRenderInputs(markdown: markdown, config: config))
+        store.schedule(MarkdownRenderInputs(markdown: markdown, config: restyled))
+        wait(for: [applied], timeout: 2)
+        cancellable.cancel()
+
+        XCTAssertEqual(concealedCount(in: try XCTUnwrap(tableAttachment(in: store.attributedText)), bodyCell), 1)
+    }
+
+    func testOverlaysCoverTheDrawnTextInRightToLeftCells() throws {
+        let header = "| A long header for width |\n"
+        let cases: [(String, MarkdownWritingDirection)] = [
+            (header + "|---|\n| שלום ||סוד|| עולם |", .firstStrong),
+            (header + "|:---|\n| שלום ||סוד|| עולם |", .firstStrong),
+            (header + "|---|\n| hello ||secret|| world |", .rightToLeft)
+        ]
+        for (markdown, direction) in cases {
+            let rendered = MarkdownRenderer.render(markdown, config: config, writingDirection: direction)
+            let grid = try laidOutGrid(for: try XCTUnwrap(tableAttachment(in: rendered)))
+            let overlay = try XCTUnwrap(overlays(in: grid).first)
+            let hidden = image(of: grid)
+            XCTAssertTrue(grid.revealSpoiler(at: CGPoint(x: overlay.frame.midX, y: overlay.frame.midY)))
+
+            let drawn = try XCTUnwrap(changedArea(from: hidden, to: image(of: grid)), markdown)
+            XCTAssertEqual(drawn.minX, overlay.frame.minX, accuracy: 2, markdown)
+            XCTAssertEqual(drawn.maxX, overlay.frame.maxX, accuracy: 2, markdown)
+        }
+    }
+
     func testTableSpoilersFollowTheHostsSpoilerHandler() throws {
         let (textView, table) = try hostedTable("| A |\n|---|\n| ||secret|| |")
         let overlay = try XCTUnwrap(overlays(in: try grid(of: table)).first)
@@ -181,6 +220,32 @@ final class TableSpoilerTests: XCTestCase {
 
     private func overlays(in grid: TableGridView) -> [SpoilerOverlayView] {
         grid.subviews.compactMap { $0 as? SpoilerOverlayView }
+    }
+
+    private func image(of grid: TableGridView) -> UIImage {
+        UIGraphicsImageRenderer(bounds: grid.bounds).image { context in
+            UIColor.white.setFill()
+            context.fill(grid.bounds)
+            grid.draw(grid.bounds)
+        }
+    }
+
+    /// Where the two images differ, in points.
+    private func changedArea(from before: UIImage, to after: UIImage) throws -> CGRect? {
+        let old = try rgbaRows(of: try XCTUnwrap(before.cgImage))
+        let new = try rgbaRows(of: try XCTUnwrap(after.cgImage))
+        var changed = CGRect.null
+        for row in old.indices {
+            for column in 0..<(old[row].count / 4) {
+                let oldPixel = pixel(in: old, column: column, row: row)
+                let newPixel = pixel(in: new, column: column, row: row)
+                guard zip(oldPixel, newPixel).contains(where: { abs(Int($0) - Int($1)) > 40 }) else { continue }
+                changed = changed.union(CGRect(x: column, y: row, width: 1, height: 1))
+            }
+        }
+        guard !changed.isNull else { return nil }
+        let scale = before.scale
+        return CGRect(x: changed.minX / scale, y: changed.minY / scale, width: changed.width / scale, height: changed.height / scale)
     }
 
     private func concealedCount(in table: TableAttachment, _ cell: TableCellIndex) -> Int {

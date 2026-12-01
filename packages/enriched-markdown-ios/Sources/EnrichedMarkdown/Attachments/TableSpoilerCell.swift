@@ -35,7 +35,7 @@ final class TableSpoilerCell: SpoilerOverlayLayout {
     func update(text: NSAttributedString, in textRect: CGRect, provider: any SpoilerOverlayProvider) {
         if text !== self.text {
             self.text = text
-            contentStorage.attributedString = text
+            contentStorage.attributedString = Self.alignedAsDrawn(text)
             overlays.textDidChange()
         }
         if container.size.width != textRect.width {
@@ -44,6 +44,18 @@ final class TableSpoilerCell: SpoilerOverlayLayout {
         self.textRect = textRect
         overlays.provider = provider
         overlays.update()
+    }
+
+    private static func alignedAsDrawn(_ text: NSAttributedString) -> NSAttributedString {
+        let aligned = NSMutableAttributedString(attributedString: text)
+        aligned.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: aligned.length)) { value, range, _ in
+            guard let style = value as? NSParagraphStyle, style.alignment == .natural,
+                  let left = style.mutableCopy() as? NSMutableParagraphStyle
+            else { return }
+            left.alignment = .left
+            aligned.addAttribute(.paragraphStyle, value: left, range: range)
+        }
+        return aligned
     }
 
     private static func color(_ top: UIColor, over bottom: UIColor) -> UIColor {
