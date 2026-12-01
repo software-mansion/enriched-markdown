@@ -163,10 +163,9 @@ struct TextPredicate {
   std::optional<HighlightPattern> pattern;
 };
 
-// False for a malformed or unsupported predicate; #is?, #set! and others are ignored.
+// False for a malformed or unsupported predicate; #is?, #is-not? and directives
+// like #set! are ignored.
 inline bool parsePredicates(const TSQuery *query, uint32_t pattern, std::vector<TextPredicate> &out) {
-  static const std::vector<std::string_view> unsupported = {"not-eq?",    "any-eq?",        "any-not-eq?", "not-match?",
-                                                            "any-match?", "any-not-match?", "not-any-of?"};
   uint32_t stepCount = 0;
   const TSQueryPredicateStep *steps = ts_query_predicates_for_pattern(query, pattern, &stepCount);
   auto stringValue = [&](const TSQueryPredicateStep &step) {
@@ -185,11 +184,11 @@ inline bool parsePredicates(const TSQuery *query, uint32_t pattern, std::vector<
     const std::string op = steps[begin].type == TSQueryPredicateStepTypeString ? stringValue(steps[begin]) : "";
     begin = end + 1;
 
-    if (std::find(unsupported.begin(), unsupported.end(), op) != unsupported.end()) {
-      return false;
+    if (op == "is?" || op == "is-not?" || (!op.empty() && op.back() == '!')) {
+      continue;
     }
     if (op != "eq?" && op != "match?" && op != "any-of?") {
-      continue;
+      return false;
     }
     if (argCount < 1 || args[0].type != TSQueryPredicateStepTypeCapture || (op != "any-of?" && argCount != 2)) {
       return false;

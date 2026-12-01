@@ -90,14 +90,21 @@ target_include_directories(enriched_markdown_input PRIVATE "${CPP_ROOT}/enrmrkd"
 set_source_files_properties(${INPUT_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic")
 set_target_properties(enriched_markdown_input PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 
-# Highlighting with a few real grammars; skipped without node or the grammars
+# Highlighting with every vendored grammar; skipped without node or the grammars
 # restored by `node vendor/vendor-grammars.mjs`.
 set(HIGHLIGHT_VENDOR "${CPP_ROOT}/highlight/vendor")
-set(HIGHLIGHT_LANGUAGES python javascript typescript bash)
 # yarn runs scripts through a temporary node shim, so never reuse a cached path.
 unset(NODE_EXECUTABLE CACHE)
 find_program(NODE_EXECUTABLE node)
 if(EXISTS "${HIGHLIGHT_VENDOR}/grammars/.stamp" AND NODE_EXECUTABLE)
+  file(GLOB HIGHLIGHT_GRAMMAR_DIRS LIST_DIRECTORIES true "${HIGHLIGHT_VENDOR}/grammars/*")
+  set(HIGHLIGHT_LANGUAGES "")
+  foreach(dir ${HIGHLIGHT_GRAMMAR_DIRS})
+    if(IS_DIRECTORY "${dir}")
+      get_filename_component(lang "${dir}" NAME)
+      list(APPEND HIGHLIGHT_LANGUAGES ${lang})
+    endif()
+  endforeach()
   set(HIGHLIGHT_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/highlight-registry")
   set(HIGHLIGHT_REGISTRY_INPUTS "${HIGHLIGHT_VENDOR}/grammars/.stamp" "${CPP_ROOT}/../../../vendor/gen-registry.mjs")
   foreach(lang ${HIGHLIGHT_LANGUAGES})
@@ -141,5 +148,5 @@ add_core_test(input enriched_markdown_input)
 target_compile_definitions(input_tests PRIVATE INPUT_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/input")
 if(TARGET enriched_markdown_highlight)
   add_core_test(highlight enriched_markdown_highlight)
-  target_compile_definitions(highlight_tests PRIVATE HIGHLIGHT_GRAMMARS_DIR="${HIGHLIGHT_VENDOR}/grammars")
+  target_compile_definitions(highlight_tests PRIVATE HIGHLIGHT_LANGUAGES="${HIGHLIGHT_LANGUAGE_LIST}")
 endif()

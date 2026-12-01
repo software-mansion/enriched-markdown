@@ -46,6 +46,7 @@ jobs:
               - 'vendor/vendor-grammars.mjs'
               - 'vendor/gen-registry.mjs'
               - 'vendor/grammar-versions.json'
+              - 'packages/react-native-enriched-markdown/package.json'
               - 'package.json'
               - '.github/**'
             react-native:

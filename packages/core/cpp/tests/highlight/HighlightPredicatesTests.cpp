@@ -1,8 +1,10 @@
 #include "doctest/doctest.h"
 
+#include "HighlightGrammars.hpp"
 #include "HighlightPredicates.hpp"
 
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -54,13 +56,39 @@ TEST_CASE("#match?, #eq? and #any-of? need every node of the capture to pass") {
   CHECK(captures(R"(((identifier) @id (#any-of? @id "foo" "baz")))", "foo = Bar") == List{"id=foo"});
   CHECK(captures(R"(((comment)+ @c (#match? @c "^# a")))", "# a\n# a\n").size() == 2);
   CHECK(captures(R"(((comment)+ @c (#match? @c "^# a")))", "# a\n# b\n").empty());
+  CHECK(captures(R"(((identifier) @id (#is-not? local) (#set! key "v")))", "foo") == List{"id=foo"});
 }
 
 TEST_CASE("a pattern with an unsupported predicate is disabled") {
-  for (const char *predicate : {R"((#match? @bad "^a{2}"))", R"((#not-match? @bad "^b"))", R"((#any-of? @bad @plain))",
-                                R"((#eq? @bad @bad))"}) {
+  for (const char *predicate : {R"((#match? @bad "^a{2}"))", R"((#not-match? @bad "^b"))", R"((#lua-match? @bad "^a"))",
+                                R"((#any-of? @bad @plain))", R"((#eq? @bad @bad))"}) {
     CAPTURE(predicate);
     const std::string query = std::string("(identifier) @plain\n((identifier) @bad ") + predicate + ")";
     CHECK(captures(query.c_str(), "aa") == List{"plain=aa"});
   }
+}
+
+TEST_CASE("every vendored highlights query compiles with supported predicates") {
+  std::stringstream languages(HIGHLIGHT_LANGUAGES);
+  size_t count = 0;
+  for (std::string id; std::getline(languages, id, ',');) {
+    CAPTURE(id);
+    const Markdown::GrammarEntry *grammar = Markdown::findGrammar(id.c_str());
+    REQUIRE(grammar != nullptr);
+    const std::string source = grammar->highlightsQuery;
+    uint32_t errorOffset = 0;
+    TSQueryError error = TSQueryErrorNone;
+    TSQuery *query =
+        ts_query_new(grammar->language(), source.c_str(), static_cast<uint32_t>(source.size()), &errorOffset, &error);
+    CAPTURE(source.substr(errorOffset, 80));
+    REQUIRE(query != nullptr);
+    for (uint32_t pattern = 0; pattern < ts_query_pattern_count(query); ++pattern) {
+      std::vector<Markdown::highlight::TextPredicate> predicates;
+      CAPTURE(source.substr(ts_query_start_byte_for_pattern(query, pattern), 120));
+      CHECK(Markdown::highlight::parsePredicates(query, pattern, predicates));
+    }
+    ts_query_delete(query);
+    ++count;
+  }
+  CHECK(count > 1);
 }
