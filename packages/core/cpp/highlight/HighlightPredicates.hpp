@@ -163,9 +163,17 @@ struct TextPredicate {
   std::optional<HighlightPattern> pattern;
 };
 
-// False for a malformed or unsupported predicate; #is?, #is-not? and directives
-// like #set! are ignored.
-inline bool parsePredicates(const TSQuery *query, uint32_t pattern, std::vector<TextPredicate> &out) {
+struct PatternPredicates {
+  std::vector<TextPredicate> text;
+  // #is-not? local: tree-sitter-highlight skips the pattern for local variables.
+  bool notLocal = false;
+  // #set! local.scope-inherits on a @local.scope pattern.
+  bool scopeInherits = true;
+};
+
+// False for a malformed or unsupported predicate. #is? and directives other
+// than #set! local.scope-inherits are ignored, like in tree-sitter-highlight.
+inline bool parsePredicates(const TSQuery *query, uint32_t pattern, PatternPredicates &out) {
   uint32_t stepCount = 0;
   const TSQueryPredicateStep *steps = ts_query_predicates_for_pattern(query, pattern, &stepCount);
   auto stringValue = [&](const TSQueryPredicateStep &step) {
@@ -185,6 +193,17 @@ inline bool parsePredicates(const TSQuery *query, uint32_t pattern, std::vector<
     begin = end + 1;
 
     if (op == "is?" || op == "is-not?" || (!op.empty() && op.back() == '!')) {
+      std::vector<std::string> strings;
+      for (uint32_t i = 0; i < argCount; ++i) {
+        if (args[i].type == TSQueryPredicateStepTypeString) {
+          strings.push_back(stringValue(args[i]));
+        }
+      }
+      if (op == "is-not?" && !strings.empty() && strings[0] == "local") {
+        out.notLocal = true;
+      } else if (op == "set!" && !strings.empty() && strings[0] == "local.scope-inherits") {
+        out.scopeInherits = strings.size() < 2 || strings[1] == "true";
+      }
       continue;
     }
     if (op != "eq?" && op != "match?" && op != "any-of?") {
@@ -207,16 +226,16 @@ inline bool parsePredicates(const TSQuery *query, uint32_t pattern, std::vector<
         return false;
       }
     }
-    out.push_back(std::move(p));
+    out.text.push_back(std::move(p));
   }
   return true;
 }
 
-inline std::vector<std::vector<TextPredicate>> parseQueryPredicates(TSQuery *query) {
-  std::vector<std::vector<TextPredicate>> predicates(ts_query_pattern_count(query));
+inline std::vector<PatternPredicates> parseQueryPredicates(TSQuery *query) {
+  std::vector<PatternPredicates> predicates(ts_query_pattern_count(query));
   for (uint32_t pattern = 0; pattern < predicates.size(); ++pattern) {
     if (!parsePredicates(query, pattern, predicates[pattern])) {
-      predicates[pattern].clear();
+      predicates[pattern] = {};
       ts_query_disable_pattern(query, pattern);
     }
   }

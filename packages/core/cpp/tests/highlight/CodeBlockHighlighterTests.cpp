@@ -54,3 +54,30 @@ TEST_CASE("the last matching pattern wins for a node") {
   CHECK(typeOf(python, "python", "Client") == HighlightTokenType::Type);
   CHECK(typeOf(python, "python", "MAX") == HighlightTokenType::Constant);
 }
+
+TEST_CASE("#is-not? local patterns skip local variables") {
+  const std::string ruby = "full = name.strip; puts full";
+  CHECK(typeOf(ruby, "ruby", "full", 1) == HighlightTokenType::Variable);
+  CHECK(typeOf(ruby, "ruby", "full", 2) == HighlightTokenType::Variable);
+  CHECK(typeOf(ruby, "ruby", "name") == HighlightTokenType::Function);
+
+  const std::string js = "function load(require) { return require(\"x\"); }";
+  CHECK(typeOf(js, "javascript", "require", 1) == HighlightTokenType::Variable);
+  CHECK(typeOf(js, "javascript", "require", 2) == HighlightTokenType::Variable);
+}
+
+TEST_CASE("TypeScript and TSX inherit the JavaScript locals") {
+  const std::string ts = "function f(require: string) { return require; }";
+  CHECK(typeOf(ts, "typescript", "require", 2) == HighlightTokenType::Variable);
+  CHECK(typeOf(ts, "tsx", "require", 2) == HighlightTokenType::Variable);
+}
+
+TEST_CASE("an unmapped capture name does not replace a mapped one") {
+  CHECK(typeOf("// note\nlet a = 1", "swift", "note") == HighlightTokenType::Comment);
+}
+
+TEST_CASE("a method scope does not see outer locals, a block does") {
+  const std::string ruby = "x = 1\ndef m\n  x\nend\n[1].each { x }";
+  CHECK(typeOf(ruby, "ruby", "x", 2) == HighlightTokenType::Function);
+  CHECK(typeOf(ruby, "ruby", "x", 3) == HighlightTokenType::Variable);
+}

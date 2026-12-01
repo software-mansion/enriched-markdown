@@ -31,8 +31,9 @@
 //   --vendor-dir <dir>  Override the default vendor output directory.
 //   --manifest <path>   Override the default grammar-versions.json path.
 //
-// Only parser.c, scanner.c (when present), tree_sitter/*.h, highlights.scm and
-// LICENSE are copied per grammar; nothing else from the grammar packages ships.
+// Only parser.c, scanner.c (when present), tree_sitter/*.h, highlights.scm,
+// locals.scm (when present) and LICENSE are copied per grammar; nothing else
+// from the grammar packages ships.
 // WASM is left out of the runtime by never defining TREE_SITTER_FEATURE_WASM at
 // build time, so the full lib/src tree (including wasm_store.c and its no-op
 // stubs) is vendored verbatim and only lib.c is compiled.
@@ -196,15 +197,16 @@ function packageRoot(pkgName) {
   }
 }
 
-// Resolves a grammar's highlights.scm from its package (null if it ships none).
-// A grammar with no highlights query cannot be compiled into the registry, so
-// callers skip it. Kept separate so main() can pre-filter without side effects.
-function grammarHighlights(spec, pkgRootOverride) {
+// Resolves a grammar's queries/<name> (highlights.scm, locals.scm) from its
+// package, or null if it ships none. A grammar with no highlights query cannot
+// be compiled into the registry, so callers skip it. Kept separate so main()
+// can pre-filter without side effects.
+function grammarQuery(spec, name, pkgRootOverride) {
   const pkgRoot = pkgRootOverride ?? packageRoot(spec.package);
   const base = spec.subPath ? path.join(pkgRoot, spec.subPath) : pkgRoot;
   return firstExisting([
-    path.join(base, 'queries/highlights.scm'),
-    path.join(pkgRoot, 'queries/highlights.scm'),
+    path.join(base, 'queries', name),
+    path.join(pkgRoot, 'queries', name),
   ]);
 }
 
@@ -253,7 +255,7 @@ function vendorGrammar(id, spec, pkgRootOverride) {
 
   // Resolve highlights before writing anything so a highlights-less grammar
   // never leaves a partial output dir (main() filters these out up front).
-  const highlights = grammarHighlights(spec, pkgRootOverride);
+  const highlights = grammarQuery(spec, 'highlights.scm', pkgRootOverride);
   if (!highlights) fail(`${id}: queries/highlights.scm not found under ${base} or ${pkgRoot}`);
 
   fs.rmSync(outDir, { recursive: true, force: true });
@@ -272,6 +274,8 @@ function vendorGrammar(id, spec, pkgRootOverride) {
   if (fs.existsSync(headerDir)) copyDir(headerDir, path.join(outDir, 'tree_sitter'));
 
   writeHighlights(highlights, path.join(outDir, 'highlights.scm'), spec);
+  const locals = grammarQuery(spec, 'locals.scm', pkgRootOverride);
+  if (locals) copyFile(locals, path.join(outDir, 'locals.scm'));
 
   const license = firstExisting([
     path.join(pkgRoot, 'LICENSE'),
@@ -338,6 +342,9 @@ function regenerateRegistries(manifest) {
   }
 }
 
+// Part of the stamps, so trees vendored before a query file was added refresh.
+const VENDORED_QUERIES = 'highlights+locals';
+
 function requireSpec(manifest, id) {
   const spec = manifest.grammars[id];
   if (!spec) fail(`unknown grammar '${id}' (not in grammar-versions.json)`);
@@ -355,7 +362,7 @@ function grammarStampKey(manifest, ids) {
     } catch {
       /* resolved lazily during copy; a miss just forces a rebuild */
     }
-    return `${id}|${spec.package}@${version}|scanner:${!!spec.scanner}|sub:${spec.subPath ?? ''}|shared:${(spec.sharedSrc ?? []).join('+')}`;
+    return `${id}|${spec.package}@${version}|queries:${VENDORED_QUERIES}|scanner:${!!spec.scanner}|sub:${spec.subPath ?? ''}|shared:${(spec.sharedSrc ?? []).join('+')}`;
   });
   return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
@@ -375,7 +382,7 @@ function vendorableIds(manifest, ids) {
   const out = [];
   for (const id of ids) {
     const spec = requireSpec(manifest, id);
-    if (grammarHighlights(spec)) {
+    if (grammarQuery(spec, 'highlights.scm')) {
       out.push(id);
     } else if (spec.default) {
       fail(`${id} is in the default set but its package ships no queries/highlights.scm`);
@@ -450,7 +457,7 @@ async function downloadNpmTarballs(grammars, ids) {
 function npmGrammarStampKey(manifest, ids) {
   const parts = ids.map((id) => {
     const spec = manifest.grammars[id];
-    return `${id}|${spec.package}@${spec.version}|scanner:${!!spec.scanner}|sub:${spec.subPath ?? ''}|shared:${(spec.sharedSrc ?? []).join('+')}`;
+    return `${id}|${spec.package}@${spec.version}|queries:${VENDORED_QUERIES}|scanner:${!!spec.scanner}|sub:${spec.subPath ?? ''}|shared:${(spec.sharedSrc ?? []).join('+')}`;
   });
   return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }

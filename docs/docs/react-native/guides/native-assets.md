@@ -184,7 +184,7 @@ fingerprint in each vendor directory makes repeated installs a no-op.
 | Asset | Source | Used by |
 |---|---|---|
 | tree-sitter runtime | GitHub release tarball | code highlighting (iOS + Android) |
-| grammar sources (`parser.c` / `scanner.c` / `highlights.scm`) | npm registry | code highlighting (iOS + Android) |
+| grammar sources (`parser.c` / `scanner.c` / `highlights.scm` / `locals.scm`) | npm registry | code highlighting (iOS + Android) |
 | RaTeX XCFramework + fonts | GitHub release | LaTeX math (iOS only) |
 
 Files land under `node_modules/react-native-enriched-markdown/` (`cpp/highlight/vendor/`

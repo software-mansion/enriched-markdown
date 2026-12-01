@@ -29,7 +29,7 @@ std::vector<std::string> captures(const char *querySource, const std::string &co
   TSQueryMatch match;
   uint32_t index = 0;
   while (ts_query_cursor_next_capture(cursor, &match, &index)) {
-    if (!Markdown::highlight::satisfiesPredicates(predicates[match.pattern_index], match, code)) {
+    if (!Markdown::highlight::satisfiesPredicates(predicates[match.pattern_index].text, match, code)) {
       ts_query_cursor_remove_match(cursor, match.id);
       continue;
     }
@@ -68,14 +68,30 @@ TEST_CASE("a pattern with an unsupported predicate is disabled") {
   }
 }
 
-TEST_CASE("every vendored highlights query compiles with supported predicates") {
+TEST_CASE("#is-not? local and #set! local.scope-inherits are read") {
+  uint32_t errorOffset = 0;
+  TSQueryError error = TSQueryErrorNone;
+  const char *source =
+      R"(((identifier) @a (#is-not? local)) ((block) @b (#set! local.scope-inherits false)) (identifier) @c)";
+  TSQuery *query =
+      ts_query_new(tree_sitter_python(), source, static_cast<uint32_t>(std::strlen(source)), &errorOffset, &error);
+  REQUIRE(query != nullptr);
+  const auto predicates = Markdown::highlight::parseQueryPredicates(query);
+  CHECK(predicates[0].notLocal);
+  CHECK_FALSE(predicates[1].scopeInherits);
+  CHECK_FALSE(predicates[2].notLocal);
+  CHECK(predicates[2].scopeInherits);
+  ts_query_delete(query);
+}
+
+TEST_CASE("every vendored locals and highlights query compiles with supported predicates") {
   std::stringstream languages(HIGHLIGHT_LANGUAGES);
   size_t count = 0;
   for (std::string id; std::getline(languages, id, ',');) {
     CAPTURE(id);
     const Markdown::GrammarEntry *grammar = Markdown::findGrammar(id.c_str());
     REQUIRE(grammar != nullptr);
-    const std::string source = grammar->highlightsQuery;
+    const std::string source = std::string(grammar->localsQuery) + grammar->highlightsQuery;
     uint32_t errorOffset = 0;
     TSQueryError error = TSQueryErrorNone;
     TSQuery *query =
@@ -83,7 +99,7 @@ TEST_CASE("every vendored highlights query compiles with supported predicates") 
     CAPTURE(source.substr(errorOffset, 80));
     REQUIRE(query != nullptr);
     for (uint32_t pattern = 0; pattern < ts_query_pattern_count(query); ++pattern) {
-      std::vector<Markdown::highlight::TextPredicate> predicates;
+      Markdown::highlight::PatternPredicates predicates;
       CAPTURE(source.substr(ts_query_start_byte_for_pattern(query, pattern), 120));
       CHECK(Markdown::highlight::parsePredicates(query, pattern, predicates));
     }
