@@ -20,6 +20,10 @@ export const inputStyleVar = {
   spoilerColor: '--enrm-spoiler-color',
   spoilerBackground: '--enrm-spoiler-bg',
   listItemSpacing: '--enrm-list-item-spacing',
+  blockquoteBorderColor: '--enrm-blockquote-border-color',
+  blockquoteBorderWidth: '--enrm-blockquote-border-width',
+  blockquoteGapWidth: '--enrm-blockquote-gap-width',
+  blockquoteColor: '--enrm-blockquote-color',
   headingFontSize: (level: HeadingLevelKey) => `--enrm-${level}-font-size`,
   headingLineHeight: (level: HeadingLevelKey) => `--enrm-${level}-line-height`,
   headingFontWeight: (level: HeadingLevelKey) => `--enrm-${level}-font-weight`,
@@ -83,6 +87,19 @@ export function inputStyleVariables(
   }
   if (style.list?.itemSpacing !== undefined) {
     out[inputStyleVar.listItemSpacing] = `${style.list.itemSpacing}px`;
+  }
+  if (style.blockquote?.borderColor !== undefined) {
+    out[inputStyleVar.blockquoteBorderColor] = style.blockquote.borderColor;
+  }
+  if (style.blockquote?.borderWidth !== undefined) {
+    out[inputStyleVar.blockquoteBorderWidth] =
+      `${style.blockquote.borderWidth}px`;
+  }
+  if (style.blockquote?.gapWidth !== undefined) {
+    out[inputStyleVar.blockquoteGapWidth] = `${style.blockquote.gapWidth}px`;
+  }
+  if (style.blockquote?.color !== undefined) {
+    out[inputStyleVar.blockquoteColor] = style.blockquote.color;
   }
   for (const level of HEADING_BLOCK_TYPES) {
     headingVariables(level, style[level], out);

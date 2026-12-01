@@ -497,6 +497,74 @@ describe('InputHost', () => {
     });
   });
 
+  describe('quotes', () => {
+    it('toggles a quote and reports it', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+
+      host.toggleBlockquote();
+      expect(lastState(states).blockquote).toEqual({ isActive: true });
+      expect(host.getMarkdown()).toBe('> a');
+
+      host.toggleBlockquote();
+      expect(lastState(states).blockquote).toEqual({ isActive: false });
+      expect(host.getMarkdown()).toBe('a');
+    });
+
+    it('continues a quote onto the new line', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleBlockquote();
+      sendInput(root, 'insertParagraph');
+      typeText(root, 'b');
+
+      expect(host.value).toBe('a\nb');
+      expect(lastState(states).blockquote.isActive).toBe(true);
+      expect(host.getMarkdown()).toBe('> a\n> b');
+    });
+
+    it('ends the quote on Enter on an empty quote line', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleBlockquote();
+      sendInput(root, 'insertParagraph');
+
+      sendInput(root, 'insertParagraph');
+
+      expect(host.value).toBe('a\n');
+      expect(lastState(states).blockquote.isActive).toBe(false);
+    });
+
+    it('ends the quote on Backspace at the line start, then merges', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleBlockquote();
+      sendInput(root, 'insertParagraph');
+      typeText(root, 'b');
+      caretAt(root, 2);
+
+      sendInput(root, 'deleteContentBackward');
+      expect(host.value).toBe('a\nb');
+      expect(lastState(states).blockquote.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('> a\n\nb');
+
+      caretAt(root, 2);
+      sendInput(root, 'deleteContentBackward');
+      expect(host.value).toBe('ab');
+    });
+
+    it('takes the line of a list item', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleUnorderedList();
+
+      host.toggleBlockquote();
+
+      expect(lastState(states).unorderedList.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('> a');
+    });
+  });
+
   describe('inline style commands', () => {
     it('styles the characters typed after a caret toggle', () => {
       const { root, host } = mount();
