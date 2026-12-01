@@ -11,6 +11,7 @@ import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleConfi
 import com.swmansion.enriched.markdown.utils.text.extensions.replaceMathSpansWithPlaceholders
 import io.ratex.DisplayItem
 import io.ratex.DisplayList
+import io.ratex.PathCommand
 import io.ratex.RaTeXColor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +35,9 @@ class MathParseSharingTest {
   private lateinit var realParser: (String, Boolean, Int) -> DisplayList
   private var itemsPerList = 0
 
+  // Stretchy arrows each list holds: RaTeX returns one as a path of about 330 commands.
+  private var arrowsPerList = 0
+
   @Before
   fun countParses() {
     MathDisplayLists.clearForTesting()
@@ -41,7 +45,10 @@ class MathParseSharingTest {
     MathDisplayLists.parser = { latex, displayMode, color ->
       parses += Triple(latex, displayMode, color)
       if (latex.startsWith("\\invalid")) throw IllegalArgumentException("Undefined control sequence")
-      val items = List(itemsPerList) { DisplayItem.Rect(0.0, 0.0, 0.0, 0.0, RaTeXColor(0f, 0f, 0f, 1f)) }
+      val black = RaTeXColor(0f, 0f, 0f, 1f)
+      val items =
+        List(itemsPerList) { DisplayItem.Rect(0.0, 0.0, 0.0, 0.0, black) } +
+          List(arrowsPerList) { DisplayItem.Path(0.0, 0.0, List(ARROW_COMMANDS) { PathCommand.LineTo(0.0, 0.0) }, true, black) }
       DisplayList(width = 2.0, height = 0.75, depth = 0.25, items = items)
     }
   }
@@ -170,5 +177,27 @@ class MathParseSharingTest {
     repeat(2) { MathDisplayLists.get("huge", displayMode = false, color = 0) }
     MathDisplayLists.get("small", displayMode = false, color = 0)
     assertEquals(listOf("small", "huge", "huge"), parses.map { it.first })
+  }
+
+  @Test
+  fun aFormulaWithSeveralStretchyArrowsIsKept() {
+    // Four arrows hold 1,308 path commands: counted one by one, more than a quarter of the cache.
+    itemsPerList = 10
+    arrowsPerList = 4
+    repeat(2) { MathDisplayLists.get("arrows", displayMode = true, color = 0) }
+    assertEquals(1, parses.size)
+  }
+
+  @Test
+  fun formulasWithAnArrowEachStayCachedTogether() {
+    // A chat about vectors: 30 formulas with an arrow each, opened again, is not parsed again.
+    itemsPerList = 10
+    arrowsPerList = 1
+    repeat(2) { (1..30).forEach { MathDisplayLists.get("v$it", displayMode = false, color = 0) } }
+    assertEquals(30, parses.size)
+  }
+
+  private companion object {
+    const val ARROW_COMMANDS = 327
   }
 }
