@@ -62,6 +62,26 @@
     "😀 **😀** end",
     "日本 *x* 🇵🇱 [l](http://u)",
     "a\u00a0**b**\u00a0c",
-    "- \\# not a heading\n1. x. y"
+    "- \\# not a heading\n1. x. y",
+    "> quote",
+    "> quote\n> more",
+    ">",
+    ">\n> a",
+    "> a\n>",
+    "> a\n>\n> b",
+    "> a\n\nb",
+    "> a\n\n\nb",
+    ">\n\nb",
+    "a\n> b",
+    "> a\n\n> b",
+    "# h\n> a\n# h",
+    "- a\n> b\n- c",
+    "1. a\n> b\n1. c",
+    "> a\n- \n- b",
+    "> **bold** and [docs](https://x.dev)",
+    "> \\# not a heading",
+    "> \\> not nested",
+    "> 1\\. x",
+    ">     code"
   ]
 }

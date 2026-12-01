@@ -26,7 +26,7 @@ inline size_t lineEndOf(std::u16string_view text, const std::vector<size_t> &lin
 // with the same url), empty ranges dropped.
 std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRange> ranges);
 // One block per line, sorted. A multi-line block is copied onto each line; on
-// a conflict a list item beats a heading, which beats a paragraph.
+// a conflict a list item beats a heading, which beats a quote, then a paragraph.
 std::vector<BlockRange> normalizeBlockRanges(std::u16string_view text, const std::vector<BlockRange> &blocks);
 
 // Walks md4c's AST into `result`, leaving list metadata to

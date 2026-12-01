@@ -23,6 +23,10 @@
     ["  \n  a","  a"],
     ["[docs]\n\n[docs]:\n  https://x.dev","[docs](https://x.dev)"],
     ["[docs](\n\thttps://x.dev)","[docs](https://x.dev)"],
-    ["1) x\n2) y","1. x\n2. y"]
+    ["1) x\n2) y","1. x\n2. y"],
+    ["> a\nb","> a\n> b"],
+    [">a","> a"],
+    [">\nb",">\n\nb"],
+    ["> a\n>\nb","> a\n>\n\nb"]
   ]
 }

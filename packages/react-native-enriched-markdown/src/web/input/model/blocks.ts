@@ -11,7 +11,8 @@ export type BlockType =
   | 'h5'
   | 'h6'
   | 'unordered-list-item'
-  | 'ordered-list-item';
+  | 'ordered-list-item'
+  | 'blockquote';
 
 export const HEADING_BLOCK_TYPES = [
   'h1',
@@ -32,6 +33,7 @@ export const LIST_ITEM_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
 export const ANCHORED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
   ...HEADING_BLOCK_TYPES,
   ...LIST_ITEM_BLOCK_TYPES,
+  'blockquote',
 ]);
 
 export function isListItem(block: BlockRange | null): block is BlockRange {

@@ -29,6 +29,7 @@ const BLOCK_TYPES: readonly BlockType[] = [
   'h6',
   'unordered-list-item',
   'ordered-list-item',
+  'blockquote',
 ];
 
 const FORMATTING_INTS = 5;
