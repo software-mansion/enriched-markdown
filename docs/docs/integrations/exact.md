@@ -50,7 +50,7 @@ Give the view a tag name, and list the platforms that implement it in `app.json`
 }
 ```
 
-`EnrichedMarkdownLaTeX` and `math` add LaTeX support, and you can leave them out. See [iOS products](/ios/basics/installation#products) and [Android artifacts](/android/basics/installation#artifacts) for the full list.
+`EnrichedMarkdownLaTeX` and `math` add LaTeX support, and you can leave them out. If you do, also remove the lines that use them from the modules below: `import EnrichedMarkdownLaTeX` and `.markdownLaTeX()` on iOS, and the `LatexMathPlugin` import and `plugins = listOf(LatexMathPlugin)` on Android. See [iOS products](/ios/basics/installation#products) and [Android artifacts](/android/basics/installation#artifacts) for the full list.
 
 Exact locks and verifies every dependency. After you change these lists, run `bun exact.mjs lock` in your app's folder. For Android, also write the Gradle lock and verification files (`gradle.lockfile` and `gradle-verification.xml`), as [Maven libraries](https://github.com/expo/exact/blob/main/host/android/README.md#maven-libraries-one-locked-verified-gradle-graph-llp-1133008-d8-item-5) in Exact's Android guide describes, and keep them with your app's source.
 
