@@ -54,6 +54,7 @@ export const EnrichedMarkdownText = ({
   admonitionTitles,
   md4cFlags = {},
   linkRecognition,
+  linkPillContent,
   onLinkPress,
   onLinkLongPress,
   onImagePress,
@@ -223,6 +224,7 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
+      linkPillContent,
       admonitionTitles: resolvedAdmonitionTitles,
     }),
     [
@@ -231,6 +233,7 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
+      linkPillContent,
       resolvedAdmonitionTitles,
     ]
   );

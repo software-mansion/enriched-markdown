@@ -123,7 +123,7 @@ export interface LinkStyle {
 }
 
 export type LinkVariantStyle = LinkStyle & {
-  /** Native atomic presentation. True uses defaults; an object enables overrides. */
+  /** Atomic pill presentation. True uses defaults; an object enables overrides. */
   pill?: boolean | LinkPillStyle;
   /**
    * An icon drawn before the link's own text, which stays ordinary link text and

@@ -27,7 +27,9 @@ import {
   ORDERED_MARKER_NUMBER_STYLE,
   ORDERED_MARKER_SIZER_STYLE,
   TASK_CHECKBOX_INERT_STYLE,
+  toHeadingLevel,
 } from '../styles';
+import { pillLineHeightIn, withPillLineHeight } from '../linkPills';
 
 const NESTED_LIST_TYPES: Set<NodeType> = new Set([
   'UnorderedList',
@@ -192,13 +194,30 @@ function isNestedList(child: ASTNode): boolean {
   return NESTED_LIST_TYPES.has(child.type);
 }
 
-function markerTop(
+/** Half of how far the pills in `node` raise its lines past `lineHeight`. */
+function halfPillRaise(
   style: RendererProps['style'],
-  first: ASTNode | undefined
+  node: ASTNode,
+  lineHeight: number
 ): number {
-  if (first?.type === 'CodeBlock') return leadingCodeBlockMarkerTop(style);
+  return Math.max(0, pillLineHeightIn(style, node) - lineHeight) / 2;
+}
+
+function markerTop(style: RendererProps['style'], item: ASTNode): number {
+  const first = item.children?.[0];
+  // A pill raises the item's lines (and so the marker's), and a heading's.
+  const itemRaise = halfPillRaise(style, item, style.list.lineHeight);
+  if (first?.type === 'CodeBlock') {
+    return leadingCodeBlockMarkerTop(style) - itemRaise;
+  }
   if (first?.type === 'Heading') {
-    return leadingHeadingMarkerTop(style, first.attributes?.level ?? '1');
+    const level = first.attributes?.level ?? '1';
+    const headingRaise = halfPillRaise(
+      style,
+      first,
+      style[toHeadingLevel(level)].lineHeight
+    );
+    return leadingHeadingMarkerTop(style, level) + headingRaise - itemRaise;
   }
   return 0;
 }
@@ -258,7 +277,7 @@ function ListItemRenderer({
         list={list}
         style={style}
         index={index ?? 0}
-        top={markerTop(style, inlineNode.children?.[0])}
+        top={markerTop(style, inlineNode)}
       />
     ) : null;
   const nestedOffset = !(marker && list)
@@ -268,11 +287,11 @@ function ListItemRenderer({
       : Math.max(0, style.list.marginLeft - list.baseColumn - listGap(style));
   return (
     <li
-      style={listItemStyle(
+      style={withPillLineHeight(
+        listItemStyle(style, isTask, (index ?? 0) === 0, list?.column ?? 0),
         style,
-        isTask,
-        (index ?? 0) === 0,
-        list?.column ?? 0
+        inlineNode,
+        style.list.lineHeight
       )}
     >
       {marker}

@@ -75,7 +75,7 @@ Each key is a regex tested against the link URL. First match wins. Unspecified `
 
 ## Native link pills
 
-Readonly `EnrichedMarkdownText` can present links as pills on iOS and Android: a rounded box with an optional icon and label that wraps as one unit. It works everywhere links render, including GFM table cells. This does not change the text-input mention API.
+Readonly `EnrichedMarkdownText` can present links as pills on iOS, Android and web: a rounded box with an optional icon and label that wraps as one unit. It works everywhere links render, including GFM table cells. This does not change the text-input mention API.
 
 Pills have two parts:
 
@@ -167,7 +167,7 @@ Icons are drawn at the label's font size.
 
 Local files show on the first layout. Remote icons load in the background through the same pipeline as Markdown images, using `imageRequestHeaders`, and the pill keeps room for them while they load. A source that fails to load gives that room back, so the pill shrinks to its label, and is retried after 30 seconds.
 
-Pill presentation is native only. Web and macOS render ordinary links and ignore `pill` and `linkPillContent`.
+On web, a pill is an inline-flex `<a>` with the same label, icon, colors, geometry and line height. Copy follows the browser: plain text gets the visible label, and a rich-text paste keeps the link to the original URL. macOS renders ordinary links and ignores `pill` and `linkPillContent`.
 
 ### Inline icons: `linkVariants[pattern].inlineIcon`
 
