@@ -21,7 +21,7 @@ import { normalizeMarkdownStyle } from '../normalizeMarkdownStyle';
 import {
   isLinkPillContentEqual,
   normalizeLinkPillContent,
-} from '../linkVariantUtils';
+} from '../linkPillContent';
 import {
   dispatchLinkContextMenuItem,
   isLinkContextMenuItemsEqual,

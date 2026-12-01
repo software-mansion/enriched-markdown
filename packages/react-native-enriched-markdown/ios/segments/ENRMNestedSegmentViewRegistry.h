@@ -1,5 +1,6 @@
 #pragma once
 #import "ENRMCodeBlockContainerView.h"
+#import "ENRMSpoilerOverlayView.h"
 #import "EditMenuUtils.h"
 #import "ParagraphStyleUtils.h"
 #import "SegmentViewRegistry.h"
@@ -17,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) NSLineBreakStrategy lineBreakStrategy;
 @property (nonatomic, assign, readonly) BOOL childrenInsideBlockquote;
 @property (nonatomic, readonly) CGFloat preparedContentWidth;
+@property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;
 @property (nonatomic, strong) ENRMDynamicBlockProps *dynamicProps;
 @property (nonatomic, strong, nullable) ENRMAccessibilityLabels *accessibilityLabels;
 @property (nonatomic, copy, nullable) void (^onLinkPress)(NSString *url);

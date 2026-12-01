@@ -60,11 +60,66 @@ The same install-time caveats apply as on native - notably that pnpm skips the
 package's `postinstall` unless you allow it. See
 [Installation](/react-native/basics/installation#install-the-package).
 
+React Native is **not** required on web. The package's web build is plain
+React and DOM, so it installs into any React project (Vite, webpack, Next.js,
+Remix, ...) as well as into an Expo or React Native app that also targets web.
+The `react-native` peer dependency is optional; a web-only project needs only
+`react` and the `react-dom` it already renders with.
+
+On a web-only install, the package's `postinstall` sees no `react-native` and
+skips downloading its native assets (tree-sitter grammars and RaTeX). It looks
+for `react-native` in the project you install from and, in a monorepo, in every
+workspace member, and downloads whenever it is unsure. If your iOS or Android
+build ever lacks code highlighting or math after a web-first install, run the
+download once with `--force`, from the folder you install in:
+
+```bash
+INIT_CWD="$PWD" node node_modules/react-native-enriched-markdown/postinstall.mjs --force
+```
+
+See [Web-only installs](/react-native/guides/native-assets#web-only-installs)
+for how the check works and what `--force` does and doesn't override.
+
 ### Set up a web target
 
-The renderer is plain React. Your bundler only has to resolve the library's web
-entry (`index.web.js`) instead of its native one, which means preferring `.web`
-extensions. Follow the path that matches your project.
+The package's `exports` map picks the build for you: Metro builds for iOS,
+Android and macOS get the native build through the `react-native` condition,
+and everything else - Metro for web (it asserts the `browser` condition, which
+is listed first), other bundlers and Node - gets the web build. Follow the path
+that matches your project.
+
+:::note Custom Metro conditions
+If you set `resolver.unstable_conditionNames` in your Metro config, include
+`react-native`. Without `react-native` or `browser`, as in
+`['require', 'import']`, iOS and Android bundles get the web build, with no
+build error. If the list includes `browser`, Metro still picks the native build
+on iOS, Android and macOS, whatever the order.
+:::
+
+:::note TypeScript
+TypeScript picks the web types with `moduleResolution` set to `"bundler"` (the
+default in Vite and Next.js projects), `"node16"` or `"nodenext"`. The legacy
+`"node"` resolution ignores the `exports` map and reads the native types, which
+need `react-native` installed.
+:::
+
+#### Plain React (Vite, webpack, Next.js, ...)
+
+No bundler configuration is needed. Import the components and render them:
+
+```tsx
+import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
+```
+
+There is no `__DEV__` define, `react-native` alias or `.web` extension rule to
+add, and the WebAssembly parser is inlined in the JavaScript. Vite and webpack 5
+are tested this way. For LaTeX math, see [Math (KaTeX)](#math-katex) -
+strict-ESM bundlers need one line.
+
+The components use React hooks and the browser DOM, and render nothing on the
+server. In a framework with Server Components, such as the Next.js App Router,
+render them from a Client Component (a module starting with `'use client'`), and
+call `registerKaTeX` there too.
 
 #### Expo
 
@@ -76,95 +131,19 @@ npx expo install react-dom react-native-web @expo/metro-runtime
 npx expo start --web
 ```
 
-Metro resolves platform-specific files automatically, so
-`react-native-enriched-markdown` picks up its web build with no extra
+Metro resolves the web build through the `browser` condition with no extra
 configuration.
 
-#### Bare React Native and other bundlers
+[Exact](https://github.com/expo/exact) is a different Expo product, not
+React Native. To use the web build there, see
+[Using Enriched Markdown in Exact](/integrations/exact).
 
-Without Expo you need the web runtime packages and a handful of bundler rules.
-First install the peers the web build relies on:
+#### Bare React Native with react-native-web
 
-```bash
-npm install react-dom react-native-web
-```
-
-Then configure webpack. All five pieces below are required - the docs site you
-are reading uses exactly this set, and each one fails in a different way if it
-is missing:
-
-```js
-// webpack.config.js
-const webpack = require('webpack');
-
-module.exports = {
-  // ...
-  plugins: [
-    // 1. React Native code references the __DEV__ global that Metro injects
-    //    and webpack does not.
-    new webpack.DefinePlugin({
-      __DEV__: JSON.stringify(process.env.NODE_ENV !== 'production'),
-    }),
-  ],
-  resolve: {
-    // 2. Prefer .web files, and keep webpack's own defaults.
-    extensions: [
-      '.web.tsx',
-      '.web.ts',
-      '.web.js',
-      '.tsx',
-      '.ts',
-      '.js',
-      '.mjs',
-      '.json',
-      '.wasm',
-    ],
-    alias: { 'react-native$': 'react-native-web' },
-  },
-  module: {
-    rules: [
-      {
-        // 3. The parser does a dynamic `import('./wasm/md4c')` with no file
-        //    extension, inside a strict-ESM build.
-        test: /\.m?js$/,
-        resolve: { fullySpecified: false },
-      },
-      {
-        // 4. The emscripten glue is UMD/CommonJS shipped inside the ESM build.
-        test: /md4c\.js$/,
-        type: 'javascript/auto',
-      },
-      {
-        // 5. The KaTeX loader uses `require('katex')` inside strict ESM.
-        test: /lib[/\\]module[/\\]web[/\\]katex\.js$/,
-        type: 'javascript/auto',
-      },
-    ],
-  },
-};
-```
-
-:::caution
-Rules 4 and 5 fail **silently**. Without rule 4, webpack parses the emscripten
-glue as ESM, drops its `module.exports` factory, and Markdown parsing quietly
-degrades to rendering the raw source text. Without rule 5, the `require('katex')`
-is left untransformed, the resulting throw is swallowed, and math renders as raw
-`$...$` even with `katex` installed - with no error anywhere. Neither produces a
-build failure, so check a document with math and a document with a heading
-before assuming the setup is complete.
-:::
-
-Metro web works with no extra configuration - it resolves platform extensions
-and injects `__DEV__` itself. **Vite, Rollup and esbuild are not verified**:
-`.web` resolution alone is not enough, because they hit the same strict-ESM and
-`__DEV__` problems and need equivalent handling of their own.
-
-:::note
-The `react-native$` alias is a **bundler shim**. The web entry reaches into
-`react-native` for two shared style helpers (`Platform` and `processColor` in
-`styleUtils`), so the specifier has to resolve to something in a browser build.
-Nothing from it reaches the rendered output.
-:::
+Your bundler needs the usual react-native-web setup for your own app code (for
+example webpack's `alias: { 'react-native$': 'react-native-web' }`). This
+library needs nothing on top of it: its web build does not import
+`react-native`.
 
 ### Parser (WASM)
 
@@ -175,12 +154,8 @@ first render. There is nothing to configure.
 
 LaTeX math (`md4cFlags.latexMath`, on by default) renders with
 [KaTeX](https://katex.org/) in **MathML output mode**, which browsers render
-natively. KaTeX is an **optional** peer dependency. When `latexMath` is on - the
-default - the renderer resolves `katex` on first mount, whether or not the
-document actually contains math, and it does so with a static `require`, not a
-dynamic import: if the package is installed, your bundler puts it in the
-renderer's chunk. Set `md4cFlags={{ latexMath: false }}` if you want it left out
-entirely. Install it to enable web math:
+natively. KaTeX is an **optional** peer dependency. Install it to enable web
+math:
 
 <Tabs groupId="package-managers">
   <TabItem value="npm" label="npm">
@@ -205,6 +180,30 @@ pnpm add katex
 
   </TabItem>
 </Tabs>
+
+Then hand it to the library once - ideally in your app's
+entry file:
+
+```tsx
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+import { registerKaTeX } from 'react-native-enriched-markdown';
+
+registerKaTeX(katex);
+```
+
+Components already on screen re-render with it, so registering late (for
+example after loading KaTeX lazily) also works.
+
+Call `registerKaTeX` with every web bundler except Metro. The library can only
+look up an optional package with `require`, which bundlers handle unevenly: in
+our tests webpack 5 and Vite 7's production build show the raw source, while
+Vite 7's dev server and Vite 8 happen to find `katex` - so an app can render
+math in development and lose it in production. Under Metro (Expo web) an
+installed `katex` is found reliably, so the call is optional there. It is a
+no-op on iOS and Android, which render math with RaTeX, so shared code can call
+it unconditionally. In development, the library warns once when it meets math
+with no KaTeX available.
 
 If `katex` is not installed, the library skips math rendering and falls back to
 the raw `$...$` / `$$...$$` source text - everything else keeps working. Setting

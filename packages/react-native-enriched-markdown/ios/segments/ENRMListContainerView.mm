@@ -339,6 +339,25 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
       [pending addObjectsFromArray:view.subviews];
   }
 }
+- (void)setSpoilerOverlay:(ENRMSpoilerOverlay)spoilerOverlay
+{
+  if (_spoilerOverlay == spoilerOverlay)
+    return;
+  _spoilerOverlay = spoilerOverlay;
+  NSMutableArray<RCTUIView *> *pending = [self.subviews mutableCopy];
+  while (pending.count) {
+    RCTUIView *view = pending.lastObject;
+    [pending removeLastObject];
+    if ([view conformsToProtocol:@protocol(ENRMNestedSegmentHost)])
+      ((id<ENRMNestedSegmentHost>)view).spoilerOverlay = spoilerOverlay;
+    else if ([view isKindOfClass:[EnrichedMarkdownInternalText class]])
+      ((EnrichedMarkdownInternalText *)view).spoilerOverlay = spoilerOverlay;
+    else if ([view isKindOfClass:[TableContainerView class]])
+      ((TableContainerView *)view).spoilerOverlay = spoilerOverlay;
+    else
+      [pending addObjectsFromArray:view.subviews];
+  }
+}
 - (void)applyListSegment:(ENRMListSegment *)segment
 {
   _listSegment = segment;

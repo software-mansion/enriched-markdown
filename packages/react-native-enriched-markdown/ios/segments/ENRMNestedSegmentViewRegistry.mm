@@ -22,6 +22,7 @@ void ENRMConfigureNestedHost(id<ENRMNestedSegmentHost> child, id<ENRMNestedSegme
   child.lineBreakStrategy = parent.lineBreakStrategy;
   child.dynamicProps = parent.dynamicProps;
   child.accessibilityLabels = parent.accessibilityLabels;
+  child.spoilerOverlay = parent.spoilerOverlay;
   child.onLinkPress = parent.onLinkPress;
   child.onLinkLongPress = parent.onLinkLongPress;
   child.onImagePress = parent.onImagePress;
@@ -51,6 +52,7 @@ ENRMSegmentViewRegistry *ENRMCreateNestedSegmentRegistry(id<ENRMNestedSegmentHos
                       view.lastElementMarginBottom = segment.textResult.lastElementMarginBottom;
                       view.accessibilityInfo = segment.textResult.accessibilityInfo;
                       view.accessibilityLabels = strongSelf.accessibilityLabels;
+                      view.spoilerOverlay = strongSelf.spoilerOverlay;
                       [view prepareForWidth:strongSelf.preparedContentWidth];
                       [view applyAttributedText:segment.textResult.attributedText context:segment.textResult.context];
                       if (strongSelf) {
@@ -78,6 +80,7 @@ ENRMSegmentViewRegistry *ENRMCreateNestedSegmentRegistry(id<ENRMNestedSegmentHos
                                                       strongSelf.resolvedLayoutDirection);
                               view.dynamicProps = strongSelf.dynamicProps;
                               view.accessibilityLabels = strongSelf.accessibilityLabels;
+                              view.spoilerOverlay = strongSelf.spoilerOverlay;
                               view.onLinkPress = ^(NSString *url) {
                                 id<ENRMNestedSegmentHost> s = weakSelf;
                                 if (s.onLinkPress && url)

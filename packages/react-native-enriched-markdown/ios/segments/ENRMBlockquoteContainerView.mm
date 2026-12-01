@@ -9,7 +9,9 @@
 #import "ENRMListContainerView.h"
 #import "ENRMNestedSegmentViewRegistry.h"
 #import "ENRMSegmentHeightMeasurer.h"
+#import "ENRMSpoilerTapUtils.h"
 #import "ENRMTableIOSGridView.h"
+#import "ENRMTextHitTest.h"
 #import "ENRMTextInteractionUtils.h"
 #import "ENRMTextRenderer.h"
 #import "EnrichedMarkdownInternalText.h"
@@ -305,6 +307,23 @@ static BOOL ENRMBlockquoteIsRTL(MarkdownASTNode *node, ENRMWritingDirectionMode 
   }
 }
 
+- (void)setSpoilerOverlay:(ENRMSpoilerOverlay)spoilerOverlay
+{
+  if (_spoilerOverlay == spoilerOverlay) {
+    return;
+  }
+  _spoilerOverlay = spoilerOverlay;
+  for (RCTUIView *child in self.subviews) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+      ((EnrichedMarkdownInternalText *)child).spoilerOverlay = spoilerOverlay;
+    } else if ([child isKindOfClass:[TableContainerView class]]) {
+      ((TableContainerView *)child).spoilerOverlay = spoilerOverlay;
+    } else if ([child conformsToProtocol:@protocol(ENRMNestedSegmentHost)]) {
+      ((id<ENRMNestedSegmentHost>)child).spoilerOverlay = spoilerOverlay;
+    }
+  }
+}
+
 // Child registry for this quote's own content. It reuses static creators for
 // every kind and, for a nested Blockquote, creates another
 // ENRMBlockquoteContainerView (the recursion). Streaming is static: no
@@ -338,6 +357,16 @@ static BOOL ENRMBlockquoteIsRTL(MarkdownASTNode *node, ENRMWritingDirectionMode 
   ENRMPlatformTextView *textView = (ENRMPlatformTextView *)recognizer.view;
   // Read before the link check below clears the selection.
   BOOL hadSelection = textView.selectedRange.length > 0;
+
+  for (RCTUIView *child in self.subviews) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]] &&
+        ((EnrichedMarkdownInternalText *)child).textView == textView) {
+      if (handleSpoilerTap(textView, recognizer, ((EnrichedMarkdownInternalText *)child).spoilerManager))
+        return;
+      break;
+    }
+  }
+
   __weak ENRMBlockquoteContainerView *weakSelf = self;
   if (ENRMHandleTapOnTextView(textView, recognizer, ^(NSString *url) {
         ENRMBlockquoteContainerView *strongSelf = weakSelf;
@@ -363,6 +392,45 @@ static BOOL ENRMBlockquoteIsRTL(MarkdownASTNode *node, ENRMWritingDirectionMode 
       self.onTextPress(index, text);
     }
   }
+}
+
+static BOOL ENRMQuoteTextHandlesTapAtPoint(ENRMPlatformTextView *textView, CGPoint point, BOOL includeImages,
+                                           BOOL includeTextPress)
+{
+  if (includeTextPress && textView.selectedRange.length == 0 && textPressIndexAtPoint(textView, point) != NSNotFound)
+    return YES;
+  NSUInteger index = ENRMCharacterIndexAtPoint(textView, point);
+  if (index == NSNotFound)
+    return NO;
+  NSDictionary *attrs = [ENRMGetAttributedText(textView) attributesAtIndex:index effectiveRange:NULL];
+  return attrs[SpoilerAttributeName] != nil || attrs[@"linkURL"] != nil || (includeImages && attrs[@"imageURL"] != nil);
+}
+
+- (BOOL)handlesTapAtPoint:(CGPoint)point includeImages:(BOOL)includeImages includeTextPress:(BOOL)includeTextPress
+{
+  for (RCTUIView *child in ENRMDescendantSegmentViews(self.segmentViews)) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+      ENRMPlatformTextView *textView = ((EnrichedMarkdownInternalText *)child).textView;
+      CGPoint textPoint = [self convertPoint:point toView:textView];
+#if !TARGET_OS_OSX
+      BOOL inside = [textView pointInside:textPoint withEvent:nil];
+#else
+      BOOL inside = CGRectContainsPoint(textView.bounds, textPoint);
+#endif
+      if (inside)
+        return ENRMQuoteTextHandlesTapAtPoint(textView, textPoint, includeImages, includeTextPress);
+    } else if ([child isKindOfClass:[TableContainerView class]]) {
+      CGPoint tablePoint = [self convertPoint:point toView:child];
+#if !TARGET_OS_OSX
+      if ([child pointInside:tablePoint withEvent:nil])
+        return [(TableContainerView *)child hasPressableItemAtPoint:tablePoint includeImages:includeImages];
+#else
+      if (CGRectContainsPoint(child.bounds, tablePoint))
+        return YES;
+#endif
+    }
+  }
+  return NO;
 }
 
 - (CGFloat)measureHeight:(CGFloat)maxWidth

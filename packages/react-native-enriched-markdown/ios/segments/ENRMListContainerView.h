@@ -23,6 +23,7 @@ NS_ASSUME_NONNULL_BEGIN
                  slotMeasurer:(nullable ENRMBlockSlotMeasurer *)slotMeasurer
                        origin:(CGPoint)origin;
 @property (nonatomic, readonly) BOOL rootList;
+@property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;
 @property (nonatomic, assign) ENRMWritingDirectionMode writingDirectionMode;
 @property (nonatomic, assign) NSWritingDirection resolvedLayoutDirection;
 @property (nonatomic, assign) NSWritingDirection outerDirection;
