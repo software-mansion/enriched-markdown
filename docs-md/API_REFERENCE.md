@@ -943,15 +943,16 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item. Only fires on a plain paragraph, and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote. Only fires on a plain paragraph, and only for text that was typed.
 
-`true` enables all three families; a config object enables a subset, where an omitted key is off:
+`true` enables all four families; a config object enables a subset, where an omitted key is off:
 
 ```ts
 type MarkdownShortcutsConfig = {
   heading?: boolean;
   unorderedList?: boolean;
   orderedList?: boolean;
+  blockquote?: boolean;
 };
 ```
 
@@ -1015,6 +1016,9 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `spoiler.backgroundColor` — background color for spoiler text.
 - `h1`–`h6` — per-level heading styling, each accepting `fontSize`, `fontWeight`, and `color`. Defaults match the read-only renderer (sizes `30/24/20/18/16/14`, bold).
 - `list.itemSpacing` — vertical spacing (points) added above each list item (bullet and numbered alike) so items read as separate rows; defaults to `0`. iOS applies it via `paragraphSpacingBefore`; Android via a `LineHeightSpan`.
+- `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines; default to `#D1D5DB` and `3`.
+- `blockquote.gapWidth` — space between the bar and the text; defaults to `16`.
+- `blockquote.color` — text color in quotes; defaults to `#4B5563`. Text that has its own color, like a link, keeps it.
 
 ### `mentionIndicators`
 
@@ -1106,6 +1110,7 @@ interface StyleState {
   // read `depth` only when `isActive` is true.
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
+  blockquote: { isActive: boolean };
 }
 ```
 
@@ -1451,6 +1456,10 @@ Turns the cursor's paragraph(s) into bullet list items, or back into regular par
 ### `toggleOrderedList()`
 
 Turns the cursor's paragraph(s) into numbered list items, or back into regular paragraphs if they already are. Numbering derives from an item's position among its adjacent same-depth siblings. Toggling one list type on a line carrying the other replaces it, keeping the item's nesting depth.
+
+### `toggleBlockquote()`
+
+Turns the cursor's paragraph(s) into quote lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading or list item on those lines. Quotes are one level deep.
 
 ### `indentList()`
 

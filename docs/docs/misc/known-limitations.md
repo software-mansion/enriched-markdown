@@ -76,8 +76,10 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
 ### The editor
 
 - **Block elements are limited.** [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input)
-  supports headings and lists; anything else - code blocks, blockquotes, tables -
-  needs the read-only renderer.
+  supports headings, lists and one-level quotes; anything else - code blocks,
+  tables - needs the read-only renderer. Nested quotes load as one level, an
+  alert (`> [!NOTE]`) loads as a plain quote, and a heading or list inside a
+  quote loses the quote.
 - **The input is uncontrolled by design.** The value lives in the native
   component rather than in React state - read it through `onChangeMarkdown` or
   `getMarkdown()`, and write it with `setValue()`. There is no `value` prop to

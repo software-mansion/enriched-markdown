@@ -592,7 +592,7 @@ Android uses a slightly smaller default `fontScale` (`0.65`) compared to iOS (`0
 
 ## Editor styles (`EnrichedMarkdownTextInput`) {#editor-styles}
 
-The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings and list item spacing, so only those elements are styleable - there is no `paragraph`, `code`, `blockquote`, `table`, and so on. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
+The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing and quotes, so only those elements are styleable - there is no `paragraph`, `code`, `table`, and so on. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
 
 The base text appearance (font size, family, color) comes from the input's [`style`](/react-native/api-reference/enriched-markdown-text-input#style) prop, not from `markdownStyle`.
 
@@ -608,4 +608,8 @@ The base text appearance (font size, family, color) comes from the input's [`sty
 | `spoiler.backgroundColor` | `string`                             | `#E5E7EB`          | Spoiler background color                                                                                                                         |
 | `h1`-`h6`                 | `{ fontSize?, fontWeight?, color? }` | Match the renderer | Per-level heading styling. Defaults match the renderer (sizes `30/24/20/18/16/14`, bold); omitted levels or fields fall back to those defaults   |
 | `list.itemSpacing`        | `number`                             | `0`                | Vertical spacing (points) added above each list item (bullet and numbered alike) so items read as separate rows                                  |
+| `blockquote.borderColor`  | `string`                             | `#D1D5DB`          | Color of the bar at the start of quote lines                                                                                                     |
+| `blockquote.borderWidth`  | `number`                             | `3`                | Width (points) of the bar                                                                                                                        |
+| `blockquote.gapWidth`     | `number`                             | `16`               | Space (points) between the bar and the text                                                                                                      |
+| `blockquote.color`        | `string`                             | `#4B5563`          | Text color in quotes; text that has its own color, like a link, keeps it                                                                         |
 
