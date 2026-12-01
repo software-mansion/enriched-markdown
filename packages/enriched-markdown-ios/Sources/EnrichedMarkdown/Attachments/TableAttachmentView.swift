@@ -46,11 +46,7 @@ final class TableAttachmentView: UIView, UIScrollViewDelegate, UIContextMenuInte
 
     init(attachment: TableAttachment) {
         self.attachment = attachment
-        self.gridView = TableGridView(
-            model: attachment.model,
-            layout: attachment.layout,
-            style: attachment.style
-        )
+        self.gridView = TableGridView(attachment: attachment)
         super.init(frame: .zero)
 
         scrollView.showsVerticalScrollIndicator = false
@@ -112,6 +108,15 @@ final class TableAttachmentView: UIView, UIScrollViewDelegate, UIContextMenuInte
                 scrollView.contentOffset = CGPoint(x: restored, y: 0)
             }
         }
+
+        gridView.updateSpoilerOverlays(
+            provider: enclosingMarkdownTextView()?.spoilerOverlayProvider ?? ParticleSpoilerOverlayProvider()
+        )
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setNeedsLayout()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -119,11 +124,22 @@ final class TableAttachmentView: UIView, UIScrollViewDelegate, UIContextMenuInte
         attachment.preservedContentOffset = scrollView.contentOffset
     }
 
-    // MARK: - Link taps
+    // MARK: - Spoiler and link taps
 
     @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
-        guard let url = gridView.linkURL(at: recognizer.location(in: gridView)) else { return }
+        handleTap(atGridPoint: recognizer.location(in: gridView))
+    }
+
+    func handleTap(atGridPoint point: CGPoint) {
+        if spoilerTapsEnabled, gridView.revealSpoiler(at: point) { return }
+        guard let url = gridView.linkURL(at: point) else { return }
         openLink(url)
+    }
+
+    /// A host text view with no spoiler handler keeps its spoilers inert, the table's included.
+    private var spoilerTapsEnabled: Bool {
+        guard let host = enclosingMarkdownTextView() else { return true }
+        return host.onSpoilerTap != nil
     }
 
     /// Routes a tapped cell link through the host text view's handler,
@@ -165,15 +181,25 @@ final class TableAttachmentView: UIView, UIScrollViewDelegate, UIContextMenuInte
 /// Draws the whole grid in one pass; cell rects overlap by one border width
 /// so adjacent strokes coincide.
 final class TableGridView: UIView {
+    private let attachment: TableAttachment
     private let model: TableModel
     private let layout: TableAttachmentLayout
     private let style: TableAttachmentStyle
     private var linkLayouts: [Int: InlineBackgroundDrawer.Layout] = [:]
+    private var spoilerCells: [TableCellIndex: TableSpoilerCell] = [:]
+    private lazy var spoilerSlots = makeSpoilerSlots()
 
-    init(model: TableModel, layout: TableAttachmentLayout, style: TableAttachmentStyle) {
-        self.model = model
-        self.layout = layout
-        self.style = style
+    private struct SpoilerSlot {
+        let index: TableCellIndex
+        let textRect: CGRect
+        let rowBackground: UIColor
+    }
+
+    init(attachment: TableAttachment) {
+        self.attachment = attachment
+        self.model = attachment.model
+        self.layout = attachment.layout
+        self.style = attachment.style
         super.init(frame: .zero)
         isOpaque = false
     }
@@ -212,16 +238,17 @@ final class TableGridView: UIView {
                 context.setLineWidth(style.borderWidth)
                 context.stroke(cellRect)
 
-                if column < row.count {
+                let index = TableCellIndex(row: rowIndex, column: column)
+                if let text = attachment.text(of: index), let drawnText = attachment.drawnText(of: index) {
                     let textRect = textRect(column: column, xOffset: xOffset, yOffset: yOffset, rowHeight: rowHeight)
                     let key = rowIndex * model.columnCount + column
-                    let links = linkLayouts[key] ?? InlineBackgroundDrawer.layout(of: row[column].attributedText, width: textRect.width)
+                    let links = linkLayouts[key] ?? InlineBackgroundDrawer.layout(of: text, width: textRect.width)
                     linkLayouts[key] = links
                     context.saveGState()
                     context.translateBy(x: textRect.minX, y: textRect.minY)
                     InlineBackgroundDrawer.paint(links, in: context)
                     context.restoreGState()
-                    row[column].drawnText.draw(
+                    drawnText.draw(
                         with: textRect,
                         options: [.usesLineFragmentOrigin, .usesFontLeading],
                         context: nil
@@ -231,6 +258,33 @@ final class TableGridView: UIView {
             }
             yOffset += rowHeight
         }
+    }
+
+    func updateSpoilerOverlays(provider: any SpoilerOverlayProvider) {
+        for slot in spoilerSlots {
+            guard let text = attachment.text(of: slot.index) else { continue }
+            let cell = spoilerCells[slot.index] ?? TableSpoilerCell(
+                host: self,
+                style: style.spoiler,
+                rowBackground: slot.rowBackground
+            )
+            spoilerCells[slot.index] = cell
+            cell.update(text: text, in: slot.textRect, provider: provider)
+        }
+    }
+
+    func revealSpoiler(at point: CGPoint) -> Bool {
+        for slot in spoilerSlots {
+            guard let cell = spoilerCells[slot.index], let range = cell.overlays.concealedRange(at: point) else { continue }
+            cell.overlays.reveal(range: range, at: point)
+            if attachment.revealSpoiler(at: range.location, in: slot.index), let text = attachment.text(of: slot.index) {
+                cell.update(text: text, in: slot.textRect, provider: cell.overlays.provider)
+                linkLayouts[slot.index.row * model.columnCount + slot.index.column] = nil
+                setNeedsDisplay()
+            }
+            return true
+        }
+        return false
     }
 
     /// Resolves a tap on the grid to a `.link` attribute in the tapped
@@ -265,16 +319,18 @@ final class TableGridView: UIView {
 
     private func cell(at point: CGPoint) -> (text: NSAttributedString, textRect: CGRect)? {
         var yOffset: CGFloat = 0
-        for (rowIndex, row) in model.rows.enumerated() {
+        for rowIndex in model.rows.indices {
             let rowHeight = layout.rowHeights[rowIndex]
             if point.y >= yOffset, point.y < yOffset + rowHeight {
                 var xOffset: CGFloat = 0
                 for column in 0..<model.columnCount {
                     let columnWidth = layout.columnWidths[column]
                     if point.x >= xOffset, point.x < xOffset + columnWidth {
-                        guard column < row.count else { return nil }
+                        guard let text = attachment.text(of: TableCellIndex(row: rowIndex, column: column)) else {
+                            return nil
+                        }
                         return (
-                            row[column].attributedText,
+                            text,
                             textRect(column: column, xOffset: xOffset, yOffset: yOffset, rowHeight: rowHeight)
                         )
                     }
@@ -299,6 +355,33 @@ final class TableGridView: UIView {
             width: layout.columnWidths[column] - style.cellPaddingHorizontal * 2,
             height: rowHeight - style.cellPaddingVertical * 2
         )
+    }
+
+    private func makeSpoilerSlots() -> [SpoilerSlot] {
+        var slots: [SpoilerSlot] = []
+        var yOffset: CGFloat = 0
+        var bodyRowIndex = 0
+        for (rowIndex, row) in model.rows.enumerated() {
+            let rowHeight = layout.rowHeights[rowIndex]
+            let isHeaderRow = row.first?.isHeader ?? false
+            let background = rowBackground(isHeader: isHeaderRow, bodyRowIndex: bodyRowIndex)
+            if !isHeaderRow {
+                bodyRowIndex += 1
+            }
+            var xOffset: CGFloat = 0
+            for (column, cell) in row.enumerated() {
+                if !SpoilerInteraction.spoilerRanges(in: cell.attributedText).isEmpty {
+                    slots.append(SpoilerSlot(
+                        index: TableCellIndex(row: rowIndex, column: column),
+                        textRect: textRect(column: column, xOffset: xOffset, yOffset: yOffset, rowHeight: rowHeight),
+                        rowBackground: background
+                    ))
+                }
+                xOffset += layout.columnWidths[column]
+            }
+            yOffset += rowHeight
+        }
+        return slots
     }
 
     private func rowBackground(isHeader: Bool, bodyRowIndex: Int) -> UIColor {

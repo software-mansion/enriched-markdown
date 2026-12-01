@@ -47,7 +47,7 @@ final class TableRenderer: NodeRenderer {
                     let rendered = renderCell(cellNode, isHeader: isHeader, style: style)
                     cells.append(TableCellModel(
                         attributedText: rendered,
-                        drawnText: Self.strippingLinks(rendered),
+                        drawnText: TableCellModel.strippingLinks(rendered),
                         plainText: rendered.string,
                         markdownText: MarkdownExtractor.inlineMarkdown(for: rendered),
                         isHeader: isHeader
@@ -83,14 +83,9 @@ final class TableRenderer: NodeRenderer {
         applyParagraphStyle(align: cellNode.attribute("align"), style: style, to: cellOutput)
         InlineBackground.reserveLineHeight(in: cellOutput)
         BaselineShiftRenderer.applyShifts(to: cellOutput, context: cellContext, config: config)
+        SpoilerConcealment.conceal(cellOutput, in: NSRange(location: 0, length: cellOutput.length))
         factory.applyWritingDirection(to: cellOutput)
         return cellOutput
-    }
-
-    private static func strippingLinks(_ text: NSAttributedString) -> NSAttributedString {
-        let drawn = NSMutableAttributedString(attributedString: text)
-        drawn.removeAttribute(.link, range: NSRange(location: 0, length: drawn.length))
-        return drawn
     }
 
     private func cellFont(isHeader: Bool, style: TableAttachmentStyle) -> UIFont {
