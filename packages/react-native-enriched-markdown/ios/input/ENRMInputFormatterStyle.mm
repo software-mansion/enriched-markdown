@@ -60,6 +60,10 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
   copy.spoilerColor = _spoilerColor;
   copy.spoilerBackgroundColor = _spoilerBackgroundColor;
   copy.listItemSpacing = _listItemSpacing;
+  copy.blockquoteBorderColor = _blockquoteBorderColor;
+  copy.blockquoteBorderWidth = _blockquoteBorderWidth;
+  copy.blockquoteGapWidth = _blockquoteGapWidth;
+  copy.blockquoteColor = _blockquoteColor;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];
     [copy setHeadingFontWeight:_headingFontWeights[level] forLevel:level];

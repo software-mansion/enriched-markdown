@@ -22,6 +22,7 @@ typedef struct {
   BOOL unorderedList;
   BOOL orderedList;
   NSInteger listDepth;
+  BOOL blockquote;
 } ENRMInputStyleSnapshot;
 
 @protocol ENRMInputStyleStateDataSource <NSObject>
@@ -31,6 +32,7 @@ typedef struct {
 - (BOOL)isStyleActive:(ENRMInputStyleType)type inRange:(NSRange)range;
 - (NSInteger)headingLevelForCursorParagraph;
 - (nullable ENRMBlockRange *)listBlockForCursorParagraph;
+- (BOOL)cursorParagraphIsBlockquote;
 - (nullable ENRMFormattingRange *)linkForSelection:(NSRange)selection;
 
 @end

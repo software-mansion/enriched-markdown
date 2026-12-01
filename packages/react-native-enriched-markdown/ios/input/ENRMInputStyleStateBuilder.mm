@@ -30,6 +30,7 @@
   snapshot.unorderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeUnorderedListItem;
   snapshot.orderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeOrderedListItem;
   snapshot.listDepth = listBlock != nil ? listBlock.level : 0;
+  snapshot.blockquote = [dataSource cursorParagraphIsBlockquote];
 
   return snapshot;
 }
@@ -61,6 +62,7 @@
   snapshot.unorderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeUnorderedListItem;
   snapshot.orderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeOrderedListItem;
   snapshot.listDepth = listBlock != nil ? listBlock.level : 0;
+  snapshot.blockquote = [dataSource cursorParagraphIsBlockquote];
 
   return snapshot;
 }

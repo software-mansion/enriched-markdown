@@ -43,6 +43,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// from the `markdownStyle.list.itemSpacing` prop; defaults to 0 (items pack tightly).
 @property (nonatomic, assign) CGFloat listItemSpacing;
 
+/// Quote: the bar at the line start, the gap before the text, and the text
+/// color (nil = inherit baseTextColor). Configured from `markdownStyle.blockquote`.
+@property (nonatomic, strong, nullable) RCTUIColor *blockquoteBorderColor;
+@property (nonatomic, assign) CGFloat blockquoteBorderWidth;
+@property (nonatomic, assign) CGFloat blockquoteGapWidth;
+@property (nonatomic, strong, nullable) RCTUIColor *blockquoteColor;
+
 /// Per-level heading config, indexed by level 1-6. A nil/0 entry means the level
 /// uses a built-in default derived from the base font. Configured from the
 /// `markdownStyle.h1..h6` props.

@@ -110,8 +110,10 @@
 
   NSMutableDictionary *attrs = [_textView.typingAttributes mutableCopy];
   attrs[NSFontAttributeName] = font;
+  BOOL inQuote = [_dataSource cursorParagraphIsBlockquote];
   RCTUIColor *headingColor = headingLevel >= 1 ? [_formatterStyle headingColorForLevel:headingLevel] : nil;
-  attrs[NSForegroundColorAttributeName] = headingColor ?: _formatterStyle.baseTextColor;
+  RCTUIColor *quoteColor = inQuote ? _formatterStyle.blockquoteColor : nil;
+  attrs[NSForegroundColorAttributeName] = headingColor ?: quoteColor ?: _formatterStyle.baseTextColor;
 
   ENRMBlockRange *typingListBlock = [_dataSource listBlockForCursorParagraph];
   if (typingListBlock != nil) {
@@ -120,6 +122,13 @@
     paragraph.firstLineHeadIndent = indent;
     paragraph.headIndent = indent;
     paragraph.paragraphSpacingBefore = _formatterStyle.listItemSpacing;
+    ENRMApplyLineHeightToParagraphStyle(paragraph, _formatterStyle.baseLineHeight);
+    attrs[NSParagraphStyleAttributeName] = paragraph;
+  } else if (inQuote) {
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    CGFloat indent = _formatterStyle.blockquoteBorderWidth + _formatterStyle.blockquoteGapWidth;
+    paragraph.firstLineHeadIndent = indent;
+    paragraph.headIndent = indent;
     ENRMApplyLineHeightToParagraphStyle(paragraph, _formatterStyle.baseLineHeight);
     attrs[NSParagraphStyleAttributeName] = paragraph;
   } else {

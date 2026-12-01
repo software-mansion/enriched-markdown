@@ -1,5 +1,6 @@
 #import "ENRMInputFormatter.h"
 #import "ENRMBlockHandler.h"
+#import "ENRMBlockquoteBlockHandler.h"
 #import "ENRMBoldStyleHandler.h"
 #import "ENRMHeadingBlockHandler.h"
 #import "ENRMInputBlockType.h"
@@ -90,6 +91,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     }
     blockMap[@(ENRMInputBlockTypeUnorderedListItem)] = [[ENRMUnorderedListBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeOrderedListItem)] = [[ENRMOrderedListBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeBlockquote)] = [[ENRMBlockquoteBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;
@@ -281,14 +283,15 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   for (ENRMBlockRange *blockRange in blockRanges) {
     NSUInteger location = blockRange.range.location;
     BOOL isHeadingAnchor = blockRange.range.length == 0 && ENRMHeadingLevelForBlockType(blockRange.type) > 0;
-    // An empty list item on a line of its own, away from the end: stamped on the
-    // line terminator like a heading anchor, so its marker and indent show
-    // wherever the caret is. An empty item on the last line has no terminator;
-    // updateEmptyBulletMarker draws that one while the caret is on it.
-    BOOL isListAnchor = blockRange.range.length == 0 && ENRMBlockTypeIsListItem(blockRange.type) &&
+    // An empty list item or quote line on a line of its own, away from the end:
+    // stamped on the line terminator like a heading anchor, so its marker or bar
+    // and indent show wherever the caret is. An empty last line has no
+    // terminator; updateEmptyBulletMarker draws that one.
+    BOOL isLineAnchor = blockRange.range.length == 0 &&
+                        (ENRMBlockTypeIsListItem(blockRange.type) || blockRange.type == ENRMInputBlockTypeBlockquote) &&
                         location < textLength && [string characterAtIndex:location] == '\n' &&
                         (location == 0 || [string characterAtIndex:location - 1] == '\n');
-    BOOL isAnchor = isHeadingAnchor || isListAnchor;
+    BOOL isAnchor = isHeadingAnchor || isLineAnchor;
 
     if (!isAnchor && (blockRange.range.length == 0 || NSMaxRange(blockRange.range) > textLength)) {
       continue;
@@ -351,6 +354,9 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
       [textStorage addAttributes:attributes range:applyRange];
       if (paragraphStyle.minimumLineHeight > 0) {
         applyBaselineOffset(textStorage, applyRange);
+      }
+      if ([handler respondsToSelector:@selector(applyToTextStorage:range:style:)]) {
+        [handler applyToTextStorage:textStorage range:applyRange style:style];
       }
     }
   }

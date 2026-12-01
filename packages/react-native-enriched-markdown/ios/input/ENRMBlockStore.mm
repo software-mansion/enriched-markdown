@@ -87,8 +87,10 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
 
     // A zero-length anchor occupies a point, so the half-open overlap test
     // never matches it; drop one whose anchor lies within the removal bounds.
+    // The end of a non-empty range is the next line's start.
     if (existing.range.length == 0) {
-      if (existingStart >= removeStart && existingStart <= removeEnd) {
+      BOOL inside = existingStart >= removeStart && existingStart < removeEnd;
+      if (inside || (removeStart == removeEnd && existingStart == removeStart)) {
         [indexesToRemove addIndex:idx];
       }
       continue;
