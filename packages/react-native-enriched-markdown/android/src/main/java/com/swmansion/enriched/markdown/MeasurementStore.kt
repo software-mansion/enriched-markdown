@@ -12,6 +12,7 @@ import android.text.TextPaint
 import android.text.TextUtils.TruncateAt
 import android.util.Log
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.modules.i18nmanager.I18nUtil
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.yoga.YogaMeasureMode
 import com.facebook.yoga.YogaMeasureOutput
@@ -257,6 +258,9 @@ object MeasurementStore {
   // Each view's last markdown: Yoga measures twice per update with the same props.
   private val measuredMarkdown = ConcurrentHashMap<Int, MeasuredMarkdown>()
 
+  // Each view's table cells as its measures rendered and measured them (TableContainerView.MeasuredCells).
+  private val tableCells = ConcurrentHashMap<Int, TableContainerView.MeasuredCells>()
+
   private fun measureInput(
     id: Int?,
     props: ReadableMap?,
@@ -450,6 +454,7 @@ object MeasurementStore {
 
   fun release(id: Int) {
     data.remove(id)
+    tableCells.remove(id)
     laidOutSizes.remove(id)
     laidOutLines.remove(id)
     streamMeasures.remove(id)
@@ -1182,6 +1187,22 @@ object MeasurementStore {
           mathHeightForIndex = { mathHeightByIndex[it] ?: 0f },
           wrapCursor = CodeBlockWrapCursor(wrapped),
           slotMeasurer = slotMeasurer,
+          tableCells =
+            id?.let {
+              // Everything besides the markdown a cell is rendered with: links in a right-to-left layout drop
+              // their icons (LinkRenderer), and I18nUtil can force the direction.
+              val layoutKey =
+                listOf(
+                  config.key,
+                  allowFontScaling,
+                  fontScale,
+                  maxFontSizeMultiplier,
+                  density,
+                  context.resources.isLayoutRTL(),
+                  I18nUtil.instance.isRTL(context),
+                )
+              TableContainerView.MeasuredCells.forDocument(tableCells, it, layoutKey)
+            },
         )
       val totalHeightPx = stack.heightPx
       val maxContentWidthPx = stack.maxContentWidthPx

@@ -46,10 +46,12 @@ import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
 import com.swmansion.enriched.markdown.utils.text.conversion.HTMLGenerator
 import com.swmansion.enriched.markdown.utils.text.extensions.replaceMathSpansWithPlaceholders
+import com.swmansion.enriched.markdown.utils.text.span.hasWidthAwareSpans
 import com.swmansion.enriched.markdown.utils.text.span.prepareWidthAwareSpans
 import com.swmansion.enriched.markdown.utils.text.view.LinkLongPressMovementMethod
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
 import com.swmansion.enriched.markdown.views.ContextMenuPopup
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -143,7 +145,7 @@ class TableContainerView(
   // The last apply's cell keys, by row: which old row each new row continues (see [previousRowIndices]).
   private var rowKeys: List<List<CellKey>> = emptyList()
 
-  private data class CellKey(
+  internal data class CellKey(
     val signature: Long,
     val isHeader: Boolean,
   )
@@ -839,6 +841,69 @@ class TableContainerView(
       }
     }
 
+  /**
+   * One view's table cells as its last document measure rendered and measured them, kept by content and
+   * column: a table measured again, as when its document is appended to without `streaming` or measured
+   * at another width, renders and measures only the cells it has not seen, rather than every cell each
+   * time. A measure keeps the cells it used and drops the rest, so what stays is one document's cells.
+   * Cells with images, link pills or link icons are not kept: they change size as they load. A cell is
+   * kept per column, as a value repeated across columns ("Yes", an empty cell) is laid out at each one's
+   * width. Locked on itself while a table is measured with it. Two measures of one view at once share
+   * these: the second may drop cells the first had yet to use, which only renders them again.
+   */
+  class MeasuredCells private constructor(
+    private val key: Any,
+  ) {
+    private var previous = HashMap<MeasuredCellKey, MeasuredCell>()
+    private var current = HashMap<MeasuredCellKey, MeasuredCell>()
+
+    // A document measure starts: the cells the last one used stay available to it, until it uses them.
+    @Synchronized
+    private fun startDocument() {
+      previous = current
+      current = HashMap()
+    }
+
+    @Synchronized
+    internal fun take(key: MeasuredCellKey): MeasuredCell? = current[key] ?: previous.remove(key)?.also { current[key] = it }
+
+    @Synchronized
+    internal fun put(
+      key: MeasuredCellKey,
+      cell: MeasuredCell,
+    ) {
+      current[key] = cell
+    }
+
+    companion object {
+      /**
+       * The cells of view [id] for a document measure with [key] (what besides the markdown lays it out:
+       * its style, font scale, density and direction). Another key starts over, with cells of its own: a
+       * measure still running with the old ones keeps them to itself.
+       */
+      fun forDocument(
+        cells: ConcurrentHashMap<Int, MeasuredCells>,
+        id: Int,
+        key: Any,
+      ): MeasuredCells {
+        // EmojiCompat finishing its load changes how the cells' emoji are drawn and measured.
+        val full = key to (if (EmojiCompat.isConfigured()) EmojiCompat.get().loadState else -1)
+        return requireNotNull(cells.compute(id) { _, kept -> kept?.takeIf { it.key == full } ?: MeasuredCells(full) })
+          .also { it.startDocument() }
+      }
+    }
+  }
+
+  internal data class MeasuredCellKey(
+    val cell: CellKey,
+    val column: Int,
+  )
+
+  internal class MeasuredCell(
+    val text: Spannable,
+    val measure: CellMeasure,
+  )
+
   companion object {
     /**
      * Draws emoji the system font lacks (on older Android versions) with EmojiCompat's glyphs, as an
@@ -878,7 +943,7 @@ class TableContainerView(
     // A cell's measurements, kept with its data from one apply to the next. The height is kept for the
     // last width only: measuring sizes the cell's images and chips for that width, so a hit must mean
     // they are still sized for it.
-    private class CellMeasure {
+    internal class CellMeasure {
       var effectiveWidth = Float.NaN
       var heightWidth = -1
       var height = 0f
@@ -964,36 +1029,59 @@ class TableContainerView(
       node: MarkdownASTNode,
       config: StyleConfig,
       context: Context,
+      // The view's cells from earlier measures; without it, every cell is rendered and measured.
+      measuredCells: MeasuredCells? = null,
     ): Float {
       val tableStyle = config.tableStyle
       val headerTypeface = config.tableHeaderTypeface ?: Typeface.DEFAULT_BOLD
-      val texts =
-        node.children.flatMap { section ->
-          section.children.filter { it.type == NodeType.TableRow }.map { row ->
-            row.children.map { cell ->
-              val isHeader = section.type == NodeType.TableHead || cell.type == NodeType.TableHeaderCell
-              val paragraph = MarkdownASTNode(NodeType.Paragraph, children = cell.children)
-              val cellParagraphStyle = config.tableCellParagraphStyle(tableStyle, isHeader)
-              val styledText =
-                config.withParagraphOverride(cellParagraphStyle) {
-                  Renderer()
-                    .apply { configure(config, context) }
-                    .renderContent(listOf(paragraph), null, null)
+
+      fun render(
+        cell: MarkdownASTNode,
+        isHeader: Boolean,
+      ): Spannable {
+        val paragraph = MarkdownASTNode(NodeType.Paragraph, children = cell.children)
+        val cellParagraphStyle = config.tableCellParagraphStyle(tableStyle, isHeader)
+        val styledText =
+          config.withParagraphOverride(cellParagraphStyle) {
+            Renderer()
+              .apply { configure(config, context) }
+              .renderContent(listOf(paragraph), null, null)
+          }
+        styledText.replaceMathSpansWithPlaceholders(context)
+        if (isHeader && styledText.isNotEmpty()) {
+          styledText.setSpan(HeaderTypefaceSpan(headerTypeface), 0, styledText.length, 33)
+        }
+        // As the cells draw it (see renderCellNode).
+        replaceEmojiWithEmojiCompat(styledText)
+        return styledText
+      }
+
+      fun measureWith(cells: MeasuredCells?): Float {
+        val rows =
+          node.children.flatMap { section ->
+            section.children.filter { it.type == NodeType.TableRow }.map { row ->
+              row.children.mapIndexed { column, cell ->
+                val isHeader = section.type == NodeType.TableHead || cell.type == NodeType.TableHeaderCell
+                val key = MeasuredCellKey(CellKey(SegmentSignature.signatureForNode(cell), isHeader), column)
+                cells?.take(key) ?: MeasuredCell(render(cell, isHeader), CellMeasure()).also {
+                  if (cells != null && !changesSizeAsItLoads(it.text)) cells.put(key, it)
                 }
-              styledText.replaceMathSpansWithPlaceholders(context)
-              if (isHeader && styledText.isNotEmpty()) {
-                styledText.setSpan(HeaderTypefaceSpan(headerTypeface), 0, styledText.length, 33)
               }
-              // As the cells draw it (see renderCellNode).
-              replaceEmojiWithEmojiCompat(styledText)
-              styledText
             }
           }
-        }
-      if (texts.isEmpty()) return 0f
-      val (_, heights) = computeTableDimensions(texts, config, context)
-      return heights.sum() + tableStyle.borderWidth
+        if (rows.isEmpty()) return 0f
+        val texts = rows.map { row -> row.map { it.text } }
+        val measures = rows.map { row -> row.map { it.measure } }
+        val (_, heights) = computeTableDimensions(texts, config, context, measures)
+        return heights.sum() + tableStyle.borderWidth
+      }
+
+      // Its cells' measurements are filled in as the table is measured: one measure at a time.
+      return if (measuredCells == null) measureWith(null) else synchronized(measuredCells) { measureWith(measuredCells) }
     }
+
+    private fun changesSizeAsItLoads(text: Spanned): Boolean =
+      hasWidthAwareSpans(text) || text.getSpans(0, text.length, LinkIconSpan::class.java).isNotEmpty()
   }
 
   private class GridContainerView(
