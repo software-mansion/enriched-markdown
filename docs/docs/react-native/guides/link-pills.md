@@ -49,7 +49,7 @@ For text that [streams in](/rich-text-formatting/markdown-streaming), set the bl
 ## Behavior
 
 - The label uses the font of the surrounding text, including bold and italic applied around the link. Long labels truncate at the tail; the pill never grows past the available text width.
-- The label is presentation only. Plain copy, [Copy as Markdown](/user-experience/copy-options), HTML and RTF export, and the iOS system actions (Look Up, Translate, Share) receive the original link text. [`onLinkPress`](/react-native/api-reference/enriched-markdown-text#onlinkpress) and [`onLinkLongPress`](/react-native/api-reference/enriched-markdown-text#onlinklongpress) receive the original URL.
+- The label is presentation only. [Copy as Markdown](/user-experience/copy-options), HTML and RTF export, the iOS system actions (Look Up, Translate, Share) and, on iOS and Android, plain copy receive the original link text. On web, plain copy gets the visible label, and a rich-text paste keeps the link to the original URL. [`onLinkPress`](/react-native/api-reference/enriched-markdown-text#onlinkpress) and [`onLinkLongPress`](/react-native/api-reference/enriched-markdown-text#onlinklongpress) receive the original URL.
 - The [accessible name](/user-experience/accessibility) is the visible label, followed by the original link text when they differ.
 - Pills work everywhere links render, including GitHub-flavor table cells and blockquotes.
 - Links whose text contains an image, inline math, a hard line break or a spoiler stay ordinary links.
@@ -87,7 +87,7 @@ Both `pill.iconUri` and a `linkPillContent` entry's `iconUri` take the same sour
 
 Local files show on the first layout. Remote icons load in the background through the same pipeline as Markdown images, using [`imageRequestHeaders`](/react-native/api-reference/enriched-markdown-text#imagerequestheaders), and the pill keeps room for them while they load. A source that fails to load gives that room back, so the pill shrinks to its label, and is retried after 30 seconds.
 
-On web, `iconUri` is an image URL the browser loads (`http://`, `https://`, `data:` or a path relative to the page), without `imageRequestHeaders`. A tinted icon has an extra requirement; see [Web support](/react-native/guides/web-support#not-supported-on-web).
+On web, `iconUri` is an image URL the browser loads (`http://`, `https://`, `data:` or a path relative to the page), without `imageRequestHeaders`. A tinted icon is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon.
 
 ## Reference
 
