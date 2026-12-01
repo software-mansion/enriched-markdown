@@ -453,6 +453,10 @@ class EnrichedMarkdownTextInputManager :
     view?.toggleOrderedList()
   }
 
+  override fun toggleBlockquote(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleBlockquote()
+  }
+
   override fun indentList(view: EnrichedMarkdownTextInputView?) {
     view?.indentList()
   }

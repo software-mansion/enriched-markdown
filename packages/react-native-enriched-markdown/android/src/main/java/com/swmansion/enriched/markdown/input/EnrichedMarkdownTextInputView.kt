@@ -687,6 +687,8 @@ class EnrichedMarkdownTextInputView(
 
   fun toggleOrderedList() = toggleListType(BlockType.ORDERED_LIST_ITEM)
 
+  fun toggleBlockquote() = toggleBlockType(BlockType.BLOCKQUOTE, 0)
+
   private fun toggleListType(type: BlockType) {
     val editable = text ?: return
     blockCoordinator.toggleList(editable, type, selectionStart, selectionStart, selectionEnd)

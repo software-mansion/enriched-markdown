@@ -15,7 +15,12 @@ import {
   ParagraphProjector,
 } from '../render/InputProjection';
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
-import { isListItem, type BlockType } from '../model/blocks';
+import {
+  continuesOnNewline,
+  isBlockquote,
+  isListItem,
+  type BlockType,
+} from '../model/blocks';
 import type { PendingStyleType } from '../model/inlineStyles';
 import { BlockEditCoordinator } from './BlockEditCoordinator';
 import {
@@ -514,6 +519,10 @@ export class InputHost {
 
   toggleOrderedList(): void {
     this.command(() => this.toggleListType('ordered-list-item'));
+  }
+
+  toggleBlockquote(): void {
+    this.command(() => this.toggleQuote());
   }
 
   toggleBold(): void {
@@ -1268,17 +1277,17 @@ export class InputHost {
     }
     const edit = diffEdit(this.text, domText, caret);
     // A lone line break the browser inserted itself (an edit that escaped
-    // `beforeinput`) is Enter as well: on an empty list item it exits the
-    // list. The model keeps its text, so the line the browser added is only
-    // in the DOM, and the renderer rebuilds over it.
+    // `beforeinput`) is Enter as well: on an empty list item or quote line it
+    // exits the block. The model keeps its text, so the line the browser added
+    // is only in the DOM, and the renderer rebuilds over it.
     if (
       edit.deletedText.length === 0 &&
       edit.insertedText === '\n' &&
       this.selection.start === this.selection.end &&
-      this.isEmptyListItemAt(this.selection.start)
+      this.isEmptyContinuedBlockAt(this.selection.start)
     ) {
       this.renderer.invalidate();
-      this.unlistEmptyListItem(this.selection.start);
+      this.exitEmptyBlockAt(this.selection.start);
       return;
     }
     this.applyEdit(edit, {
@@ -1290,41 +1299,51 @@ export class InputHost {
 
   private insertNewline(): void {
     const { start, end } = this.selection;
-    if (start === end && this.unlistEmptyListItem(start)) {
+    if (start === end && this.exitEmptyBlockAt(start)) {
       return;
     }
     this.replaceSelection('\n');
   }
 
-  private isEmptyListItemAt(caret: number): boolean {
+  private isEmptyContinuedBlockAt(caret: number): boolean {
     const line = lineAtPosition(caret, this.text);
     return (
       line.start === line.end &&
-      isListItem(this.blockStore.blockAt(caret, this.text))
+      continuesOnNewline(this.blockStore.blockAt(caret, this.text))
     );
   }
 
-  private unlistEmptyListItem(caret: number): boolean {
+  private exitEmptyBlockAt(caret: number): boolean {
     const block = this.blockStore.blockAt(caret, this.text);
-    if (!this.isEmptyListItemAt(caret) || !isListItem(block)) {
+    if (!this.isEmptyContinuedBlockAt(caret) || block === null) {
       return false;
     }
-    this.toggleListType(block.type);
+    if (isListItem(block)) {
+      this.toggleListType(block.type);
+    } else {
+      this.toggleQuote();
+    }
     return true;
   }
 
   // Backspace at the start of a list item outdents it, or un-lists it at
-  // depth 0, instead of merging with the line above.
-  private outdentListAtLineStart(caret: number): boolean {
+  // depth 0, and at the start of a quote line it ends the quote, instead of
+  // merging with the line above.
+  private leaveBlockAtLineStart(caret: number): boolean {
     const line = lineAtPosition(caret, this.text);
-    if (
-      caret !== line.start ||
-      !isListItem(this.blockStore.blockAt(caret, this.text))
-    ) {
+    if (caret !== line.start) {
       return false;
     }
-    this.outdentList();
-    return true;
+    const block = this.blockStore.blockAt(caret, this.text);
+    if (isListItem(block)) {
+      this.outdentList();
+      return true;
+    }
+    if (isBlockquote(block)) {
+      this.toggleQuote();
+      return true;
+    }
+    return false;
   }
 
   private changeListDepthBy(delta: number): void {
@@ -1345,6 +1364,15 @@ export class InputHost {
     this.recordFormatting();
     this.session.scoped('processing', () =>
       this.blockCoordinator.toggleListType(type, this.selection, this.text)
+    );
+    this.render();
+    this.emitFormattingChanged();
+  }
+
+  private toggleQuote(): void {
+    this.recordFormatting();
+    this.session.scoped('processing', () =>
+      this.blockCoordinator.toggleBlockquote(this.selection, this.text)
     );
     this.render();
     this.emitFormattingChanged();
@@ -1525,7 +1553,7 @@ export class InputHost {
       this.replaceSelection('');
       return;
     }
-    if (this.outdentListAtLineStart(start) || start === 0) {
+    if (this.leaveBlockAtLineStart(start) || start === 0) {
       return;
     }
     if (this.deleteLinkAt(start - 1) || this.deleteTargetRange(event, kind)) {

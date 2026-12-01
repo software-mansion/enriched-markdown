@@ -1081,6 +1081,11 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   [self toggleBlockType:ENRMInputBlockTypeOrderedListItem level:0];
 }
 
+- (void)toggleBlockquote
+{
+  [self toggleBlockType:ENRMInputBlockTypeBlockquote level:0];
+}
+
 - (void)indentList
 {
   [self changeListDepthBy:1];

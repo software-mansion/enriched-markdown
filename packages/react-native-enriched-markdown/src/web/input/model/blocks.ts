@@ -40,6 +40,17 @@ export function isListItem(block: BlockRange | null): block is BlockRange {
   return block !== null && LIST_ITEM_BLOCK_TYPES.has(block.type);
 }
 
+export function isBlockquote(block: BlockRange | null): block is BlockRange {
+  return block !== null && block.type === 'blockquote';
+}
+
+// Enter carries these onto the new line; on an empty line it ends them.
+export function continuesOnNewline(
+  block: BlockRange | null
+): block is BlockRange {
+  return isListItem(block) || isBlockquote(block);
+}
+
 const HEADING_BLOCK_TYPES_SET: ReadonlySet<BlockType> = new Set(
   HEADING_BLOCK_TYPES
 );
