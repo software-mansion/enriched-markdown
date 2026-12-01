@@ -61,6 +61,9 @@ react-native/         (40)  basics/ (10)        installation, your-first-project
                                                 link-menus, web-support,
                                                 web-editor, image-caching, native-assets,
                                                 testing, macos
+integrations/         (45)  exact (using the iOS, Android and web packages in
+                            an Exact app; spans all three packages, so it sits
+                            at the top level, not in a package tree)
 rich-text-formatting/ (50)  code-highlighting, editor-style-text, latex-math,
                             markdown-streaming, mentions
 user-experience/      (55)  accessibility, rtl, copy-options
