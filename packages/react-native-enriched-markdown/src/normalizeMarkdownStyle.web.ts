@@ -233,7 +233,6 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     checkedTextColor: '#000000',
     checkedStrikethrough: false,
   },
-  // Web draws only the solid cover. `particles` is kept for type compatibility.
   spoiler: {
     color: '#374151',
     particles: { density: 8, speed: 20 },
@@ -327,6 +326,27 @@ export const normalizeMarkdownStyle = (
       paragraphColor;
   }
 
+  const spoilerDefaults = DEFAULT_NORMALIZED_STYLE.spoiler;
+  result.spoiler = {
+    ...(result.spoiler as MarkdownStyleInternal['spoiler']),
+    particles: {
+      density: nonNegative(
+        style.spoiler?.particles?.density,
+        spoilerDefaults.particles.density
+      ),
+      speed: nonNegative(
+        style.spoiler?.particles?.speed,
+        spoilerDefaults.particles.speed
+      ),
+    },
+    solid: {
+      borderRadius: nonNegative(
+        style.spoiler?.solid?.borderRadius,
+        spoilerDefaults.solid.borderRadius
+      ),
+    },
+  };
+
   // Admonition colors are nested two levels deep (blockquote.admonitions.<type>),
   // deeper than mergeSubStyle merges, so resolve the full per-type palette here.
   (result.blockquote as MarkdownStyleInternal['blockquote']).admonitions =
@@ -352,3 +372,9 @@ export const normalizeMarkdownStyle = (
 
   return finalResult;
 };
+
+function nonNegative(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : fallback;
+}

@@ -146,6 +146,14 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   selectionColor?: string;
   /**
+   * Controls how spoiler text is displayed before being revealed.
+   * - `'particles'` (default): animated particle overlay.
+   * - `'solid'`: opaque rectangle covering the text.
+   * @default 'particles'
+   * @platform ios, android, web
+   */
+  spoilerOverlay?: 'particles' | 'solid';
+  /**
    * When false (default), removes trailing margin from the last element to
    * eliminate bottom spacing.
    * When true, keeps the trailing margin from the last element's marginBottom style.

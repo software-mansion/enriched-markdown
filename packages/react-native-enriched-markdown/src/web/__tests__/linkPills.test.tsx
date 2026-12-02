@@ -73,6 +73,7 @@ function render(
           enableTaskListItemToggle: true,
           blockDir: undefined,
           linkPillContent,
+          spoilerOverlay: 'particles',
         }}
       />
     )
@@ -168,6 +169,7 @@ describe('web link pills', () => {
               katex: null,
               enableTaskListItemToggle: true,
               blockDir: undefined,
+              spoilerOverlay: 'particles',
             }}
           />
         )

@@ -131,10 +131,6 @@ In the React Native package on Android a strikethrough always uses the text
 color; `markdownStyle.strikethrough.color` is honored on iOS and on web. The
 standalone Android SDK does honor `strikethrough { color }`.
 
-On web, spoilers are always concealed by the solid cover: the particle preset
-is native-only. See
-[Web support](/react-native/guides/web-support#supported-features).
-
 ### Advanced features
 
 Each has its own page - under **Rich text formatting**, or under the React Native

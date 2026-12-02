@@ -69,6 +69,7 @@ export const EnrichedMarkdownText = ({
   selectable = true,
   dir,
   selectionColor,
+  spoilerOverlay = 'particles',
   testID,
   className,
   ...rest
@@ -226,6 +227,7 @@ export const EnrichedMarkdownText = ({
       blockDir,
       linkPillContent,
       admonitionTitles: resolvedAdmonitionTitles,
+      spoilerOverlay,
     }),
     [
       katex,
@@ -235,6 +237,7 @@ export const EnrichedMarkdownText = ({
       blockDir,
       linkPillContent,
       resolvedAdmonitionTitles,
+      spoilerOverlay,
     ]
   );
 

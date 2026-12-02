@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import type { ASTNode, RendererProps, RendererMap } from '../types';
 import { extractNodeText, hasNonImageContent } from '../utils';
@@ -7,6 +7,7 @@ import {
   ConcealedSpoilerContext,
   ImageOnlySpoilerContext,
   InsideLinkContext,
+  SpoilerParticlesContext,
 } from './ConcealedSpoilerContext';
 import {
   linkPillIconStyle,
@@ -20,6 +21,7 @@ import {
   ENRM_SPOILER_CLASS,
   ENRM_SPOILER_CONTENT_CLASS,
 } from '../globalStyles';
+import { SpoilerParticles, useSpoilerParticles } from './SpoilerParticles';
 
 function TextRenderer({ node }: RendererProps) {
   return <>{node.content ?? ''}</>;
@@ -67,8 +69,20 @@ function HighlightRenderer({ node, styles, renderChildren }: RendererProps) {
 
 const CONCEALED_CONTENT_STYLE: CSSProperties = { opacity: 0 };
 
-function SpoilerRenderer({ node, styles, renderChildren }: RendererProps) {
+const PARTICLES_HOST_STYLE: CSSProperties = { position: 'relative' };
+
+function SpoilerRenderer({
+  node,
+  style,
+  styles,
+  capabilities,
+  renderChildren,
+}: RendererProps) {
   const isAncestorConcealed = useContext(ConcealedSpoilerContext);
+  const [particlesOn, fallBackToSolid] = useSpoilerParticles(
+    capabilities.spoilerOverlay
+  );
+  const parentParticles = useContext(SpoilerParticlesContext);
   const text = extractNodeText(node);
   const [isRevealed, setIsRevealed] = useState(false);
   const [seenText, setSeenText] = useState(text);
@@ -100,11 +114,21 @@ function SpoilerRenderer({ node, styles, renderChildren }: RendererProps) {
 
   const isActive = !isRevealed && !isAncestorConcealed;
   const isImageOnly = !hasNonImageContent(node);
-  const coverStyle = isRevealed
+  const hasParticles = particlesOn && !isImageOnly;
+  const covered =
+    (parentParticles?.covered ?? false) || (hasParticles && !isRevealed);
+  const particlesContext = useMemo(
+    () => (particlesOn ? { onUnavailable: fallBackToSolid, covered } : null),
+    [particlesOn, fallBackToSolid, covered]
+  );
+  const baseCoverStyle = isRevealed
     ? styles.spoilerRevealed
-    : isImageOnly
+    : isImageOnly || hasParticles
       ? { ...styles.spoilerRevealed, cursor: 'pointer' }
       : styles.spoiler;
+  const coverStyle: CSSProperties = hasParticles
+    ? { ...baseCoverStyle, ...PARTICLES_HOST_STYLE }
+    : baseCoverStyle;
 
   return (
     <span
@@ -125,10 +149,21 @@ function SpoilerRenderer({ node, styles, renderChildren }: RendererProps) {
           value={isAncestorConcealed || !isRevealed}
         >
           <ImageOnlySpoilerContext.Provider value={isImageOnly}>
-            {renderChildren(node)}
+            <SpoilerParticlesContext.Provider value={particlesContext}>
+              {renderChildren(node)}
+            </SpoilerParticlesContext.Provider>
           </ImageOnlySpoilerContext.Provider>
         </ConcealedSpoilerContext.Provider>
       </span>
+      {hasParticles && !isAncestorConcealed && (
+        <SpoilerParticles
+          concealed={!isRevealed}
+          color={style.spoiler.color}
+          density={style.spoiler.particles.density}
+          speed={style.spoiler.particles.speed}
+          onUnavailable={fallBackToSolid}
+        />
+      )}
     </span>
   );
 }
