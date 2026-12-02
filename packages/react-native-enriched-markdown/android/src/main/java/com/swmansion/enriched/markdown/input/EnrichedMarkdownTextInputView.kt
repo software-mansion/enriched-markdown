@@ -261,43 +261,52 @@ class EnrichedMarkdownTextInputView(
     if (keyCode == KeyEvent.KEYCODE_DEL && deleteLinkBeforeCursor()) {
       return true
     }
-    if (handleListKey(keyCode, event)) {
+    if (handleBlockKey(keyCode, event)) {
       return true
     }
     return super.onKeyDown(keyCode, event)
   }
 
   /**
-   * Hardware-keyboard list editing: Tab indents the current item, Shift+Tab outdents,
-   * and Backspace at the start of an item (or on an empty/ZWSP-anchored item) outdents,
-   * then un-lists at depth 0. Only fires on a list line; returns true when handled.
+   * Hardware-keyboard block editing: Tab indents a list item, Shift+Tab outdents it,
+   * and Backspace at the start of a list item or quote line (or on its empty,
+   * ZWSP-anchored line) outdents the item, un-lists it at depth 0, or ends the quote.
+   * Returns true when handled.
    */
-  private fun handleListKey(
+  private fun handleBlockKey(
     keyCode: Int,
     event: KeyEvent?,
   ): Boolean {
-    val listBlock = listBlockAtCursor() ?: return handleBlockquoteKey(keyCode)
-    val depth = listBlock.level
+    val block = blockOnParagraphAt(selectionStart)?.takeIf { it.type in BlockType.LINE_ANCHORED } ?: return false
+    val isListItem = block.type in BlockType.LIST_ITEMS
     when (keyCode) {
       KeyEvent.KEYCODE_TAB -> {
+        if (!isListItem) return false
         if (event?.isShiftPressed == true) outdentList() else indentList()
         return true
       }
 
       KeyEvent.KEYCODE_DEL -> {
-        if (selectionStart == selectionEnd) {
-          val editable = text ?: return false
-          val ls = blockCoordinator.lineStartOf(editable, selectionStart)
-          val le = blockCoordinator.lineEndOf(editable, selectionStart)
-          val content = editable.subSequence(ls, le).toString()
-          if (selectionStart == ls || content.isEmpty() || content == ZWSP.toString()) {
-            if (depth > 0) outdentList() else toggleListType(listBlock.type)
-            return true
+        if (caretAtLineStart()) {
+          when {
+            !isListItem -> toggleBlockquote()
+            block.level > 0 -> outdentList()
+            else -> toggleListType(block.type)
           }
+          return true
         }
       }
     }
     return false
+  }
+
+  /** Whether the caret is collapsed at its line's start, or right after an empty line's ZWSP anchor. */
+  private fun caretAtLineStart(): Boolean {
+    val editable = text ?: return false
+    if (selectionStart != selectionEnd) return false
+    val ls = blockCoordinator.lineStartOf(editable, selectionStart)
+    val le = blockCoordinator.lineEndOf(editable, selectionStart)
+    return selectionStart == ls || (le - ls == 1 && editable[ls] == ZWSP)
   }
 
   // Prevents TextView from deferring its internal layout when a Fabric
@@ -673,11 +682,6 @@ class EnrichedMarkdownTextInputView(
     }
   }
 
-  private fun listBlockAtCursor(): BlockRange? {
-    val editable = text ?: return null
-    return blockCoordinator.listBlockAtPosition(editable, selectionStart)
-  }
-
   fun listStateAtCursor(type: BlockType): Pair<Boolean, Int> {
     val editable = text ?: return false to 0
     return blockCoordinator.listStateAtPosition(editable, selectionStart, type)
@@ -687,26 +691,9 @@ class EnrichedMarkdownTextInputView(
 
   fun toggleOrderedList() = toggleListType(BlockType.ORDERED_LIST_ITEM)
 
-  fun toggleBlockquote() {
-    val editable = text ?: return
-    val selStart = selectionStart.coerceIn(0, editable.length)
-    val selEnd = selectionEnd.coerceIn(selStart, editable.length)
-    blockCoordinator.toggleBlock(editable, BlockType.BLOCKQUOTE, 0, selStart, selEnd)
-    syncEmptyListAnchor(restamp = false)
-    applyFormattingAndEmit()
-  }
+  fun toggleBlockquote() = toggleBlockType(BlockType.BLOCKQUOTE, 0)
 
   fun blockquoteAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.BLOCKQUOTE
-
-  private fun handleBlockquoteKey(keyCode: Int): Boolean {
-    if (keyCode != KeyEvent.KEYCODE_DEL || selectionStart != selectionEnd || !blockquoteAtCursor()) return false
-    val editable = text ?: return false
-    val ls = blockCoordinator.lineStartOf(editable, selectionStart)
-    val content = editable.subSequence(ls, blockCoordinator.lineEndOf(editable, selectionStart)).toString()
-    if (selectionStart != ls && content != ZWSP.toString()) return false
-    toggleBlockquote()
-    return true
-  }
 
   private fun toggleListType(type: BlockType) {
     val editable = text ?: return
@@ -977,9 +964,13 @@ class EnrichedMarkdownTextInputView(
     val selStart = selectionStart.coerceIn(0, editable.length)
     val selEnd = selectionEnd.coerceIn(selStart, editable.length)
     blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
-    // Resize the caret first: on an empty heading line the measured height comes
-    // from the paint's text size.
-    syncCursorSizeWithBlock()
+    if (type in BlockType.LINE_ANCHORED) {
+      syncEmptyListAnchor(restamp = false)
+    } else {
+      // Resize the caret first: on an empty heading line the measured height comes
+      // from the paint's text size.
+      syncCursorSizeWithBlock()
+    }
     applyFormattingAndEmit()
   }
 

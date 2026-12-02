@@ -30,6 +30,12 @@ static inline BOOL ENRMBlockTypeIsListItem(ENRMInputBlockType type)
   return type == ENRMInputBlockTypeUnorderedListItem || type == ENRMInputBlockTypeOrderedListItem;
 }
 
+/// Whether the type indents its lines: list items and quotes.
+static inline BOOL ENRMBlockTypeIsIndented(ENRMInputBlockType type)
+{
+  return ENRMBlockTypeIsListItem(type) || type == ENRMInputBlockTypeBlockquote;
+}
+
 /// Maximum bullet-list nesting depth (0-based). Depth is carried as the block's
 /// level payload (ENRMBlockRange.level), clamped into [0, kENRMMaxListDepth].
 static const NSInteger kENRMMaxListDepth = 5;
@@ -70,8 +76,7 @@ static inline NSInteger ENRMHeadingLevelForBlockType(ENRMInputBlockType type)
 /// reverting to a plain paragraph.
 static inline BOOL ENRMBlockTypePersistsWhenEmpty(ENRMInputBlockType type)
 {
-  return (type >= ENRMInputBlockTypeHeading1 && type <= ENRMInputBlockTypeHeading6) || ENRMBlockTypeIsListItem(type) ||
-         type == ENRMInputBlockTypeBlockquote;
+  return (type >= ENRMInputBlockTypeHeading1 && type <= ENRMInputBlockTypeHeading6) || ENRMBlockTypeIsIndented(type);
 }
 
 /// NSAttributedString attribute carrying the ENRMInputBlockType (boxed NSNumber)

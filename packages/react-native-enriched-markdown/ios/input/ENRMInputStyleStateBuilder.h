@@ -30,9 +30,7 @@ typedef struct {
 - (NSRange)selectedRange;
 - (BOOL)isEffectiveStyleActive:(ENRMInputStyleType)type atPosition:(NSUInteger)position;
 - (BOOL)isStyleActive:(ENRMInputStyleType)type inRange:(NSRange)range;
-- (NSInteger)headingLevelForCursorParagraph;
-- (nullable ENRMBlockRange *)listBlockForCursorParagraph;
-- (BOOL)cursorParagraphIsBlockquote;
+- (nullable ENRMBlockRange *)blockForCursorParagraph;
 - (nullable ENRMFormattingRange *)linkForSelection:(NSRange)selection;
 
 @end

@@ -7,6 +7,8 @@ import com.facebook.react.views.text.ReactTypefaceUtils
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
 import com.swmansion.enriched.markdown.input.model.InputLinkVariantStyle
+import com.swmansion.enriched.markdown.utils.common.getFloatOrDefault
+import com.swmansion.enriched.markdown.utils.common.getIntOrDefault
 
 object MarkdownStyleParser {
   fun parse(map: ReadableMap): InputFormatterStyle {
@@ -29,11 +31,9 @@ object MarkdownStyleParser {
       headings = parseHeadings(map),
       listItemSpacing =
         if (listMap?.hasKey("itemSpacing") == true) listMap.getDouble("itemSpacing").toFloat() else 0f,
-      blockquoteBorderColor = if (blockquoteMap?.hasKey("borderColor") == true) blockquoteMap.getInt("borderColor") else 0,
-      blockquoteBorderWidth =
-        if (blockquoteMap?.hasKey("borderWidth") == true) blockquoteMap.getDouble("borderWidth").toFloat() else 0f,
-      blockquoteGapWidth =
-        if (blockquoteMap?.hasKey("gapWidth") == true) blockquoteMap.getDouble("gapWidth").toFloat() else 0f,
+      blockquoteBorderColor = blockquoteMap.getIntOrDefault("borderColor", 0),
+      blockquoteBorderWidth = blockquoteMap.getFloatOrDefault("borderWidth", 0f),
+      blockquoteGapWidth = blockquoteMap.getFloatOrDefault("gapWidth", 0f),
       blockquoteColor = if (blockquoteMap?.hasKey("color") == true) blockquoteMap.getInt("color") else null,
     )
   }

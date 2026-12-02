@@ -1,7 +1,6 @@
 import { linesTouching, type BlockStore } from '../formatting/BlockStore';
 import {
   blockTypeForHeadingLevel,
-  isBlockquote,
   isListItem,
   MAX_LIST_DEPTH,
   type BlockType,
@@ -70,6 +69,16 @@ export class BlockEditCoordinator {
     if (type === null) {
       return false;
     }
+    this.toggleBlock(type, level, selection, text);
+    return true;
+  }
+
+  toggleBlock(
+    type: BlockType,
+    level: number,
+    selection: RangeBounds,
+    text: string
+  ): void {
     const startBlock = this.blockStore.blockAt(selection.start, text);
     const turningOff =
       startBlock !== null &&
@@ -79,19 +88,6 @@ export class BlockEditCoordinator {
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(linesTouching(selection, text), () =>
         turningOff ? null : { type, level }
-      )
-    );
-    return true;
-  }
-
-  toggleBlockquote(selection: RangeBounds, text: string): void {
-    const turningOff = isBlockquote(
-      this.blockStore.blockAt(selection.start, text)
-    );
-
-    this.blockStore.edit(text, (blocks) =>
-      blocks.rewriteLines(linesTouching(selection, text), () =>
-        turningOff ? null : { type: 'blockquote', level: 0 }
       )
     );
   }

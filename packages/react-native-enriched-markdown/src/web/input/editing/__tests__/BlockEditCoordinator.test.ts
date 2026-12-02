@@ -231,7 +231,7 @@ describe('BlockEditCoordinator', () => {
   });
 });
 
-describe('toggleBlockquote', () => {
+describe('toggleBlock with a quote', () => {
   it('quotes every line a selection touches, over their blocks, and back off', () => {
     const store = new BlockStore();
     store.setRanges([
@@ -240,13 +240,13 @@ describe('toggleBlockquote', () => {
     ]);
     const coordinator = new BlockEditCoordinator(store);
 
-    coordinator.toggleBlockquote({ start: 2, end: 8 }, text);
+    coordinator.toggleBlock('blockquote', 0, { start: 2, end: 8 }, text);
     expect(store.allRanges.map((b) => [b.type, b.start, b.end])).toEqual([
       ['blockquote', 0, 5],
       ['blockquote', 6, 12],
     ]);
 
-    coordinator.toggleBlockquote({ start: 2, end: 8 }, text);
+    coordinator.toggleBlock('blockquote', 0, { start: 2, end: 8 }, text);
     expect(store.allRanges).toEqual([]);
   });
 
@@ -254,7 +254,7 @@ describe('toggleBlockquote', () => {
     const store = new BlockStore();
     const coordinator = new BlockEditCoordinator(store);
 
-    coordinator.toggleBlockquote(caret(2), 'a\n\nb');
+    coordinator.toggleBlock('blockquote', 0, caret(2), 'a\n\nb');
 
     expect(store.allRanges.map((b) => [b.type, b.start, b.end])).toEqual([
       ['blockquote', 2, 2],
