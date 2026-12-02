@@ -260,7 +260,7 @@ Fires **at most once per distinct failing expression** per component instance - 
 
 | Type                                  | Default Value | Platform     |
 | ------------------------------------- | ------------- | ------------ |
-| `(event: LatexErrorEvent) => void`    | -             | iOS, Android |
+| `(event: LatexErrorEvent) => void`    | -             | iOS, Android, Web |
 
 **Example:**
 

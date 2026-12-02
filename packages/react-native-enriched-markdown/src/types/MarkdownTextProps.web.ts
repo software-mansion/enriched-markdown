@@ -16,6 +16,7 @@ import type {
   ImagePressEvent,
   TaskListItemPressEvent,
   CodeBlockPressEvent,
+  LatexErrorEvent,
 } from './events';
 
 export interface EnrichedMarkdownTextProps extends Omit<
@@ -112,6 +113,18 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform ios, android, web
    */
   onCodeBlockPress?: (event: CodeBlockPressEvent) => void;
+  /**
+   * Callback fired when KaTeX cannot render a math expression, or refuses a
+   * command that needs trust, such as `\href`. Receives the raw LaTeX `source`
+   * (no `$`/`$$` delimiters), KaTeX's error `message` and `displayMode`. The
+   * expression still renders, as KaTeX's error output or its delimited source.
+   *
+   * De-duplicated per component instance (keyed by `displayMode` + `source`),
+   * across `markdown` changes. Requires `md4cFlags.latexMath` (on
+   * by default) and a registered KaTeX.
+   * @platform ios, android, web
+   */
+  onLatexError?: (event: LatexErrorEvent) => void;
   /**
    * Controls whether tapping a task list checkbox toggles its checked state.
    *

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type CSSProperties } from 'react';
 import type { KaTeXInstance } from '../katex';
+import type { LatexErrorEvent } from '../../types/events';
 import { isDev } from '../../utils/isDev';
 
 let warnedMissingKaTeX = false;
@@ -9,6 +10,58 @@ interface KaTeXRendererProps {
   katex: KaTeXInstance | null;
   displayMode: boolean;
   style: CSSProperties;
+  onError?: (event: LatexErrorEvent) => void;
+}
+
+interface Rendered {
+  html: string | null;
+  failure: { message: string | undefined } | null;
+}
+
+function isParseError(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === 'ParseError';
+}
+
+function errorMessage(error: unknown): string | undefined {
+  const { message, rawMessage } = (error ?? {}) as {
+    message?: unknown;
+    rawMessage?: unknown;
+  };
+  const text = isParseError(error) ? rawMessage : message;
+  return typeof text === 'string' && text !== '' ? text : undefined;
+}
+
+function renderMath(
+  katex: KaTeXInstance,
+  content: string,
+  displayMode: boolean
+): Rendered {
+  // KaTeX draws a refused command instead of throwing; `trust` is where it shows.
+  const refused: string[] = [];
+  const options = {
+    output: 'mathml',
+    displayMode,
+    trust: ({ command }: { command: string }) => {
+      refused.push(command);
+      return false;
+    },
+  } as const;
+  try {
+    const html = katex.renderToString(content, {
+      ...options,
+      throwOnError: true,
+    });
+    const failure =
+      refused.length > 0
+        ? { message: `Untrusted command: ${refused[0]}` }
+        : null;
+    return { html, failure };
+  } catch (error) {
+    const html = isParseError(error)
+      ? katex.renderToString(content, { ...options, throwOnError: false })
+      : null;
+    return { html, failure: { message: errorMessage(error) } };
+  }
 }
 
 export function KaTeXRenderer({
@@ -16,18 +69,21 @@ export function KaTeXRenderer({
   katex,
   displayMode,
   style,
+  onError,
 }: KaTeXRendererProps) {
   const delimiter = displayMode ? '$$' : '$';
 
-  const html = useMemo(() => {
-    if (!katex) return null;
-    return katex.renderToString(content, {
-      output: 'mathml',
-      displayMode,
-      throwOnError: false,
-      trust: false,
-    });
-  }, [katex, content, displayMode]);
+  const rendered = useMemo(
+    () => (katex ? renderMath(katex, content, displayMode) : null),
+    [katex, content, displayMode]
+  );
+  const html = rendered?.html ?? null;
+  const failure = rendered?.failure ?? null;
+
+  useEffect(() => {
+    if (!failure || !onError) return;
+    onError({ source: content, message: failure.message, displayMode });
+  }, [failure, onError, content, displayMode]);
 
   useEffect(() => {
     if (katex || !isDev || warnedMissingKaTeX) return;

@@ -19,7 +19,7 @@ Most `EnrichedMarkdownText` features are supported on web (see [Not supported on
 - Videos: `<video src>` renders as a `<video>` element with the browser's controls
 - Most `markdownStyle` customisation options. Accepted but ignored on web: `codeBlock.syntaxColors`
 - Spoilers (`||text||`), concealed by drifting particles (or a solid cover with `spoilerOverlay="solid"`, under `prefers-reduced-motion`, or when the browser can't draw on a canvas) and revealed by a click or Enter/Space. Links and images inside stay inert until then. A revealed spoiler stays revealed while more Markdown streams in after it, but conceals again when its own text, or the structure of the Markdown before it, changes
-- `onLinkPress`, `onLinkLongPress` (mapped to `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress` callbacks
+- `onLinkPress`, `onLinkLongPress` (mapped to `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress`, `onLatexError` callbacks
 - `onImagePress` — makes rendered images focusable and keyboard-activatable (Enter/Space) with a button role; the browser's right-click menu is preserved
 - `onCodeBlockPress` — makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role, receiving the block's `code` and `language`; clicking while code text is selected does not fire
 - `enableTaskListItemToggle` — set to `false` to render task list checkboxes read-only (the click is fully inert: no toggle, no `onTaskListItemPress`). The checkbox keeps its normal appearance, marked `readOnly` / `aria-disabled` and pointer-inert rather than `disabled`, matching iOS and Android
@@ -71,7 +71,7 @@ warnings.
 | `accessibilityLabels` | VoiceOver / TalkBack announcement strings. The web renderer uses semantic HTML and native `aria-*` instead. |
 | `textBreakStrategy` / `lineBreakStrategyIOS` / `writingDirection` | Native line-breaking and paragraph-direction controls. Use `dir` for web text direction. |
 | `enableBlockContextMenu` | Native-only long-press copy popup on block views. |
-| `onCopyPress` / `onLatexError` / `onStreamingEnd` | Native-only callbacks. |
+| `onCopyPress` / `onStreamingEnd` | Native-only callbacks. |
 
 The stripping covers this library's own props only. Generic React Native
 `ViewProps` that the native interface inherits - `accessibilityLabel`,

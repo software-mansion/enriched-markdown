@@ -187,7 +187,9 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * across `markdown` changes so streaming does not re-report the same failure.
    * A remount (new instance) reports again, so de-duplicate on your side if you
    * aggregate app-wide. Requires `md4cFlags.latexMath` (on by default).
-   * @platform ios, android
+   *
+   * On web the engine is KaTeX, so `message` is KaTeX's error text.
+   * @platform ios, android, web
    */
   onLatexError?: (event: LatexErrorEvent) => void;
   /**

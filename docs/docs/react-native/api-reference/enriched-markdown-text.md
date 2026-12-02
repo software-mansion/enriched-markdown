@@ -925,7 +925,7 @@ interface CodeBlockPressEvent {
 
 ### `onLatexError`
 
-Callback fired when a math expression cannot be parsed or rendered by the LaTeX engine. The expression still renders - it falls back to showing its raw source rather than crashing - so this is a reporting hook, not a recovery one. Requires [`md4cFlags.latexMath`](#latexmath) (on by default).
+Callback fired when a math expression cannot be parsed or rendered by the LaTeX engine. The expression still renders - it falls back to showing its raw source rather than crashing - so this is a reporting hook, not a recovery one. Requires [`md4cFlags.latexMath`](#latexmath) (on by default). On web the engine is KaTeX: the expression shows KaTeX's error output, or its delimited source when KaTeX has none, and `message` is KaTeX's error text. A command KaTeX refuses without trust (`\href`, `\url`, `\includegraphics`, `\htmlClass` and the other `\html...` commands) is reported too, with `message` set to `Untrusted command: \href`.
 
 Fires **at most once per distinct failing expression** per component instance. The de-duplication is keyed by `displayMode` + `source` and its cache survives `markdown` changes, so streaming content reports each failure once instead of on every update.
 
@@ -943,7 +943,7 @@ interface LatexErrorEvent {
 }
 ```
 
-<LivePreview src={OnLatexErrorSrc} unavailable unavailableReason={<>iOS and Android only - the web build renders math with KaTeX and does not report failures through this callback.</>} />
+<LivePreview src={OnLatexErrorSrc} />
 
 ### `onStreamingEnd`
 
