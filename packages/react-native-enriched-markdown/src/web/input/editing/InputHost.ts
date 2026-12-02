@@ -522,7 +522,7 @@ export class InputHost {
   }
 
   toggleBlockquote(): void {
-    this.command(() => this.toggleQuote());
+    this.command(() => this.toggleBlock('blockquote', 0));
   }
 
   toggleBold(): void {
@@ -1318,11 +1318,7 @@ export class InputHost {
     if (!this.isEmptyContinuedBlockAt(caret) || block === null) {
       return false;
     }
-    if (isListItem(block)) {
-      this.toggleListType(block.type);
-    } else {
-      this.toggleQuote();
-    }
+    this.toggleBlock(block.type, block.level);
     return true;
   }
 
@@ -1340,7 +1336,7 @@ export class InputHost {
       return true;
     }
     if (isBlockquote(block)) {
-      this.toggleQuote();
+      this.toggleBlock('blockquote', 0);
       return true;
     }
     return false;
@@ -1369,10 +1365,10 @@ export class InputHost {
     this.emitFormattingChanged();
   }
 
-  private toggleQuote(): void {
+  private toggleBlock(type: BlockType, level: number): void {
     this.recordFormatting();
     this.session.scoped('processing', () =>
-      this.blockCoordinator.toggleBlockquote(this.selection, this.text)
+      this.blockCoordinator.toggleBlock(type, level, this.selection, this.text)
     );
     this.render();
     this.emitFormattingChanged();

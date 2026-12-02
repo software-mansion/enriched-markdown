@@ -1132,10 +1132,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   return [_blockCoordinator blockAtPosition:position inText:_textView.textStorage.string];
 }
 
-- (BOOL)cursorParagraphIsBlockquote
+- (nullable ENRMBlockRange *)blockForCursorParagraph
 {
-  ENRMBlockRange *block = [self blockForParagraphAtPosition:_textView.selectedRange.location];
-  return block != nil && block.type == ENRMInputBlockTypeBlockquote;
+  return [self blockForParagraphAtPosition:_textView.selectedRange.location];
 }
 
 - (BOOL)listStateOfType:(ENRMInputBlockType)type forCursorParagraphDepth:(nullable NSInteger *)outDepth
@@ -1184,97 +1183,49 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   return [[text substringWithRange:paragraph] isEqualToString:@"\n"];
 }
 
-/// Intercepts Tab (indent) and Backspace at a bullet item's start (outdent, then
-/// un-list at depth 0). Returns YES when handled, suppressing the default edit.
+/// Intercepts Tab on a list item (indent) and Backspace at the start of a list
+/// item or quote line. Returns YES when handled, suppressing the default edit.
 /// Keyed off the caret's own paragraph (NSMaxRange(range)), not range.location —
 /// a backspace at a line start targets the previous line's newline, and using the
-/// caret's line lets the next Backspace after un-listing fall through to a merge.
-- (BOOL)handleListKeyForReplacementRange:(NSRange)range replacementText:(NSString *)text
+/// caret's line lets the next Backspace after leaving the block fall through to a merge.
+- (BOOL)handleBlockKeyForReplacementRange:(NSRange)range replacementText:(NSString *)text
 {
   NSUInteger caret = NSMaxRange(range);
-  NSInteger depth;
-  if (![self listStateForParagraphAtPosition:caret depth:&depth]) {
-    return NO;
-  }
-
-  // Tab indents the current item.
   if ([text isEqualToString:@"\t"]) {
+    if ([self listBlockForParagraphAtPosition:caret] == nil) {
+      return NO;
+    }
     [self indentList];
     return YES;
   }
-
-  // Backspace at the very start of the caret's own item: outdent, or remove the
-  // marker entirely once at depth 0 (de-indenting the line to a plain paragraph).
-  if (text.length == 0 && range.length == 1) {
-    NSString *plainText = ENRMGetPlainText(_textView);
-    NSRange paragraphRange = [plainText paragraphRangeForRange:NSMakeRange(caret, 0)];
-    BOOL atItemStart = caret == paragraphRange.location;
-    if (atItemStart) {
-      if (depth > 0) {
-        [self outdentList];
-      } else {
-        ENRMBlockRange *listBlock = [self listBlockForParagraphAtPosition:caret];
-        [self toggleBlockType:listBlock != nil ? listBlock.type : ENRMInputBlockTypeUnorderedListItem level:0];
-      }
-      return YES;
-    }
-  }
-
-  return NO;
+  return text.length == 0 && range.length == 1 && [self leaveBlockAtLineStart:caret];
 }
 
-/// Backspace at the very start of a quote line ends the quote there instead of
-/// merging the line into the one above.
-- (BOOL)handleBlockquoteBackspaceForReplacementRange:(NSRange)range replacementText:(NSString *)text
+/// Backspace at the start of a list item outdents it, or un-lists it at depth 0,
+/// and at the start of a quote line it ends the quote, instead of merging the
+/// line into the one above. Returns YES when handled.
+- (BOOL)leaveBlockAtLineStart:(NSUInteger)caret
 {
-  if (text.length != 0 || range.length != 1) {
-    return NO;
-  }
-  NSUInteger caret = NSMaxRange(range);
   ENRMBlockRange *block = [self blockForParagraphAtPosition:caret];
-  if (block == nil || block.type != ENRMInputBlockTypeBlockquote ||
+  if (block == nil || !ENRMBlockTypeIsIndented(block.type) ||
       [ENRMGetPlainText(_textView) paragraphRangeForRange:NSMakeRange(caret, 0)].location != caret) {
     return NO;
   }
-  [self toggleBlockType:ENRMInputBlockTypeBlockquote level:0];
+  if (ENRMBlockTypeIsListItem(block.type) && block.level > 0) {
+    [self outdentList];
+  } else {
+    [self toggleBlockType:block.type level:0];
+  }
   return YES;
 }
 
 /// Backspace at the document start (caret at 0) never fires the text-change
-/// delegate — nothing precedes the caret — so the first line's bullet has to be
-/// outdented/removed here. Returns YES when handled.
+/// delegate — nothing precedes the caret — so leaving the first line's block has
+/// to happen here. Returns YES when handled.
 - (BOOL)handleBackspaceAtDocumentStart
 {
   NSRange selection = _textView.selectedRange;
-  if (selection.location != 0 || selection.length != 0) {
-    return NO;
-  }
-  ENRMBlockRange *listBlock = [self listBlockForCursorParagraph];
-  if (listBlock == nil) {
-    if (![self cursorParagraphIsBlockquote]) {
-      return NO;
-    }
-    [self toggleBlockType:ENRMInputBlockTypeBlockquote level:0];
-    return YES;
-  }
-  if (listBlock.level > 0) {
-    [self outdentList];
-  } else {
-    [self toggleBlockType:listBlock.type level:0];
-  }
-  return YES;
-}
-
-- (BOOL)listStateForParagraphAtPosition:(NSUInteger)position depth:(NSInteger *)outDepth
-{
-  ENRMBlockRange *block = [_blockCoordinator listBlockAtPosition:position inText:_textView.textStorage.string];
-  if (block != nil) {
-    if (outDepth) {
-      *outDepth = block.level;
-    }
-    return YES;
-  }
-  return NO;
+  return selection.location == 0 && selection.length == 0 && [self leaveBlockAtLineStart:0];
 }
 
 /// Drives the layout manager's empty-line bullet: an empty bullet line has no
@@ -1283,33 +1234,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 /// every selection-change fire, so it early-returns when there is nothing to
 /// draw or clear and only touches storage when the paragraph style differs,
 /// avoiding layout churn that jitters the edit menu.
-- (void)updateTrailingBlockquoteBar
-{
-  ENRMInputBlockquoteDrawer *drawer = _layoutManager.blockquoteDrawer;
-  NSString *text = ENRMGetPlainText(_textView);
-  BOOL emptyLastLine = text.length == 0 || [text characterAtIndex:text.length - 1] == '\n';
-  ENRMBlockRange *lastBlock = emptyLastLine ? [_blockCoordinator blockAtPosition:text.length inText:text] : nil;
-  BOOL show = lastBlock != nil && lastBlock.type == ENRMInputBlockTypeBlockquote;
-  if (!show && !drawer.trailingQuote) {
-    return;
-  }
-  drawer.trailingQuote = show;
-  drawer.trailingQuoteRTL = [self emptyListLineIsRTL];
-#if !TARGET_OS_OSX
-  if (show && text.length > 0) {
-    [_layoutManager ensureLayoutForTextContainer:_textView.textContainer];
-  }
-  if (show && text.length > 0 && _layoutManager.extraLineFragmentTextContainer != nil) {
-    [drawer showTrailingQuoteInTextView:_textView
-                          textContainer:_layoutManager.extraLineFragmentTextContainer
-                               lineRect:_layoutManager.extraLineFragmentRect];
-  } else {
-    [drawer hideTrailingQuote];
-  }
-#endif
-  ENRMSetNeedsDisplay(_textView);
-}
-
 - (void)updateEmptyBulletMarker
 {
   [self updateTrailingBlockquoteBar];
@@ -1402,6 +1326,38 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
   // The empty-editor bullet would otherwise overlap the placeholder.
   [self updatePlaceholderVisibility];
+}
+
+- (void)updateTrailingBlockquoteBar
+{
+  ENRMInputBlockquoteDrawer *drawer = _layoutManager.blockquoteDrawer;
+  NSString *text = ENRMGetPlainText(_textView);
+  BOOL emptyLastLine = text.length == 0 || [text characterAtIndex:text.length - 1] == '\n';
+  ENRMBlockRange *lastBlock = emptyLastLine ? [_blockCoordinator blockAtPosition:text.length inText:text] : nil;
+  BOOL show = lastBlock != nil && lastBlock.type == ENRMInputBlockTypeBlockquote;
+  if (!show && !drawer.trailingQuote) {
+    return;
+  }
+  drawer.trailingQuote = show;
+  drawer.trailingQuoteRTL = [self emptyListLineIsRTL];
+#if TARGET_OS_OSX
+  ENRMSetNeedsDisplay(_textView);
+#else
+  if (show && text.length > 0) {
+    [_layoutManager ensureLayoutForTextContainer:_textView.textContainer];
+  }
+  if (show && text.length > 0 && _layoutManager.extraLineFragmentTextContainer != nil) {
+    [drawer showTrailingQuoteInTextView:_textView
+                          textContainer:_layoutManager.extraLineFragmentTextContainer
+                               lineRect:_layoutManager.extraLineFragmentRect];
+  } else {
+    [drawer hideTrailingQuote];
+  }
+  // With text the overlay draws the bar; only the empty editor draws it in the text view.
+  if (text.length == 0) {
+    ENRMSetNeedsDisplay(_textView);
+  }
+#endif
 }
 
 /// Writing direction the empty list line resolves to, for mirroring its marker.
@@ -1876,8 +1832,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 #if !TARGET_OS_OSX
   if (newLength == 0) {
-    if ([self headingLevelForCursorParagraph] > 0 || [self listBlockForCursorParagraph] != nil ||
-        [self cursorParagraphIsBlockquote]) {
+    if (ENRMBlockTypePersistsWhenEmpty([self blockForCursorParagraph].type)) {
       [_typingController syncWithCursorBlock];
     } else {
       [self resetBaseTypingAttributes];
@@ -1895,7 +1850,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [_typingController syncWithCursorBlock];
   }
 
-  if ([self listBlockForCursorParagraph] != nil || [self cursorParagraphIsBlockquote]) {
+  if (ENRMBlockTypeIsIndented([self blockForCursorParagraph].type)) {
     [_typingController syncWithCursorBlock];
   } else if (_textView.typingAttributes[NSParagraphStyleAttributeName] != nil) {
     [_typingController clearListParagraphStyle];
@@ -1956,8 +1911,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
       NSString *paragraphText = [text substringWithRange:paragraphRange];
       BOOL isEmpty = paragraphText.length == 0 || [paragraphText isEqualToString:@"\n"];
       if (isEmpty) {
-        if ([self headingLevelForCursorParagraph] > 0 || [self listBlockForCursorParagraph] != nil ||
-            [self cursorParagraphIsBlockquote]) {
+        if (ENRMBlockTypePersistsWhenEmpty([self blockForCursorParagraph].type)) {
           [_typingController syncWithCursorBlock];
         } else {
           NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
@@ -1976,10 +1930,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if ([self deleteLinkForReplacementRange:range replacementText:text]) {
     return NO;
   }
-  if ([self handleListKeyForReplacementRange:range replacementText:text]) {
-    return NO;
-  }
-  if ([self handleBlockquoteBackspaceForReplacementRange:range replacementText:text]) {
+  if ([self handleBlockKeyForReplacementRange:range replacementText:text]) {
     return NO;
   }
   _preEditSelectedRange = _lastSelectedRange;

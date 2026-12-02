@@ -287,8 +287,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     // stamped on the line terminator like a heading anchor, so its marker or bar
     // and indent show wherever the caret is. An empty last line has no
     // terminator; updateEmptyBulletMarker draws that one.
-    BOOL isLineAnchor = blockRange.range.length == 0 &&
-                        (ENRMBlockTypeIsListItem(blockRange.type) || blockRange.type == ENRMInputBlockTypeBlockquote) &&
+    BOOL isLineAnchor = blockRange.range.length == 0 && ENRMBlockTypeIsIndented(blockRange.type) &&
                         location < textLength && [string characterAtIndex:location] == '\n' &&
                         (location == 0 || [string characterAtIndex:location - 1] == '\n');
     BOOL isAnchor = isHeadingAnchor || isLineAnchor;

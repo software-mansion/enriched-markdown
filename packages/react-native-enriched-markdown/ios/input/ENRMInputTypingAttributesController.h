@@ -13,8 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (NSRange)selectedRange;
 - (NSInteger)headingLevelForCursorParagraph;
-- (nullable ENRMBlockRange *)listBlockForCursorParagraph;
-- (BOOL)cursorParagraphIsBlockquote;
+- (nullable ENRMBlockRange *)blockForCursorParagraph;
 - (BOOL)isStyleAdjacentBefore:(ENRMInputStyleType)type position:(NSUInteger)position;
 - (BOOL)isStyleActive:(ENRMInputStyleType)type atPosition:(NSUInteger)position;
 

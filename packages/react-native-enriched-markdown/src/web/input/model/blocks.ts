@@ -1,18 +1,21 @@
 import type { RangeBounds } from './rangeBounds';
 
-// Line-scoped block types. Every line is a paragraph until a block handler
-// claims it.
-export type BlockType =
-  | 'paragraph'
-  | 'h1'
-  | 'h2'
-  | 'h3'
-  | 'h4'
-  | 'h5'
-  | 'h6'
-  | 'unordered-list-item'
-  | 'ordered-list-item'
-  | 'blockquote';
+// Line-scoped block types, in the order of the C++ `BlockType` values. Every
+// line is a paragraph until a block handler claims it.
+export const BLOCK_TYPES = [
+  'paragraph',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'unordered-list-item',
+  'ordered-list-item',
+  'blockquote',
+] as const;
+
+export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export const HEADING_BLOCK_TYPES = [
   'h1',

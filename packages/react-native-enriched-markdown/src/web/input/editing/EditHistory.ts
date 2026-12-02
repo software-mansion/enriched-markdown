@@ -1,9 +1,7 @@
 import {
+  BLOCK_TYPES,
   createBlockRange,
-  HEADING_BLOCK_TYPES,
-  LIST_ITEM_BLOCK_TYPES,
   type BlockRange,
-  type BlockType,
 } from '../model/blocks';
 import {
   createFormattingRange,
@@ -67,13 +65,6 @@ export interface HistoryState {
 // Typing that pauses longer than this starts a new undo step.
 export const GROUP_INTERVAL_MS = 500;
 export const MAX_HISTORY_DEPTH = 100;
-
-const BLOCK_TYPES: readonly BlockType[] = [
-  'paragraph',
-  ...HEADING_BLOCK_TYPES,
-  ...LIST_ITEM_BLOCK_TYPES,
-  'blockquote',
-];
 
 function pack(snapshot: ModelSnapshot): PackedSnapshot {
   const { formatting, blocks } = snapshot;
