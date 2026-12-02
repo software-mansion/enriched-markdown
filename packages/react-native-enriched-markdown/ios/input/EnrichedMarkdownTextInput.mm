@@ -2110,6 +2110,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if ([self deleteLinkForReplacementRange:range replacementText:text]) {
     return nil;
   }
+  if ([self handleBlockKeyForReplacementRange:range replacementText:text]) {
+    return nil;
+  }
   _preEditSelectedRange = _lastSelectedRange;
   // Capture the same pre-edit block state the iOS path does — otherwise these
   // ivars carry stale values from a previous edit into reconcileBlockContinuation.
