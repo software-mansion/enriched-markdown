@@ -18,17 +18,14 @@ interface Rendered {
   failure: { message: string | undefined } | null;
 }
 
-function isParseError(error: unknown): boolean {
-  return (error as { name?: unknown } | null)?.name === 'ParseError';
-}
-
 function errorMessage(error: unknown): string | undefined {
   const { message, rawMessage } = (error ?? {}) as {
     message?: unknown;
     rawMessage?: unknown;
   };
-  const text = isParseError(error) ? rawMessage : message;
-  return typeof text === 'string' && text !== '' ? text : undefined;
+  return [rawMessage, message].find(
+    (text): text is string => typeof text === 'string' && text !== ''
+  );
 }
 
 function renderMath(
@@ -57,9 +54,10 @@ function renderMath(
         : null;
     return { html, failure };
   } catch (error) {
-    const html = isParseError(error)
-      ? katex.renderToString(content, { ...options, throwOnError: false })
-      : null;
+    let html: string | null = null;
+    try {
+      html = katex.renderToString(content, { ...options, throwOnError: false });
+    } catch {}
     return { html, failure: { message: errorMessage(error) } };
   }
 }

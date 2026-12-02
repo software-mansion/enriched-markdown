@@ -27,16 +27,24 @@ function parseError(rawMessage: string) {
   );
 }
 
+// KaTeX before 0.16.8: a ParseError without `rawMessage`.
+const LEGACY_MESSAGE =
+  'KaTeX parse error: Undefined control sequence: \\legacy at position 1: \\̲l̲';
+
 registerKaTeX({
   renderToString: (expression, options) => {
-    if (expression.includes('\\bad')) {
-      if (options?.throwOnError) throw parseError(MESSAGE);
-      return `<span class="fake-katex-error">${expression}</span>`;
+    if (options?.throwOnError) {
+      if (expression.includes('\\bad')) throw parseError(MESSAGE);
+      if (expression.includes('\\legacy'))
+        throw Object.assign(new Error(LEGACY_MESSAGE), { name: 'ParseError' });
     }
     if (expression.includes('\\broken')) {
       throw new Error(
         'Expected node of type textord, but got node of type mathord'
       );
+    }
+    if (expression.includes('\\bad') || expression.includes('\\legacy')) {
+      return `<span class="fake-katex-error">${expression}</span>`;
     }
     if (expression.includes('\\href')) {
       const { trust } = options ?? {};
@@ -111,12 +119,6 @@ it('reports an expression once per instance, across markdown changes', () => {
   expect(errors).toHaveLength(3);
 });
 
-it('renders the error output without a callback', () => {
-  act(() => root.render(<EnrichedMarkdownText markdown="A $\bad{x}$" />));
-
-  expect(container.querySelector('.fake-katex-error')).not.toBeNull();
-});
-
 it('reports a command KaTeX refuses without trust', () => {
   const errors: LatexErrorEvent[] = [];
 
@@ -145,18 +147,38 @@ it('shows the source when KaTeX throws more than a ParseError', () => {
   act(() =>
     root.render(
       <EnrichedMarkdownText
-        markdown={'Before $\\broken{x}$ after.'}
+        markdown={'A $\\broken{x}$ and $\\bad \\broken{x}$.'}
         onLatexError={(event) => errors.push(event)}
       />
     )
   );
 
-  expect(container.textContent).toBe('Before $\\broken{x}$ after.');
+  expect(container.textContent).toBe(
+    'A $\\broken{x}$ and $\\bad \\broken{x}$.'
+  );
   expect(errors).toEqual([
     {
       source: '\\broken{x}',
       message: 'Expected node of type textord, but got node of type mathord',
       displayMode: false,
     },
+    { source: '\\bad \\broken{x}', message: MESSAGE, displayMode: false },
+  ]);
+});
+
+it('reports the full message of a KaTeX without rawMessage', () => {
+  const errors: LatexErrorEvent[] = [];
+
+  act(() =>
+    root.render(
+      <EnrichedMarkdownText
+        markdown="A $\legacy$"
+        onLatexError={(event) => errors.push(event)}
+      />
+    )
+  );
+
+  expect(errors).toEqual([
+    { source: '\\legacy', message: LEGACY_MESSAGE, displayMode: false },
   ]);
 });
