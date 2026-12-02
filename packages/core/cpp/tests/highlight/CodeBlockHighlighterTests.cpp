@@ -73,7 +73,7 @@ TEST_CASE("TypeScript and TSX inherit the JavaScript locals") {
 }
 
 TEST_CASE("an unmapped capture name does not replace a mapped one") {
-  CHECK(typeOf("// note\nlet a = 1", "swift", "note") == HighlightTokenType::Comment);
+  CHECK(typeOf("fn f<'AB>() {}", "rust", "AB") == HighlightTokenType::Type);
 }
 
 TEST_CASE("a method scope does not see outer locals, a block does") {
