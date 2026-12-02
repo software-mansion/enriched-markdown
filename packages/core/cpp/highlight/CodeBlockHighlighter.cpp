@@ -282,14 +282,10 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
 
     // Per node, as in tree-sitter-highlight: locals track scopes and definitions,
     // the last highlight wins, and a local skips #is-not? local patterns.
-    struct Definition {
-      std::string_view name;
-      std::optional<HighlightTokenType> type;
-    };
     struct Scope {
       uint32_t end;
       bool inherits;
-      std::vector<Definition> definitions;
+      std::unordered_map<std::string_view, std::optional<HighlightTokenType>> definitions;
     };
     std::vector<Scope> scopes{{UINT32_MAX, false, {}}};
     struct Span {
@@ -309,11 +305,13 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       const uint32_t start = ts_node_start_byte(node);
       const uint32_t end = ts_node_end_byte(node);
       const std::string_view name = source.substr(start, end - start);
-      while (start > scopes.back().end) {
+      // Ends are exclusive, so a scope ending at `start` is already over
+      // (tree-sitter-highlight uses `>` and keeps it one byte too long).
+      while (start >= scopes.back().end) {
         scopes.pop_back();
       }
 
-      Definition *definition = nullptr;
+      std::optional<HighlightTokenType> *definition = nullptr;
       std::optional<HighlightTokenType> referenceType;
       for (; i < last && all[i].pattern < q.localsPatternCount; ++i) {
         if (all[i].id == q.scopeCapture) {
@@ -321,13 +319,12 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
           scopes.push_back({end, q.predicates[all[i].pattern].scopeInherits, {}});
         } else if (all[i].id == q.definitionCapture) {
           referenceType.reset();
-          definition = &scopes.back().definitions.emplace_back(Definition{name, std::nullopt});
+          definition = &(scopes.back().definitions[name] = std::nullopt);
         } else if (all[i].id == q.referenceCapture && definition == nullptr) {
           for (auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope) {
-            auto found = std::find_if(scope->definitions.rbegin(), scope->definitions.rend(),
-                                      [&](const Definition &d) { return d.name == name; });
-            if (found != scope->definitions.rend()) {
-              referenceType = found->type;
+            auto found = scope->definitions.find(name);
+            if (found != scope->definitions.end()) {
+              referenceType = found->second;
               break;
             }
             if (!scope->inherits) {
@@ -349,7 +346,7 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
         }
       }
       if (definition != nullptr) {
-        definition->type = type;
+        *definition = type;
       }
       const std::optional<HighlightTokenType> painted = referenceType ? referenceType : type;
       if (painted && end > start && end <= code.size()) {

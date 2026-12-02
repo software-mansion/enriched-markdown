@@ -81,3 +81,9 @@ TEST_CASE("a method scope does not see outer locals, a block does") {
   CHECK(typeOf(ruby, "ruby", "x", 2) == HighlightTokenType::Function);
   CHECK(typeOf(ruby, "ruby", "x", 3) == HighlightTokenType::Variable);
 }
+
+TEST_CASE("a scope ends right before the code that follows it") {
+  const std::string js = "function load(require) {}require(\"x\");";
+  CHECK(typeOf(js, "javascript", "require", 1) == HighlightTokenType::Variable);
+  CHECK(typeOf(js, "javascript", "require", 2) == HighlightTokenType::Function);
+}
