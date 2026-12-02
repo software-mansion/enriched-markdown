@@ -143,7 +143,9 @@ rebuild; re-enabling also needs a reinstall so the assets download again.
 In a monorepo that is the workspace root, and there is one shared `node_modules`, so the download
 decision is global: a block in the root `package.json` wins, and when the root has none the postinstall
 reads the workspace members (npm/yarn `workspaces` or `pnpm-workspace.yaml`) that depend on this package
-and skips an asset only when **every** one of them opts out. The *build* flag is read from the **app's**
+and skips an asset only when **every** one of them opts out. If it can't list every member (the same
+patterns as above, such as `apps/{mobile,web}`), it ignores their opt-outs and downloads everything; use
+a root block instead. The *build* flag is read from the **app's**
 `package.json` (the one beside `ios/` / `android/`), so each app in a monorepo enables or disables
 features independently. Neither has any effect inside this repo's own monorepo development.
 
