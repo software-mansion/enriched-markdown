@@ -52,6 +52,15 @@ export function defaultMarkdownStyle(isDark: boolean): MarkdownStyle {
       backgroundColor: surface,
       borderWidth: 4,
       gapWidth: 12,
+      admonitions: isDark
+        ? {
+            note: { color: '#4493f8' },
+            tip: { color: '#3fb950' },
+            important: { color: '#ab7df8' },
+            warning: { color: '#d29922' },
+            caution: { color: '#f85149' },
+          }
+        : undefined,
     },
     list: { color: text },
     highlight: { color: text, backgroundColor: highlightBg },
@@ -69,6 +78,7 @@ export function defaultMarkdownStyle(isDark: boolean): MarkdownStyle {
       borderColor: muted,
       checkmarkColor: '#ffffff',
     },
+    spoiler: { color: isDark ? '#8a93b5' : '#374151' },
     thematicBreak: { color: border },
     table: {
       color: text,
