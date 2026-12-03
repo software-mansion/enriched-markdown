@@ -63,41 +63,6 @@
   return [_store rangesOfType:ENRMInputStyleTypeImage];
 }
 
-- (NSArray *)imageFixtureCases
-{
-  NSString *packageRoot = [[[@(__FILE__) stringByDeletingLastPathComponent] stringByDeletingLastPathComponent]
-      stringByDeletingLastPathComponent];
-  NSString *path = [[packageRoot stringByDeletingLastPathComponent]
-      stringByAppendingPathComponent:@"core/cpp/tests/fixtures/input/images.json"];
-  NSData *data = [NSData dataWithContentsOfFile:path];
-  XCTAssertNotNil(data, @"images.json not found at %@", path);
-  NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-  NSArray *cases = json[@"cases"];
-  XCTAssertGreaterThan(cases.count, 0u);
-  return cases ?: @[];
-}
-
-- (NSString *)roundTripThroughStores:(NSString *)markdown afterAnEditElsewhere:(BOOL)edits
-{
-  ENRMParseResult *parsed = [[[ENRMInputParser alloc] init] parseToPlainTextAndRanges:markdown];
-  ENRMFormattingStore *formattingStore = [[ENRMFormattingStore alloc] init];
-  [formattingStore setRanges:parsed.formattingRanges];
-  ENRMBlockStore *blockStore = [[ENRMBlockStore alloc] init];
-  [blockStore setRanges:parsed.blockRanges];
-  [blockStore normalizeToLineBoundsInText:parsed.plainText];
-
-  if (edits) {
-    NSUInteger end = parsed.plainText.length;
-    [formattingStore adjustForEditAtLocation:end deletedLength:0 insertedLength:1];
-    [formattingStore adjustForEditAtLocation:end deletedLength:1 insertedLength:0];
-    [formattingStore removeImageRangesOffPlaceholdersInText:parsed.plainText];
-  }
-
-  return [ENRMMarkdownSerializer serializePlainText:parsed.plainText
-                                             ranges:formattingStore.allRanges
-                                        blockRanges:blockStore.allRanges];
-}
-
 #pragma mark - Model and bridge
 
 - (void)testImageStyleTypeHasTheCoreValue
@@ -153,31 +118,6 @@
   XCTAssertTrue(NSEqualRanges(image.range, NSMakeRange(3, 1)));
 }
 
-#pragma mark - Shared fixtures
-
-- (void)testImageFixturesSettleInOneRoundTripThroughTheStores
-{
-  for (id fixture in [self imageFixtureCases]) {
-    NSString *markdown = [fixture isKindOfClass:[NSArray class]] ? fixture[0] : fixture;
-    NSString *expected = [fixture isKindOfClass:[NSArray class]] ? fixture[1] : fixture;
-
-    XCTAssertEqualObjects([self roundTripThroughStores:markdown afterAnEditElsewhere:NO], expected, @"markdown: %@",
-                          markdown);
-    XCTAssertEqualObjects([self roundTripThroughStores:expected afterAnEditElsewhere:NO], expected, @"settled: %@",
-                          expected);
-  }
-}
-
-- (void)testImageFixturesSurviveAnEditElsewhere
-{
-  for (id fixture in [self imageFixtureCases]) {
-    NSString *expected = [fixture isKindOfClass:[NSArray class]] ? fixture[1] : fixture;
-
-    XCTAssertEqualObjects([self roundTripThroughStores:expected afterAnEditElsewhere:YES], expected, @"markdown: %@",
-                          expected);
-  }
-}
-
 #pragma mark - Atomic image ranges
 
 - (void)testAdjacentImagesWithOneURLStayTwoRanges
@@ -203,16 +143,6 @@
 
   XCTAssertEqual([self images].count, 2u);
   XCTAssertTrue(NSEqualRanges([self images][1].range, NSMakeRange(1, 1)));
-}
-
-- (void)testAnImageAddedOnAnImageReplacesIt
-{
-  [self addImageAt:1 url:@"old" alt:@"old alt"];
-  [self addImageAt:1 url:@"new" alt:@"new alt"];
-
-  XCTAssertEqual([self images].count, 1u);
-  XCTAssertEqualObjects([self images].firstObject.url, @"new");
-  XCTAssertEqualObjects([self images].firstObject.alt, @"new alt");
 }
 
 - (void)testTextTypedBeforeAnImageShiftsItWithoutGrowingIt

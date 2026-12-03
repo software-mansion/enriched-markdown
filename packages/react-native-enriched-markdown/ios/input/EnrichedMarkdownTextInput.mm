@@ -1420,15 +1420,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 - (void)insertImage:(NSString *)url alt:(NSString *)alt
 {
-  NSUInteger location = _textView.selectedRange.location;
   ENRMFormattingRange *image = [ENRMFormattingRange imageRangeAtLocation:0 url:url alt:alt];
   [self replaceSelectedTextWith:[NSString stringWithCharacters:&kENRMImagePlaceholder length:1]
                formattingRanges:@[ image ]];
-
-  NSRange caretAfterImage = NSMakeRange(location + 1, 0);
-  if (!NSEqualRanges(_textView.selectedRange, caretAfterImage)) {
-    _textView.selectedRange = caretAfterImage;
-  }
 }
 
 - (void)insertText:(NSString *)text

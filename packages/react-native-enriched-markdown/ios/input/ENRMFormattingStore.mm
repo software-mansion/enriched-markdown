@@ -164,7 +164,6 @@
 - (void)addRange:(ENRMFormattingRange *)newRange
 {
   if (newRange.type == ENRMInputStyleTypeImage) {
-    [self removeType:ENRMInputStyleTypeImage inRange:newRange.range];
     NSUInteger imageIndex = ENRMSortedInsertionIndex(_ranges, newRange.range.location, ^NSUInteger(id range) {
       return ((ENRMFormattingRange *)range).range.location;
     });
@@ -221,10 +220,6 @@
     }
 
     [indexesToRemove addIndex:idx];
-
-    if (type == ENRMInputStyleTypeImage) {
-      continue;
-    }
 
     if (existingStart < removeStart) {
       [remainders addObject:[ENRMFormattingRange rangeWithType:type
