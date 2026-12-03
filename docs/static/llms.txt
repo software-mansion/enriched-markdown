@@ -47,7 +47,7 @@
 - [Style properties](https://docs.swmansion.com/enriched-markdown/react-native/api-reference/style-properties): Every `markdownStyle` key and default, the base-block inheritance model, and a dark-mode recipe.
 - [Element structure](https://docs.swmansion.com/enriched-markdown/react-native/api-reference/element-structure): The catalog of every Markdown element, how elements nest, and what happens to an element a target cannot render.
 - [Markdown flavors](https://docs.swmansion.com/enriched-markdown/react-native/guides/markdown-flavors): The canonical description of what `flavor="github"` changes at parse time and render time, plus the `md4cFlags` parser extensions.
-- [Link pills](https://docs.swmansion.com/enriched-markdown/react-native/guides/link-pills): Presenting links as native chips with an icon and label - the `pill` variant key, per-link content through `linkPillContent`, line height, and icon sources.
+- [Link pills](https://docs.swmansion.com/enriched-markdown/react-native/guides/link-pills): Presenting links as chips with an icon and label - the `pill` variant key, per-link content through `linkPillContent`, line height, and icon sources.
 - [Link menus](https://docs.swmansion.com/enriched-markdown/react-native/guides/link-menus): What a long press on a link does per platform, and custom iOS 17+ menus per URL pattern with `linkContextMenuItems`.
 - [Web support](https://docs.swmansion.com/enriched-markdown/react-native/guides/web-support): Bundler setup for the web build, the WebAssembly parser, KaTeX, and everything the web target ignores or does not support.
 - [Web editor](https://docs.swmansion.com/enriched-markdown/react-native/guides/web-editor): The experimental web build of EnrichedMarkdownTextInput - supported props, events and ref methods, undo history, Markdown escaping, clipboard, and what is not supported on web yet.
@@ -56,6 +56,10 @@
 - [Testing](https://docs.swmansion.com/enriched-markdown/react-native/guides/testing): The Jest mock the package ships, what it replaces, and what it cannot cover.
 - [macOS support](https://docs.swmansion.com/enriched-markdown/react-native/guides/macos): Requirements and the known differences from iOS, including silently dropped block math.
 - [Custom block renderers](https://docs.swmansion.com/enriched-markdown/react-native/guides/custom-block-renderers): Replacing standalone images, standalone links, videos and code blocks with your own React components through `renderers`, how the native host sizes them, block ids, streaming, and swapping an image's request with `resolveImageSource`.
+
+## Integrations
+
+- [Exact](https://docs.swmansion.com/enriched-markdown/integrations/exact): Using the iOS, Android and web packages in an Exact app (an app framework from Expo, separate from React Native): declaring the view in `app.json`, a native module per platform, and tapping tasks in web tests.
 
 ## Rich text formatting
 

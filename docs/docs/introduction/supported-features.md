@@ -131,10 +131,6 @@ In the React Native package on Android a strikethrough always uses the text
 color; `markdownStyle.strikethrough.color` is honored on iOS and on web. The
 standalone Android SDK does honor `strikethrough { color }`.
 
-On web, spoilers are always concealed by the solid cover: the particle preset
-is native-only. See
-[Web support](/react-native/guides/web-support#supported-features).
-
 ### Advanced features
 
 Each has its own page - under **Rich text formatting**, or under the React Native
@@ -146,15 +142,16 @@ Each has its own page - under **Rich text formatting**, or under the React Nativ
 | Mentions                |     Yes      | Yes |   No    | Yes | [Mentions](/rich-text-formatting/mentions)                         |
 | Code-block highlighting |     Yes      | Yes |   Yes   | No  | [Code-block highlighting](/rich-text-formatting/code-highlighting) |
 | Markdown streaming      |     Yes      | No  |   No    | No  | [Markdown streaming](/rich-text-formatting/markdown-streaming)     |
-| Link pills              |     Yes      | No  |   No    | No  | [Link pills](/react-native/guides/link-pills)                      |
+| Link pills              |     Yes      | No  |   No    | Yes | [Link pills](/react-native/guides/link-pills)                      |
 | Link menus              |     Yes      | No  |   No    | No  | [Link menus](/react-native/guides/link-menus)                      |
 
-LaTeX math on web needs the optional `katex` peer dependency; without it the
-formula falls back to its raw `$...$` source. Code-block highlighting on web
+LaTeX math on web needs the optional `katex` peer dependency, passed to
+`registerKaTeX` with bundlers other than Metro; without it the formula falls back to
+its raw `$...$` source. Code-block highlighting on web
 renders a plain, uncolored `<pre><code>`. `streaming` and `streamingConfig` are
-stripped on web; a `stream` still shows its text as it grows. Link pills are
-drawn by the native text stack, so on web those links render as ordinary links
-with the variant's colors; custom link menus are an
+stripped on web; a `stream` still shows its text as it grows. Link pills render
+on web, where plain-text copy gets the pill's label and a tinted icon needs a
+same-origin, `data:` or CORS-enabled source; custom link menus are an
 iOS 17+ feature, and a long press on web is the `contextmenu` event delivered
 to `onLinkLongPress`.
 

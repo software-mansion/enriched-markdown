@@ -5,8 +5,11 @@
 #import "ENRMDroppableContent.h"
 #import "ENRMFeatureFlags.h"
 #import "ENRMLinkContextMenus.h"
+#import "ENRMLinkPillText.h"
 #import "ENRMSegmentHeightMeasurer.h"
+#import "ENRMSpoilerTapUtils.h"
 #import "ENRMTableIOSGridView.h"
+#import "ENRMTextHitTest.h"
 #import "ENRMTextInteractionUtils.h"
 #import "ENRMTextRenderer.h"
 #import "EnrichedMarkdownInternalText.h"
@@ -180,10 +183,17 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
 @property (nonatomic, assign) BOOL rightToLeft;
 @property (nonatomic, copy) NSString *cachedMarkdown;
 @property (nonatomic, copy) NSString *cachedPlainText;
+// cachedPlainText with links as `[label](url)`, for `copyLinksAs: 'markdown'`.
+@property (nonatomic, copy) NSString *cachedLinkedPlainText;
 @end
 
 #if !TARGET_OS_OSX
-@interface ENRMBlockquoteContainerView () <UITextViewDelegate, ENRMLinkContextMenuSource, ENRMDroppableContent>
+@interface ENRMBlockquoteContainerView () <UITextViewDelegate, ENRMLinkContextMenuSource, ENRMDroppableContent> {
+  // Where the block menu was opened, in the quote's coordinates, and the color its lift was backed with,
+  // reused when the menu closes.
+  CGPoint _menuLocation;
+  UIColor *_liftBackingColor;
+}
 @end
 #endif
 
@@ -207,6 +217,7 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
     _cachedPlainText = @"";
 #if !TARGET_OS_OSX
     self.contentMode = UIViewContentModeRedraw;
+    _menuLocation = CGPointMake(NAN, NAN);
     UIContextMenuInteraction *contextMenu = [[UIContextMenuInteraction alloc] initWithDelegate:self];
     [self addInteraction:contextMenu];
 #endif
@@ -220,6 +231,7 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
   self.admonitionType = ENRMAdmonitionTypeForNode(node);
   self.cachedMarkdown = markdownFromBlockquoteNode(node);
   self.cachedPlainText = plainTextFromASTNode(node);
+  self.cachedLinkedPlainText = plainTextWithMarkdownLinksFromASTNode(node);
   NSArray<ENRMRenderedSegment *> *rendered =
       ENRMRenderBlockquoteChildren(node, self.config, self.allowFontScaling, self.lineBreakStrategy, taskIndexOffset);
   ENRMApplyWritingDirectionToSegments(rendered, self.writingDirectionMode, self.resolvedLayoutDirection);
@@ -294,6 +306,23 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
   }
 }
 
+- (void)setSpoilerOverlay:(ENRMSpoilerOverlay)spoilerOverlay
+{
+  if (_spoilerOverlay == spoilerOverlay) {
+    return;
+  }
+  _spoilerOverlay = spoilerOverlay;
+  for (RCTUIView *child in self.subviews) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+      ((EnrichedMarkdownInternalText *)child).spoilerOverlay = spoilerOverlay;
+    } else if ([child isKindOfClass:[TableContainerView class]]) {
+      ((TableContainerView *)child).spoilerOverlay = spoilerOverlay;
+    } else if ([child isKindOfClass:[ENRMBlockquoteContainerView class]]) {
+      ((ENRMBlockquoteContainerView *)child).spoilerOverlay = spoilerOverlay;
+    }
+  }
+}
+
 // Child registry for this quote's own content. It reuses static creators for
 // every kind and, for a nested Blockquote, creates another
 // ENRMBlockquoteContainerView (the recursion). Streaming is static: no
@@ -315,7 +344,9 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
                       view.lastElementMarginBottom = segment.textResult.lastElementMarginBottom;
                       view.accessibilityInfo = segment.textResult.accessibilityInfo;
                       view.accessibilityLabels = strongSelf.accessibilityLabels;
+                      view.spoilerOverlay = strongSelf.spoilerOverlay;
                       view.onSelectionCopy = strongSelf.onSelectionCopy;
+                      [view prepareForWidth:strongSelf.preparedContentWidth];
                       [view applyAttributedText:segment.textResult.attributedText context:segment.textResult.context];
                       if (strongSelf) {
                         [strongSelf attachLinkTapToTextView:view];
@@ -342,6 +373,7 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
                                                       strongSelf.resolvedLayoutDirection);
                               view.dynamicProps = strongSelf.dynamicProps;
                               view.accessibilityLabels = strongSelf.accessibilityLabels;
+                              view.spoilerOverlay = strongSelf.spoilerOverlay;
                               view.onLinkPress = ^(NSString *url) {
                                 ENRMBlockquoteContainerView *s = weakSelf;
                                 if (s.onLinkPress && url)
@@ -408,12 +440,14 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
                             view.nested = YES;
                             ENRMBlockquoteContainerView *strongSelf = weakSelf;
                             if (strongSelf) {
+                              view.preparedOuterWidth = strongSelf.preparedContentWidth;
                               ENRMSetWritingDirection(view, strongSelf.writingDirectionMode,
                                                       strongSelf.resolvedLayoutDirection);
                               view.allowFontScaling = strongSelf.allowFontScaling;
                               view.lineBreakStrategy = strongSelf.lineBreakStrategy;
                               view.dynamicProps = strongSelf.dynamicProps;
                               view.accessibilityLabels = strongSelf.accessibilityLabels;
+                              view.spoilerOverlay = strongSelf.spoilerOverlay;
                               view.onCopyPress = strongSelf.onCopyPress;
                               view.onCodeBlockPress = strongSelf.onCodeBlockPress;
                               view.onSelectionCopy = strongSelf.onSelectionCopy;
@@ -526,6 +560,16 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
   ENRMPlatformTextView *textView = (ENRMPlatformTextView *)recognizer.view;
   // Read before the link check below clears the selection.
   BOOL hadSelection = textView.selectedRange.length > 0;
+
+  for (RCTUIView *child in self.subviews) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]] &&
+        ((EnrichedMarkdownInternalText *)child).textView == textView) {
+      if (handleSpoilerTap(textView, recognizer, ((EnrichedMarkdownInternalText *)child).spoilerManager))
+        return;
+      break;
+    }
+  }
+
   __weak ENRMBlockquoteContainerView *weakSelf = self;
   if (ENRMHandleTapOnTextView(textView, recognizer, ^(NSString *url) {
         ENRMBlockquoteContainerView *strongSelf = weakSelf;
@@ -546,9 +590,56 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
   // Skip while text is selected so the tap only clears the selection.
   if (self.onTextPress && !hadSelection) {
     NSUInteger index = textPressIndexAtTapLocation(textView, recognizer);
-    if (index != NSNotFound)
-      self.onTextPress(index, ENRMGetAttributedText(textView).string);
+    if (index != NSNotFound) {
+      NSString *text = ENRMStringByExpandingLinkPillsAtIndex(ENRMGetAttributedText(textView), &index);
+      self.onTextPress(index, text);
+    }
   }
+}
+
+static BOOL ENRMQuoteTextHandlesTapAtPoint(ENRMPlatformTextView *textView, CGPoint point, BOOL includeImages,
+                                           BOOL includeTextPress)
+{
+  if (includeTextPress && textView.selectedRange.length == 0 && textPressIndexAtPoint(textView, point) != NSNotFound)
+    return YES;
+  NSUInteger index = ENRMCharacterIndexAtPoint(textView, point);
+  if (index == NSNotFound)
+    return NO;
+  NSDictionary *attrs = [ENRMGetAttributedText(textView) attributesAtIndex:index effectiveRange:NULL];
+  return attrs[SpoilerAttributeName] != nil || attrs[@"linkURL"] != nil || (includeImages && attrs[@"imageURL"] != nil);
+}
+
+- (BOOL)handlesTapAtPoint:(CGPoint)point includeImages:(BOOL)includeImages includeTextPress:(BOOL)includeTextPress
+{
+  for (RCTUIView *child in self.subviews) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+      ENRMPlatformTextView *textView = ((EnrichedMarkdownInternalText *)child).textView;
+      CGPoint textPoint = [self convertPoint:point toView:textView];
+#if !TARGET_OS_OSX
+      BOOL inside = [textView pointInside:textPoint withEvent:nil];
+#else
+      BOOL inside = CGRectContainsPoint(textView.bounds, textPoint);
+#endif
+      if (inside)
+        return ENRMQuoteTextHandlesTapAtPoint(textView, textPoint, includeImages, includeTextPress);
+    } else if ([child isKindOfClass:[TableContainerView class]]) {
+      CGPoint tablePoint = [self convertPoint:point toView:child];
+#if !TARGET_OS_OSX
+      if ([child pointInside:tablePoint withEvent:nil])
+        return [(TableContainerView *)child hasPressableItemAtPoint:tablePoint includeImages:includeImages];
+#else
+      if (CGRectContainsPoint(child.bounds, tablePoint))
+        return YES;
+#endif
+    } else if ([child isKindOfClass:[ENRMBlockquoteContainerView class]]) {
+      CGPoint quotePoint = [self convertPoint:point toView:child];
+      if (CGRectContainsPoint(child.bounds, quotePoint))
+        return [(ENRMBlockquoteContainerView *)child handlesTapAtPoint:quotePoint
+                                                         includeImages:includeImages
+                                                      includeTextPress:includeTextPress];
+    }
+  }
+  return NO;
 }
 
 - (CGFloat)measureHeight:(CGFloat)maxWidth
@@ -715,7 +806,7 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
 {
   if (_cachedPlainText.length > 0) {
     NSMutableDictionary *items = [NSMutableDictionary dictionary];
-    items[kUTIPlainText] = _cachedPlainText;
+    items[kUTIPlainText] = self.config.copyLinksAsMarkdown ? _cachedLinkedPlainText : _cachedPlainText;
     if (_cachedMarkdown.length > 0) {
       items[kUTIMarkdown] = _cachedMarkdown;
     }
@@ -756,6 +847,7 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
   if (!self.dynamicProps.enableBlockContextMenu) {
     return nil;
   }
+  _menuLocation = [interaction.view convertPoint:location toView:self];
   return [UIContextMenuConfiguration
       configurationWithIdentifier:nil
                   previewProvider:nil
@@ -774,6 +866,86 @@ static void ENRMApplyWritingDirectionToSegments(NSArray<ENRMRenderedSegment *> *
 
                      return [UIMenu menuWithTitle:@"" children:@[ copyPlainText, copyMarkdown ]];
                    }];
+}
+
+// An admonition, or a quote themed with a transparent background, draws no fill of its own, so a
+// lift of the bare view would draw its text straight over the dimmed screen. Back the lift with
+// what is drawn behind the quote: the window sampled with the quote hidden, at `point`, which is
+// where the finger pressed and so on screen. The quote's superviews often can't tell: unless a chat
+// bubble forms a stacking context, React Native mounts its children as its siblings.
+static UIColor *ENRMBlockquoteBackingColor(ENRMBlockquoteContainerView *quote, CGPoint point)
+{
+  UIColor *systemBackground = [[UIColor systemBackgroundColor] resolvedColorWithTraitCollection:quote.traitCollection];
+  CGPoint inWindow = [quote convertPoint:point toView:quote.window];
+  uint8_t pixel[4] = {0, 0, 0, 0};
+  CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef context = CGBitmapContextCreate(pixel, 1, 1, 8, 4, space, kCGImageAlphaPremultipliedLast);
+  CGColorSpaceRelease(space);
+  if (context == NULL) {
+    return systemBackground;
+  }
+  CGContextTranslateCTM(context, -inWindow.x, -inWindow.y);
+  BOOL hidden = quote.layer.hidden;
+  quote.layer.hidden = YES;
+  [quote.window.layer renderInContext:context];
+  quote.layer.hidden = hidden;
+  CGContextRelease(context);
+
+  // A window that isn't opaque there leaves the rest to the system background.
+  CGFloat red, green, blue;
+  [systemBackground getRed:&red green:&green blue:&blue alpha:NULL];
+  CGFloat rest = 1 - pixel[3] / 255.0;
+  return [UIColor colorWithRed:pixel[0] / 255.0 + red * rest
+                         green:pixel[1] / 255.0 + green * rest
+                          blue:pixel[2] / 255.0 + blue * rest
+                         alpha:1];
+}
+
+- (UITargetedPreview *)blockPreviewBackedBy:(UIColor *)backingColor
+{
+  UIPreviewParameters *parameters = [[UIPreviewParameters alloc] init];
+  parameters.backgroundColor = backingColor;
+  CGFloat radius = self.config.blockquoteBorderRadius;
+  if (radius > 0) {
+    parameters.visiblePath = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:radius];
+  }
+  return [[UITargetedPreview alloc] initWithView:self parameters:parameters];
+}
+
+- (UITargetedPreview *)blockPreview
+{
+  // UITargetedPreview needs a view in a window; without one UIKit falls back to its fade.
+  if (self.window == nil) {
+    return nil;
+  }
+  // A quote that fills its box opaquely is its own backing; only a see-through one needs the sample.
+  UIColor *fill = self.admonitionType ? [self.config admonitionBackgroundColorForType:self.admonitionType]
+                                      : self.config.blockquoteBackgroundColor;
+  CGFloat fillAlpha = 0;
+  [[fill resolvedColorWithTraitCollection:self.traitCollection] getRed:NULL green:NULL blue:NULL alpha:&fillAlpha];
+  CGPoint point = CGRectContainsPoint(self.bounds, _menuLocation)
+                      ? _menuLocation
+                      : CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
+  _liftBackingColor = fillAlpha >= 1 ? fill : ENRMBlockquoteBackingColor(self, point);
+  return [self blockPreviewBackedBy:_liftBackingColor];
+}
+
+- (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+    previewForHighlightingMenuWithConfiguration:(UIContextMenuConfiguration *)configuration
+{
+  return [self blockPreview];
+}
+
+// The menu's own views are in the window while it closes, so the lift keeps the color sampled when it opened.
+- (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+    previewForDismissingMenuWithConfiguration:(UIContextMenuConfiguration *)configuration
+{
+  UIColor *backingColor = _liftBackingColor;
+  _liftBackingColor = nil;
+  if (self.window == nil) {
+    return nil;
+  }
+  return backingColor ? [self blockPreviewBackedBy:backingColor] : [self blockPreview];
 }
 #endif // !TARGET_OS_OSX
 

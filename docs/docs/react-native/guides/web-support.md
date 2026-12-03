@@ -60,11 +60,66 @@ The same install-time caveats apply as on native - notably that pnpm skips the
 package's `postinstall` unless you allow it. See
 [Installation](/react-native/basics/installation#install-the-package).
 
+React Native is **not** required on web. The package's web build is plain
+React and DOM, so it installs into any React project (Vite, webpack, Next.js,
+Remix, ...) as well as into an Expo or React Native app that also targets web.
+The `react-native` peer dependency is optional; a web-only project needs only
+`react` and the `react-dom` it already renders with.
+
+On a web-only install, the package's `postinstall` sees no `react-native` and
+skips downloading its native assets (tree-sitter grammars and RaTeX). It looks
+for `react-native` in the project you install from and, in a monorepo, in every
+workspace member, and downloads whenever it is unsure. If your iOS or Android
+build ever lacks code highlighting or math after a web-first install, run the
+download once with `--force`, from the folder you install in:
+
+```bash
+INIT_CWD="$PWD" node node_modules/react-native-enriched-markdown/postinstall.mjs --force
+```
+
+See [Web-only installs](/react-native/guides/native-assets#web-only-installs)
+for how the check works and what `--force` does and doesn't override.
+
 ### Set up a web target
 
-The renderer is plain React. Your bundler only has to resolve the library's web
-entry (`index.web.js`) instead of its native one, which means preferring `.web`
-extensions. Follow the path that matches your project.
+The package's `exports` map picks the build for you: Metro builds for iOS,
+Android and macOS get the native build through the `react-native` condition,
+and everything else - Metro for web (it asserts the `browser` condition, which
+is listed first), other bundlers and Node - gets the web build. Follow the path
+that matches your project.
+
+:::note Custom Metro conditions
+If you set `resolver.unstable_conditionNames` in your Metro config, include
+`react-native`. Without `react-native` or `browser`, as in
+`['require', 'import']`, iOS and Android bundles get the web build, with no
+build error. If the list includes `browser`, Metro still picks the native build
+on iOS, Android and macOS, whatever the order.
+:::
+
+:::note TypeScript
+TypeScript picks the web types with `moduleResolution` set to `"bundler"` (the
+default in Vite and Next.js projects), `"node16"` or `"nodenext"`. The legacy
+`"node"` resolution ignores the `exports` map and reads the native types, which
+need `react-native` installed.
+:::
+
+#### Plain React (Vite, webpack, Next.js, ...)
+
+No bundler configuration is needed. Import the components and render them:
+
+```tsx
+import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
+```
+
+There is no `__DEV__` define, `react-native` alias or `.web` extension rule to
+add, and the WebAssembly parser is inlined in the JavaScript. Vite and webpack 5
+are tested this way. For LaTeX math, see [Math (KaTeX)](#math-katex) -
+strict-ESM bundlers need one line.
+
+The components use React hooks and the browser DOM, and render nothing on the
+server. In a framework with Server Components, such as the Next.js App Router,
+render them from a Client Component (a module starting with `'use client'`), and
+call `registerKaTeX` there too.
 
 #### Expo
 
@@ -76,95 +131,19 @@ npx expo install react-dom react-native-web @expo/metro-runtime
 npx expo start --web
 ```
 
-Metro resolves platform-specific files automatically, so
-`react-native-enriched-markdown` picks up its web build with no extra
+Metro resolves the web build through the `browser` condition with no extra
 configuration.
 
-#### Bare React Native and other bundlers
+[Exact](https://github.com/expo/exact) is a different Expo product, not
+React Native. To use the web build there, see
+[Using Enriched Markdown in Exact](/integrations/exact).
 
-Without Expo you need the web runtime packages and a handful of bundler rules.
-First install the peers the web build relies on:
+#### Bare React Native with react-native-web
 
-```bash
-npm install react-dom react-native-web
-```
-
-Then configure webpack. All five pieces below are required - the docs site you
-are reading uses exactly this set, and each one fails in a different way if it
-is missing:
-
-```js
-// webpack.config.js
-const webpack = require('webpack');
-
-module.exports = {
-  // ...
-  plugins: [
-    // 1. React Native code references the __DEV__ global that Metro injects
-    //    and webpack does not.
-    new webpack.DefinePlugin({
-      __DEV__: JSON.stringify(process.env.NODE_ENV !== 'production'),
-    }),
-  ],
-  resolve: {
-    // 2. Prefer .web files, and keep webpack's own defaults.
-    extensions: [
-      '.web.tsx',
-      '.web.ts',
-      '.web.js',
-      '.tsx',
-      '.ts',
-      '.js',
-      '.mjs',
-      '.json',
-      '.wasm',
-    ],
-    alias: { 'react-native$': 'react-native-web' },
-  },
-  module: {
-    rules: [
-      {
-        // 3. The parser does a dynamic `import('./wasm/md4c')` with no file
-        //    extension, inside a strict-ESM build.
-        test: /\.m?js$/,
-        resolve: { fullySpecified: false },
-      },
-      {
-        // 4. The emscripten glue is UMD/CommonJS shipped inside the ESM build.
-        test: /md4c\.js$/,
-        type: 'javascript/auto',
-      },
-      {
-        // 5. The KaTeX loader uses `require('katex')` inside strict ESM.
-        test: /lib[/\\]module[/\\]web[/\\]katex\.js$/,
-        type: 'javascript/auto',
-      },
-    ],
-  },
-};
-```
-
-:::caution
-Rules 4 and 5 fail **silently**. Without rule 4, webpack parses the emscripten
-glue as ESM, drops its `module.exports` factory, and Markdown parsing quietly
-degrades to rendering the raw source text. Without rule 5, the `require('katex')`
-is left untransformed, the resulting throw is swallowed, and math renders as raw
-`$...$` even with `katex` installed - with no error anywhere. Neither produces a
-build failure, so check a document with math and a document with a heading
-before assuming the setup is complete.
-:::
-
-Metro web works with no extra configuration - it resolves platform extensions
-and injects `__DEV__` itself. **Vite, Rollup and esbuild are not verified**:
-`.web` resolution alone is not enough, because they hit the same strict-ESM and
-`__DEV__` problems and need equivalent handling of their own.
-
-:::note
-The `react-native$` alias is a **bundler shim**. The web entry reaches into
-`react-native` for two shared style helpers (`Platform` and `processColor` in
-`styleUtils`), so the specifier has to resolve to something in a browser build.
-Nothing from it reaches the rendered output.
-:::
+Your bundler needs the usual react-native-web setup for your own app code (for
+example webpack's `alias: { 'react-native$': 'react-native-web' }`). This
+library needs nothing on top of it: its web build does not import
+`react-native`.
 
 ### Parser (WASM)
 
@@ -175,12 +154,8 @@ first render. There is nothing to configure.
 
 LaTeX math (`md4cFlags.latexMath`, on by default) renders with
 [KaTeX](https://katex.org/) in **MathML output mode**, which browsers render
-natively. KaTeX is an **optional** peer dependency. When `latexMath` is on - the
-default - the renderer resolves `katex` on first mount, whether or not the
-document actually contains math, and it does so with a static `require`, not a
-dynamic import: if the package is installed, your bundler puts it in the
-renderer's chunk. Set `md4cFlags={{ latexMath: false }}` if you want it left out
-entirely. Install it to enable web math:
+natively. KaTeX is an **optional** peer dependency. Install it to enable web
+math:
 
 <Tabs groupId="package-managers">
   <TabItem value="npm" label="npm">
@@ -205,6 +180,30 @@ pnpm add katex
 
   </TabItem>
 </Tabs>
+
+Then hand it to the library once - ideally in your app's
+entry file:
+
+```tsx
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+import { registerKaTeX } from 'react-native-enriched-markdown';
+
+registerKaTeX(katex);
+```
+
+Components already on screen re-render with it, so registering late (for
+example after loading KaTeX lazily) also works.
+
+Call `registerKaTeX` with every web bundler except Metro. The library can only
+look up an optional package with `require`, which bundlers handle unevenly: in
+our tests webpack 5 and Vite 7's production build show the raw source, while
+Vite 7's dev server and Vite 8 happen to find `katex` - so an app can render
+math in development and lose it in production. Under Metro (Expo web) an
+installed `katex` is found reliably, so the call is optional there. It is a
+no-op on iOS and Android, which render math with RaTeX, so shared code can call
+it unconditionally. In development, the library warns once when it meets math
+with no KaTeX available.
 
 If `katex` is not installed, the library skips math rendering and falls back to
 the raw `$...$` / `$$...$$` source text - everything else keeps working. Setting
@@ -284,8 +283,9 @@ All core `EnrichedMarkdownText` features are supported on web, including:
 - Full GFM: tables (with horizontal scroll), task lists (with checkbox interaction), strikethrough, links, images (block and inline), code blocks, LaTeX math (block and inline)
 - [Videos](/react-native/api-reference/element-structure#videos) - a block-level `<video src="url" />` tag renders as the browser's own `<video>` element with `controls`, `playsInline` and `preload="metadata"`. All five [`markdownStyle.video`](/react-native/api-reference/style-properties#video-specific) keys apply. Neither `flavor` nor the native `enableVideo` build flag exists here, so the player is always on
 - Most `markdownStyle` options - see [Ignored style keys](#ignored-style-keys) for the exceptions
-- Spoilers (`||text||`) - concealed under a solid box in `spoiler.color` with `spoiler.solid.borderRadius` corners, revealed by a click or by Enter/Space (the cover fades out over 450 ms, instantly under `prefers-reduced-motion`). As on native, a link or pressable image inside a concealed spoiler does nothing until the spoiler is revealed. A concealed spoiler inside a link reveals instead of following the link: a click on it, or Enter on a link whose whole label is concealed, reveals it first, and a right-click on it does not fire `onLinkLongPress`. A revealed spoiler stays revealed while more Markdown streams in after it (native conceals on any new `markdown`), but conceals again when its own text changes or when the Markdown before it changes structure, for example when a closing `**` wraps it in bold. Web always draws this solid cover: the particle preset and `spoilerOverlay` are native-only
+- Spoilers (`||text||`) - concealed under drifting particles in `spoiler.color`, tuned by `spoiler.particles`, as on native (`spoilerOverlay="solid"` draws a box with `spoiler.solid.borderRadius` corners instead), and revealed by a click or by Enter/Space. The particles fly apart and the text fades in over 450 ms. Particles off screen are not animated. While the reader prefers reduced motion, or when the browser can't draw on a canvas, a spoiler gets the solid cover instead, and under reduced motion it shows its text at once. As on native, a link or pressable image inside a concealed spoiler does nothing until the spoiler is revealed. A concealed spoiler inside a link reveals instead of following the link: a click on it, or Enter on a link whose whole label is concealed, reveals it first, and a right-click on it does not fire `onLinkLongPress`. A revealed spoiler stays revealed while more Markdown streams in after it (native conceals on any new `markdown`), but conceals again when its own text changes or when the Markdown before it changes structure, for example when a closing `**` wraps it in bold.
 - `onLinkPress`, `onLinkLongPress` (mapped to the `contextmenu` event), `onImagePress`, `onTaskListItemPress` and `onCodeBlockPress`
+- Modified link clicks - a Cmd/Ctrl/Shift/Alt-click on a relative link or an `http`, `https`, `mailto`, `tel` or `sms` link is left to the browser (new tab, new window) and does not fire `onLinkPress`. Links with other schemes, such as custom mentions, still fire `onLinkPress`
 - `onCodeBlockPress` - makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role; it does not fire while code text is selected
 - `onImagePress` - makes rendered images focusable and keyboard-activatable (Enter/Space) with a button role; the browser's right-click menu is preserved
 - [`renderers`](/react-native/guides/custom-block-renderers) - React replacements for standalone images, standalone links, `<video>` blocks and code blocks, with the same block ids and placements as native; the element replaces the block in the DOM and keeps its spacing
@@ -304,11 +304,7 @@ Most of `markdownStyle` applies, but these keys are accepted and ignored:
 | Key | Why |
 | --- | --- |
 | `codeBlock.syntaxColors` | Code blocks are not syntax-highlighted on web, so per-token colors have nothing to color |
-| `spoiler.particles` | Web always draws the solid cover, so the particle preset has nothing to tune |
-| `list.bulletColor`, `list.bulletSize`, `list.markerMinWidth`, `list.markerColor`, `list.markerFontWeight`, `list.gapWidth` | Web leaves list markers to the browser's `::marker`. Of the `list` keys only `fontSize`, `fontFamily`, `fontWeight`, `color`, `lineHeight`, `marginTop`, `marginBottom`, `marginLeft` and `itemSpacing` are read |
-| `table.horizontalOverflow` | Web tables are always `overflow-x: auto` |
-| `linkVariants[pattern].pill` | [Link pills](/react-native/guides/link-pills) are native-only; such links render as ordinary links with the variant's colors |
-| `taskList.borderColor`, `taskList.checkmarkColor` | The checkbox is the browser's native control, tinted through `accentColor` (`checkedColor`) only |
+| `linkVariants[pattern].inlineIcon` | [Inline link icons](/react-native/guides/link-pills#inline-icons) are native-only; such links render without the icon |
 
 ### Accessibility
 
@@ -355,10 +351,8 @@ it is exactly the native-only surface:
 | `allowFontScaling` / `maxFontSizeMultiplier` | React Native text scaling props. Browsers handle font scaling through zoom and OS accessibility settings instead.                                                                                       |
 | `streaming`, `streamingAnimation`            | Native-only streaming handling and fade-in. Not yet implemented on web.                                                                                                                                 |
 | `streamingConfig`                            | Native-only streaming configuration. Not yet implemented on web.                                                                                                                                        |
-| `spoilerOverlay`                             | Web always draws the solid cover. The particle preset is native-only.                                                                                                                                   |
 | `contextMenuItems`                           | Not supported - browsers don't allow extending the native context menu.                                                                                                                                 |
 | `linkContextMenuItems`                       | iOS 17+ [link menus](/react-native/guides/link-menus). On web a link long press is the `contextmenu` event, delivered to `onLinkLongPress`.                                                                  |
-| `linkPillContent`                            | Per-link content for [link pills](/react-native/guides/link-pills), which are not rendered on web.                                                                                                     |
 | `selectionMenuConfig`                        | Not supported - native-only built-in selection menu actions.                                                                                                                                            |
 | `onCopyPress`                                | There is no code-block header or copy button on web, so it can never fire.                                                                                                                              |
 | `onLatexError`                               | Web renders math through KaTeX and does not report failures through this callback.                                                                                                                      |
@@ -382,8 +376,7 @@ unknown DOM attributes. Use `id`, `aria-label` and CSS rather than `nativeID`,
 
 - Editor features - `EnrichedMarkdownTextInput` runs on web but covers less than on native. See [Web editor](/react-native/guides/web-editor#not-supported-on-web).
 - Code-block syntax highlighting - fenced code blocks render as plain monospaced text with no per-token colors, no header bar and no copy button
-- Particle spoilers - every spoiler uses the solid cover, whatever `spoilerOverlay` says
-- Inline images inside formatting - an image next to text renders inline only as a direct child of its paragraph. Inside a spoiler, link or emphasis it renders as a block image, and a spoiler holding one becomes a full-width block. Native draws such an image inline whenever anything precedes it in the paragraph
 - Configurable link `target` - all links open in a new tab (`target="_blank" rel="noopener noreferrer"`). Use `onLinkPress` for custom navigation.
+- [Link pills](/react-native/guides/link-pills) - plain-text copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon (`iconTintColor`) is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon. Untinted icons have no such requirement.
 - Line clamping - `numberOfLines` and `ellipsizeMode` are native-only and are not part of the web props type
 - Clipboard integration - the web build never writes to the clipboard, so none of the [copy options](/user-experience/copy-options) apply

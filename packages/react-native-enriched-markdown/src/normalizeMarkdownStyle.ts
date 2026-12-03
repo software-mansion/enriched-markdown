@@ -6,9 +6,11 @@ import type {
   LinkVariantEntryInternal,
   MarkdownStyleInternal,
 } from './types/MarkdownStyleInternal';
-import { isStyleEqual, normalizeColor, mergeSubStyle } from './styleUtils';
+import { isStyleEqual, mergeSubStyle } from './styleUtils';
+import { normalizeColor } from './normalizeColor';
 import {
   normalizeLinkVariantEntries,
+  normalizeLinkInlineIcon,
   normalizeLinkPillStyle,
 } from './linkVariantUtils';
 import { resolveAdmonitionColors } from './admonitionDefaults';
@@ -149,7 +151,7 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     backgroundColor: normalizeColor('#F9FAFB')!,
     borderRadius: 0,
     padding: 0,
-    admonitions: resolveAdmonitionColors(undefined),
+    admonitions: resolveAdmonitionColors(undefined, normalizeColor),
   },
   list: {
     fontSize: 16,
@@ -331,7 +333,8 @@ export const normalizeMarkdownStyle = (
       | undefined;
     result[key] = mergeSubStyle(
       DEFAULT_NORMALIZED_STYLE[key] as unknown as Record<string, unknown>,
-      userValue as Record<string, unknown> | undefined
+      userValue as Record<string, unknown> | undefined,
+      normalizeColor
     );
   });
 
@@ -341,6 +344,7 @@ export const normalizeMarkdownStyle = (
   result.linkVariants = normalizeLinkVariantEntries(style.linkVariants).map(
     ([pattern, override]): LinkVariantEntryInternal => {
       const pill = normalizeLinkPillStyle(override);
+      const inlineIcon = normalizeLinkInlineIcon(override, pattern);
       return {
         pattern,
         pill: {
@@ -350,6 +354,12 @@ export const normalizeMarkdownStyle = (
             | undefined,
           borderColor: (normalizeColor(pill.borderColor) ??
             transparent) as string,
+        },
+        inlineIcon: {
+          iconUri: inlineIcon.iconUri,
+          iconTintColor: normalizeColor(inlineIcon.iconTintColor) as
+            | string
+            | undefined,
         },
         fontFamily: override.fontFamily ?? linkBase.fontFamily,
         color: ((override.color ? normalizeColor(override.color) : null) ??
@@ -387,7 +397,8 @@ export const normalizeMarkdownStyle = (
   // deeper than mergeSubStyle merges, so resolve the full per-type palette here.
   (result.blockquote as MarkdownStyleInternal['blockquote']).admonitions =
     resolveAdmonitionColors(
-      style.blockquote?.admonitions
+      style.blockquote?.admonitions,
+      normalizeColor
     ) as MarkdownStyleInternal['blockquote']['admonitions'];
 
   const codeBlock = result.codeBlock as MarkdownStyleInternal['codeBlock'];

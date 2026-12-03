@@ -203,6 +203,7 @@ function Playground({
       useColorScheme: RN.useColorScheme,
       View: RN.View,
       Text: RN.Text,
+      Image: RN.Image,
       Button: RN.Button,
       Pressable: RN.Pressable,
       StyleSheet: RN.StyleSheet,

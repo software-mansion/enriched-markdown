@@ -1,5 +1,4 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import type { Spec } from './NativeEnrichedMarkdownParser';
 import { isDev } from './utils/isDev';
 
 /**
@@ -37,10 +36,15 @@ export interface MarkdownStreamSnapshot {
   readonly ended: boolean;
 }
 
-type NativeStreams = Pick<
-  Spec,
-  'createStream' | 'appendToStream' | 'readStream' | 'disposeStream'
->;
+// The stream half of the parser module's `Spec`, declared here rather than picked from it: this
+// file ships in the web build, whose types must not reach `react-native` (`Spec` extends
+// `TurboModule`). The native module satisfies it structurally.
+interface NativeStreams {
+  createStream(text: string): number;
+  appendToStream(streamId: number, chunk: string): number;
+  readStream(streamId: number): string;
+  disposeStream(streamId: number): void;
+}
 
 // Set by the native package entry (index.tsx): importing the module here would pull react-native
 // into the web build, which imports this file too.

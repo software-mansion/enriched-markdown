@@ -105,6 +105,11 @@ interface LinkPillInternal {
   maxWidth: CodegenTypes.Float;
 }
 
+interface LinkInlineIconInternal {
+  iconUri: string;
+  iconTintColor?: ColorValue;
+}
+
 // Mirrors EnrichedMarkdownTextNativeComponent.ts — kept in sync manually (codegen spec files must be self-contained).
 interface LinkVariantEntryInternal {
   pattern: string;
@@ -113,6 +118,7 @@ interface LinkVariantEntryInternal {
   backgroundColor: ColorValue;
   fontFamily: string;
   pill: LinkPillInternal;
+  inlineIcon: LinkInlineIconInternal;
 }
 
 interface StrongStyleInternal {
@@ -361,6 +367,7 @@ export interface SelectionCopyEvent {
   format: string;
   selectionStart: CodegenTypes.Int32;
   selectionEnd: CodegenTypes.Int32;
+  markdown: string;
 }
 
 export interface AccessibilityLabelsListProps {
@@ -689,6 +696,13 @@ export interface NativeProps extends ViewProps {
    * @default 'particles'
    */
   spoilerOverlay?: CodegenTypes.WithDefault<string, 'particles'>;
+  /**
+   * How links appear in the plain text of a copied selection:
+   * - 'label' (default): the link's text.
+   * - 'markdown': `[label](url)`.
+   * @default 'label'
+   */
+  copyLinksAs?: CodegenTypes.WithDefault<string, 'label'>;
 
   /**
    * Custom items to show in the text selection context menu.

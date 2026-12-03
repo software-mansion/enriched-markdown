@@ -5,7 +5,7 @@
 > [!NOTE]
 > The web editor (`EnrichedMarkdownTextInput`) is documented separately in [Web Editor](WEB_INPUT.md). This page covers `EnrichedMarkdownText` and the setup both share.
 
-The package's `browser` field points web bundlers (webpack, Vite, Next.js, Expo web) at the web entry, so no extra resolver configuration is needed for that. One shared style module still imports `Platform` and `processColor` from `react-native`, so outside React Native the bundler has to resolve `react-native`: alias it to `react-native-web` (as most React Native web setups already do).
+React Native is not required on web: the `react-native` peer dependency is optional, and the web build never imports it. The package's `exports` map sends Metro builds for iOS, Android and macOS to the native build (`react-native` condition). Everything else gets the web build and its types: Metro for web (Expo web), which asserts the `browser` condition listed first, webpack, Vite, Next.js, Node, and TypeScript with `bundler`, `node16` or `nodenext` resolution. If you set `resolver.unstable_conditionNames` in your Metro config, include `react-native`: without `react-native` or `browser`, native bundles get the web build, with no build error. No other resolver configuration, `react-native` alias or `__DEV__` define is needed. For LaTeX math with any bundler other than Metro, call `registerKaTeX(katex)` once at startup (see [LaTeX math](LATEX_MATH.md#web)).
 
 Markdown parsing is handled by [md4c](https://github.com/mity/md4c) compiled to WebAssembly. The WASM binary is inlined as base64 inside the bundle (`SINGLE_FILE=1`), so there is no separate `.wasm` file to serve and no build step required by consumers — just import the component and it works.
 
@@ -17,8 +17,8 @@ Most `EnrichedMarkdownText` features are supported on web (see [Not supported on
 
 - Full GFM: tables (with horizontal scroll), task lists (with checkbox interaction), strikethrough, links, images (block and inline), code blocks, LaTeX math (block and inline), admonitions (`> [!NOTE]` and the other GitHub alerts)
 - Videos: `<video src>` renders as a `<video>` element with the browser's controls
-- Most `markdownStyle` customisation options. Accepted but ignored on web: `codeBlock.syntaxColors`, `spoiler.particles`, `list.bulletColor`, `list.bulletSize`, `list.markerMinWidth`, `list.markerColor`, `list.markerFontWeight`, `list.gapWidth`, `table.horizontalOverflow`, `linkVariants[pattern].pill`, `taskList.borderColor` and `taskList.checkmarkColor`
-- Spoilers (`||text||`), concealed by a solid cover and revealed by a click or Enter/Space. Links and images inside stay inert until then. A revealed spoiler stays revealed while more Markdown streams in after it, but conceals again when its own text, or the structure of the Markdown before it, changes
+- Most `markdownStyle` customisation options. Accepted but ignored on web: `codeBlock.syntaxColors`
+- Spoilers (`||text||`), concealed by drifting particles (or a solid cover with `spoilerOverlay="solid"`, under `prefers-reduced-motion`, or when the browser can't draw on a canvas) and revealed by a click or Enter/Space. Links and images inside stay inert until then. A revealed spoiler stays revealed while more Markdown streams in after it, but conceals again when its own text, or the structure of the Markdown before it, changes
 - `onLinkPress`, `onLinkLongPress` (mapped to `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress` callbacks
 - `onImagePress` — makes rendered images focusable and keyboard-activatable (Enter/Space) with a button role; the browser's right-click menu is preserved
 - `onCodeBlockPress` — makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role, receiving the block's `code` and `language`; clicking while code text is selected does not fire
@@ -63,11 +63,9 @@ warnings.
 | `streaming`, `streamingAnimation` | Native-only streaming handling and fade-in. Not yet implemented on web. |
 | `streamingConfig` | Native-only streaming configuration. Not yet implemented on web. |
 | `numberOfLines` / `ellipsizeMode` | Native text truncation. Not yet implemented on web. |
-| `spoilerOverlay` | Web always draws the solid cover. The particle preset is native-only. |
 | `contextMenuItems` | Not supported - browsers don't allow extending the native context menu. |
 | `selectionMenuConfig` | Not supported - native-only built-in selection menu actions. |
 | `selectionHandleColor` | Android-only - desktop browsers don't render selection handles. |
-| `linkPillContent` | Native-only - link pills are not rendered on web. |
 | `linkContextMenuItems` | Native-only - link long-press menus (iOS 17+). |
 | `imageRequestHeaders` | Not supported - browsers don't allow custom headers on `<img>` requests. |
 | `accessibilityLabels` | VoiceOver / TalkBack announcement strings. The web renderer uses semantic HTML and native `aria-*` instead. |
@@ -85,7 +83,6 @@ exception: it is mapped to `data-testid`.
 ## Not supported on web
 
 - Editor features — see [Web Editor](WEB_INPUT.md#not-supported-on-web) for what `EnrichedMarkdownTextInput` does not support on web.
-- Particle spoilers — every spoiler uses the solid cover.
-- Inline images inside formatting — an image next to text renders inline only as a direct child of its paragraph. Inside a spoiler, link or emphasis it renders as a block image, and a spoiler holding one becomes a full-width block.
 - Configurable link `target` — all links open in a new tab (`target="_blank"`). Use `onLinkPress` for custom navigation.
-- Link pills — `linkVariants[pattern].pill` is ignored; such links render as ordinary links with the variant's colors and font.
+- Link pills — plain copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon.
+- Inline link icons — `linkVariants[pattern].inlineIcon` is ignored; such links render without the icon.

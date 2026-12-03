@@ -5,13 +5,20 @@ import { setNativeMarkdownStreams } from './markdownStream';
 // so a stream created before any view has rendered has it too; the web entry never sets it.
 setNativeMarkdownStreams(NativeEnrichedMarkdownParser);
 
-export type { LinkVariantStyle, LinkPillStyle } from './types/MarkdownStyle';
+export type {
+  LinkVariantStyle,
+  LinkPillStyle,
+  LinkInlineIconStyle,
+} from './types/MarkdownStyle';
 export type { LinkPillContent } from './types/MarkdownTextProps';
 export type {
   LinkContextMenuItem,
   LinkRecognition,
 } from './types/MarkdownTextProps';
-export { default as EnrichedMarkdownText } from './native/EnrichedMarkdownText';
+export {
+  default as EnrichedMarkdownText,
+  default,
+} from './native/EnrichedMarkdownText';
 export type {
   EnrichedMarkdownTextProps,
   StreamingConfig,
@@ -57,7 +64,14 @@ export {
   resolveAccessibilityLabels,
 } from './accessibilityLabelDefaults';
 export { createMarkdownStream } from './markdownStream';
+export { registerKaTeX } from './native/registerKaTeX';
+export type { KaTeXInstance } from './web/katex';
 export type { MarkdownStream } from './markdownStream';
+export type {
+  MeasureCallback,
+  MeasureInWindowCallback,
+  MeasureLayoutCallback,
+} from './types/MarkdownTextInputInstance';
 export type {
   AdmonitionTitles,
   AdmonitionType,

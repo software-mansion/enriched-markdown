@@ -60,7 +60,7 @@ Override any of these through the `markdownStyle` prop. The web build has its ow
 `react-native-enriched-markdown` uses a base block style architecture where all block elements (paragraphs, headings, lists, blockquotes, code blocks) share a common set of typography properties. This base block style includes:
 
 - `fontSize` - font size in points
-- `fontFamily` - font family name
+- `fontFamily` - font family name. On iOS, this and every other `fontFamily` key also take the generic families React Native's `Text` accepts: `system-ui`, `ui-sans-serif`, `ui-serif`, `ui-rounded` and `ui-monospace`
 - `fontWeight` - font weight
 - `color` - text color
 - `marginTop` - top margin
@@ -262,7 +262,7 @@ Requires [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#
 | `itemSpacing`      | `number` | `0`       | Vertical spacing added between consecutive list items (including nested ones). Adds no space above the first item or below the last |
 
 :::note
-On web, lists render with the browser's native bullets and numbers, so the marker styling props - `bulletColor`, `bulletSize`, `markerColor`, `markerFontWeight`, `markerMinWidth`, and `gapWidth` - have no effect there. `marginLeft` and `itemSpacing` still apply on all platforms.
+On web, task items keep the checkbox in the text, so `markerMinWidth` and `gapWidth` do not apply to them.
 :::
 
 <LivePreview src={ListSrc} />
@@ -360,8 +360,17 @@ A variant can also present its links as **pills** - rounded chips with an option
 Nonfinite dimensions fall back to their defaults and negative dimensions clamp to zero. Per-link labels, icons and tints are not style: they live in the [`linkPillContent`](/react-native/api-reference/enriched-markdown-text#linkpillcontent) prop and win over the three content fields above.
 
 :::note
-Pills are drawn by the native text stack, so `pill` applies on **iOS and Android only**. The web build and macOS render those links as ordinary links with the variant's colors and font. The [Link pills](/react-native/guides/link-pills) guide covers the rest: per-link content, line height, icon sources and behavior.
+`pill` applies on **iOS, Android and web**. macOS renders those links as ordinary links with the variant's colors and font. The [Link pills](/react-native/guides/link-pills) guide covers the rest: per-link content, line height, icon sources and behavior.
 :::
+
+#### Inline link icons {#inline-icon}
+
+A variant's `inlineIcon` draws an icon before the link's own text, which stays ordinary link text and wraps across lines. It is ignored when the variant sets `pill`, and [`linkPillContent`](/react-native/api-reference/enriched-markdown-text#linkpillcontent) does not apply to it. iOS and Android only; see [Inline icons](/react-native/guides/link-pills#inline-icons) for the platform limits.
+
+| Property        | Type     | Default | Description                                                                                       |
+| --------------- | -------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `iconUri`       | `string` | -       | Icon drawn at the text's font size. See [Icon sources](/react-native/guides/link-pills#icon-sources) |
+| `iconTintColor` | `string` | No tint | Tints the icon and keeps its alpha                                                                |
 
 ### Strong-specific
 
@@ -485,8 +494,12 @@ Table styles only apply when [`flavor="github"`](/react-native/api-reference/enr
 | `borderRadius`           | `number`                        | `6`                   | Corner radius of the table container                                                                                                                                         |
 | `cellPaddingHorizontal`  | `number`                        | `12`                  | Horizontal padding inside cells                                                                                                                                              |
 | `cellPaddingVertical`    | `number`                        | `8`                   | Vertical padding inside cells                                                                                                                                                |
-| `horizontalOverflow`     | `number`                        | `0`                   | Extra width (points) a table may extend beyond the container edges, letting a wide table bleed into the surrounding padding as it scrolls. No effect on web                  |
+| `horizontalOverflow`     | `number`                        | `0`                   | Extra width (points) a table may extend beyond the container edges, letting a wide table bleed into the surrounding padding as it scrolls.                                   |
 | `align`                  | `'left' \| 'center' \| 'right'` | unset                 | Horizontal alignment of the whole table within the container. Only applies when the table is narrower than the container; overflowing tables always start at their beginning |
+
+:::note
+On web, keep `horizontalOverflow` at or below the space around the text, such as the parent's horizontal padding. A larger value makes the table's scroll area stick out past the page edge, so the page scrolls sideways, even when the table fits.
+:::
 
 <LivePreview src={TableSrc} />
 
@@ -497,16 +510,12 @@ Task list styles only apply when [`flavor="github"`](/react-native/api-reference
 | Property               | Type      | Default                           | Description                                                      |
 | ---------------------- | --------- | --------------------------------- | ---------------------------------------------------------------- |
 | `checkedColor`         | `string`  | `#007AFF` iOS / `#2196F3` Android | Background color of checked checkbox                             |
-| `borderColor`          | `string`  | `#9E9E9E`                         | Border color of unchecked checkbox. No effect on web             |
-| `checkmarkColor`       | `string`  | `#FFFFFF`                         | Color of the checkmark inside checked checkbox. No effect on web |
+| `borderColor`          | `string`  | `#9E9E9E`                         | Border color of unchecked checkbox                               |
+| `checkmarkColor`       | `string`  | `#FFFFFF`                         | Color of the checkmark inside checked checkbox                   |
 | `checkboxSize`         | `number`  | 90% of list font size             | Size of the checkbox                                             |
 | `checkboxBorderRadius` | `number`  | `3`                               | Corner radius of the checkbox                                    |
 | `checkedTextColor`     | `string`  | `#000000`                         | Text color for checked items                                     |
 | `checkedStrikethrough` | `boolean` | `false`                           | Whether to apply strikethrough to checked items                  |
-
-:::note
-On web, the checkbox is the browser's native `<input type="checkbox">` tinted via `accentColor` (`checkedColor`). Its `borderColor` and `checkmarkColor` are drawn by the browser and cannot be overridden.
-:::
 
 <LivePreview src={TaskListSrc} />
 
@@ -541,10 +550,6 @@ Styles for inline LaTeX math (`$...$`). Inline math is rendered within the surro
 Styles for spoiler text (`||hidden text||`). The text is concealed behind an overlay until the user taps to reveal it.
 
 Which overlay preset is used - `'particles'` or `'solid'` - is not a style property; it is chosen with the [`spoilerOverlay`](/react-native/api-reference/enriched-markdown-text#spoileroverlay) prop on the component. The keys below only tune appearance: `color` applies to both presets, while `particles.*` and `solid.*` each affect only their matching preset.
-
-:::note
-The web build always draws the solid cover, so `color` and `solid.borderRadius` apply there while `particles.*` has no effect. The preview below runs the web build, so it shows the solid cover whatever `spoilerOverlay` says.
-:::
 
 | Property             | Type     | Default   | Description                                             |
 | -------------------- | -------- | --------- | ------------------------------------------------------- |

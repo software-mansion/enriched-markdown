@@ -1,5 +1,6 @@
 #pragma once
 #import "ENRMDynamicBlockProps.h"
+#import "ENRMSpoilerOverlayView.h"
 #import "ENRMUIKit.h"
 #import "ParagraphStyleUtils.h"
 #import "StyleConfig.h"
@@ -53,8 +54,15 @@ typedef void (^TableLinkPressBlock)(NSString *url);
 // at menu-open. Set to the root's shared instance at creation. See
 // ENRMDynamicBlockProps.
 @property (nonatomic, strong) ENRMDynamicBlockProps *dynamicProps;
+@property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;
 
 @property (nonatomic, readonly) NSUInteger rowCount;
+
+#if !TARGET_OS_OSX
+/// Whether a hidden spoiler, a link, or an image when `includeImages` is set, lies under `point` (in this view's
+/// coordinates). The table handles taps on these itself; other points of the table are plain content.
+- (BOOL)hasPressableItemAtPoint:(CGPoint)point includeImages:(BOOL)includeImages;
+#endif
 
 - (void)animateNewRowsFromPreviousCount:(NSUInteger)previousRowCount duration:(NSTimeInterval)duration;
 /// Shows rows that are still fading in at once.

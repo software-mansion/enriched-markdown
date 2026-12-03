@@ -16,11 +16,22 @@ describe('without a __DEV__ global', () => {
     globals.__DEV__ = saved;
   });
 
-  it('treats the build as production', () => {
-    jest.isolateModules(() => {
-      const { isDev } = require('../../../../utils/isDev');
-      expect(isDev).toBe(false);
-    });
+  // Without `__DEV__`, the mode comes from `process.env.NODE_ENV`, which web
+  // bundlers replace at build time.
+  it.each([
+    ['production', false],
+    ['development', true],
+  ])('follows NODE_ENV=%s', (nodeEnv, expected) => {
+    const saved = process.env.NODE_ENV;
+    process.env.NODE_ENV = nodeEnv;
+    try {
+      jest.isolateModules(() => {
+        const { isDev } = require('../../../../utils/isDev');
+        expect(isDev).toBe(expected);
+      });
+    } finally {
+      process.env.NODE_ENV = saved;
+    }
   });
 
   it('accepts typing', () => {

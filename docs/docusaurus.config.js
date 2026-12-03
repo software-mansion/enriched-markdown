@@ -11,9 +11,9 @@ const webpack = require('webpack');
 // monorepo (this docs folder is a standalone yarn project that does not
 // depend on the workspace package). Alias the bare specifier to the
 // prebuilt web bundle so `EnrichedMarkdownText` renders live in the browser.
-// KaTeX is a real docs dependency (`loadKaTeX` requires it at runtime) so the
-// `latexMath` playground renders math; its stylesheet is loaded via a client
-// module (`src/clientModules/katexStyles.ts`).
+// KaTeX is a real docs dependency so the `latexMath` playground renders math:
+// the client module `src/clientModules/katexStyles.ts` loads its stylesheet and
+// passes it to the library with `registerKaTeX`.
 const enrichedMarkdownWebEntry = path.resolve(
   __dirname,
   '../packages/react-native-enriched-markdown/lib/module/index.web.js',
@@ -132,60 +132,21 @@ const config = {
         configureWebpack(config) {
           return {
             plugins: [
-              // React Native code (reached through the library's web build)
-              // references the `__DEV__` global that Metro/babel injects but
-              // webpack does not, so define it here to match the bundle mode.
+              // react-native-web, which the examples' React Native primitives
+              // run on, references the `__DEV__` global that Metro/babel
+              // injects but webpack does not. The library itself needs none of
+              // this configuration.
               new webpack.DefinePlugin({
                 __DEV__: JSON.stringify(config.mode !== 'production'),
               }),
             ],
             resolve: {
               alias: {
-                // The library's web build reaches into react-native
-                // (Platform/processColor via styleUtils), so it needs the
-                // standard react-native-web alias to bundle for the browser.
+                // For the examples' View/Text/Pressable primitives; the
+                // library's web build does not import react-native.
                 'react-native$': 'react-native-web',
                 'react-native-enriched-markdown': enrichedMarkdownWebEntry,
-                // The web build's `require('katex')` lives under packages/, so
-                // webpack would resolve it from there and miss the copy
-                // installed in this docs project. Alias it to the docs katex so
-                // the resolution succeeds wherever the require sits.
-                katex: path.dirname(require.resolve('katex/package.json')),
               },
-            },
-            module: {
-              rules: [
-                {
-                  // The web build's markdown parser does a dynamic
-                  // `import('./wasm/md4c')` without a file extension; the lib
-                  // is ESM ("type": "module"), so webpack otherwise rejects
-                  // the non-fully-specified request.
-                  test: /\.m?js$/,
-                  resolve: { fullySpecified: false },
-                },
-                {
-                  // The emscripten glue (md4c.js) is a UMD/CommonJS file, but it
-                  // ships inside the library's ESM build (lib/module,
-                  // "type": "module"). Parsed as ESM its `module.exports`
-                  // factory is dropped, so `import('./wasm/md4c').default` is
-                  // undefined and parsing silently falls back to raw text.
-                  // Force CJS interop so the factory resolves as `.default`.
-                  test: /md4c\.js$/,
-                  type: 'javascript/auto',
-                },
-                {
-                  // The web build loads KaTeX with a CommonJS `require('katex')`
-                  // inside `lib/module/web/katex.js`. Because lib/module is
-                  // strict ESM ("type": "module"), webpack leaves that `require`
-                  // untransformed - at runtime `require` is undefined, the
-                  // throw is swallowed, and math silently falls back to raw
-                  // text. Forcing this file to `javascript/auto` lets webpack
-                  // process the `require` (resolved via the `katex` alias above)
-                  // while its `export` still works.
-                  test: /lib[/\\]module[/\\]web[/\\]katex\.js$/,
-                  type: 'javascript/auto',
-                },
-              ],
             },
           };
         },

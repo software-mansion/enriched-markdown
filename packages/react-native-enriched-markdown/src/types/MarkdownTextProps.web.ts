@@ -1,5 +1,6 @@
 import type { MarkdownStream } from '../markdownStream';
 import type { AdmonitionTitles } from './admonitionTitles';
+import type { LinkPillContent } from './linkPill';
 import type { LinkRecognition } from './linkRecognition';
 import type {
   MarkdownImageOccurrence,
@@ -59,6 +60,12 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform ios, android, web
    */
   linkRecognition?: LinkRecognition;
+  /**
+   * Label and icon for individual link pills, keyed by the exact link URL.
+   * Applies only to links whose `markdownStyle.linkVariants` entry enables `pill`.
+   * @platform ios, android, web
+   */
+  linkPillContent?: Record<string, LinkPillContent>;
   /**
    * Callback fired when a link is pressed.
    * Receives the link URL directly.
@@ -138,6 +145,14 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform web
    */
   selectionColor?: string;
+  /**
+   * Controls how spoiler text is displayed before being revealed.
+   * - `'particles'` (default): animated particle overlay.
+   * - `'solid'`: opaque rectangle covering the text.
+   * @default 'particles'
+   * @platform ios, android, web
+   */
+  spoilerOverlay?: 'particles' | 'solid';
   /**
    * When false (default), removes trailing margin from the last element to
    * eliminate bottom spacing.

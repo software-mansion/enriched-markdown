@@ -7,6 +7,7 @@ import android.text.style.CharacterStyle
 import com.swmansion.enriched.markdown.math.LatexErrorReporter
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.spans.ImageSpan
+import com.swmansion.enriched.markdown.spans.TextSpan
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.FeatureFlags
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
@@ -52,6 +53,9 @@ class RendererFactory(
 
   private val deferredSpans = mutableListOf<DeferredSpan>()
   private val afterRenderActions = mutableListOf<(Spanned) -> Unit>()
+
+  // The text span the last text run set (see [setTextSpan]).
+  private var lastTextSpan: TextSpan? = null
 
   fun registerDeferredSpan(
     span: CharacterStyle,
@@ -99,6 +103,7 @@ class RendererFactory(
 
   fun resetForNewRender() {
     blockStyleContext.resetForNewRender()
+    lastTextSpan = null
     deferredSpans.clear()
     afterRenderActions.clear()
   }
@@ -212,6 +217,30 @@ class RendererFactory(
     onLinkLongPress: ((String) -> Unit)?,
   ) {
     getRenderer(node).render(node, builder, onLinkPress, onLinkLongPress, this)
+  }
+
+  /**
+   * Gives a text run at `[start, end)` its [TextSpan], extending the last run's when this one starts where
+   * it ends, in the same style. Every span in the builder makes each later edit of it slower, and a
+   * paragraph has a text run on each side of every bold word or link; one span paints them the same.
+   * Extending a span keeps its place among the builder's spans, before the bold or link span set after
+   * it, which must apply over it (StrongSpan builds on the typeface this span sets).
+   */
+  fun setTextSpan(
+    builder: SpannableStringBuilder,
+    start: Int,
+    end: Int,
+    blockStyle: BlockStyle,
+  ) {
+    val last = lastTextSpan
+    // The builder's own positions: text inserted before the span since (a block's margin line) moved it.
+    if (last != null && last.blockStyle == blockStyle && builder.getSpanEnd(last) == start) {
+      builder.setSpan(last, builder.getSpanStart(last), end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+      return
+    }
+    val span = TextSpan(blockStyle, context)
+    builder.setSpan(span, start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+    lastTextSpan = span
   }
 
   /**

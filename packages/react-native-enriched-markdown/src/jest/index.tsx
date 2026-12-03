@@ -39,6 +39,7 @@ export {
   resolveAccessibilityLabels,
 } from '../accessibilityLabelDefaults';
 export { createMarkdownStream } from '../markdownStream';
+export { registerKaTeX } from '../native/registerKaTeX';
 export { DEFAULT_ADMONITION_TITLES } from '../admonitionDefaults';
 
 type AnyFn = (...args: any[]) => any;
@@ -363,3 +364,6 @@ export const EnrichedMarkdownText = ({
     </Text>
   );
 };
+
+// Mirrors the package entry, which also exports the component as default.
+export default EnrichedMarkdownText;

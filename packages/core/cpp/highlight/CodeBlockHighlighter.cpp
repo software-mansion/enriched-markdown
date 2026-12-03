@@ -18,6 +18,7 @@ std::vector<HighlightToken> highlightCode(const std::string & /*code*/, const st
 
 #include "CodeBlockLanguages.hpp"
 #include "HighlightGrammars.hpp"
+#include "HighlightPredicates.hpp"
 
 #include <tree_sitter/api.h>
 
@@ -25,6 +26,8 @@ std::vector<HighlightToken> highlightCode(const std::string & /*code*/, const st
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <string_view>
 #include <unordered_map>
 
 namespace Markdown {
@@ -98,25 +101,66 @@ bool mapCaptureName(const char *name, uint32_t length, HighlightTokenType &out) 
   return found;
 }
 
+constexpr uint32_t kNoCapture = UINT32_MAX;
+
+// locals.scm + highlights.scm as one query, locals first, as in tree-sitter-highlight.
+struct HighlightQuery {
+  std::unique_ptr<TSQuery, decltype(&ts_query_delete)> query{nullptr, ts_query_delete};
+  std::vector<highlight::PatternPredicates> predicates;        // indexed by pattern
+  std::vector<std::optional<HighlightTokenType>> captureTypes; // indexed by capture id
+  uint32_t localsPatternCount = 0;
+  uint32_t scopeCapture = kNoCapture;
+  uint32_t definitionCapture = kNoCapture;
+  uint32_t referenceCapture = kNoCapture;
+};
+
 // Compiled queries are immutable after creation and reused across calls. Access
 // is serialized on the main thread today; the mutex is cheap insurance should
 // highlighting ever move off-main. A cached nullptr marks a query that failed to
 // compile so it is not retried.
-TSQuery *queryForLanguage(const TSLanguage *language, const char *source) {
+const HighlightQuery *queryForGrammar(const GrammarEntry &grammar, const TSLanguage *language) {
   static std::mutex mutex;
-  static std::unordered_map<const TSLanguage *, TSQuery *> cache;
+  static std::unordered_map<const TSLanguage *, std::unique_ptr<HighlightQuery>> cache;
 
   std::lock_guard<std::mutex> lock(mutex);
   auto it = cache.find(language);
   if (it != cache.end()) {
-    return it->second;
+    return it->second.get();
   }
 
+  // nullptr in a registry generated before locals existed.
+  const char *locals = grammar.localsQuery != nullptr ? grammar.localsQuery : "";
+  const std::string source = std::string(locals) + grammar.highlightsQuery;
   uint32_t errorOffset = 0;
   TSQueryError errorType = TSQueryErrorNone;
-  TSQuery *query = ts_query_new(language, source, static_cast<uint32_t>(std::strlen(source)), &errorOffset, &errorType);
-  cache.emplace(language, query);
-  return query;
+  std::unique_ptr<HighlightQuery> compiled;
+  TSQuery *query =
+      ts_query_new(language, source.c_str(), static_cast<uint32_t>(source.size()), &errorOffset, &errorType);
+  if (query != nullptr) {
+    compiled = std::make_unique<HighlightQuery>();
+    compiled->query.reset(query);
+    compiled->predicates = highlight::parseQueryPredicates(query);
+    const uint32_t localsLength = static_cast<uint32_t>(std::strlen(locals));
+    while (compiled->localsPatternCount < ts_query_pattern_count(query) &&
+           ts_query_start_byte_for_pattern(query, compiled->localsPatternCount) < localsLength) {
+      ++compiled->localsPatternCount;
+    }
+    for (uint32_t id = 0; id < ts_query_capture_count(query); ++id) {
+      uint32_t length = 0;
+      const char *name = ts_query_capture_name_for_id(query, id, &length);
+      const std::string_view view(name, length);
+      HighlightTokenType type;
+      compiled->captureTypes.push_back(mapCaptureName(name, length, type) ? std::optional(type) : std::nullopt);
+      if (view == "local.scope") {
+        compiled->scopeCapture = id;
+      } else if (view == "local.definition") {
+        compiled->definitionCapture = id;
+      } else if (view == "local.reference") {
+        compiled->referenceCapture = id;
+      }
+    }
+  }
+  return cache.emplace(language, std::move(compiled)).first->second.get();
 }
 
 // Precomputes, for every byte offset that starts a code point, the number of
@@ -202,10 +246,11 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       return {};
     }
 
-    TSQuery *query = queryForLanguage(tsLanguage, grammar->highlightsQuery);
-    if (query == nullptr) {
+    const HighlightQuery *highlightQuery = queryForGrammar(*grammar, tsLanguage);
+    if (highlightQuery == nullptr) {
       return {};
     }
+    const HighlightQuery &q = *highlightQuery;
 
     TreePtr tree(ts_parser_parse_string(parser.get(), nullptr, code.c_str(), static_cast<uint32_t>(code.size())),
                  ts_tree_delete);
@@ -217,30 +262,95 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     if (!cursor) {
       return {};
     }
-    ts_query_cursor_exec(cursor.get(), query, ts_tree_root_node(tree.get()));
+    ts_query_cursor_exec(cursor.get(), q.query.get(), ts_tree_root_node(tree.get()));
 
-    // Innermost-wins overlap resolution: paint each capture's byte range,
-    // widest span first, so tighter captures overwrite. A -1 byte is uncolored.
     struct Capture {
+      TSNode node;
+      uint32_t id;
+      uint32_t pattern;
+    };
+    std::vector<Capture> all;
+    TSQueryMatch match;
+    uint32_t index = 0;
+    while (ts_query_cursor_next_capture(cursor.get(), &match, &index)) {
+      if (!highlight::satisfiesPredicates(q.predicates[match.pattern_index].text, match, code)) {
+        ts_query_cursor_remove_match(cursor.get(), match.id);
+        continue;
+      }
+      all.push_back({match.captures[index].node, match.captures[index].index, match.pattern_index});
+    }
+
+    // Per node, as in tree-sitter-highlight: locals track scopes and definitions,
+    // the last highlight wins, and a local skips #is-not? local patterns.
+    struct Scope {
+      uint32_t end;
+      bool inherits;
+      std::unordered_map<std::string_view, std::optional<HighlightTokenType>> definitions;
+    };
+    std::vector<Scope> scopes{{UINT32_MAX, false, {}}};
+    struct Span {
       uint32_t start;
       uint32_t end;
       HighlightTokenType type;
     };
-    std::vector<Capture> captures;
-    TSQueryMatch match;
-    uint32_t captureIndex = 0;
-    while (ts_query_cursor_next_capture(cursor.get(), &match, &captureIndex)) {
-      const TSQueryCapture &capture = match.captures[captureIndex];
-      uint32_t nameLength = 0;
-      const char *name = ts_query_capture_name_for_id(query, capture.index, &nameLength);
-      HighlightTokenType type;
-      if (name == nullptr || !mapCaptureName(name, nameLength, type)) {
+    std::vector<Span> captures;
+    const std::string_view source(code);
+
+    for (size_t i = 0; i < all.size();) {
+      const TSNode node = all[i].node;
+      size_t last = i + 1;
+      while (last < all.size() && ts_node_eq(all[last].node, node)) {
+        ++last;
+      }
+      const uint32_t start = ts_node_start_byte(node);
+      const uint32_t end = ts_node_end_byte(node);
+      const std::string_view name = source.substr(start, end - start);
+      // Ends are exclusive, so a scope ending at `start` is already over
+      // (tree-sitter-highlight uses `>` and keeps it one byte too long).
+      while (start >= scopes.back().end) {
+        scopes.pop_back();
+      }
+
+      std::optional<HighlightTokenType> *definition = nullptr;
+      std::optional<HighlightTokenType> referenceType;
+      for (; i < last && all[i].pattern < q.localsPatternCount; ++i) {
+        if (all[i].id == q.scopeCapture) {
+          definition = nullptr;
+          scopes.push_back({end, q.predicates[all[i].pattern].scopeInherits, {}});
+        } else if (all[i].id == q.definitionCapture) {
+          referenceType.reset();
+          definition = &(scopes.back().definitions[name] = std::nullopt);
+        } else if (all[i].id == q.referenceCapture && definition == nullptr) {
+          for (auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope) {
+            auto found = scope->definitions.find(name);
+            if (found != scope->definitions.end()) {
+              referenceType = found->second;
+              break;
+            }
+            if (!scope->inherits) {
+              break;
+            }
+          }
+        }
+      }
+      if (i == last) {
         continue;
       }
-      uint32_t start = ts_node_start_byte(capture.node);
-      uint32_t end = ts_node_end_byte(capture.node);
-      if (end > start && end <= code.size()) {
-        captures.push_back({start, end, type});
+
+      // Unlike tree-sitter-highlight, an unmapped name (@spell) never wins.
+      const bool isLocal = definition != nullptr || referenceType.has_value();
+      std::optional<HighlightTokenType> type = q.captureTypes[all[i].id];
+      for (++i; i < last; ++i) {
+        if (q.captureTypes[all[i].id] && !(isLocal && q.predicates[all[i].pattern].notLocal)) {
+          type = q.captureTypes[all[i].id];
+        }
+      }
+      if (definition != nullptr) {
+        *definition = type;
+      }
+      const std::optional<HighlightTokenType> painted = referenceType ? referenceType : type;
+      if (painted && end > start && end <= code.size()) {
+        captures.push_back({start, end, *painted});
       }
     }
     if (captures.empty()) {
@@ -248,12 +358,13 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     }
 
     std::stable_sort(captures.begin(), captures.end(),
-                     [](const Capture &a, const Capture &b) { return (a.end - a.start) > (b.end - b.start); });
+                     [](const Span &a, const Span &b) { return (a.end - a.start) > (b.end - b.start); });
 
     std::vector<int8_t> byteType(code.size(), -1);
-    for (const Capture &capture : captures) {
-      for (uint32_t b = capture.start; b < capture.end; ++b) {
-        byteType[b] = static_cast<int8_t>(capture.type);
+    // Innermost wins: paint widest spans first so tighter ones overwrite.
+    for (const Span &span : captures) {
+      for (uint32_t b = span.start; b < span.end; ++b) {
+        byteType[b] = static_cast<int8_t>(span.type);
       }
     }
 

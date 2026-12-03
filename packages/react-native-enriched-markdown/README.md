@@ -14,7 +14,7 @@
 ### EnrichedMarkdownText
 
 - ⚡ Fully native text rendering (no WebView)
-- 🌐 Web support via [react-native-web](https://necolas.github.io/react-native-web/) + [md4c](https://github.com/mity/md4c) compiled to WebAssembly
+- 🌐 Web support in any React project - no React Native required - with [md4c](https://github.com/mity/md4c) compiled to WebAssembly
 - 🎯 High-performance Markdown parsing with [md4c](https://github.com/mity/md4c)
 - 📐 CommonMark standard compliant
 - 📊 GitHub Flavored Markdown (GFM)
@@ -24,7 +24,7 @@
 - ✨ Text selection and copy support
 - 📌 Custom text selection context menu items
 - 🔗 Interactive link handling with [per-URL-pattern styling](../../docs-md/MENTIONS.md#link-variants-styling) (`linkVariants`)
-- 💊 [Native link pills](../../docs-md/MENTIONS.md#native-link-pills) — links as rounded chips with an icon and label, per URL pattern or per link (iOS, Android)
+- 💊 [Native link pills](../../docs-md/MENTIONS.md#native-link-pills) — links as rounded chips with an icon and label, per URL pattern or per link (iOS, Android, web)
 - 📎 [Long-press menus for links](../../docs-md/API_REFERENCE.md#linkcontextmenuitems) with your own items per URL pattern (`linkContextMenuItems`, iOS 17+)
 - 👤 Renders mentions as styled links (compatible with `EnrichedMarkdownTextInput` mention output)
 - 🙈 Spoiler text with animated particle overlay and tap-to-reveal
@@ -93,16 +93,16 @@ We can help you build your next dream product –
 
 **Web**
 
-- Requires [`react-native-web`](https://necolas.github.io/react-native-web/) (or a `react-native` → `react-native-web` alias); the package's `browser` field points web bundlers at the web build
+- Works in any React project (Vite, webpack, Next.js, Expo web) with no React Native or `react-native-web` installed; the package's `exports` map gives web bundlers the web build
 - No New Architecture requirement — the web renderer runs entirely in JavaScript via WebAssembly
 - `EnrichedMarkdownText` and `EnrichedMarkdownTextInput` both run on web; see [Web Support](../../docs-md/WEB.md) for what is not supported there. The web editor is covered in [Web Editor](../../docs-md/WEB_INPUT.md)
-- LaTeX math requires the optional [`katex`](https://katex.org/) peer dependency
+- LaTeX math requires the optional [`katex`](https://katex.org/) peer dependency; with any web bundler other than Metro, pass it to `registerKaTeX(katex)` once at startup
 
 ## Installation
 
 ### Web
 
-No steps beyond having `react-native-web` configured. For LaTeX math, install the optional peer dependency:
+Install the package as usual. You don't need `react-native`, `react-native-web` or any bundler configuration. For LaTeX math, install the optional peer dependency and, with any bundler other than Metro, call `registerKaTeX(katex)` once at startup:
 
 ```sh
 npm install katex
@@ -271,7 +271,7 @@ We're actively working on expanding the capabilities of `react-native-enriched-m
 - `EnrichedMarkdownTextInput`: blockquotes, code blocks, inline images
 - `EnrichedMarkdownTextInput` on web: links and mentions
 - macOS: block math rendering, VoiceOver accessibility, streaming animations
-- Web (`EnrichedMarkdownText`): particle spoilers, streaming animation, configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
+- Web (`EnrichedMarkdownText`): streaming animation, configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
 
 ## Compatibility Table
 

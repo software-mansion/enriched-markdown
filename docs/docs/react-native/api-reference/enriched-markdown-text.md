@@ -400,11 +400,9 @@ Controls how spoiler text (`||hidden text||`) is displayed before being revealed
 
 <PropInfo type="'particles' | 'solid'" default="'particles'" />
 
-On web the prop is ignored: every spoiler is concealed by the solid cover, styled by [`markdownStyle.spoiler`](/react-native/api-reference/style-properties#spoiler-specific).
+<LivePreview src={SpoilerOverlaySrc} />
 
-<LivePreview src={SpoilerOverlaySrc} unavailable unavailableReason={<>iOS and Android only - the web build always draws the solid cover.</>} />
-
-- **`'particles'`**: animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android).
+- **`'particles'`**: animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android, a `<canvas>` on web, which uses the solid cover instead while the reader prefers reduced motion or the browser can't draw on a canvas).
 - **`'solid'`**: opaque rectangle covering the text (Discord-style).
 
 ### `imageRequestHeaders`
@@ -534,7 +532,7 @@ interface LinkPillContent {
 }
 ```
 
-<LivePreview src={LinkPillContentSrc} unavailable unavailableReason={<>iOS and Android only - pills are drawn by the native text stack.</>} />
+<LivePreview src={LinkPillContentSrc} />
 
 ### `linkRecognition`
 
@@ -883,9 +881,15 @@ interface CopyPressEvent {
 
 <LivePreview src={OnCopyPressSrc} unavailable unavailableReason={<>iOS, Android, and macOS only - copying from a code block is a native interaction, and the web build renders code blocks without a copy affordance.</>} />
 
+### `copyLinksAs`
+
+How links appear in copied plain text: a copied selection, and the **Copy** item of a table's or quote's long-press menu. With `'label'` (the default) a link copies as its text. With `'markdown'` it copies as `[label](url)`, so the URL survives a paste into a plain-text field. Only what would break the link is escaped: `\`, `[` and `]` in the label, and parentheses in the URL, which goes in `<...>` when it has spaces or angle brackets. The HTML, rich-text and Markdown formats on the clipboard are unchanged, and so is **Copy as Markdown**. Links found by [`linkRecognition`](#linkrecognition) copy as their text either way, since the source has no link syntax, and so do autolinks, whose text is already the URL. To add your own clipboard data, use [`onSelectionCopy`](#onselectioncopy), which receives this text and the selection's Markdown, with its URLs, either way. iOS, Android, and macOS only - the web build leaves copying to the browser.
+
+<PropInfo type="'label' | 'markdown'" default="'label'" />
+
 ### `onSelectionCopy`
 
-Callback fired after a text selection is copied - from the selection menu's **Copy**, **Copy as Markdown**, or **Copy Image URL** item, the keyboard shortcut (⌘C / Ctrl+C), or TalkBack's copy action. Keyboard and TalkBack copies report `format: 'plain'`, the same as **Copy**. `text` is what was put on the clipboard as plain text. Code copied from a code block's header button or long-press menu is reported by [`onCopyPress`](#oncopypress) instead.
+Callback fired after a text selection is copied - from the selection menu's **Copy**, **Copy as Markdown**, or **Copy Image URL** item, the keyboard shortcut (⌘C / Ctrl+C), or TalkBack's copy action. Keyboard and TalkBack copies report `format: 'plain'`, the same as **Copy**. `text` is what was put on the clipboard as plain text, and `markdown` is the copied selection as Markdown, whatever the format, so links keep their URLs there even when `text` has only their labels. Code copied from a code block's header button or long-press menu is reported by [`onCopyPress`](#oncopypress) instead.
 
 The `selection` offsets index the rendered text, not the Markdown source. With `flavor="github"` they restart at each block that renders as its own view, such as a table, code block or quote, so consecutive paragraphs count as one run of text.
 
@@ -896,6 +900,7 @@ interface SelectionCopyEvent {
   text: string; // the copied plain text
   format: 'plain' | 'markdown' | 'imageUrls'; // Copy, Copy as Markdown, Copy Image URL
   selection: { start: number; end: number }; // the copied range
+  markdown: string; // the copied selection as Markdown, whatever the format
 }
 ```
 
@@ -948,7 +953,7 @@ Callback fired when the view stops [`streaming`](#streaming): once `streaming` t
 
 ### `onLinksChange`
 
-Callback fired with the document's links: once when they are first known, then whenever they change. Use it to fill `markdownStyle.linkVariants`, [`linkPillContent`](#linkpillcontent) (iOS and Android) or [`linkContextMenuItems`](#linkcontextmenuitems) (iOS) for the links a document actually contains, such as a label and icon per file link.
+Callback fired with the document's links: once when they are first known, then whenever they change. Use it to fill `markdownStyle.linkVariants`, [`linkPillContent`](#linkpillcontent) (iOS, Android and web) or [`linkContextMenuItems`](#linkcontextmenuitems) (iOS) for the links a document actually contains, such as a label and icon per file link.
 
 - **Which links:** every inline link, autolink and bare URL, in document order, including those in headings, lists, tables, blockquotes and link blocks. A URL that appears twice is reported twice. Links that [`linkRecognition`](#linkrecognition) adds are not reported, since recognition runs as the text is drawn.
 - **Calls:** after rendering, in a layout effect, so a state update made in it lands before the frame is drawn. A streaming tick that leaves the links unchanged reports nothing. Passing a new function does not report again.

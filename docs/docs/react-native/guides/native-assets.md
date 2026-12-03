@@ -184,7 +184,7 @@ fingerprint in each vendor directory makes repeated installs a no-op.
 | Asset | Source | Used by |
 |---|---|---|
 | tree-sitter runtime | GitHub release tarball | code highlighting (iOS + Android) |
-| grammar sources (`parser.c` / `scanner.c` / `highlights.scm`) | npm registry | code highlighting (iOS + Android) |
+| grammar sources (`parser.c` / `scanner.c` / `highlights.scm` / `locals.scm`) | npm registry | code highlighting (iOS + Android) |
 | RaTeX XCFramework + fonts | GitHub release | LaTeX math (iOS only) |
 
 Files land under `node_modules/react-native-enriched-markdown/` (`cpp/highlight/vendor/`
@@ -209,6 +209,32 @@ missing asset depends on whether you explicitly enabled the feature:
 - **Explicitly enabled** (`"enableMath": true` / `"enableCodeHighlight": true`):
   the build **fails with an actionable error** telling you to re-run postinstall.
 
+### Web-only installs
+
+Every asset here is native-only, so the postinstall downloads nothing when it
+finds **no `react-native`** in the project: not resolvable from the package, not
+declared by the project you install from, and not declared or installed by any
+member of its workspace (npm/yarn `workspaces` or `pnpm-workspace.yaml`, read
+from the outermost workspace root above you). Whenever it can't tell, it
+downloads: no `INIT_CWD`, an unreadable `package.json`, or workspace patterns
+it can't fully list (glob syntax beyond `*` and `**`, such as
+`apps/{mobile,web}`, or a `**` deeper than six levels).
+
+If you add React Native to a web-first project later, run the download once
+with `--force`, from the folder you install in:
+
+```bash
+INIT_CWD="$PWD" node node_modules/react-native-enriched-markdown/postinstall.mjs --force
+```
+
+`--force`, or `ENRICHED_MARKDOWN_FORCE_NATIVE_ASSETS=1` in the environment of an
+install, only turns this web-only check off. It does not override the
+[opt-out flags](#reducing-binary-size): an asset you disabled there is still
+skipped. Package managers set `INIT_CWD` during an install, and the script needs
+it to find those flags. When you run it by hand, set it as above (in PowerShell,
+run `$env:INIT_CWD = $PWD` first). Without it, the flags are ignored and every
+asset is downloaded.
+
 ### Recovering a failed or skipped download
 
 If a download didn't complete (offline, behind a firewall, or with scripts
@@ -229,8 +255,8 @@ Then re-run `pod install` (iOS) or rebuild (Android).
 
 To see what the postinstall decided without downloading anything, run it with
 `--resolve-config` from the directory the install ran from. It prints the
-workspace members it found and the merged `enriched-markdown` block (`{}` means
-download everything):
+workspace members it found, the merged `enriched-markdown` block (`{}` means
+download everything), and `webOnly` (`true` means nothing is downloaded at all):
 
 ```bash
 INIT_CWD=$PWD node node_modules/react-native-enriched-markdown/postinstall.mjs --resolve-config

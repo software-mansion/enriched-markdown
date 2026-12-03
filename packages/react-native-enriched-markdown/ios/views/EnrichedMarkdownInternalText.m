@@ -97,9 +97,9 @@
   _accessibilityElements = nil;
   _accessibilityNeedsRebuild = YES;
 
+  // Setting the text replaces the whole storage, which invalidates its layout already. Invalidating it
+  // again would drop the layout the text view makes while setting the text, and lay it out twice.
   ENRMSetAttributedText(_textView, text);
-
-  [_textView.layoutManager invalidateLayoutForCharacterRange:NSMakeRange(0, text.length) actualCharacterRange:NULL];
 
   [_spoilerManager setNeedsUpdate];
   [self setNeedsLayout];
@@ -127,6 +127,11 @@
   [_textView setNeedsLayout];
 #endif
   ENRMSetNeedsDisplay(_textView);
+}
+
+- (void)prepareForWidth:(CGFloat)width
+{
+  [_viewport prepareForWidth:width];
 }
 
 - (CGFloat)measureHeight:(CGFloat)maxWidth
