@@ -523,6 +523,8 @@ object MeasurementStore {
     // otherwise an empty view would claim all available horizontal space.
     val input = measureInput(id, props)
     if (input.markdown.isEmpty()) {
+      // No table left to keep cells for; a measure still running finishes with the cells it holds.
+      id?.let { tableCells.remove(it) }
       val emptyWidth = if (widthMode === YogaMeasureMode.EXACTLY) PixelUtil.toDIPFromPixel(width) else 0f
       return YogaMeasureOutput.make(emptyWidth, 0f)
     }

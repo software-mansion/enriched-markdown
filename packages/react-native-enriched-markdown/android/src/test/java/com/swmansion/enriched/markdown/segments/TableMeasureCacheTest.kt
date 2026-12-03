@@ -2,6 +2,8 @@ package com.swmansion.enriched.markdown.segments
 
 import android.content.Context
 import com.facebook.react.uimanager.DisplayMetricsHolder
+import com.facebook.yoga.YogaMeasureMode
+import com.swmansion.enriched.markdown.MeasurementStore
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
 import com.swmansion.enriched.markdown.styles.StyleConfig
@@ -164,6 +166,29 @@ class TableMeasureCacheTest {
     assertNotSame(running, restarted)
     assertNull(restarted.take(key("a")))
     assertNotNull(running.take(key("a")))
+  }
+
+  @Test
+  fun aViewWhoseMarkdownIsClearedLetsGoOfItsCells() {
+    @Suppress("UNCHECKED_CAST")
+    val stored =
+      MeasurementStore::class.java.getDeclaredField("tableCells").run {
+        isAccessible = true
+        get(MeasurementStore) as ConcurrentHashMap<Int, TableContainerView.MeasuredCells>
+      }
+    val running = TableContainerView.MeasuredCells.forDocument(stored, VIEW, LAYOUT)
+    try {
+      TableContainerView.measureTableNodeHeight(table(listOf("Name"), listOf("a")), style(), context, running)
+
+      // Measured without markdown, while the table's measure is still running.
+      MeasurementStore.getMeasureById(context, VIEW, 1000f, YogaMeasureMode.EXACTLY, 0f, YogaMeasureMode.UNDEFINED, null)
+
+      assertNull(stored[VIEW])
+      assertNotNull(running.take(key("a")))
+    } finally {
+      running.finishDocument()
+      MeasurementStore.release(VIEW)
+    }
   }
 
   @Test
