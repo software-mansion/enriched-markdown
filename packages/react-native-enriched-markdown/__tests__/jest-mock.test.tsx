@@ -31,6 +31,7 @@ const INSTANCE_METHODS: (keyof EnrichedMarkdownTextInputInstance)[] = [
   'outdentList',
   'setLink',
   'insertLink',
+  'insertImage',
   'insertMention',
   'startMention',
   'removeLink',

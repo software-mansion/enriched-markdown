@@ -22,6 +22,12 @@ export interface StyleRun {
   endInLine: number;
   styles: InputStyleType[];
   url?: string;
+  image?: RunImage;
+}
+
+export interface RunImage {
+  url: string;
+  alt: string;
 }
 
 // Element-wise comparison is valid because `INPUT_STYLE_TYPES` orders every
@@ -29,10 +35,13 @@ export interface StyleRun {
 export function sameRunStyle(
   run: StyleRun,
   styles: InputStyleType[],
-  url?: string
+  url?: string,
+  image?: RunImage
 ) {
   return (
     run.url === url &&
+    run.image?.url === image?.url &&
+    run.image?.alt === image?.alt &&
     run.styles.length === styles.length &&
     run.styles.every((style, i) => style === styles[i])
   );
@@ -47,10 +56,18 @@ export function computeStyleRuns(
   if (lineEnd <= lineStart) return [];
 
   const events: BoundaryEvent[] = [];
+  const images = new Map<number, RunImage>();
   for (const range of ranges) {
     const rangeStart = clamp(range.start, lineStart, lineEnd);
     const rangeEnd = clamp(range.end, lineStart, lineEnd);
     if (rangeStart >= rangeEnd) continue;
+    if (range.type === 'image') {
+      if (range.end - range.start !== 1) continue;
+      images.set(rangeStart - lineStart, {
+        url: range.url ?? '',
+        alt: range.alt ?? '',
+      });
+    }
 
     events.push({
       position: rangeStart - lineStart,
@@ -86,16 +103,31 @@ export function computeStyleRuns(
       (style) => (activeCounts.get(style) ?? 0) > 0
     );
     const url = activeLinkUrls[0];
+    const image = styles.includes('image')
+      ? images.get(segmentStart)
+      : undefined;
 
     const previous = runs[runs.length - 1];
-    if (previous && sameRunStyle(previous, styles, url)) {
+    if (
+      previous &&
+      image === undefined &&
+      previous.image === undefined &&
+      sameRunStyle(previous, styles, url)
+    ) {
       previous.endInLine = segmentEnd;
     } else {
-      runs.push(
-        url === undefined
-          ? { startInLine: segmentStart, endInLine: segmentEnd, styles }
-          : { startInLine: segmentStart, endInLine: segmentEnd, styles, url }
-      );
+      const run: StyleRun = {
+        startInLine: segmentStart,
+        endInLine: segmentEnd,
+        styles,
+      };
+      if (url !== undefined) {
+        run.url = url;
+      }
+      if (image !== undefined) {
+        run.image = image;
+      }
+      runs.push(run);
     }
     segmentStart = segmentEnd;
   };

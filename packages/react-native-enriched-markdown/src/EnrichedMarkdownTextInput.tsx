@@ -584,6 +584,8 @@ export const EnrichedMarkdownTextInput = ({
       setLink: (url) => Commands.setLink(commandRef, url),
       insertLink: (text, url) => Commands.insertLink(commandRef, text, url),
       insertText: (text) => Commands.insertText(commandRef, text),
+      insertImage: (url, alt = '') =>
+        Commands.insertImage(commandRef, url, alt),
       insertMention: (displayText, url) =>
         Commands.insertMention(commandRef, displayText, url),
       startMention: (indicator) => Commands.startMention(commandRef, indicator),

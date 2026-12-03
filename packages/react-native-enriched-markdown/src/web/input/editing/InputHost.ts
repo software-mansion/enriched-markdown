@@ -9,7 +9,7 @@ import { isInputCoreLoaded } from '../formatting/inputCore';
 import { loadParser } from '../../parseMarkdown';
 import type { RangeBounds } from '../model/rangeBounds';
 import type { TextEdit } from '../model/textEdit';
-import { DomRenderer } from '../render/DomRenderer';
+import { DomRenderer, isImageRun } from '../render/DomRenderer';
 import {
   computeStyleRuns,
   ParagraphProjector,
@@ -21,7 +21,11 @@ import {
   isListItem,
   type BlockType,
 } from '../model/blocks';
-import type { PendingStyleType } from '../model/inlineStyles';
+import {
+  createImageRange,
+  IMAGE_PLACEHOLDER,
+  type PendingStyleType,
+} from '../model/inlineStyles';
 import { BlockEditCoordinator } from './BlockEditCoordinator';
 import {
   EditHistory,
@@ -40,6 +44,7 @@ import {
 import {
   isCaret,
   SelectionMapper,
+  shownText,
   textLengthBefore,
   type DomPosition,
 } from './SelectionMapper';
@@ -165,6 +170,7 @@ export class InputHost {
       ['input', this.handleInput],
       ['keydown', this.handleKeyDown],
       ['pointerdown', this.handlePointerDown],
+      ['click', this.handleClick],
       ['compositionstart', this.handleCompositionStart],
       ['compositionend', this.handleCompositionEnd],
       ['focus', this.handleFocus],
@@ -1011,6 +1017,34 @@ export class InputHost {
     this.pointerSelecting = event.isPrimary && event.button === 0;
   };
 
+  private readonly handleClick = (event: MouseEvent): void => {
+    const image = event.target as Node | null;
+    if (
+      !this.editable ||
+      event.detail !== 1 ||
+      event.shiftKey ||
+      image === null ||
+      !isImageRun(image) ||
+      image.parentNode === null
+    ) {
+      return;
+    }
+    const before = this.mapper.modelOffsetFromDom(image, 0);
+    if (before === null) {
+      return;
+    }
+    const box = image.getBoundingClientRect();
+    const pastMiddle = event.clientX > box.left + box.width / 2;
+    const rightToLeft =
+      image.ownerDocument.defaultView?.getComputedStyle(image).direction ===
+      'rtl';
+    const caret = pastMiddle !== rightToLeft ? before + 1 : before;
+    if (!this.hasFocus()) {
+      this.root.focus();
+    }
+    this.setSelection(caret, caret);
+  };
+
   private readonly handlePointerUp = (): void => {
     if (!this.pointerSelecting) {
       return;
@@ -1103,8 +1137,20 @@ export class InputHost {
   };
 
   private writeClipboard(data: DataTransfer, start: number, end: number): void {
-    data.setData('text/plain', this.text.slice(start, end));
+    data.setData('text/plain', this.plainTextWithAlts(start, end));
     data.setData(MARKDOWN_MIME_TYPE, this.serializeRange(start, end));
+  }
+
+  private plainTextWithAlts(start: number, end: number): string {
+    let text = '';
+    let from = start;
+    for (const range of this.formattingStore.allRanges) {
+      if (range.type === 'image' && range.start >= from && range.end <= end) {
+        text += this.text.slice(from, range.start) + (range.alt ?? '');
+        from = range.end;
+      }
+    }
+    return text + this.text.slice(from, end);
   }
 
   // The markdown of [start, end): ranges and blocks clipped to it, as iOS's
@@ -1425,6 +1471,16 @@ export class InputHost {
       return;
     }
     this.command(() => this.insertParsed(withEdgeWhitespace(source, parsed)));
+  }
+
+  insertImage(url: string, alt: string): void {
+    this.command(() =>
+      this.insertParsed({
+        plainText: IMAGE_PLACEHOLDER,
+        formattingRanges: [createImageRange(0, url, alt)],
+        blockRanges: [],
+      })
+    );
   }
 
   private insertParsed({
@@ -1957,6 +2013,10 @@ function caretBoxAt(document: Document, position: DomPosition): CaretBox {
   if (element === null) {
     return rect;
   }
+  const besideImage = caretBoxBesideImage(position);
+  if (besideImage !== null) {
+    return besideImage;
+  }
   for (const candidate of [lineBreakOf(element), element]) {
     const box = candidate?.getBoundingClientRect();
     if (box !== undefined && !isZeroBox(box)) {
@@ -1964,6 +2024,34 @@ function caretBoxAt(document: Document, position: DomPosition): CaretBox {
     }
   }
   return rect;
+}
+
+function caretBoxBesideImage({ node, offset }: DomPosition): CaretBox | null {
+  const next = node.childNodes[offset];
+  const previous = node.childNodes[offset - 1];
+  const image =
+    next !== undefined && isImageRun(next)
+      ? next
+      : previous !== undefined && isImageRun(previous)
+        ? previous
+        : null;
+  if (image === null) {
+    return null;
+  }
+  const box = image.getBoundingClientRect();
+  if (isZeroBox(box)) {
+    return null;
+  }
+  const rightToLeft =
+    image.ownerDocument.defaultView?.getComputedStyle(image).direction ===
+    'rtl';
+  const atLeadingEdge = (image === next) !== rightToLeft;
+  return {
+    left: atLeadingEdge ? box.left : box.right,
+    top: box.top,
+    width: 0,
+    height: box.height,
+  };
 }
 
 // One `Range` per document for caret measurements, reused rather than
@@ -2194,7 +2282,7 @@ export function readTextFromDom(
   for (let i = 0; i < children.length; i++) {
     const node = children[i]!;
     const isLine = node.nodeType === Node.ELEMENT_NODE;
-    const text = node.textContent ?? '';
+    const text = shownText(node);
     // A text node an IME or an extension dropped directly under the root
     // belongs to the line it was dropped beside, not to a line of its own.
     const startsLine = isLine || lines.length === 0;

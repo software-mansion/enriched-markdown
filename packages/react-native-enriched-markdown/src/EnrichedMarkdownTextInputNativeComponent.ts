@@ -59,6 +59,9 @@ interface MarkdownTextInputStyleInternal {
     gapWidth: CodegenTypes.Float;
     color: ColorValue;
   };
+  inlineImage: {
+    size: CodegenTypes.Float;
+  };
 }
 
 interface TargetedEvent {
@@ -366,6 +369,11 @@ interface NativeCommands {
     url: string
   ) => void;
   insertText: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
+  insertImage: (
+    viewRef: React.ElementRef<ComponentType>,
+    url: string,
+    alt: string
+  ) => void;
   insertMention: (
     viewRef: React.ElementRef<ComponentType>,
     displayText: string,
@@ -409,6 +417,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'setLink',
     'insertLink',
     'insertText',
+    'insertImage',
     'insertMention',
     'startMention',
     'removeLink',
