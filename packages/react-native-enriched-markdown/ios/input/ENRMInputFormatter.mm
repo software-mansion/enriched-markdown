@@ -3,6 +3,7 @@
 #import "ENRMBlockquoteBlockHandler.h"
 #import "ENRMBoldStyleHandler.h"
 #import "ENRMHeadingBlockHandler.h"
+#import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
 #import "ENRMItalicStyleHandler.h"
 #import "ENRMLinkStyleHandler.h"
@@ -77,6 +78,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
       [[ENRMStrikethroughStyleHandler alloc] init],
       [[ENRMLinkStyleHandler alloc] init],
       [[ENRMSpoilerStyleHandler alloc] init],
+      [[ENRMImageStyleHandler alloc] init],
     ];
     NSMutableDictionary<NSNumber *, id<ENRMStyleHandler>> *map = [NSMutableDictionary dictionary];
     for (id<ENRMStyleHandler> handler in handlers) {
@@ -148,6 +150,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   ENRMRemoveAttributeIfPresent(textStorage, NSUnderlineStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSStrikethroughStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSBackgroundColorAttributeName, scopeRange, changed);
+  [self removeAttachmentsOutsideImageRanges:ranges inTextStorage:textStorage range:scopeRange changed:changed];
 
   UIFontDescriptorSymbolicTraits *traitMap =
       (UIFontDescriptorSymbolicTraits *)calloc(scopeLength, sizeof(UIFontDescriptorSymbolicTraits));
@@ -219,6 +222,36 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   }
 
   ENRMSetNeedsDisplay(textView);
+}
+
+- (void)removeAttachmentsOutsideImageRanges:(NSArray<ENRMFormattingRange *> *)ranges
+                              inTextStorage:(NSTextStorage *)textStorage
+                                      range:(NSRange)scopeRange
+                                    changed:(NSMutableIndexSet *)changed
+{
+  NSMutableIndexSet *staleIndexes = [NSMutableIndexSet indexSet];
+  [textStorage enumerateAttribute:NSAttachmentAttributeName
+                          inRange:scopeRange
+                          options:0
+                       usingBlock:^(id attachment, NSRange range, BOOL *stop) {
+                         if (attachment != nil) {
+                           [staleIndexes addIndexesInRange:range];
+                         }
+                       }];
+  if (staleIndexes.count == 0) {
+    return;
+  }
+
+  NSString *text = textStorage.string;
+  for (ENRMFormattingRange *formattingRange in ranges) {
+    if ([formattingRange isImageOnPlaceholderInText:text]) {
+      [staleIndexes removeIndex:formattingRange.range.location];
+    }
+  }
+  [staleIndexes enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
+    [textStorage removeAttribute:NSAttachmentAttributeName range:range];
+    [changed addIndexesInRange:range];
+  }];
 }
 
 - (void)applyBlockRanges:(NSArray<ENRMBlockRange *> *)blockRanges

@@ -22,7 +22,7 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     return;
   }
 
-  NSString *plainText = [self.text substringWithRange:selection];
+  NSString *plainText = [self.markdownTextInput plainTextForSelectedRange] ?: [self.text substringWithRange:selection];
   NSString *markdown = [self.markdownTextInput markdownForSelectedRange];
   NSMutableDictionary *items = [NSMutableDictionary dictionary];
   items[kUTIPlainText] = plainText;
@@ -173,7 +173,8 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     return;
   }
 
-  NSString *plainText = [self.string substringWithRange:selection];
+  NSString *plainText =
+      [self.markdownTextInput plainTextForSelectedRange] ?: [self.string substringWithRange:selection];
   NSString *markdown = [self.markdownTextInput markdownForSelectedRange];
   NSMutableDictionary *items = [NSMutableDictionary dictionary];
   items[kUTIPlainText] = plainText;

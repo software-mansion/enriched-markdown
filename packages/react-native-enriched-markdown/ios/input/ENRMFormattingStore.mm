@@ -163,6 +163,15 @@
 
 - (void)addRange:(ENRMFormattingRange *)newRange
 {
+  if (newRange.type == ENRMInputStyleTypeImage) {
+    [self removeType:ENRMInputStyleTypeImage inRange:newRange.range];
+    NSUInteger imageIndex = ENRMSortedInsertionIndex(_ranges, newRange.range.location, ^NSUInteger(id range) {
+      return ((ENRMFormattingRange *)range).range.location;
+    });
+    [_ranges insertObject:[newRange copy] atIndex:imageIndex];
+    return;
+  }
+
   NSMutableIndexSet *mergeIndexes = [NSMutableIndexSet indexSet];
   NSUInteger mergedStart = newRange.range.location;
   NSUInteger mergedEnd = NSMaxRange(newRange.range);
@@ -213,6 +222,10 @@
 
     [indexesToRemove addIndex:idx];
 
+    if (type == ENRMInputStyleTypeImage) {
+      continue;
+    }
+
     if (existingStart < removeStart) {
       [remainders addObject:[ENRMFormattingRange rangeWithType:type
                                                          range:NSMakeRange(existingStart, removeStart - existingStart)
@@ -252,7 +265,8 @@
 
   for (NSUInteger idx = 0; idx < _ranges.count; idx++) {
     ENRMFormattingRange *formattingRange = _ranges[idx];
-    BOOL inheritsReplacement = formattingRange.type != ENRMInputStyleTypeLink;
+    BOOL inheritsReplacement =
+        formattingRange.type != ENRMInputStyleTypeLink && formattingRange.type != ENRMInputStyleTypeImage;
     ENRMAdjustedRange adjusted = ENRMAdjustRangeForEdit(formattingRange.range, editLocation, deletedLength,
                                                         insertedLength, inheritsReplacement, NO);
     formattingRange.range = adjusted.range;
@@ -276,6 +290,18 @@
   [self coalesceAdjacentSameTypeRanges];
 }
 
+- (void)removeImageRangesOffPlaceholdersInText:(NSString *)text
+{
+  NSMutableIndexSet *indexesToRemove = [NSMutableIndexSet indexSet];
+  for (NSUInteger idx = 0; idx < _ranges.count; idx++) {
+    ENRMFormattingRange *formattingRange = _ranges[idx];
+    if (formattingRange.type == ENRMInputStyleTypeImage && ![formattingRange isImageOnPlaceholderInText:text]) {
+      [indexesToRemove addIndex:idx];
+    }
+  }
+  ENRMRemoveIndexesInReverse(_ranges, indexesToRemove);
+}
+
 /// Merge same-type (and same-url) ranges left adjacent or overlapping by an
 /// edit — e.g. deleting the space in "**foo** **bar**" leaves two touching
 /// bold ranges that would serialize as "**foo****bar**". `addRange:` keeps
@@ -288,7 +314,7 @@
     while (next < _ranges.count && _ranges[next].range.location <= NSMaxRange(current.range)) {
       ENRMFormattingRange *candidate = _ranges[next];
       BOOL sameUrl = (current.url == candidate.url) || [current.url isEqualToString:candidate.url];
-      if (candidate.type == current.type && sameUrl) {
+      if (candidate.type == current.type && sameUrl && current.type != ENRMInputStyleTypeImage) {
         NSUInteger mergedEnd = MAX(NSMaxRange(current.range), NSMaxRange(candidate.range));
         current.range = NSMakeRange(current.range.location, mergedEnd - current.range.location);
         [_ranges removeObjectAtIndex:next];
