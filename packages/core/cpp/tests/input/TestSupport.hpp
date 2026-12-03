@@ -8,6 +8,8 @@ namespace TestSupport {
 
 using namespace Markdown::Input;
 
+inline constexpr ParseOptions kWithImages = {true};
+
 // The editor's cycle: load a markdown value, save it back.
 inline std::u16string roundTrip(std::u16string_view markdown, const ParseOptions &options = {}) {
   const ParseResult parsed = parse(markdown, options);
