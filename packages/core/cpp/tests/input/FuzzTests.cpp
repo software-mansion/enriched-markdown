@@ -407,8 +407,6 @@ std::vector<FormattingRange> imagesOf(std::vector<FormattingRange> ranges) {
   return ranges;
 }
 
-const ParseOptions kWithImages = {true};
-
 constexpr uint32_t kModelSeeds = 3000;
 constexpr uint32_t kMarkdownSeeds = 4000;
 

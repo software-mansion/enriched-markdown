@@ -11,8 +11,6 @@ using Markdown::NodeType;
 
 namespace {
 
-const ParseOptions kWithImages = {true};
-
 FormattingRange range(StyleType type, uint32_t start, uint32_t end, std::u16string url = {}) {
   FormattingRange r;
   r.type = type;
