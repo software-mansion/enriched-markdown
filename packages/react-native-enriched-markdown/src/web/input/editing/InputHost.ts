@@ -1024,8 +1024,7 @@ export class InputHost {
       event.detail !== 1 ||
       event.shiftKey ||
       image === null ||
-      !isImageRun(image) ||
-      image.parentNode === null
+      !isImageRun(image)
     ) {
       return;
     }
@@ -1035,10 +1034,7 @@ export class InputHost {
     }
     const box = image.getBoundingClientRect();
     const pastMiddle = event.clientX > box.left + box.width / 2;
-    const rightToLeft =
-      image.ownerDocument.defaultView?.getComputedStyle(image).direction ===
-      'rtl';
-    const caret = pastMiddle !== rightToLeft ? before + 1 : before;
+    const caret = pastMiddle !== isRightToLeft(image) ? before + 1 : before;
     if (!this.hasFocus()) {
       this.root.focus();
     }
@@ -2026,6 +2022,13 @@ function caretBoxAt(document: Document, position: DomPosition): CaretBox {
   return rect;
 }
 
+function isRightToLeft(element: Element): boolean {
+  return (
+    element.ownerDocument.defaultView?.getComputedStyle(element).direction ===
+    'rtl'
+  );
+}
+
 function caretBoxBesideImage({ node, offset }: DomPosition): CaretBox | null {
   const next = node.childNodes[offset];
   const previous = node.childNodes[offset - 1];
@@ -2042,10 +2045,7 @@ function caretBoxBesideImage({ node, offset }: DomPosition): CaretBox | null {
   if (isZeroBox(box)) {
     return null;
   }
-  const rightToLeft =
-    image.ownerDocument.defaultView?.getComputedStyle(image).direction ===
-    'rtl';
-  const atLeadingEdge = (image === next) !== rightToLeft;
+  const atLeadingEdge = (image === next) !== isRightToLeft(image);
   return {
     left: atLeadingEdge ? box.left : box.right,
     top: box.top,

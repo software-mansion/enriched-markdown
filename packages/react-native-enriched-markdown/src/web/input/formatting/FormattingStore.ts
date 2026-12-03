@@ -1,6 +1,10 @@
 import { adjustRangesForEdit } from './RangeEditAdjustment';
 import { sortedInsertionIndex } from './rangeStoreUtils';
-import type { FormattingRange, InputStyleType } from '../model/inlineStyles';
+import {
+  isPendingStyle,
+  type FormattingRange,
+  type InputStyleType,
+} from '../model/inlineStyles';
 import type { RangeBounds } from '../model/rangeBounds';
 
 // Invariants: ranges sorted by `start`; same-type ranges never overlap or
@@ -263,7 +267,7 @@ export class FormattingStore {
       editLocation,
       deletedLength,
       insertedLength,
-      (range) => range.type !== 'link' && range.type !== 'image'
+      (range) => isPendingStyle(range.type)
     );
     this.revision++;
     this.coalesceAdjacentSameTypeRanges();
