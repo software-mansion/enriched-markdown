@@ -55,9 +55,7 @@ class InputImageLoader(
 
     val image = InputImage(url)
     images.put(url, image)
-    var isCreating = true
-    request(image, boxSize) { if (!isCreating) onImageChanged(image) }
-    isCreating = false
+    request(image, boxSize)
     return image
   }
 
@@ -65,18 +63,17 @@ class InputImageLoader(
     for (image in images.snapshot().values) {
       if (!image.hasFailed || image.url.isEmpty()) continue
       image.startLoading()
-      request(image, boxSize) { onImageChanged(image) }
+      request(image, boxSize)
     }
   }
 
   private fun request(
     image: InputImage,
     boxSize: Int,
-    onFinished: () -> Unit,
   ) {
     val finish = { source: Bitmap? ->
       image.finishLoading(source?.let { fittedToBox(it, boxSize) })
-      onFinished()
+      onImageChanged(image)
     }
     if (image.url.isEmpty()) {
       finish(null)

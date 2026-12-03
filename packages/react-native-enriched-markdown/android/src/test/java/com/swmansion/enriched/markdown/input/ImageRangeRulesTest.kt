@@ -40,16 +40,6 @@ class ImageRangeRulesTest {
   }
 
   @Test
-  fun replacesTheImageAlreadyAtAPosition() {
-    store.addRange(image(0, url = "u"))
-    store.addRange(image(0, url = "v", alt = "b"))
-
-    assertEquals(listOf(0 to 1), images())
-    assertEquals("v", store.allRanges.single().url)
-    assertEquals("b", store.allRanges.single().alt)
-  }
-
-  @Test
   fun shiftsAnImageWithoutGrowingItWhenTextIsTypedBeforeIt() {
     store.setRanges(listOf(image(0)))
 

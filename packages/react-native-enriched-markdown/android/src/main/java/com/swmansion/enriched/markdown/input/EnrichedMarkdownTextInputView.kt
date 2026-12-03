@@ -529,9 +529,8 @@ class EnrichedMarkdownTextInputView(
     selEnd: Int,
   ) {
     if (selStart == selEnd) return
-    for (style in StyleType.TEXT_STYLES) {
-      if (style == StyleType.LINK) continue
-      if (formattingStore.isStyleActive(style, selStart)) {
+    for (style in StyleType.entries) {
+      if (style.inheritsTypedText && formattingStore.isStyleActive(style, selStart)) {
         pendingStyles.add(style)
       }
     }

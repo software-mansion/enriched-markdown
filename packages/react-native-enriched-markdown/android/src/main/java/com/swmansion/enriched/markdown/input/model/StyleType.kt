@@ -1,13 +1,15 @@
 package com.swmansion.enriched.markdown.input.model
 
-enum class StyleType {
+enum class StyleType(
+  val inheritsTypedText: Boolean = true,
+) {
   BOLD,
   ITALIC,
   UNDERLINE,
   STRIKETHROUGH,
-  LINK,
+  LINK(inheritsTypedText = false),
   SPOILER,
-  IMAGE,
+  IMAGE(inheritsTypedText = false),
   ;
 
   companion object {
