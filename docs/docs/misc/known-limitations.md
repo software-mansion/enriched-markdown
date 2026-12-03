@@ -80,6 +80,9 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
   tables - needs the read-only renderer. Nested quotes load as one level, an
   alert (`> [!NOTE]`) loads as a plain quote, and a heading or list inside a
   quote loses the quote.
+- **Images in the editor are inline only.** Every image is drawn in the line
+  at one fixed size, set with `markdownStyle.inlineImage.size`. An image title
+  is not kept.
 - **The input is uncontrolled by design.** The value lives in the native
   component rather than in React state - read it through `onChangeMarkdown` or
   `getMarkdown()`, and write it with `setValue()`. There is no `value` prop to

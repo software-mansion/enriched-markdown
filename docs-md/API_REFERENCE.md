@@ -1019,6 +1019,7 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines; default to `#D1D5DB` and `3`.
 - `blockquote.gapWidth` — space between the bar and the text; defaults to `16`.
 - `blockquote.color` — text color in quotes; defaults to `#4B5563`. Text that has its own color, like a link, keeps it.
+- `inlineImage.size` — width and height of the box an image is drawn in; defaults to `20`.
 
 ### `mentionIndicators`
 
@@ -1480,6 +1481,10 @@ Inserts a link with the given text and URL at the current cursor position. Usefu
 ### `removeLink()`
 
 Removes the link at the selection (the same link `onChangeState` reports).
+
+### `insertImage(url: string, alt?: string)`
+
+Inserts an image at the current cursor position, replacing the selection if there is one. The image takes one character in the input and is saved as `![alt](url)`. `alt` defaults to an empty string.
 
 ### `insertText(text: string)`
 

@@ -55,6 +55,7 @@ import IndentOutdentSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import SetLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/SetLink';
 import InsertLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertLink';
 import RemoveLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/RemoveLink';
+import InsertImageSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertImage';
 import StartMentionSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/StartMention';
 
 # EnrichedMarkdownTextInput
@@ -260,7 +261,7 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, and quotes. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, quotes, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
@@ -730,6 +731,14 @@ Inserts a new link with the given text and URL at the cursor. Useful when there 
 Removes the link from the current selection.
 
 <LivePreview src={RemoveLinkSrc} unavailable unavailableReason={nativeOnly} />
+
+### `insertImage(url: string, alt?: string)`
+
+Inserts an image at the cursor, replacing the selection if there is one. The image takes one character in the input, is drawn inline, and is saved as `![alt](url)`. `alt` defaults to an empty string.
+
+Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. Backspace removes an image. Set the size of the box an image is drawn in with [`markdownStyle.inlineImage.size`](/react-native/api-reference/style-properties#editor-styles).
+
+<LivePreview src={InsertImageSrc} />
 
 ### `startMention(indicator: string)`
 

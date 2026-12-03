@@ -82,6 +82,7 @@ Any other DOM attribute (`id`, `aria-*`, `data-*`, DOM event handlers) is forwar
 | `setValue(markdown)` | Clears undo and redo history. |
 | `getMarkdown()` | Still answers after unmount, with the last document. |
 | `insertText(text)` | Parsed as Markdown, as on native. |
+| `insertImage(url, alt?)` | |
 | `setSelection(start, end)` | |
 | `getCaretRect()` | Rejects with `Error('Component unmounted')` after unmount. |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()` | |
