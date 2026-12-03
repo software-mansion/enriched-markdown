@@ -302,7 +302,7 @@ Model makeModel(uint32_t seed, bool rough) {
 
 // Per non-whitespace character, the sorted styles covering it.
 std::vector<std::string> stylesPerCharacter(std::u16string_view text, const std::vector<FormattingRange> &ranges) {
-  static const char *const names[] = {"strong", "em", "underline", "strikethrough", "link", "spoiler"};
+  static const char *const names[] = {"strong", "em", "underline", "strikethrough", "link", "spoiler", "image"};
   std::vector<std::string> out;
   for (size_t i = 0; i < text.size(); i++) {
     if (text[i] == u' ' || text[i] == u'\n' || text[i] == u'\t' || text[i] == u' ') {
@@ -311,8 +311,13 @@ std::vector<std::string> stylesPerCharacter(std::u16string_view text, const std:
     std::set<std::string> styles;
     for (const FormattingRange &r : ranges) {
       if (r.start <= i && i < r.end) {
-        styles.insert(r.type == StyleType::Link ? "link(" + Markdown::toUtf8(r.url) + ")"
-                                                : names[static_cast<int>(r.type)]);
+        if (r.type == StyleType::Link) {
+          styles.insert("link(" + Markdown::toUtf8(r.url) + ")");
+        } else if (r.type == StyleType::Image) {
+          styles.insert("image(" + Markdown::toUtf8(r.url) + "|" + Markdown::toUtf8(r.alt) + ")");
+        } else {
+          styles.insert(names[static_cast<int>(r.type)]);
+        }
       }
     }
     std::string joined = Markdown::toUtf8(text.substr(i, 1)) + "\x01";
@@ -357,6 +362,53 @@ bool addsNoStyle(std::u16string_view text, const std::vector<FormattingRange> &m
   return true;
 }
 
+const std::u16string kAlts[] = {u"",    u"a cat",     u"a]b", u"*x* _y_",         u"[a](b)",
+                                u"a\\", u"&amp; <b>", u"# a", u"日本 \U0001F600", u"!"};
+
+Model withImages(Model model, uint32_t seed, bool rough) {
+  Rng rng(seed ^ 0x9E3779B9u);
+  for (size_t n = 1 + rng.pick(4); n > 0; n--) {
+    size_t at = rng.pick(model.text.size() + 1);
+    if (at < model.text.size() && model.text[at] >= 0xDC00 && model.text[at] <= 0xDFFF) {
+      at++;
+    }
+    const bool atStyleEdge = std::any_of(model.ranges.begin(), model.ranges.end(), [&](const FormattingRange &range) {
+      return range.type != StyleType::Image && (range.start == at || range.end == at);
+    });
+    if (atStyleEdge && !rough) {
+      continue;
+    }
+    model.text.insert(at, 1, kImagePlaceholder);
+    for (FormattingRange &range : model.ranges) {
+      range.start += range.start >= at ? 1 : 0;
+      range.end += range.end > at ? 1 : 0;
+    }
+    for (BlockRange &block : model.blocks) {
+      block.start += block.start > at ? 1 : 0;
+      block.end += block.end >= at ? 1 : 0;
+    }
+    FormattingRange image;
+    image.type = StyleType::Image;
+    image.start = static_cast<uint32_t>(at);
+    image.end = image.start + 1;
+    image.url = kUrls[rng.pick(std::size(kUrls))];
+    image.alt = kAlts[rng.pick(std::size(kAlts))];
+    model.ranges.push_back(std::move(image));
+  }
+  return model;
+}
+
+std::vector<FormattingRange> imagesOf(std::vector<FormattingRange> ranges) {
+  ranges.erase(std::remove_if(ranges.begin(), ranges.end(),
+                              [](const FormattingRange &range) { return range.type != StyleType::Image; }),
+               ranges.end());
+  std::stable_sort(ranges.begin(), ranges.end(),
+                   [](const FormattingRange &a, const FormattingRange &b) { return a.start < b.start; });
+  return ranges;
+}
+
+const ParseOptions kWithImages = {true};
+
 constexpr uint32_t kModelSeeds = 3000;
 constexpr uint32_t kMarkdownSeeds = 4000;
 
@@ -391,6 +443,45 @@ TEST_CASE("fuzz: styles anywhere never change the text or blocks and never add a
     REQUIRE(show(parsed.plainText) == show(model.text));
     REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
     REQUIRE(addsNoStyle(model.text, model.ranges, parsed.formattingRanges));
+  }
+  CHECK(skipped < kModelSeeds / 10);
+}
+
+TEST_CASE("fuzz: images in a model come back, with its text, blocks and styles on whole words") {
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withImages(makeModel(seed, false), seed, false);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    const ParseResult parsed = parse(markdown, kWithImages);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(stylesPerCharacter(parsed.plainText, parsed.formattingRanges) ==
+            stylesPerCharacter(model.text, model.ranges));
+  }
+}
+
+TEST_CASE("fuzz: images survive styles anywhere, which never change the text or blocks and never add a style") {
+  uint32_t skipped = 0;
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withImages(makeModel(seed, true), seed, true);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    if (markdown.find(u"****") != std::u16string::npos) {
+      skipped++;
+      continue;
+    }
+    const ParseResult parsed = parse(markdown, kWithImages);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(addsNoStyle(model.text, model.ranges, parsed.formattingRanges));
+    const std::vector<FormattingRange> expected = imagesOf(model.ranges);
+    const std::vector<FormattingRange> actual = imagesOf(parsed.formattingRanges);
+    REQUIRE(actual.size() == expected.size());
+    for (size_t i = 0; i < actual.size(); i++) {
+      REQUIRE(actual[i].start == expected[i].start);
+      REQUIRE(show(actual[i].url) == show(expected[i].url));
+      REQUIRE(show(actual[i].alt) == show(expected[i].alt));
+    }
   }
   CHECK(skipped < kModelSeeds / 10);
 }
@@ -482,6 +573,19 @@ std::u16string randomMarkdown(uint32_t seed) {
   return markdown;
 }
 
+const std::u16string kImagePieces[] = {u"![",         u"![a](u)", u"![a b](<u v>)", u"![](u)",         u"![*a*](u)",
+                                       u"](u \"t\")", u"\uFFFC",  u"![a][r]",       u"\n\n[r]: u\n\n", u"!"};
+
+std::u16string randomImageMarkdown(uint32_t seed) {
+  Rng rng(seed);
+  std::u16string markdown;
+  for (size_t n = 1 + rng.pick(18); n > 0; n--) {
+    markdown += rng.chance(0.3) ? kImagePieces[rng.pick(std::size(kImagePieces))]
+                                : kSyntaxPieces[rng.pick(std::size(kSyntaxPieces))];
+  }
+  return markdown;
+}
+
 } // namespace
 
 namespace {
@@ -504,9 +608,9 @@ std::u16string comparable(const std::u16string &text) {
 
 // Round trips until the markdown no longer changes, returning how many changed
 // it; npos if more than `limit` do.
-size_t tripsToFixedPoint(std::u16string &markdown, size_t limit) {
+size_t tripsToFixedPoint(std::u16string &markdown, size_t limit, const ParseOptions &options = {}) {
   for (size_t trips = 0; trips <= limit; trips++) {
-    const std::u16string next = roundTrip(markdown);
+    const std::u16string next = roundTrip(markdown, options);
     if (next == markdown) {
       return trips;
     }
@@ -533,5 +637,29 @@ TEST_CASE("fuzz: any markdown settles within three round trips and keeps its tex
     REQUIRE(show(comparable(parse(settled).plainText)) == show(comparable(parse(markdown).plainText)));
   }
   // Most settle at once; this guards against the rate creeping up unnoticed.
+  CHECK(notFixedAfterOne < kMarkdownSeeds / 20);
+}
+
+TEST_CASE("fuzz: any markdown with images settles within three round trips and keeps its text and images") {
+  size_t notFixedAfterOne = 0;
+  for (uint32_t seed = 1; seed <= kMarkdownSeeds; seed++) {
+    const std::u16string markdown = randomImageMarkdown(seed);
+    std::u16string settled = roundTrip(markdown, kWithImages);
+    const std::u16string once = settled;
+    INFO("seed " << seed << ", markdown " << show(markdown) << ", once " << show(once));
+    const size_t trips = tripsToFixedPoint(settled, 2, kWithImages);
+    REQUIRE(trips != std::u16string::npos);
+    notFixedAfterOne += trips > 0 ? 1 : 0;
+    const ParseResult first = parse(markdown, kWithImages);
+    const ParseResult last = parse(settled, kWithImages);
+    REQUIRE(show(comparable(last.plainText)) == show(comparable(first.plainText)));
+    const std::vector<FormattingRange> expected = imagesOf(first.formattingRanges);
+    const std::vector<FormattingRange> actual = imagesOf(last.formattingRanges);
+    REQUIRE(actual.size() == expected.size());
+    for (size_t i = 0; i < actual.size(); i++) {
+      REQUIRE(show(actual[i].url) == show(expected[i].url));
+      REQUIRE(show(actual[i].alt) == show(expected[i].alt));
+    }
+  }
   CHECK(notFixedAfterOne < kMarkdownSeeds / 20);
 }
