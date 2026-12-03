@@ -485,6 +485,16 @@ class EnrichedMarkdownTextInputManager :
     }
   }
 
+  override fun insertImage(
+    view: EnrichedMarkdownTextInputView?,
+    url: String?,
+    alt: String?,
+  ) {
+    if (url != null) {
+      view?.insertImageAtCursor(url, alt.orEmpty())
+    }
+  }
+
   override fun insertText(
     view: EnrichedMarkdownTextInputView?,
     text: String?,

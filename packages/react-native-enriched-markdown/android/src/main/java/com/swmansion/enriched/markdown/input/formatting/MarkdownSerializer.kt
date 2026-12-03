@@ -26,13 +26,15 @@ object MarkdownSerializer {
 
   /**
    * [formatting] is `(type, start, end)` per range and [blocks] is
-   * `(type, start, end, level, ordinal)` per range; [urls] runs parallel to [formatting].
+   * `(type, start, end, level, ordinal)` per range; [urls] and [alts] run parallel to
+   * [formatting].
    * Returns null on any failure.
    */
   private external fun nativeSerialize(
     text: String,
     formatting: IntArray,
     urls: Array<String?>,
+    alts: Array<String?>,
     blocks: IntArray,
   ): String?
 
@@ -82,6 +84,7 @@ object MarkdownSerializer {
 
     val formatting = IntArray(ranges.size * FORMATTING_STRIDE)
     val urls = arrayOfNulls<String>(ranges.size)
+    val alts = arrayOfNulls<String>(ranges.size)
     var formattingCount = 0
     for (range in ranges) {
       val start = shifted(range.start)
@@ -93,6 +96,7 @@ object MarkdownSerializer {
       formatting[base + 1] = start
       formatting[base + 2] = end
       urls[formattingCount] = range.url
+      alts[formattingCount] = range.alt
       formattingCount++
     }
 
@@ -111,6 +115,7 @@ object MarkdownSerializer {
         plainText,
         formatting.copyOf(formattingCount * FORMATTING_STRIDE),
         urls.copyOf(formattingCount),
+        alts.copyOf(formattingCount),
         blocks,
       )
     } catch (e: UnsatisfiedLinkError) {

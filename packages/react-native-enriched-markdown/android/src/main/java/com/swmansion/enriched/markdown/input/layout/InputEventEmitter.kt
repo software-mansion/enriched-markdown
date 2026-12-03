@@ -62,7 +62,7 @@ class InputEventEmitter(
     val linkRange = view.linkForSelection(view.selectionStart, view.selectionEnd)
     val link = (linkRange != null) to linkRange?.url.orEmpty()
     val current =
-      StyleType.entries.associateWith { style ->
+      StyleType.TEXT_STYLES.associateWith { style ->
         isStyleEffectivelyActive(style, pos)
       }
     val headingLevel = view.headingLevelAtCursor()

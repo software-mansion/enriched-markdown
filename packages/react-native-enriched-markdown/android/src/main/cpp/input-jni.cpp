@@ -19,8 +19,9 @@ namespace {
 
 // The input core (cpp/input) works on UTF-16 like Java strings, so text crosses as
 // is. Ranges are packed as ints: (type, start, end) for formatting and
-// (type, start, end, level, ordinal) for blocks, with link URLs in an array that
-// runs parallel to the formatting ranges (null where a range has none).
+// (type, start, end, level, ordinal) for blocks, with link and image URLs and image
+// alt texts in arrays that run parallel to the formatting ranges (null where a range
+// has none).
 constexpr jsize kFormattingStride = 3;
 constexpr jsize kBlockStride = 5;
 
@@ -47,19 +48,38 @@ jint nonNegative(jint value) {
   return value < 0 ? 0 : value;
 }
 
+bool setString(JNIEnv *env, jobjectArray array, jsize index, const std::u16string &utf16) {
+  jstring string = javaUtf16String(env, utf16);
+  if (!string)
+    return false;
+  env->SetObjectArrayElement(array, index, string);
+  env->DeleteLocalRef(string);
+  return true;
+}
+
+std::u16string utf16Element(JNIEnv *env, jobjectArray array, jsize index) {
+  jstring string = static_cast<jstring>(env->GetObjectArrayElement(array, index));
+  std::u16string utf16 = utf16String(env, string);
+  if (string)
+    env->DeleteLocalRef(string);
+  return utf16;
+}
+
 } // namespace
 
 extern "C" {
 
 // Markdown to plain text and ranges through the shared input core. Returns
-// Object[] { String text, int[] formatting, int[] blocks, String[] urls }, or null
-// when anything fails (the caller then keeps the markdown as plain text).
+// Object[] { String text, int[] formatting, int[] blocks, String[] urls, String[] alts },
+// or null when anything fails (the caller then keeps the markdown as plain text).
 JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_formatting_InputParser_nativeParse(
     JNIEnv *env, jclass /* clazz */, jstring markdown) {
   if (!markdown)
     return nullptr;
   try {
-    Markdown::Input::ParseResult parsed = Markdown::Input::parse(utf16String(env, markdown));
+    Markdown::Input::ParseOptions options;
+    options.images = true;
+    Markdown::Input::ParseResult parsed = Markdown::Input::parse(utf16String(env, markdown), options);
 
     std::vector<jint> formatting;
     formatting.reserve(parsed.formattingRanges.size() * kFormattingStride);
@@ -84,30 +104,33 @@ JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_format
       env->ExceptionClear();
       return nullptr;
     }
-    jobjectArray result = env->NewObjectArray(4, objectClass, nullptr);
-    jobjectArray urls = env->NewObjectArray(static_cast<jsize>(parsed.formattingRanges.size()), stringClass, nullptr);
+    jsize formattingCount = static_cast<jsize>(parsed.formattingRanges.size());
+    jobjectArray result = env->NewObjectArray(5, objectClass, nullptr);
+    jobjectArray urls = env->NewObjectArray(formattingCount, stringClass, nullptr);
+    jobjectArray alts = env->NewObjectArray(formattingCount, stringClass, nullptr);
     jstring text = javaUtf16String(env, parsed.plainText);
     jintArray formattingArray = javaInts(env, formatting);
     jintArray blockArray = javaInts(env, blocks);
-    if (!result || !urls || !text || !formattingArray || !blockArray || env->ExceptionCheck()) {
+    if (!result || !urls || !alts || !text || !formattingArray || !blockArray || env->ExceptionCheck()) {
       env->ExceptionClear();
       return nullptr;
     }
     for (size_t i = 0; i < parsed.formattingRanges.size(); i++) {
-      if (parsed.formattingRanges[i].type != Markdown::Input::StyleType::Link)
+      const Markdown::Input::FormattingRange &range = parsed.formattingRanges[i];
+      bool isImage = range.type == Markdown::Input::StyleType::Image;
+      if (!isImage && range.type != Markdown::Input::StyleType::Link)
         continue;
-      jstring url = javaUtf16String(env, parsed.formattingRanges[i].url);
-      if (!url) {
+      if (!setString(env, urls, static_cast<jsize>(i), range.url) ||
+          (isImage && !setString(env, alts, static_cast<jsize>(i), range.alt))) {
         env->ExceptionClear();
         return nullptr;
       }
-      env->SetObjectArrayElement(urls, static_cast<jsize>(i), url);
-      env->DeleteLocalRef(url);
     }
     env->SetObjectArrayElement(result, 0, text);
     env->SetObjectArrayElement(result, 1, formattingArray);
     env->SetObjectArrayElement(result, 2, blockArray);
     env->SetObjectArrayElement(result, 3, urls);
+    env->SetObjectArrayElement(result, 4, alts);
     return result;
   } catch (...) {
     LOGE("Exception during input parsing");
@@ -117,10 +140,11 @@ JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_format
 }
 
 // The reverse, through the same core. `formatting` and `blocks` are packed as
-// above, `urls` runs parallel to `formatting`. Returns null on any failure (the
+// above, `urls` and `alts` run parallel to `formatting`. Returns null on any failure (the
 // caller then keeps the plain text).
 JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_MarkdownSerializer_nativeSerialize(
-    JNIEnv *env, jclass /* clazz */, jstring text, jintArray formatting, jobjectArray urls, jintArray blocks) {
+    JNIEnv *env, jclass /* clazz */, jstring text, jintArray formatting, jobjectArray urls, jobjectArray alts,
+    jintArray blocks) {
   if (!text)
     return nullptr;
   try {
@@ -131,23 +155,21 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
       if (count > 0)
         env->GetIntArrayRegion(formatting, 0, count * kFormattingStride, data.data());
       jsize urlCount = urls ? env->GetArrayLength(urls) : 0;
+      jsize altCount = alts ? env->GetArrayLength(alts) : 0;
       formattingRanges.reserve(static_cast<size_t>(count));
       for (jsize i = 0; i < count; i++) {
         jint type = data[i * kFormattingStride];
         if (type < static_cast<jint>(Markdown::Input::StyleType::Strong) ||
-            type > static_cast<jint>(Markdown::Input::StyleType::Spoiler))
+            type > static_cast<jint>(Markdown::Input::StyleType::Image))
           continue;
         Markdown::Input::FormattingRange range;
         range.type = static_cast<Markdown::Input::StyleType>(type);
         range.start = static_cast<uint32_t>(nonNegative(data[i * kFormattingStride + 1]));
         range.end = static_cast<uint32_t>(nonNegative(data[i * kFormattingStride + 2]));
-        if (i < urlCount) {
-          jstring url = static_cast<jstring>(env->GetObjectArrayElement(urls, i));
-          if (url) {
-            range.url = utf16String(env, url);
-            env->DeleteLocalRef(url);
-          }
-        }
+        if (i < urlCount)
+          range.url = utf16Element(env, urls, i);
+        if (i < altCount)
+          range.alt = utf16Element(env, alts, i);
         formattingRanges.push_back(std::move(range));
       }
     }
