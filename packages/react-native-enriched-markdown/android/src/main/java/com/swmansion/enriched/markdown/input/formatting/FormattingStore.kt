@@ -105,7 +105,7 @@ class FormattingStore {
 
   fun addRange(newRange: FormattingRange) {
     if (newRange.type == StyleType.IMAGE) {
-      addImage(newRange)
+      ranges.add(sortedInsertionIndex(ranges, newRange.start), newRange)
       return
     }
 
@@ -129,11 +129,6 @@ class FormattingStore {
     val merged = FormattingRange(newRange.type, mergedStart, mergedEnd, newRange.url)
     val insertAt = sortedInsertionIndex(ranges, mergedStart)
     ranges.add(insertAt, merged)
-  }
-
-  private fun addImage(image: FormattingRange) {
-    ranges.removeAll { it.type == StyleType.IMAGE && it.start < image.end && it.end > image.start }
-    ranges.add(sortedInsertionIndex(ranges, image.start), image.withBounds(image.start, image.end))
   }
 
   fun removeType(
@@ -185,7 +180,7 @@ class FormattingStore {
       editLocation,
       deletedLength,
       insertedLength,
-      inheritsReplacementAtStart = { it.type != StyleType.LINK && it.type != StyleType.IMAGE },
+      inheritsReplacementAtStart = { it.type.inheritsTypedText },
     )
     removeImagesWithoutPlaceholder(editedText)
     coalesceAdjacentSameTypeRanges()

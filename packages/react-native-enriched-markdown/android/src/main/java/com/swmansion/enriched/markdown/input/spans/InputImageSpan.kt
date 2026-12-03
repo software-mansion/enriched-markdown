@@ -8,8 +8,8 @@ import android.text.style.ReplacementSpan
 import androidx.core.graphics.withTranslation
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSpan
 import com.swmansion.enriched.markdown.spans.ImageLoadFailureDrawable
-import kotlin.math.ceil
-import kotlin.math.floor
+import com.swmansion.enriched.markdown.utils.text.span.growLineToFitInlineImage
+import com.swmansion.enriched.markdown.utils.text.span.inlineImageTop
 
 class InputImageSpan(
   val url: String,
@@ -18,7 +18,8 @@ class InputImageSpan(
   val image: InputImage?,
 ) : ReplacementSpan(),
   MarkdownSpan {
-  private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  override val identity get() = url to sizePx
+
   private val drawnCapBounds = Rect()
   private val bitmapBounds = RectF()
   private var failureDrawable: ImageLoadFailureDrawable? = null
@@ -32,12 +33,7 @@ class InputImageSpan(
     fm: Paint.FontMetricsInt?,
   ): Int {
     if (fm != null) {
-      paint.getFontMetricsInt(fm)
-      val boxTop = boxTopFromBaseline(paint, Rect())
-      fm.ascent = minOf(fm.ascent, floor(boxTop).toInt())
-      fm.top = minOf(fm.top, fm.ascent)
-      fm.descent = maxOf(fm.descent, ceil(boxTop + sizePx).toInt())
-      fm.bottom = maxOf(fm.bottom, fm.descent)
+      growLineToFitInlineImage(paint, fm, Rect(), sizePx)
     }
     return sizePx
   }
@@ -53,7 +49,7 @@ class InputImageSpan(
     bottom: Int,
     paint: Paint,
   ) {
-    val boxTop = y + boxTopFromBaseline(paint, drawnCapBounds)
+    val boxTop = y + inlineImageTop(paint, drawnCapBounds, sizePx)
     val bitmap = image?.bitmap
     if (bitmap != null) {
       val left = x + (sizePx - bitmap.width) / 2f
@@ -63,14 +59,6 @@ class InputImageSpan(
     } else if (image?.hasFailed == true) {
       canvas.withTranslation(x, boxTop) { failureDrawable(paint.color).draw(this) }
     }
-  }
-
-  private fun boxTopFromBaseline(
-    paint: Paint,
-    capBounds: Rect,
-  ): Float {
-    paint.getTextBounds(CAP_HEIGHT_SAMPLE, 0, 1, capBounds)
-    return -(capBounds.height() + sizePx) / 2f
   }
 
   private fun failureDrawable(color: Int): ImageLoadFailureDrawable {
@@ -90,6 +78,6 @@ class InputImageSpan(
   }
 
   private companion object {
-    const val CAP_HEIGHT_SAMPLE = "H"
+    val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
   }
 }

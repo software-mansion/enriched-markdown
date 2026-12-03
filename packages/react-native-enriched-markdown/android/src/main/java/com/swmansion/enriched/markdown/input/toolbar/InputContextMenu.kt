@@ -36,6 +36,12 @@ data class FormatMenuConfig(
   val linkLabel: String = "",
 )
 
+private class FormatItem(
+  val styleType: StyleType,
+  val isVisible: (FormatMenuConfig) -> Boolean,
+  val label: (FormatMenuConfig) -> String,
+)
+
 class InputContextMenu(
   private val view: EnrichedMarkdownTextInputView,
 ) {
@@ -67,9 +73,9 @@ class InputContextMenu(
           if (selectionMenuConfig.format) {
             val formatSubMenu =
               menu.addSubMenu(FORMAT_MENU_GROUP_ID, MENU_FORMAT_ID, 100, selectionMenuConfig.formatLabel)
-            FORMAT_ITEMS.forEachIndexed { index, (styleType, labelOf) ->
-              if (isFormatItemVisible(styleType)) {
-                formatSubMenu.add(Menu.NONE, MENU_FORMAT_ITEM_BASE + index, index, labelOf(formatMenuConfig))
+            FORMAT_ITEMS.forEachIndexed { index, item ->
+              if (item.isVisible(formatMenuConfig)) {
+                formatSubMenu.add(Menu.NONE, MENU_FORMAT_ITEM_BASE + index, index, item.label(formatMenuConfig))
               }
             }
           }
@@ -103,7 +109,7 @@ class InputContextMenu(
 
           val formatIndex = itemId - MENU_FORMAT_ITEM_BASE
           if (formatIndex in FORMAT_ITEMS.indices) {
-            applyFormat(FORMAT_ITEMS[formatIndex].first)
+            applyFormat(FORMAT_ITEMS[formatIndex].styleType)
             mode.finish()
             return true
           }
@@ -126,17 +132,6 @@ class InputContextMenu(
         override fun onDestroyActionMode(mode: ActionMode) {}
       }
   }
-
-  private fun isFormatItemVisible(styleType: StyleType): Boolean =
-    when (styleType) {
-      StyleType.BOLD -> formatMenuConfig.bold
-      StyleType.ITALIC -> formatMenuConfig.italic
-      StyleType.UNDERLINE -> formatMenuConfig.underline
-      StyleType.STRIKETHROUGH -> formatMenuConfig.strikethrough
-      StyleType.SPOILER -> formatMenuConfig.spoiler
-      StyleType.LINK -> formatMenuConfig.link
-      StyleType.IMAGE -> false
-    }
 
   private fun applyFormat(styleType: StyleType) {
     val start = view.selectionStart
@@ -192,14 +187,14 @@ class InputContextMenu(
 
     // Order here defines submenu order and the index used by
     // `MENU_FORMAT_ITEM_BASE + index` when handling clicks.
-    private val FORMAT_ITEMS: List<Pair<StyleType, (FormatMenuConfig) -> String>> =
+    private val FORMAT_ITEMS =
       listOf(
-        StyleType.BOLD to { it.boldLabel },
-        StyleType.ITALIC to { it.italicLabel },
-        StyleType.UNDERLINE to { it.underlineLabel },
-        StyleType.STRIKETHROUGH to { it.strikethroughLabel },
-        StyleType.SPOILER to { it.spoilerLabel },
-        StyleType.LINK to { it.linkLabel },
+        FormatItem(StyleType.BOLD, { it.bold }, { it.boldLabel }),
+        FormatItem(StyleType.ITALIC, { it.italic }, { it.italicLabel }),
+        FormatItem(StyleType.UNDERLINE, { it.underline }, { it.underlineLabel }),
+        FormatItem(StyleType.STRIKETHROUGH, { it.strikethrough }, { it.strikethroughLabel }),
+        FormatItem(StyleType.SPOILER, { it.spoiler }, { it.spoilerLabel }),
+        FormatItem(StyleType.LINK, { it.link }, { it.linkLabel }),
       )
   }
 }
