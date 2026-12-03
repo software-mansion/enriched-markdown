@@ -425,12 +425,9 @@ class ImageSpan(
     val visibility = (text as? Spanned)?.spoilerTextAlpha(start, end) ?: 1f
     if (visibility <= 0f) return
     val drawable = getDrawable()
+    val drawTop = if (isInline) y + inlineImageTop(paint, capBounds, height) else top.toFloat()
     canvas.withSave {
-      if (isInline) {
-        translate(x, y + inlineImageTop(paint, capBounds, height))
-      } else {
-        translate(x, top.toFloat())
-      }
+      translate(x, drawTop)
       if (visibility < 1f) {
         val bounds = drawable.bounds
         saveLayerAlpha(
