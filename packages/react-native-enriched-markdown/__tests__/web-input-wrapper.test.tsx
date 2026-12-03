@@ -435,6 +435,29 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('> quote');
   });
 
+  it('forwards insertImage to the host, with an empty alt by default', async () => {
+    const { editor, ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertImage('https://x.dev/a.png', 'cat');
+      handle.insertImage('https://x.dev/b.png');
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe(
+      '![cat](https://x.dev/a.png)![](https://x.dev/b.png)'
+    );
+    expect(editor.querySelectorAll('img')).toHaveLength(2);
+  });
+
+  it('passes the inline image size to the stylesheet', () => {
+    const { editor } = mount({ markdownStyle: { inlineImage: { size: 32 } } });
+
+    expect(editor.style.getPropertyValue('--enrm-inline-image-size')).toBe(
+      '32px'
+    );
+  });
+
   it('forwards focus and blur to the host', () => {
     const { editor, ref } = mount();
 

@@ -7,6 +7,7 @@ import type { HistoryState } from '../EditHistory';
 import { InputHost, type InputHostOptions } from '../InputHost';
 import type { InputState } from '../InputState';
 import type { RangeBounds } from '../../model/rangeBounds';
+import { shownText } from '../SelectionMapper';
 
 // `getMarkdown` and the copy handler need the markdown core, which loads
 // asynchronously: ready before the first test of every suite using this kit.
@@ -102,8 +103,11 @@ export function domPointAt(
 ): { node: Node; offset: number } {
   let remaining = offset;
   for (const line of root.children) {
-    const length = (line.textContent ?? '').length;
+    const length = shownText(line).length;
     if (remaining <= length) {
+      if (line.querySelector('img') !== null) {
+        return domPointBesideImages(line, remaining);
+      }
       const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
       let node = walker.nextNode();
       // An empty line holds a <br> and no text node.
@@ -123,6 +127,32 @@ export function domPointAt(
     remaining -= length + 1;
   }
   return { node: root, offset: 0 };
+}
+
+function domPointBesideImages(
+  line: Element,
+  offset: number
+): { node: Node; offset: number } {
+  let remaining = offset;
+  const runs = [...line.children];
+  for (const [index, run] of runs.entries()) {
+    if (run.nodeName === 'IMG') {
+      if (remaining === 0) {
+        return { node: line, offset: index };
+      }
+      remaining -= 1;
+      if (remaining === 0 && runs[index + 1]?.nodeName !== 'SPAN') {
+        return { node: line, offset: index + 1 };
+      }
+      continue;
+    }
+    const text = run.firstChild as Text;
+    if (remaining <= text.length) {
+      return { node: text, offset: remaining };
+    }
+    remaining -= text.length;
+  }
+  return { node: line, offset: runs.length };
 }
 
 export function caretAt(root: HTMLElement, offset: number): void {

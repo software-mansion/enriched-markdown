@@ -10,6 +10,7 @@ export const INPUT_STYLE_TYPES = [
   'strikethrough',
   'link',
   'spoiler',
+  'image',
 ] as const;
 
 export type InputStyleType = (typeof INPUT_STYLE_TYPES)[number];
@@ -18,7 +19,9 @@ export type InputStyleType = (typeof INPUT_STYLE_TYPES)[number];
 // nowhere to keep a url, and `FormattingStore.addRange` takes the new range's
 // url, so a pending `link` would strip the url from whatever it merged with.
 // Android encodes the same exclusion when it seeds its pending styles.
-export type PendingStyleType = Exclude<InputStyleType, 'link'>;
+export type PendingStyleType = Exclude<InputStyleType, 'link' | 'image'>;
+
+export const IMAGE_PLACEHOLDER = '\uFFFC';
 
 export const TYPING_ATTRIBUTE_STYLES: readonly PendingStyleType[] = [
   'strong',
@@ -31,13 +34,30 @@ export const TYPING_ATTRIBUTE_STYLES: readonly PendingStyleType[] = [
 export interface FormattingRange extends RangeBounds {
   type: InputStyleType;
   url?: string;
+  alt?: string;
 }
 
 export function createFormattingRange(
   type: InputStyleType,
   start: number,
   end: number,
-  url?: string
+  url?: string,
+  alt?: string
 ): FormattingRange {
-  return url === undefined ? { type, start, end } : { type, start, end, url };
+  const range: FormattingRange = { type, start, end };
+  if (url !== undefined) {
+    range.url = url;
+  }
+  if (alt !== undefined) {
+    range.alt = alt;
+  }
+  return range;
+}
+
+export function createImageRange(
+  position: number,
+  url: string,
+  alt: string
+): FormattingRange {
+  return { type: 'image', start: position, end: position + 1, url, alt };
 }

@@ -14,11 +14,11 @@ import {
 import type { ParseResult } from './InputParser';
 
 // The input's markdown import and export live in C++ (cpp/input) and reach the
-// web through the md4c WASM module. Data crosses as plain heap memory: text and
-// link URLs as UTF-16 code units, ranges as int32 records, no JSON. The record
+// web through the md4c WASM module. Data crosses as plain heap memory: text,
+// URLs and image alt texts as UTF-16 code units, ranges as int32 records, no JSON. The record
 // layouts are documented where the module is written, cpp/wasm/md4c_wasm.cpp.
 
-const FORMATTING_INTS = 5;
+const FORMATTING_INTS = 7;
 const BLOCK_INTS = 5;
 // Code units per String.fromCharCode call: spreading a whole document into the
 // arguments would overflow the stack.
@@ -75,30 +75,37 @@ export function parseWithCore(markdown: string): ParseResult {
   const module = loadedModule();
   const input = writeUnits(module, markdown);
   try {
-    const header = module._parseInput(input, markdown.length) >> 2;
+    const header = module._parseInput(input, markdown.length, 1) >> 2;
     const ints = module.HEAP32;
     const plainText = decode(module, ints[header]!, ints[header + 1]!);
 
     const formattingBase = ints[header + 2]! >> 2;
     const formattingCount = ints[header + 3]!;
-    const urlPool = ints[header + 6]!;
+    const pool = ints[header + 6]!;
+    const pooled = (record: number) =>
+      decode(module, pool + ints[record]! * 2, ints[record + 1]!);
     const formattingRanges: FormattingRange[] = [];
     for (let index = 0; index < formattingCount; index++) {
       const record = formattingBase + index * FORMATTING_INTS;
       const type = INPUT_STYLE_TYPES[ints[record]!]!;
+      const start = ints[record + 1]!;
+      const end = ints[record + 2]!;
+      if (type === 'image') {
+        formattingRanges.push(
+          createFormattingRange(
+            type,
+            start,
+            end,
+            pooled(record + 3),
+            pooled(record + 5)
+          )
+        );
+        continue;
+      }
       // The core cannot tell an empty destination from none, and the parser
       // reports a link without a destination as having no url.
-      const url =
-        type === 'link'
-          ? decode(
-              module,
-              urlPool + ints[record + 3]! * 2,
-              ints[record + 4]!
-            ) || undefined
-          : undefined;
-      formattingRanges.push(
-        createFormattingRange(type, ints[record + 1]!, ints[record + 2]!, url)
-      );
+      const url = type === 'link' ? pooled(record + 3) || undefined : undefined;
+      formattingRanges.push(createFormattingRange(type, start, end, url));
     }
 
     const blockBase = ints[header + 4]! >> 2;
@@ -134,14 +141,17 @@ export function serializeWithCore(
     return pointer;
   };
   try {
-    let urls = '';
+    let strings = '';
     const urlOffsets: number[] = [];
+    const altOffsets: number[] = [];
     for (const range of formattingRanges) {
-      urlOffsets.push(urls.length);
-      urls += range.url ?? '';
+      urlOffsets.push(strings.length);
+      strings += range.url ?? '';
+      altOffsets.push(strings.length);
+      strings += range.alt ?? '';
     }
     const textPointer = track(writeUnits(module, text));
-    const urlPointer = track(writeUnits(module, urls));
+    const stringsPointer = track(writeUnits(module, strings));
     const formattingPointer = track(
       allocate(module, formattingRanges.length * FORMATTING_INTS * 4)
     );
@@ -158,6 +168,8 @@ export function serializeWithCore(
       ints[record + 2] = range.end;
       ints[record + 3] = urlOffsets[index]!;
       ints[record + 4] = range.url?.length ?? 0;
+      ints[record + 5] = altOffsets[index]!;
+      ints[record + 6] = range.alt?.length ?? 0;
     });
     blockRanges.forEach((block, index) => {
       const record = (blockPointer >> 2) + index * BLOCK_INTS;
@@ -174,8 +186,8 @@ export function serializeWithCore(
         text.length,
         formattingPointer,
         formattingRanges.length,
-        urlPointer,
-        urls.length,
+        stringsPointer,
+        strings.length,
         blockPointer,
         blockRanges.length
       ) >> 2;
