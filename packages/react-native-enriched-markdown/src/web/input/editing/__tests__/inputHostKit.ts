@@ -247,7 +247,7 @@ export function sendInput(root: HTMLElement, inputType: string): void {
 
 export function sendClipboard(
   root: HTMLElement,
-  type: 'cut' | 'paste',
+  type: 'copy' | 'cut' | 'paste',
   incoming = ''
 ): Map<string, string> {
   // jsdom has no ClipboardEvent, and the host only ever reaches for

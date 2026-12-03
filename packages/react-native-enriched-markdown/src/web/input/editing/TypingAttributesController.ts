@@ -1,6 +1,7 @@
 import type { FormattingStore } from '../formatting/FormattingStore';
 import {
   TYPING_ATTRIBUTE_STYLES,
+  isPendingStyle,
   type InputStyleType,
   type PendingStyleType,
 } from '../model/inlineStyles';
@@ -30,7 +31,7 @@ export class TypingAttributesController {
   // reads covers links too. A link never pends (see `PendingStyleType`), so
   // its answer comes straight from the store.
   isEffectiveStyleActive(type: InputStyleType, position: number): boolean {
-    if (type !== 'link' && type !== 'image') {
+    if (isPendingStyle(type)) {
       if (this.pendingStyleRemovals.has(type)) {
         return false;
       }

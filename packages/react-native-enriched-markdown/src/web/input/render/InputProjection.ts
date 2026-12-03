@@ -103,15 +103,12 @@ export function computeStyleRuns(
       (style) => (activeCounts.get(style) ?? 0) > 0
     );
     const url = activeLinkUrls[0];
-    const image = styles.includes('image')
-      ? images.get(segmentStart)
-      : undefined;
+    const image = images.get(segmentStart);
 
     const previous = runs[runs.length - 1];
     if (
       previous &&
       image === undefined &&
-      previous.image === undefined &&
       sameRunStyle(previous, styles, url)
     ) {
       previous.endInLine = segmentEnd;

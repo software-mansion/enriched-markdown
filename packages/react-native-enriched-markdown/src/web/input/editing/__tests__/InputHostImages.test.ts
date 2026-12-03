@@ -6,28 +6,15 @@ import {
   mount,
   pasteText,
   selectRangeFocused,
+  sendClipboard,
   sendInput,
   typeText,
 } from './inputHostKit';
-
-const IMAGE = '\uFFFC';
+import { IMAGE_PLACEHOLDER as IMAGE } from '../../model/inlineStyles';
 
 afterEach(() => {
   document.body.replaceChildren();
 });
-
-function copy(root: HTMLElement): Map<string, string> {
-  const event = new Event('copy', { bubbles: true, cancelable: true });
-  const written = new Map<string, string>();
-  Object.defineProperty(event, 'clipboardData', {
-    value: {
-      getData: () => '',
-      setData: (mime: string, value: string) => written.set(mime, value),
-    },
-  });
-  root.dispatchEvent(event);
-  return written;
-}
 
 function clickAt(image: Element, clientX: number): void {
   image.dispatchEvent(
@@ -152,7 +139,7 @@ describe('images in the input', () => {
     await host.setValue('a ![cat](u) b');
     selectRangeFocused(root, 0, 5);
 
-    const written = copy(root);
+    const written = sendClipboard(root, 'copy');
 
     expect(written.get('text/plain')).toBe('a cat b');
     expect(written.get('text/markdown')).toBe('a ![cat](u) b');
