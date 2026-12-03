@@ -76,6 +76,7 @@ const LINK_ICON = (
 );
 
 const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
 export function FormattingToolbar({
   state,
@@ -212,6 +213,15 @@ export function FormattingToolbar({
             <Text style={styles.mentionButtonText}>{indicator}</Text>
           </TouchableOpacity>
         ))}
+        <TouchableOpacity
+          style={styles.toolbarButton}
+          onPress={() =>
+            inputRef.current?.insertImage(SAMPLE_IMAGE_URL, 'icon')
+          }
+          testID="toolbar-image"
+        >
+          <Text style={styles.headingButtonText}>▣</Text>
+        </TouchableOpacity>
       </ScrollView>
       <LinkModal
         visible={linkModalVisible}

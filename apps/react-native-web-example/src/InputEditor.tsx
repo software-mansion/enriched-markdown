@@ -19,6 +19,8 @@ import {
 const SAMPLE =
   '## Rebase\n\nfetch **now**, then *merge* the [branch](https://git-scm.com)\n\n- stack\n   - review\n\n1. fetch\n2. merge\n\n||spoiler|| and _underline_ and 🎉';
 
+const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
+
 type Instance = EnrichedMarkdownTextInputInstance;
 type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
 type WebPressableState = PressableStateCallbackType & {
@@ -146,6 +148,13 @@ const GROUPS: Button[][] = [
       active: (s) => !!s?.link.isActive,
       run: () => {},
       disabled: () => true,
+    },
+    {
+      key: 'image',
+      title: 'Image',
+      icon: 'image',
+      active: () => false,
+      run: (i) => i.insertImage(SAMPLE_IMAGE_URL, 'icon'),
     },
   ],
 ];
