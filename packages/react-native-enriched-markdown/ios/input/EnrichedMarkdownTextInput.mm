@@ -31,10 +31,12 @@
 #import "InputStylePropsUtils.h"
 #import "ParagraphStyleUtils.h"
 #import "PasteboardUtils.h"
+#import "RuntimeKeys.h"
 #import "SelectionColorUtils.h"
 #import "StyleConfig.h"
 #import <QuartzCore/CABase.h>
 #import <React/RCTI18nUtil.h>
+#import <objc/runtime.h>
 #if TARGET_OS_OSX
 #import <React/RCTBackedTextInputDelegate.h>
 #endif
@@ -243,6 +245,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 #endif
   inputTextView.markdownTextInput = self;
   _textView = inputTextView;
+  objc_setAssociatedObject(_textView.textContainer, kTextViewKey, _textView, OBJC_ASSOCIATION_ASSIGN);
   ENRMConfigureMarkdownTextInputTextView(_textView);
 #if !TARGET_OS_OSX
   _textView.adjustsFontForContentSizeCategory = YES;
@@ -297,7 +300,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 {
   NSString *text = ENRMGetPlainText(_textView);
   if (text.length > 0) {
-    return text;
+    return [_clipboardCoordinator plainTextWithImageAltsInRange:NSMakeRange(0, text.length) ofText:text];
   }
   if (_placeholderLabel.text.length > 0) {
     return _placeholderLabel.text;
@@ -771,7 +774,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
   for (ENRMFormattingRange *range in ranges) {
     NSRange shifted = NSMakeRange(range.range.location + editLocation, range.range.length);
-    [_formattingStore addRange:[ENRMFormattingRange rangeWithType:range.type range:shifted url:range.url]];
+    [_formattingStore addRange:[range rangeMovedTo:shifted]];
   }
 
   for (ENRMBlockRange *block in blockRanges) {
@@ -843,7 +846,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
       [NSMutableArray arrayWithCapacity:parsed.formattingRanges.count];
   for (ENRMFormattingRange *range in parsed.formattingRanges) {
     NSRange shifted = NSMakeRange(range.range.location + lead, range.range.length);
-    [formattingRanges addObject:[ENRMFormattingRange rangeWithType:range.type range:shifted url:range.url]];
+    [formattingRanges addObject:[range rangeMovedTo:shifted]];
   }
   NSMutableArray<ENRMBlockRange *> *blockRanges = [NSMutableArray arrayWithCapacity:parsed.blockRanges.count];
   for (ENRMBlockRange *block in parsed.blockRanges) {
@@ -1415,6 +1418,19 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   [self replaceSelectedTextWith:displayText formattingRanges:@[ range ]];
 }
 
+- (void)insertImage:(NSString *)url alt:(NSString *)alt
+{
+  NSUInteger location = _textView.selectedRange.location;
+  ENRMFormattingRange *image = [ENRMFormattingRange imageRangeAtLocation:0 url:url alt:alt];
+  [self replaceSelectedTextWith:[NSString stringWithCharacters:&kENRMImagePlaceholder length:1]
+               formattingRanges:@[ image ]];
+
+  NSRange caretAfterImage = NSMakeRange(location + 1, 0);
+  if (!NSEqualRanges(_textView.selectedRange, caretAfterImage)) {
+    _textView.selectedRange = caretAfterImage;
+  }
+}
+
 - (void)insertText:(NSString *)text
 {
   if (text.length == 0) {
@@ -1495,6 +1511,12 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   return [_clipboardCoordinator serializeSelectedRange:_textView.selectedRange inText:ENRMGetPlainText(_textView)];
 }
 
+- (NSString *)plainTextForSelectedRange
+{
+  return [_clipboardCoordinator plainTextWithImageAltsInRange:_textView.selectedRange
+                                                       ofText:ENRMGetPlainText(_textView)];
+}
+
 - (void)copyToClipboard
 {
   NSString *plainText = ENRMGetPlainText(_textView);
@@ -1503,7 +1525,8 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   }
   NSString *markdown = [_clipboardCoordinator serializeFullDocument:plainText];
   NSMutableDictionary *items = [NSMutableDictionary dictionary];
-  items[kUTIPlainText] = plainText;
+  items[kUTIPlainText] = [_clipboardCoordinator plainTextWithImageAltsInRange:NSMakeRange(0, plainText.length)
+                                                                       ofText:plainText];
   if (markdown.length > 0) {
     items[kENRMMarkdownPasteboardType] = markdown;
   }
@@ -1873,6 +1896,16 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 #pragma mark - Text view delegate
 
+- (void)stripAttachmentTypingAttribute
+{
+  if (_textView.typingAttributes[NSAttachmentAttributeName] == nil) {
+    return;
+  }
+  NSMutableDictionary *attrs = [_textView.typingAttributes mutableCopy];
+  [attrs removeObjectForKey:NSAttachmentAttributeName];
+  _textView.typingAttributes = attrs;
+}
+
 #if !TARGET_OS_OSX
 
 - (void)stripLinkTypingAttributes
@@ -1905,6 +1938,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 - (void)manageSelectionBasedChanges
 {
   [self stripLinkTypingAttributes];
+  [self stripAttachmentTypingAttribute];
 
   if (_textView.selectedRange.length == 0 && _editSession.phase == ENRMEditPhaseIdle) {
     NSString *text = ENRMGetPlainText(_textView);
@@ -1941,6 +1975,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   _preEditReplacedNewline = [self replacedRangeTouchesNewline:range];
   [_editSession enterPhase:ENRMEditPhaseProcessing];
   [self stripLinkTypingAttributes];
+  [self stripAttachmentTypingAttribute];
   return YES;
 }
 
@@ -2122,6 +2157,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   _preEditParagraphWasEmpty = [self preEditParagraphWasEmpty:range];
   _preEditReplacedNewline = [self replacedRangeTouchesNewline:range];
   [_editSession enterPhase:ENRMEditPhaseProcessing];
+  [self stripAttachmentTypingAttribute];
   return text;
 }
 
@@ -2164,6 +2200,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if (selectionMoved) {
     [_typingController resetForSelectionChange];
   }
+  [self stripAttachmentTypingAttribute];
 
   [_inputEventEmitter emitOnChangeSelection];
   [self updateActiveMention];

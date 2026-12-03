@@ -112,6 +112,7 @@
   [_blockStore adjustForEditAtLocation:editLocation deletedLength:deletedLength insertedLength:insertedLength];
   [self pruneOrphanedBlockAnchors];
   NSString *plainText = [_host plainText];
+  [_formattingStore removeImageRangesOffPlaceholdersInText:plainText];
   [_blockStore normalizeToLineBoundsInText:plainText];
   return plainText;
 }
