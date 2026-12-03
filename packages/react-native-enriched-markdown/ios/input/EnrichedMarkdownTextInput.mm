@@ -1198,7 +1198,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [self indentList];
     return YES;
   }
-  return text.length == 0 && range.length == 1 && [self leaveBlockAtLineStart:caret];
+  NSRange selection = _textView.selectedRange;
+  BOOL isBackspace = text.length == 0 && range.length == 1 && selection.length == 0 && selection.location == caret;
+  return isBackspace && [self leaveBlockAtLineStart:caret];
 }
 
 /// Backspace at the start of a list item outdents it, or un-lists it at depth 0,
