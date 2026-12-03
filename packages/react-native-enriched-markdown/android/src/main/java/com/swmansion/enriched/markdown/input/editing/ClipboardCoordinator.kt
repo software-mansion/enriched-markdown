@@ -7,6 +7,7 @@ import com.swmansion.enriched.markdown.input.formatting.FormattingStore
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.FormattingRange
+import com.swmansion.enriched.markdown.input.model.StyleType
 
 class ClipboardCoordinator(
   private val formattingStore: FormattingStore,
@@ -25,6 +26,23 @@ class ClipboardCoordinator(
     editable: Editable?,
   ): String = MarkdownSerializer.serialize(text, allRangesForSerialization(editable), blockStore.allRanges)
 
+  fun plainTextWithImageAlts(
+    text: CharSequence,
+    start: Int,
+    end: Int,
+  ): String {
+    val images = formattingStore.allRanges.filter { it.type == StyleType.IMAGE && it.start >= start && it.end <= end }
+    if (images.isEmpty()) return text.substring(start, end)
+
+    val plainText = StringBuilder(end - start)
+    var copied = start
+    for (image in images) {
+      plainText.append(text, copied, image.start).append(image.alt.orEmpty())
+      copied = image.end
+    }
+    return plainText.append(text, copied, end).toString()
+  }
+
   fun serializeSelectedRange(
     fullText: String,
     selStart: Int,
@@ -39,7 +57,7 @@ class ClipboardCoordinator(
       if (range.end <= selStart || range.start >= selEnd) continue
       val clippedStart = maxOf(range.start, selStart)
       val clippedEnd = minOf(range.end, selEnd)
-      clippedRanges.add(FormattingRange(range.type, clippedStart - selStart, clippedEnd - selStart, range.url))
+      clippedRanges.add(range.withBounds(clippedStart - selStart, clippedEnd - selStart))
     }
 
     val clippedBlockRanges = mutableListOf<BlockRange>()

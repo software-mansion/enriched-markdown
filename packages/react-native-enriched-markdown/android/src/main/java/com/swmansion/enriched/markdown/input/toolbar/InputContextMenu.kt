@@ -135,6 +135,7 @@ class InputContextMenu(
       StyleType.STRIKETHROUGH -> formatMenuConfig.strikethrough
       StyleType.SPOILER -> formatMenuConfig.spoiler
       StyleType.LINK -> formatMenuConfig.link
+      StyleType.IMAGE -> false
     }
 
   private fun applyFormat(styleType: StyleType) {

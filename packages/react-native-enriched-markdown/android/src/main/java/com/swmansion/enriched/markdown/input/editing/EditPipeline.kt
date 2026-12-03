@@ -103,7 +103,7 @@ class EditPipeline(
   }
 
   private fun adjustStores(context: EditContext) {
-    formattingStore.adjustForEdit(context.editStart, context.deletedLength, context.insertedLength)
+    formattingStore.adjustForEdit(context.editStart, context.deletedLength, context.insertedLength, host.editable ?: "")
     blockStore.adjustForEdit(context.editStart, context.deletedLength, context.insertedLength)
   }
 
@@ -212,7 +212,7 @@ class EditPipeline(
     val deleteEnd = spaceIndex + 1
     val deletedLength = deleteEnd - lineStart
     host.runAsATransaction { editable.delete(lineStart, deleteEnd) }
-    formattingStore.adjustForEdit(lineStart, deletedLength, 0)
+    formattingStore.adjustForEdit(lineStart, deletedLength, 0, editable)
     blockStore.adjustForEdit(lineStart, deletedLength, 0)
     blockStore.setBlock(match.type, match.level, lineStart, lineStart, editable)
 

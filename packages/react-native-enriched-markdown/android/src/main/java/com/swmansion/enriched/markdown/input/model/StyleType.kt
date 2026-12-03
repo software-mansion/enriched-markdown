@@ -7,4 +7,10 @@ enum class StyleType {
   STRIKETHROUGH,
   LINK,
   SPOILER,
+  IMAGE,
+  ;
+
+  companion object {
+    val TEXT_STYLES: List<StyleType> = entries.filter { it != IMAGE }
+  }
 }

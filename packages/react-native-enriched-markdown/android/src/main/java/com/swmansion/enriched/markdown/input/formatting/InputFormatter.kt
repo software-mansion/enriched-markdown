@@ -9,11 +9,14 @@ import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.spans.InputImageLoader
+import com.swmansion.enriched.markdown.input.spans.InputImageSpan
 import com.swmansion.enriched.markdown.input.spans.InputListItemSpacingSpan
 import com.swmansion.enriched.markdown.input.styles.BlockHandler
 import com.swmansion.enriched.markdown.input.styles.BlockquoteBlockHandler
 import com.swmansion.enriched.markdown.input.styles.BoldStyleHandler
 import com.swmansion.enriched.markdown.input.styles.HeadingBlockHandler
+import com.swmansion.enriched.markdown.input.styles.ImageStyleHandler
 import com.swmansion.enriched.markdown.input.styles.ItalicStyleHandler
 import com.swmansion.enriched.markdown.input.styles.LinkStyleHandler
 import com.swmansion.enriched.markdown.input.styles.OrderedListBlockHandler
@@ -37,6 +40,7 @@ interface MarkdownSpan
  */
 class InputFormatter(
   private val displayDensity: Float = 1f,
+  imageLoader: InputImageLoader? = null,
 ) {
   val handlers: Map<StyleType, StyleHandler> =
     mapOf(
@@ -46,6 +50,7 @@ class InputFormatter(
       StyleType.STRIKETHROUGH to StrikethroughStyleHandler(),
       StyleType.LINK to LinkStyleHandler(),
       StyleType.SPOILER to SpoilerStyleHandler(),
+      StyleType.IMAGE to ImageStyleHandler(displayDensity, imageLoader),
     )
 
   /**
@@ -99,10 +104,11 @@ class InputFormatter(
     val desired = mutableListOf<SpanDescriptor>()
     for (range in ranges) {
       if (range.start >= range.end || range.start < 0 || range.end > spannable.length) continue
+      if (range.type == StyleType.IMAGE && !range.coversOnePlaceholder(spannable)) continue
       val handler = handlers[range.type] ?: continue
       val spans = handler.createSpans(range, currentStyle)
       for (span in spans) {
-        desired.add(SpanDescriptor(range.start, range.end, span::class.java, range.url))
+        desired.add(descriptor(span, range.start, range.end, range.url))
       }
     }
 
@@ -110,10 +116,10 @@ class InputFormatter(
       existingSpans
         .filter { span -> span !in existingLinkSpans }
         .map { span ->
-          SpanDescriptor(
+          descriptor(
+            span as CharacterStyle,
             spannable.getSpanStart(span as CharacterStyle),
             spannable.getSpanEnd(span as CharacterStyle),
-            span::class.java,
             null,
           ) to (span as CharacterStyle)
         }
@@ -237,10 +243,23 @@ class InputFormatter(
       it.bodyTextAttributes = bodyTextAttributes
     }
 
+  private fun descriptor(
+    span: CharacterStyle,
+    start: Int,
+    end: Int,
+    url: String?,
+  ): SpanDescriptor =
+    if (span is InputImageSpan) {
+      SpanDescriptor(start, end, span::class.java, span.url, span.sizePx)
+    } else {
+      SpanDescriptor(start, end, span::class.java, url)
+    }
+
   private data class SpanDescriptor(
     val start: Int,
     val end: Int,
     val spanClass: Class<*>,
     val url: String?,
+    val imageSizePx: Int = 0,
   )
 }
