@@ -2176,7 +2176,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 - (BOOL)textInputShouldHandleDeleteBackward:(id<RCTBackedTextInputViewProtocol>)sender
 {
-  return YES;
+  return ![self handleBackspaceAtDocumentStart];
 }
 
 - (BOOL)textInputShouldHandleDeleteForward:(id<RCTBackedTextInputViewProtocol>)sender
