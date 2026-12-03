@@ -699,6 +699,7 @@ class EnrichedMarkdownTextInputView(
     val editable = text ?: return
     blockCoordinator.toggleList(editable, type, selectionStart, selectionStart, selectionEnd)
     syncEmptyListAnchor(restamp = false)
+    syncCursorSizeWithBlock()
     applyFormattingAndEmit()
   }
 
@@ -964,13 +965,10 @@ class EnrichedMarkdownTextInputView(
     val selStart = selectionStart.coerceIn(0, editable.length)
     val selEnd = selectionEnd.coerceIn(selStart, editable.length)
     blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
-    if (type in BlockType.LINE_ANCHORED) {
-      syncEmptyListAnchor(restamp = false)
-    } else {
-      // Resize the caret first: on an empty heading line the measured height comes
-      // from the paint's text size.
-      syncCursorSizeWithBlock()
-    }
+    if (type in BlockType.LINE_ANCHORED) syncEmptyListAnchor(restamp = false)
+    // Resize the caret first: on an empty heading line the measured height comes
+    // from the paint's text size.
+    syncCursorSizeWithBlock()
     applyFormattingAndEmit()
   }
 
