@@ -2077,6 +2077,9 @@ static void ENRMSetViewDrawsContent(UIView *view, BOOL draws)
     } else {
       view.layer.contents = nil;
     }
+    if ([view respondsToSelector:@selector(setContentDropped:)]) {
+      [(id<ENRMDroppableContent>)view setContentDropped:!draws];
+    }
   }
   for (UIView *subview in view.subviews) {
     ENRMSetViewDrawsContent(subview, draws);
