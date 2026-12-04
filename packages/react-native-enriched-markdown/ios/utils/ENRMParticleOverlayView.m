@@ -62,7 +62,7 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didAttachToSuperview
 {
   self.layer.backgroundColor = [self resolveBackgroundCGColor];
-  if (!_emitterLayer && !self.paused) {
+  if (!_emitterLayer && !self.paused && !self.revealing) {
     [self setupEmitter];
   }
 }
@@ -70,8 +70,9 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didLayoutOverlay
 {
   if (!_emitterLayer) {
-    // Emitter creation is deferred when bounds were zero at attach time, or while paused.
-    if (!self.paused) {
+    // Emitter creation is deferred when bounds were zero at attach time, or while paused. A revealing
+    // overlay gets none: its reveal would not scatter it.
+    if (!self.paused && !self.revealing) {
       [self setupEmitter];
     }
     return;

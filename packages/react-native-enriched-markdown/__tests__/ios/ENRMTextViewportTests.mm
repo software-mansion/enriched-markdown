@@ -715,9 +715,14 @@ static BOOL ENRMHasEmitter(UIView *overlay)
 
   [below animateRevealWithCompletion:nil];
   XCTAssertTrue(below.revealing);
-  // Scrolling to it mid-reveal leaves the reveal alone.
+  // Scrolling to it mid-reveal leaves the reveal alone, through its next layout and attach too.
   _scrollView.contentOffset = CGPointMake(0, CGRectGetMinY(below.frame) - 300);
   XCTAssertFalse(below.paused);
+  [below setNeedsLayout];
+  [below layoutIfNeeded];
+  UIView *host = below.superview;
+  [below removeFromSuperview];
+  [host addSubview:below];
   XCTAssertFalse(ENRMHasEmitter(below));
 }
 
