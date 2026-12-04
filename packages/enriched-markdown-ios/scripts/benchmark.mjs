@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Runs the package's opt-in PerformanceBenchmarks on this checkout and, with
 // --base <ref>, on that ref in a temporary worktree, then prints both with the
-// head/base ratio. Absolute numbers depend on the machine; the ratio between
+// head/base ratio. A test the base can't run (it uses API the base lacks) is
+// compared with its `<name>Reference` partner from the same run instead, and
+// the table marks those rows "ref". Absolute numbers depend on the machine; the ratio between
 // two runs on the same machine, back to back, is what to read. Each number is
 // the median of XCTest's iterations, so one stalled iteration on a busy
 // machine does not move it.
@@ -13,8 +15,10 @@
 // Options:
 //   --base <ref>         git ref to compare against (built in a worktree under the temp dir)
 //   --udid <simulator>   simulator UDID (default: $IOS_SIMULATOR_UDID, else "booted")
-//   --only <test>        one PerformanceBenchmarks test method, e.g. testRenderLongList
-//   --fail-above <ratio> exit 1 when any head/base ratio exceeds it (default: report only)
+//   --only <test>        one PerformanceBenchmarks test method, e.g. testRenderLongList,
+//                        plus its <test>Reference partner when it has one
+//   --fail-above <ratio> exit 1 when any head/base (or head/reference) ratio exceeds it
+//                        (default: report only)
 //   --markdown <file>    also append the report to <file> as Markdown (e.g. $GITHUB_STEP_SUMMARY)
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -80,9 +84,14 @@ function main(options) {
   if (options.markdown) {
     appendFileSync(options.markdown, `${markdown}\n\n`);
   }
+  if (options.only && options.failAbove && !worst) {
+    console.warn(
+      `\n${options.only} has neither a base row nor a ${referenceSuffix} partner: nothing to gate`
+    );
+  }
   if (worst?.verdict === 'fail') {
     console.error(
-      `\nhighest head/base ratio ${formatRatio(worst.ratio)} exceeds ${options.failAbove}×`
+      `\nhighest ratio ${formatRatio(worst.ratio)}, against ${worst.against}, exceeds ${options.failAbove}×`
     );
     process.exit(1);
   }
@@ -134,9 +143,16 @@ function runBenchmarksAt(ref, options, udid) {
 }
 
 function runBenchmarks(dir, label, options, udid) {
-  const suite = options.only
-    ? `EnrichedMarkdownTests/PerformanceBenchmarks/${options.only}`
-    : 'EnrichedMarkdownTests/PerformanceBenchmarks';
+  // One test runs with its reference partner, if it has one, so its ratio
+  // is never silently missing; xcodebuild skips a filter that matches nothing.
+  const suites = options.only
+    ? [
+        options.only,
+        ...(options.only.endsWith(referenceSuffix)
+          ? []
+          : [`${options.only}${referenceSuffix}`]),
+      ].map((test) => `EnrichedMarkdownTests/PerformanceBenchmarks/${test}`)
+    : ['EnrichedMarkdownTests/PerformanceBenchmarks'];
   const derivedData = path.join(
     cacheDir,
     `derived-${label.startsWith('base') ? 'base' : 'head'}`
@@ -155,7 +171,7 @@ function runBenchmarks(dir, label, options, udid) {
         'EnrichedMarkdown-Package',
         '-destination',
         `platform=iOS Simulator,id=${udid}`,
-        `-only-testing:${suite}`,
+        ...suites.map((suite) => `-only-testing:${suite}`),
         '-derivedDataPath',
         derivedData,
       ],
@@ -262,7 +278,12 @@ export function report(head, base, options) {
   const hasReference = rows.some((row) => row.reference);
   const compared = base || rows.some((row) => row.ratio);
   const header = compared
-    ? ['benchmark', base ? 'base' : 'reference', 'head', 'head/base']
+    ? [
+        'benchmark',
+        base ? (hasReference ? 'base or ref' : 'base') : 'reference',
+        'head',
+        hasReference ? (base ? 'head/base or /ref' : 'head/ref') : 'head/base',
+      ]
     : ['benchmark', 'head'];
   const cells = (row, ratioCell) =>
     compared
