@@ -1,24 +1,32 @@
 package com.swmansion.enriched.markdown.segments
 
+import android.graphics.Color
 import android.text.Spannable
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.CharacterStyle
 import android.text.style.StrikethroughSpan
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import com.facebook.react.bridge.ReadableMap
 import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
 import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
 import com.swmansion.enriched.markdown.spans.BaseListSpan
+import com.swmansion.enriched.markdown.spans.SpoilerSpan
 import com.swmansion.enriched.markdown.spoiler.SpoilerOverlayMode
 import com.swmansion.enriched.markdown.styles.StyleConfig
+import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.render
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleConfig
+import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleMap
 import com.swmansion.enriched.markdown.test.MarkerCanvas
 import com.swmansion.enriched.markdown.test.TestAstFactory.listItem
 import com.swmansion.enriched.markdown.test.TestAstFactory.orderedList
 import com.swmansion.enriched.markdown.test.TestAstFactory.paragraph
+import com.swmansion.enriched.markdown.test.TestAstFactory.spoiler
 import com.swmansion.enriched.markdown.test.TestAstFactory.taskListItem
 import com.swmansion.enriched.markdown.test.TestAstFactory.text
 import com.swmansion.enriched.markdown.test.TestAstFactory.unorderedList
@@ -35,6 +43,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
@@ -186,6 +196,90 @@ class NestedTableListTest {
       assertSame(original, body())
       val spans = (body().text as Spanned).getSpans(0, body().text.length, StrikethroughSpan::class.java)
       assertEquals(checked, spans.isNotEmpty())
+    }
+  }
+
+  @Test
+  fun concurrentDocumentRenderKeepsItsParagraphStyleWhileANativeListRenders() {
+    val context = RuntimeEnvironment.getApplication()
+    val worker = Executors.newSingleThreadExecutor()
+    val map =
+      styleMap(
+        list = mapOf("color" to Color.RED),
+        elements = mapOf("paragraph" to mapOf("color" to Color.BLUE)),
+      )
+    lateinit var style: StyleConfig
+    var concurrentText: Spanned? = null
+    val intercepted =
+      object : ReadableMap by map {
+        override fun getMap(name: String): ReadableMap? {
+          if (name == "h1") {
+            concurrentText =
+              worker
+                .submit<Spanned> {
+                  render(style, paragraph(text("Document")))
+                }.get(5, TimeUnit.SECONDS)
+          }
+          return map.getMap(name)
+        }
+      }
+    style = StyleConfig(intercepted, context, false, 0f)
+    try {
+      val list = unorderedList(listItem(paragraph(text("List body")), table()))
+      val view = ListContainerView(context, config(style)).apply { applyList(RenderedSegment.ListBlock(list, 1L)) }
+      assertEquals(Color.BLUE, paintAt(requireNotNull(concurrentText), "Document").color)
+      val body = descendants(view).filterIsInstance<TextView>().first { it.text.toString().startsWith("List body") }
+      assertEquals(Color.RED, paintAt(body.text as Spanned, "List body").color)
+      assertEquals(Color.BLUE, style.paragraphStyle.color)
+    } finally {
+      worker.shutdownNow()
+    }
+  }
+
+  @Test
+  fun nestedParagraphOverridesRestoreTheOuterStyleAfterFailure() {
+    val style = styleConfig()
+    val original = style.paragraphStyle
+    val outer = original.copy(color = Color.RED)
+    val inner = original.copy(color = Color.BLUE)
+    val failure = IllegalStateException("render failed")
+    style.withParagraphOverride(outer) {
+      try {
+        style.withParagraphOverride(inner) {
+          assertSame(inner, style.paragraphStyle)
+          throw failure
+        }
+      } catch (caught: IllegalStateException) {
+        assertSame(failure, caught)
+      }
+      assertSame(outer, style.paragraphStyle)
+    }
+    assertSame(original, style.paragraphStyle)
+  }
+
+  @Test
+  fun checkedTaskColorKeepsItsSpoilerConcealed() {
+    val context = RuntimeEnvironment.getApplication()
+    val style = styleConfig(taskList = mapOf("checkedTextColor" to Color.RED, "checkedStrikethrough" to true))
+    val node = unorderedList(taskListItem(true, paragraph(text("Visible "), spoiler(text("Secret"))), table()))
+    val view = ListContainerView(context, config(style)).apply { applyList(RenderedSegment.ListBlock(node, 1L)) }
+    val body = descendants(view).filterIsInstance<TextView>().first { it.text.toString().startsWith("Visible") }.text as Spanned
+    assertEquals(Color.RED, paintAt(body, "Visible").color)
+    assertEquals(0, Color.alpha(paintAt(body, "Secret").color))
+    val concealment = body.getSpans(0, body.length, SpoilerSpan::class.java).single()
+    concealment.markRevealed()
+    assertEquals(Color.RED, paintAt(body, "Secret").color)
+  }
+
+  private fun paintAt(
+    text: Spanned,
+    content: String,
+  ): TextPaint {
+    val index = text.toString().indexOf(content)
+    require(index >= 0)
+    return TextPaint().apply {
+      color = Color.BLACK
+      text.getSpans(index, index + 1, CharacterStyle::class.java).forEach { it.updateDrawState(this) }
     }
   }
 

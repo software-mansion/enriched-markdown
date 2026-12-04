@@ -27,6 +27,7 @@ import com.swmansion.enriched.markdown.spans.UnorderedListSpan
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
+import com.swmansion.enriched.markdown.utils.text.interaction.TaskListTapUtils
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForCheckboxTap
 import kotlin.math.ceil
@@ -384,6 +385,7 @@ class ListContainerView(
           ) {
             text.setSpan(ForegroundColorSpan(style.taskListStyle.checkedTextColor), 0, text.length, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
           }
+          TaskListTapUtils.keepSpoilersLast(text, 0, text.length)
         }
       }
       var inheritedSignature = SegmentSignature.LIST_KIND_SALT
