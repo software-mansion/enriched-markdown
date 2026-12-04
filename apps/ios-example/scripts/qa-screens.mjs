@@ -5,7 +5,7 @@
 //   node scripts/qa-screens.mjs capture --out <dir> [--udid <udid>] [--build] [--overwrite]
 //        [--launch-args "-QARenderer uikit"]
 //        [--fixtures prose,table] [--variants default,dark] [--settle 3000]
-//   node scripts/qa-screens.mjs compare <baseDir> <headDir> [--out <diffDir>]
+//   node scripts/qa-screens.mjs compare <baseDir> <headDir> [--out <diffDir>] [--include-home-indicator]
 //   node scripts/qa-screens.mjs consistency <dir>
 //
 // macOS only: it drives `xcrun simctl` and decodes PNGs with `sips`.
@@ -228,15 +228,30 @@ function readPixels(file, scratch) {
     offset: data.readUInt32LE(10),
     width: data.readInt32LE(18),
     height: Math.abs(data.readInt32LE(22)),
+    // A positive height means the rows are stored bottom to top.
+    bottomUp: data.readInt32LE(22) > 0,
     bytesPerPixel: data.readUInt16LE(28) / 8,
   };
+}
+
+/**
+ * The home indicator: a system bar at the bottom centre that iOS shows and
+ * hides on its own timer, so it differs between two captures of the same
+ * pixels. Measured on iPhone screens at 3x as the bottom 39 px of the
+ * middle 36% of the width; the box below adds a margin. The standalone
+ * fixtures clip their content 20 pt (60 px) above the bottom edge, so no
+ * content is ever drawn there. Pass `--include-home-indicator` to compare
+ * it too.
+ */
+function inHomeIndicator(x, topY, width, height) {
+  return topY >= height - 48 && x >= width * 0.3 && x < width * 0.7;
 }
 
 /**
  * Counts differing pixels. With `diffFile`, also writes the head image with
  * every changed pixel painted red.
  */
-function diffImages(baseFile, headFile, diffFile, scratch) {
+function diffImages(baseFile, headFile, diffFile, scratch, options = {}) {
   const base = readPixels(baseFile, scratch);
   const head = readPixels(headFile, scratch);
   if (base.width !== head.width || base.height !== head.height) {
@@ -250,7 +265,14 @@ function diffImages(baseFile, headFile, diffFile, scratch) {
   const rowBytes = Math.ceil((head.width * bpp) / 4) * 4;
   let changed = 0;
   for (let y = 0; y < head.height; y++) {
+    const topY = head.bottomUp ? head.height - 1 - y : y;
     for (let x = 0; x < head.width; x++) {
+      if (
+        !options.includeHomeIndicator &&
+        inHomeIndicator(x, topY, head.width, head.height)
+      ) {
+        continue;
+      }
       const at = y * rowBytes + x * bpp;
       const a = base.offset + at;
       const b = head.offset + at;
@@ -332,7 +354,12 @@ function compare(positional, flags) {
     const head = path.join(headDir, name);
     if (!fs.existsSync(base)) return { name, missing: 'only in head' };
     if (!fs.existsSync(head)) return { name, missing: 'only in base' };
-    return { name, ...diffImages(base, head, path.join(out, name), scratch) };
+    return {
+      name,
+      ...diffImages(base, head, path.join(out, name), scratch, {
+        includeHomeIndicator: Boolean(flags['include-home-indicator']),
+      }),
+    };
   });
   fs.rmSync(scratch, { recursive: true, force: true });
   const text = report(
@@ -349,7 +376,7 @@ function compare(positional, flags) {
 }
 
 /** Checks that each live variant matches the variant that launched with the same setting. */
-function consistency(positional) {
+function consistency(positional, flags) {
   const [dir] = positional;
   if (!dir) throw new Error('consistency needs <dir>');
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-screens-'));
@@ -371,7 +398,9 @@ function consistency(positional) {
       fs.mkdirSync(path.dirname(diffFile), { recursive: true });
       rows.push({
         name: `${fixture}: ${name} vs ${variant.matches}`,
-        ...diffImages(expected, path.join(dir, file), diffFile, scratch),
+        ...diffImages(expected, path.join(dir, file), diffFile, scratch, {
+          includeHomeIndicator: Boolean(flags['include-home-indicator']),
+        }),
       });
     }
   }
@@ -393,7 +422,7 @@ try {
   let ok = true;
   if (command === 'capture') await capture(flags);
   else if (command === 'compare') ok = compare(positional, flags);
-  else if (command === 'consistency') ok = consistency(positional);
+  else if (command === 'consistency') ok = consistency(positional, flags);
   else
     throw new Error(
       'usage: qa-screens.mjs capture|compare|consistency (see the header of this file)'
