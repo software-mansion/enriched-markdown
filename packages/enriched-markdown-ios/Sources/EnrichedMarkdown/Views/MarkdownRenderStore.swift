@@ -69,20 +69,25 @@ final class MarkdownRenderStore: ObservableObject {
         controller.invalidate()
     }
 
+    /// Publishes exactly the fields `update` carries, text first. The source is
+    /// read back from the controller rather than the payload, so a subscriber
+    /// that re-enters the store from its `attributedText` sink (a reveal or a
+    /// toggle) can't leave the store holding a source older than the
+    /// controller's.
     private func publish(_ update: MarkdownRenderController.Update) {
         switch update {
         case .cleared:
             attributedText = controller.attributedText
             source = nil
-        case let .rendered(text, renderedSource):
+        case let .rendered(text, _):
             attributedText = text
-            source = renderedSource
+            source = controller.source
         case let .revealed(text):
             attributedText = text
         case let .toggled(text, toggledSource):
             attributedText = text
-            if let toggledSource {
-                source = toggledSource
+            if toggledSource != nil {
+                source = controller.source
             }
         }
     }

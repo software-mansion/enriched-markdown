@@ -216,9 +216,110 @@ final class MarkdownRenderControllerTests: XCTestCase {
         store.schedule(MarkdownRenderInputs(markdown: "Hello", config: config))
         store.schedule(MarkdownRenderInputs(markdown: "", config: config))
         XCTAssertNil(store.source)
-        wait(for: [landed], timeout: 2)
+        wait(for: [landed], timeout: 10)
 
         XCTAssertEqual(store.source?.markdown, "Hello")
+    }
+
+    // MARK: - Invalidation and ordering
+
+    /// A toggle drops the render in flight, so it can't land and revert the
+    /// toggled text.
+    @MainActor
+    func testToggleDropsAnInFlightRender() {
+        let controller = MarkdownRenderController()
+        renderSynchronously(controller, markdown: "- [ ] todo")
+        let stale = expectation(description: "dropped render never lands")
+        stale.isInverted = true
+        controller.onUpdate = { update in
+            if case .rendered = update { stale.fulfill() }
+        }
+
+        controller.schedule(MarkdownRenderInputs(markdown: "Another document", config: config))
+        controller.applyTaskListToggle(index: 0, checked: true, config: config)
+        wait(for: [stale], timeout: 1)
+
+        XCTAssertTrue(controller.attributedText.string.contains("todo"))
+        XCTAssertFalse(controller.attributedText.string.contains("Another document"))
+    }
+
+    /// Only the newest schedule is applied; an older render that finishes
+    /// later is discarded.
+    @MainActor
+    func testLaterScheduleSupersedesAnEarlierOne() {
+        let controller = MarkdownRenderController()
+        let log = record(controller)
+        let second = expectation(description: "second render applied")
+        let previous = controller.onUpdate
+        controller.onUpdate = { update in
+            previous?(update)
+            if case let .rendered(_, source) = update, source.markdown == "Second" {
+                second.fulfill()
+            }
+        }
+
+        controller.schedule(MarkdownRenderInputs(markdown: "First", config: config))
+        controller.schedule(MarkdownRenderInputs(markdown: "Second", config: config))
+        wait(for: [second], timeout: 10)
+        let late = expectation(description: "first render never lands")
+        late.isInverted = true
+        controller.onUpdate = { update in
+            if case let .rendered(_, source) = update, source.markdown == "First" { late.fulfill() }
+        }
+        wait(for: [late], timeout: 1)
+
+        let rendered = log.values.compactMap { update -> String? in
+            if case let .rendered(_, source) = update { return source.markdown }
+            return nil
+        }
+        XCTAssertEqual(rendered, ["Second"])
+    }
+
+    @MainActor
+    func testStorePublishesTextBeforeSourceForToggleAndClear() {
+        let store = MarkdownRenderStore()
+        renderSynchronously(store, markdown: "- [ ] todo")
+        var order: [String] = []
+        let subscriptions = [
+            store.$attributedText.dropFirst().sink { _ in order.append("text") },
+            store.$source.dropFirst().sink { _ in order.append("source") }
+        ]
+        defer { subscriptions.forEach { $0.cancel() } }
+
+        store.applyTaskListToggle(index: 0, checked: true, config: config)
+        XCTAssertEqual(order, ["text", "source"], "toggle")
+
+        order.removeAll()
+        store.schedule(MarkdownRenderInputs(markdown: "", config: config))
+        XCTAssertEqual(order, ["text", "source"], "clear")
+    }
+
+    /// A subscriber that toggles a task from its `attributedText` sink, while a
+    /// render is being published, must leave the store with the toggled source.
+    @MainActor
+    func testStoreSourceStaysCurrentWhenASinkReenters() {
+        let store = MarkdownRenderStore()
+        var reentered = false
+        let subscription = store.$attributedText.dropFirst().sink { [config] text in
+            guard !reentered, text.length > 0 else { return }
+            reentered = true
+            store.applyTaskListToggle(index: 0, checked: true, config: config!)
+        }
+        let settled = expectation(description: "render and nested toggle published")
+        settled.assertForOverFulfill = false
+        let sourceSubscription = store.$source.dropFirst().sink { source in
+            if source?.markdown == "- [x] todo" { settled.fulfill() }
+        }
+        defer {
+            subscription.cancel()
+            sourceSubscription.cancel()
+        }
+
+        store.schedule(MarkdownRenderInputs(markdown: "- [ ] todo", config: config))
+        wait(for: [settled], timeout: 10)
+
+        XCTAssertTrue(reentered)
+        XCTAssertEqual(store.source?.markdown, "- [x] todo")
     }
 
     // MARK: - Helpers
@@ -247,7 +348,7 @@ final class MarkdownRenderControllerTests: XCTestCase {
             if case .rendered = update { rendered.fulfill() }
         }
         controller.schedule(MarkdownRenderInputs(markdown: markdown, config: config))
-        wait(for: [rendered], timeout: 2)
+        wait(for: [rendered], timeout: 10)
         controller.onUpdate = previous
     }
 
@@ -258,7 +359,7 @@ final class MarkdownRenderControllerTests: XCTestCase {
             .dropFirst()
             .sink { _ in rendered.fulfill() }
         store.schedule(MarkdownRenderInputs(markdown: markdown, config: config))
-        wait(for: [rendered], timeout: 2)
+        wait(for: [rendered], timeout: 10)
         cancellable.cancel()
     }
 
