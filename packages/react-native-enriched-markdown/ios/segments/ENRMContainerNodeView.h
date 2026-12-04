@@ -59,6 +59,11 @@ NS_ASSUME_NONNULL_BEGIN
 // i.e. bounds width minus horizontal insets), including the vertical insets.
 - (CGFloat)computeContentHeightForWidth:(CGFloat)contentWidth;
 
+// Frames the children in the current bounds now, and those of nested containers, as the next layout
+// pass would: for a host that moves what they draw before that pass (EnrichedMarkdown's
+// updateDrawnSegments after a width change).
+- (void)frameChildren;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -1,4 +1,5 @@
 #import "../../ios/parser/ENRMMarkdownParser.h"
+#import "../../ios/segments/ENRMBlockquoteContainerView.h"
 #import "../../ios/styles/StyleConfig.h"
 #import "../../ios/utils/ENRMCapture.h"
 #import "../../ios/utils/ENRMSpoilerOverlayView.h"
@@ -784,6 +785,71 @@ static BOOL ENRMHasEmitter(UIView *overlay)
   _scrollView.contentOffset = CGPointZero;
   XCTAssertTrue(ENRMHasEmitter(top));
   XCTAssertEqual(ENRMEmitterLayer(top), emitter);
+}
+
+- (void)testANewWidthLaysTheTextOutOnlyAtThatWidth
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:ENRMParagraphs(20) onScreen:YES];
+  UITextView *textView = segment.textView;
+  XCTAssertEqual(textView.textContainer.size.width, kWidth);
+
+  // As the document does on a width change: measure at the new width, frame the segment there, and
+  // move what it draws before the segment's own layout pass.
+  CGFloat narrow = 300;
+  CGFloat height = [segment measureHeight:narrow];
+  segment.frame = CGRectMake(0, 0, narrow, height);
+  [segment updateViewport];
+
+  XCTAssertEqual(textView.textContainer.size.width, narrow);
+  XCTAssertEqual(textView.frame.size.width, narrow);
+  [segment layoutIfNeeded];
+  XCTAssertEqual(textView.textContainer.size.width, narrow);
+}
+
+- (void)testATextInAQuoteFramedAtANewWidthIsLaidOutOnlyAtThatWidth
+{
+  NSMutableArray<NSString *> *lines = [NSMutableArray array];
+  for (int i = 0; i < 12; i++) {
+    [lines addObject:[NSString stringWithFormat:@"> Line %d of a quote that runs over a few lines of the view.", i]];
+  }
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init]
+      parseMarkdown:[[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n>\n> > A nested quote.\n"]
+              flags:[ENRMMd4cFlags defaultFlags]
+              isGFM:YES];
+  ENRMBlockquoteContainerView *quote = [[ENRMBlockquoteContainerView alloc] initWithConfig:_config];
+  [quote applyBlockquoteNode:ast.children.firstObject taskIndexOffset:0];
+  quote.frame = CGRectMake(0, 0, kWidth, [quote measureHeight:kWidth]);
+  _scrollView.contentSize = CGSizeMake(kWidth, quote.frame.size.height);
+  [_scrollView addSubview:quote];
+  [quote layoutIfNeeded];
+
+  NSMutableArray<EnrichedMarkdownInternalText *> *texts = [NSMutableArray array];
+  __block void (^collect)(UIView *) = ^(UIView *view) {
+    for (UIView *subview in view.subviews) {
+      if ([subview isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+        [texts addObject:(EnrichedMarkdownInternalText *)subview];
+      } else if ([subview isKindOfClass:[ENRMContainerNodeView class]]) {
+        collect(subview);
+      }
+    }
+  };
+  collect(quote);
+  collect = nil;
+  XCTAssertGreaterThanOrEqual(texts.count, 2u);
+
+  // As the document does on a width change: measure at the new width, frame there, frame the
+  // quote's children, and move what the texts draw before the quote's own layout pass.
+  CGFloat narrow = 300;
+  quote.frame = CGRectMake(0, 0, narrow, [quote measureHeight:narrow]);
+  [quote frameChildren];
+  for (EnrichedMarkdownInternalText *text in texts) {
+    CGFloat measured = text.textView.textContainer.size.width;
+    [text updateViewport];
+    XCTAssertLessThanOrEqual(text.textView.textContainer.size.width, narrow);
+    XCTAssertLessThan(text.textView.textContainer.size.width, kWidth);
+    XCTAssertEqual(text.textView.textContainer.size.width, measured);
+    XCTAssertEqual(text.bounds.size.width, measured);
+  }
 }
 
 @end

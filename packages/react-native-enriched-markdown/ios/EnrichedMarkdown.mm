@@ -736,7 +736,16 @@ static CGSize ENRMRoundedContentSize(CGSize contentSize, CGFloat width)
         }
       }
       CGRect segmentFrame = CGRectMake(segmentX, contentOrigin.y + yOffset, segmentWidth, segmentHeight);
+      CGFloat previousWidth = segment.frame.size.width;
       segment.frame = segmentFrame;
+#if !TARGET_OS_OSX
+      // A quote frames its texts in its own layout pass, after updateDrawnSegments below would move
+      // what they draw at their old width: framed now at the width they were just measured at, they
+      // are laid out once.
+      if (segmentWidth != previousWidth && [segment isKindOfClass:[ENRMContainerNodeView class]]) {
+        [(ENRMContainerNodeView *)segment frameChildren];
+      }
+#endif
 #if TARGET_OS_OSX
       if ([segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {
         EnrichedMarkdownInternalText *textSeg = (EnrichedMarkdownInternalText *)segment;
