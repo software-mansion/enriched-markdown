@@ -14,9 +14,15 @@ std::vector<HighlightToken> highlightCode(const std::string & /*code*/, const st
 
 void prepareHighlighting(const std::string & /*language*/) {}
 
+size_t highlightQueriesCompiled() {
+  return 0;
+}
+
 } // namespace Markdown
 
 #else
+
+#include <atomic>
 
 #include "CodeBlockLanguages.hpp"
 #include "HighlightGrammars.hpp"
@@ -162,6 +168,8 @@ std::unique_ptr<HighlightQuery> compileQuery(const GrammarEntry &grammar, const 
 // thread (prepareHighlighting) does not hold up the main thread highlighting
 // another language, and a thread asking for a language another one is
 // compiling waits for that compile rather than running its own.
+std::atomic<size_t> queriesCompiled{0};
+
 const HighlightQuery *queryForGrammar(const GrammarEntry &grammar, const TSLanguage *language) {
   using Compiled = std::shared_ptr<const HighlightQuery>;
   // Never destroyed: a compile can still be running on another thread when the process exits. Entries
@@ -183,6 +191,7 @@ const HighlightQuery *queryForGrammar(const GrammarEntry &grammar, const TSLangu
     }
   }
   if (promise) {
+    queriesCompiled.fetch_add(1, std::memory_order_relaxed);
     Compiled query;
     try {
       query = compileQuery(grammar, language);
@@ -431,6 +440,10 @@ void prepareHighlighting(const std::string &language) {
       queryForGrammar(*grammar, tsLanguage);
     }
   } catch (...) {}
+}
+
+size_t highlightQueriesCompiled() {
+  return queriesCompiled.load(std::memory_order_relaxed);
 }
 
 } // namespace Markdown

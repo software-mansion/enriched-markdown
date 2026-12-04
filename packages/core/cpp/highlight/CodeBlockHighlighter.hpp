@@ -72,4 +72,9 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
 // unavailable or the language unknown.
 void prepareHighlighting(const std::string &language);
 
+// How many highlight queries this process has compiled, whichever thread
+// compiled them; 0 when highlighting is unavailable. For tests: each language
+// compiles once.
+size_t highlightQueriesCompiled();
+
 } // namespace Markdown
