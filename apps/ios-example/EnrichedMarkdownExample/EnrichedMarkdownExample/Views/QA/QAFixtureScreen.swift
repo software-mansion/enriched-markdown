@@ -14,13 +14,19 @@ struct QAFixtureScreen: View {
     var options: QAOptions = .launchArguments
 
     var body: some View {
-        ScrollView {
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .padding(.top, isStandalone ? 48 : 0)
+        VStack(spacing: 0) {
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .padding(.top, isStandalone ? 48 : 0)
+            }
+            .scrollDisabled(isStandalone)
+            .clipped()
+            // Keep content out of the home indicator strip, which the
+            // screenshot comparison skips: a blank 20 pt band at the bottom.
+            Color.clear.frame(height: isStandalone ? 20 : 0)
         }
-        .scrollDisabled(isStandalone)
         .background(Color(UIColor.systemBackground))
         .ignoresSafeArea(edges: isStandalone ? .all : [])
         .preferredColorScheme(options.colorScheme)

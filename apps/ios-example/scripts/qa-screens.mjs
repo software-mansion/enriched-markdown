@@ -238,9 +238,10 @@ function readPixels(file, scratch) {
  * The home indicator: a system bar at the bottom centre that iOS shows and
  * hides on its own timer, so it differs between two captures of the same
  * pixels. Measured on iPhone screens at 3x as the bottom 39 px of the
- * middle 36% of the width; the box below adds a margin. The fixtures never
- * draw there, except a fixture that overflows the screen at large text
- * sizes. Pass `--include-home-indicator` to compare it too.
+ * middle 36% of the width; the box below adds a margin. The standalone
+ * fixtures clip their content 20 pt (60 px) above the bottom edge, so no
+ * content is ever drawn there. Pass `--include-home-indicator` to compare
+ * it too.
  */
 function inHomeIndicator(x, topY, width, height) {
   return topY >= height - 48 && x >= width * 0.3 && x < width * 0.7;
