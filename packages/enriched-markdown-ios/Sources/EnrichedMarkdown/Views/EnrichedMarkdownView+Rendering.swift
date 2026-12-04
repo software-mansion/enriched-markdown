@@ -163,6 +163,7 @@ extension EnrichedMarkdownView {
         // handlers: with the change still pending they leave it to this
         // render instead of asking for another.
         let inputs = resolvedInputs()
+        let plugins = renderPluginIdentity
         needsRender = false
         if tintAdjustmentMode != .dimmed {
             dimmedResolution = nil
@@ -172,19 +173,20 @@ extension EnrichedMarkdownView {
             // was pending, so the snapshot must describe it.
             dimmedResolution = Resolution(inputs)
         }
+        let isShown = inputs == lastAppliedInputs && plugins == appliedPluginIdentity
         if let running = inFlightInputs {
-            if inputs == running, pluginRevision == inFlightPluginRevision { return }
-        } else if inputs == lastAppliedInputs, pluginRevision == appliedPluginRevision {
+            if inputs == running, plugins == inFlightPluginIdentity { return }
+        } else if isShown {
             return
         }
-        if inFlightInputs != nil, inputs == lastAppliedInputs, pluginRevision == appliedPluginRevision {
+        if inFlightInputs != nil, isShown {
             // Changed back to what is shown: the running render is stale.
             dropRunningRender()
             return
         }
 
         inFlightInputs = inputs
-        inFlightPluginRevision = pluginRevision
+        inFlightPluginIdentity = plugins
         if baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
             syncRenderCount += 1
             renderTrigger = trigger
@@ -229,7 +231,7 @@ extension EnrichedMarkdownView {
         case let .rendered(text, source):
             if let inputs = inFlightInputs {
                 lastAppliedInputs = inputs
-                appliedPluginRevision = inFlightPluginRevision
+                appliedPluginIdentity = inFlightPluginIdentity
                 textView.styleConfig = inputs.config
             }
             inFlightInputs = nil

@@ -106,11 +106,9 @@ final class EnrichedMarkdownViewSyntaxHighlightingTests: XCTestCase {
         measure(view)
         settle(view)
         let renders = renderCount(view)
-        let revision = view.pluginRevision
 
         view.enableSyntaxHighlighting()
         XCTAssertFalse(view.needsRender)
-        XCTAssertEqual(view.pluginRevision, revision)
         settle(view)
         XCTAssertEqual(renderCount(view), renders)
     }

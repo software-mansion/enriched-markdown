@@ -75,7 +75,8 @@ import UIKit
 /// modifiers. Their default themes sit directly above
 /// `MarkdownTheme.default`, below every layer in `themes`. A call that
 /// changes nothing renders nothing, so a bridge can call them on every
-/// update.
+/// update; only the closure form of `enableLaTeX(accessibilityLabel:)`
+/// always renders, since closures can't be compared.
 @MainActor
 public final class EnrichedMarkdownView: UIView {
     // MARK: Content
@@ -209,16 +210,15 @@ public final class EnrichedMarkdownView: UIView {
     package internal(set) var renderPlugins: [any MarkdownRenderPlugin] = []
 
     /// What each enabled plugin was configured with, by plugin type, so a
-    /// module can tell a repeat call from a change. Absent when a setting
-    /// can't be compared (a closure).
+    /// module can tell a repeat call from a change. A setting that can't be
+    /// compared (a closure) is a fresh `UUID`, equal to nothing else.
     package internal(set) var renderPluginSettings: [ObjectIdentifier: AnyHashable] = [:]
 
-    /// Bumped on every plugin change. Render inputs compare plugins by type
-    /// only, so a new setting for an enabled plugin renders through this.
-    var pluginRevision = 0
-    /// `pluginRevision` when the running render, and the shown one, started.
-    var inFlightPluginRevision = 0
-    var appliedPluginRevision = 0
+    /// `renderPluginIdentity` of the running render and of the shown one.
+    /// Render inputs compare plugins by type only, so these tell a new
+    /// setting for an enabled plugin apart, and a change back from none.
+    var inFlightPluginIdentity: RenderPluginIdentity?
+    var appliedPluginIdentity: RenderPluginIdentity?
 
     // MARK: Internal state
 

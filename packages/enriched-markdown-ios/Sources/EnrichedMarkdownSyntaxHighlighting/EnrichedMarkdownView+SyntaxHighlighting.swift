@@ -15,10 +15,13 @@ public extension EnrichedMarkdownView {
     }
 
     /// Turns highlighting off: code blocks use the theme's code colour.
+    /// Does nothing when it is off.
     func disableSyntaxHighlighting() {
         removeRenderPlugin(ofType: SyntaxHighlightingPlugin.self)
     }
 
+    /// Whether `enableSyntaxHighlighting()` was called since the view was
+    /// created or highlighting last disabled.
     var isSyntaxHighlightingEnabled: Bool {
         hasRenderPlugin(ofType: SyntaxHighlightingPlugin.self)
     }

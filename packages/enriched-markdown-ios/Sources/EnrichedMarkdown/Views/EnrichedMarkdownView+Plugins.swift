@@ -1,22 +1,35 @@
 import UIKit
 
+/// The enabled plugins as values: each plugin's type and settings, in order.
+/// Two equal identities render the same document, so a change and its undo
+/// within one run loop turn render nothing.
+struct RenderPluginIdentity: Equatable {
+    struct Entry: Equatable {
+        let type: ObjectIdentifier
+        let settings: AnyHashable
+    }
+
+    var entries: [Entry]
+}
+
 /// The seam the optional modules' `enable…` and `disable…` methods use. A
 /// cross-module extension can't add stored properties, so the plugin list
 /// and each plugin's settings live on the view.
 extension EnrichedMarkdownView {
-    /// Enables `plugin`: removes any plugin of its type and appends it, the
-    /// order the SwiftUI modifiers give. `settings` is stored for
-    /// `renderPluginSettings(for:)`; pass nil when it can't be compared.
+    /// Enables `plugin`: removes any plugin of its type and appends it. That
+    /// is the order the SwiftUI modifiers give, except that a module skips
+    /// a call whose settings are unchanged, so the plugin keeps its place
+    /// where SwiftUI would move it to the end.
     ///
-    /// Always renders: plugins compare by type, so a new plugin of an enabled
-    /// type would otherwise look like no change. A module skips the call when
-    /// its settings are unchanged.
-    package func installRenderPlugin(_ plugin: any MarkdownRenderPlugin, settings: AnyHashable? = nil) {
+    /// `settings` says what the plugin renders: equal settings must render
+    /// the same. Pass a fresh `UUID()` when they can't be compared (a
+    /// closure); a plugin without settings keeps the default.
+    package func installRenderPlugin(_ plugin: any MarkdownRenderPlugin, settings: AnyHashable = AnyHashable(0)) {
         let key = ObjectIdentifier(type(of: plugin))
         renderPlugins.removeAll { ObjectIdentifier(type(of: $0)) == key }
         renderPlugins.append(plugin)
         renderPluginSettings[key] = settings
-        renderPluginsDidChange()
+        setNeedsRender()
     }
 
     /// Disables the plugin of `pluginType`, if one is enabled.
@@ -25,7 +38,7 @@ extension EnrichedMarkdownView {
         let key = ObjectIdentifier(pluginType)
         renderPlugins.removeAll { ObjectIdentifier(type(of: $0)) == key }
         renderPluginSettings[key] = nil
-        renderPluginsDidChange()
+        setNeedsRender()
     }
 
     package func hasRenderPlugin(ofType pluginType: any MarkdownRenderPlugin.Type) -> Bool {
@@ -34,13 +47,15 @@ extension EnrichedMarkdownView {
     }
 
     /// The settings the enabled plugin of `pluginType` was installed with;
-    /// nil when it isn't enabled or its settings can't be compared.
+    /// nil when it isn't enabled.
     package func renderPluginSettings(for pluginType: any MarkdownRenderPlugin.Type) -> AnyHashable? {
         renderPluginSettings[ObjectIdentifier(pluginType)]
     }
 
-    private func renderPluginsDidChange() {
-        pluginRevision += 1
-        setNeedsRender()
+    var renderPluginIdentity: RenderPluginIdentity {
+        RenderPluginIdentity(entries: renderPlugins.map { plugin in
+            let key = ObjectIdentifier(type(of: plugin))
+            return RenderPluginIdentity.Entry(type: key, settings: renderPluginSettings[key] ?? AnyHashable(0))
+        })
     }
 }

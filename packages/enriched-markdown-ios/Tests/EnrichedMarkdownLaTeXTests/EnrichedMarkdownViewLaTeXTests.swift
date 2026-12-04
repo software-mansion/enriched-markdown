@@ -156,11 +156,9 @@ final class EnrichedMarkdownViewLaTeXTests: XCTestCase {
         measure(view)
         settle(view)
         let renders = renderCount(view)
-        let revision = view.pluginRevision
 
         view.enableLaTeX(accessibilityLabel: "A {latex}")
         XCTAssertFalse(view.needsRender)
-        XCTAssertEqual(view.pluginRevision, revision)
         settle(view)
         XCTAssertEqual(renderCount(view), renders)
     }
