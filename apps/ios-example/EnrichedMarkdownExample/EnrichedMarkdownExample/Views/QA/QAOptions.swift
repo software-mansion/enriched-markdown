@@ -8,7 +8,9 @@ import SwiftUI
 /// - `-QAAppearance light|dark`: forces the color scheme (default: system).
 /// - `-QAPlugins on|off`: LaTeX and syntax highlighting (default: on).
 /// - `-QAWritingDirection firstStrong|natural|ltr|rtl` (default: firstStrong).
-/// - `-QARenderer swiftui`: which public entry point renders the fixture.
+/// - `-QARenderer swiftui|uikit`: which public entry point renders the
+///   fixture (default: swiftui). The UIKit view has no LaTeX or syntax
+///   highlighting yet, so compare it with `-QAPlugins off`.
 ///
 /// Dynamic Type and the interface direction come from the system launch
 /// arguments instead (`-UIPreferredContentSizeCategoryName …`,
@@ -39,11 +41,11 @@ struct QAOptions {
     }
 }
 
-/// The public entry point a fixture renders through. The UIKit
-/// `EnrichedMarkdownView` adds a `uikit` case, so every fixture can be
+/// The public entry point a fixture renders through, so every fixture can be
 /// compared between the two APIs with the same documents and settings.
 enum QARenderer: String {
     case swiftUI = "swiftui"
+    case uikit
 }
 
 private let allParsingOptions = MarkdownParsingOptions(
@@ -66,6 +68,14 @@ struct QAMarkdown: View {
         switch options.renderer {
         case .swiftUI:
             swiftUIText
+        case .uikit:
+            QAUIKitMarkdown(
+                markdown: markdown,
+                theme: theme,
+                options: allParsingOptions,
+                writingDirection: options.writingDirection
+            )
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
