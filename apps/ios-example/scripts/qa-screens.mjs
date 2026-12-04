@@ -3,6 +3,7 @@
 // compares two captures pixel by pixel. See ../QA.md for the workflow.
 //
 //   node scripts/qa-screens.mjs capture --out <dir> [--udid <udid>] [--build] [--overwrite]
+//        [--launch-args "-QARenderer uikit"]
 //        [--fixtures prose,table] [--variants default,dark] [--settle 3000]
 //   node scripts/qa-screens.mjs compare <baseDir> <headDir> [--out <diffDir>]
 //   node scripts/qa-screens.mjs consistency <dir>
@@ -134,6 +135,19 @@ async function capture(flags) {
     throw new Error('capture needs --out <dir>');
   const udid = flags.udid && flags.udid !== true ? flags.udid : 'booted';
   const settle = Number(flags.settle ?? 3000);
+  // Extra launch arguments for every screenshot, e.g. `-QARenderer uikit`
+  // or `-QAPlugins off`. Split on whitespace; values never contain spaces.
+  if (flags['launch-args'] === true) {
+    throw new Error(
+      '--launch-args needs a value, e.g. --launch-args "-QARenderer uikit"'
+    );
+  }
+  const extraArgs = flags['launch-args']
+    ? flags['launch-args'].split(/\s+/).filter(Boolean)
+    : [];
+  if (flags['launch-args'] !== undefined && extraArgs.length === 0) {
+    throw new Error('--launch-args is empty');
+  }
   const fixtures = list(flags.fixtures, fixtureNames());
   const chosen = list(flags.variants, Object.keys(variants));
   const out = path.resolve(flags.out);
@@ -173,7 +187,8 @@ async function capture(flags) {
           bundleId,
           '-QAFixture',
           fixture,
-          ...variant.args
+          ...variant.args,
+          ...extraArgs
         );
         await sleep(settle);
         if (variant.live) {

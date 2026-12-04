@@ -24,6 +24,8 @@ enum QAFixture: String, CaseIterable, Identifiable {
     case themed
     case rtl
     case sizing
+    case interactive
+    case updates
 
     var id: String { rawValue }
 
@@ -40,12 +42,17 @@ enum QAFixture: String, CaseIterable, Identifiable {
         case .themed: return "Custom theme"
         case .rtl: return "Right-to-left text"
         case .sizing: return "Sizing hosts"
+        case .interactive: return "Interaction"
+        case .updates: return "Content updates"
         }
     }
 
     /// Fixtures that draw their own screen instead of one static document.
     var isDynamic: Bool {
-        self == .sizing
+        switch self {
+        case .sizing, .interactive, .updates: return true
+        default: return false
+        }
     }
 
     /// The launch argument value, e.g. `-QAFixture prose`.
@@ -74,6 +81,8 @@ enum QAFixture: String, CaseIterable, Identifiable {
         case .themed: return Self.proseSource
         case .rtl: return Self.rtlSource
         case .sizing: return QASizingFixture.sample
+        case .interactive: return Self.interactiveSource
+        case .updates: return QAUpdateStep.documentA
         }
     }
 
@@ -265,5 +274,34 @@ enum QAFixture: String, CaseIterable, Identifiable {
     ```python
     print("code stays left-to-right")
     ```
+    """#
+
+    private static let interactiveSource = #"""
+    ## Links
+
+    Tap [first link](https://example.com/first) or [second link](https://example.com/second).
+
+    ## Tasks
+
+    - [ ] Task one
+    - [x] Task two
+
+    ## Spoiler
+
+    Tap to reveal: ||hidden text||.
+
+    ## Code
+
+    ```python
+    print("copy me")
+    print("a long line that is wider than the screen, so the code block scrolls sideways")
+    ```
+
+    ## Table
+
+    | Name | Value |
+    |---|---|
+    | Spoiler | ||cell secret|| |
+    | Link | [cell link](https://example.com/cell) |
     """#
 }
