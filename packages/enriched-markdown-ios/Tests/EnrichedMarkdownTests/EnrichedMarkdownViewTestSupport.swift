@@ -84,8 +84,11 @@ extension XCTestCase {
     }
 
     /// Spins the main run loop until `condition` holds or `timeout` passes.
+    /// Every caller asserts the condition does come true, so a generous
+    /// timeout only slows a test that is already failing; background renders
+    /// of the large fixtures can take well over 5 s on a busy CI runner.
     @discardableResult
-    func spin(until condition: () -> Bool, timeout: TimeInterval = 5) -> Bool {
+    func spin(until condition: () -> Bool, timeout: TimeInterval = 30) -> Bool {
         let deadline = Date(timeIntervalSinceNow: timeout)
         while !condition(), Date() < deadline {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
@@ -106,7 +109,7 @@ extension EnrichedMarkdownView {
     var shownString: String { controller.attributedText.string }
 
     /// Waits for every render started so far to land.
-    func awaitRenders(in test: XCTestCase, timeout: TimeInterval = 10) {
+    func awaitRenders(in test: XCTestCase, timeout: TimeInterval = 30) {
         XCTAssertTrue(test.spin(until: { inFlightInputs == nil && !needsRender }, timeout: timeout), "render never landed")
     }
 
