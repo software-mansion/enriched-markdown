@@ -54,6 +54,9 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
 
     var onCodeBlockCopy: ((CodeBlockCopy) -> Void)?
 
+    /// Called after a text change or an attachment resize, so a UIKit host can measure again. nil under SwiftUI.
+    var onLayoutInvalidated: (() -> Void)?
+
     func copyCode(_ code: String, language: String?) {
         pasteboard.string = code
         onCodeBlockCopy?(CodeBlockCopy(code: code, language: language))
@@ -336,6 +339,7 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
         // A text change alone does not schedule a layout pass, which is
         // where spoiler overlays are reconciled.
         setNeedsLayout()
+        onLayoutInvalidated?()
     }
 
     /// Without this a scrolled block snaps back on every streamed chunk.
@@ -378,6 +382,7 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
         cachedFit = nil
         invalidateIntrinsicContentSize()
         setNeedsLayout()
+        onLayoutInvalidated?()
     }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize {
