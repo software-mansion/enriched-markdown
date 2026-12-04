@@ -5,12 +5,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.util.LruCache
 import androidx.annotation.VisibleForTesting
 import androidx.core.graphics.scale
 import com.swmansion.enriched.markdown.utils.text.ImageCache
 import com.swmansion.enriched.markdown.utils.text.ImageDownloader
 import com.swmansion.enriched.markdown.utils.text.LocalImageLoader
+import java.lang.ref.WeakReference
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.min
@@ -39,7 +39,7 @@ class InputImageLoader(
   private val context: Context,
   private val onImageChanged: (InputImage) -> Unit,
 ) {
-  private val images = LruCache<String, InputImage>(MAX_IMAGES)
+  private val images = HashMap<String, WeakReference<InputImage>>()
   private val mainHandler = Handler(Looper.getMainLooper())
   private var boxSize = 0
 
@@ -48,19 +48,20 @@ class InputImageLoader(
     boxSize: Int,
   ): InputImage {
     if (boxSize != this.boxSize) {
-      images.evictAll()
+      images.clear()
       this.boxSize = boxSize
     }
-    images.get(url)?.let { return it }
+    images[url]?.get()?.let { return it }
 
+    images.values.removeAll { it.get() == null }
     val image = InputImage(url)
-    images.put(url, image)
+    images[url] = WeakReference(image)
     request(image, boxSize)
     return image
   }
 
   fun retryFailedImages() {
-    for (image in images.snapshot().values) {
+    for (image in images.values.mapNotNull { it.get() }) {
       if (!image.hasFailed || image.url.isEmpty()) continue
       image.startLoading()
       request(image, boxSize)
@@ -114,7 +115,6 @@ class InputImageLoader(
   }
 
   companion object {
-    private const val MAX_IMAGES = 128
     private const val LOCAL_DECODE_SCALE = 2
 
     @VisibleForTesting
