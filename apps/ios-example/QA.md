@@ -73,9 +73,11 @@ node scripts/qa-screens.mjs consistency /tmp/qa/branch
 
 - `capture` sets the simulator to light mode and the default text size before
   each screenshot, and restores both at the end. Narrow it with
-  `--fixtures prose,table` and `--variants default,dark`.
+  `--fixtures prose,table` and `--variants default,dark`. It refuses an
+  `--out` folder that already holds screenshots unless you pass `--overwrite`.
 - `compare` writes `report.md` and, for each changed screenshot, a copy with
-  the changed pixels painted red. It exits with 1 when anything differs.
+  the changed pixels painted red. It exits with 1 when anything differs, and
+  with 2 when there is nothing to compare.
 - `consistency` checks that changing a setting while the app runs gives the
   same pixels as launching with it. `dark-live` must match `dark`, and
   `xxl-live` must match `xxl`.

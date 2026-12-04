@@ -2,7 +2,7 @@
 // Captures every QA fixture of the iOS example app on a simulator and
 // compares two captures pixel by pixel. See ../QA.md for the workflow.
 //
-//   node scripts/qa-screens.mjs capture --out <dir> [--udid <udid>] [--build]
+//   node scripts/qa-screens.mjs capture --out <dir> [--udid <udid>] [--build] [--overwrite]
 //        [--fixtures prose,table] [--variants default,dark] [--settle 3000]
 //   node scripts/qa-screens.mjs compare <baseDir> <headDir> [--out <diffDir>]
 //   node scripts/qa-screens.mjs consistency <dir>
@@ -138,6 +138,18 @@ async function capture(flags) {
   const chosen = list(flags.variants, Object.keys(variants));
   const out = path.resolve(flags.out);
   fs.mkdirSync(out, { recursive: true });
+  // A capture must not mix with an earlier one: a fixture or variant this
+  // run skips would otherwise still be compared from the old files.
+  const existing = pngs(out);
+  if (existing.length > 0) {
+    if (!flags.overwrite) {
+      throw new Error(
+        `${out} already holds ${existing.length} screenshots. Pass --overwrite to delete them, or choose another --out.`
+      );
+    }
+    for (const name of existing) fs.rmSync(path.join(out, name));
+    fs.rmSync(path.join(out, 'consistency'), { recursive: true, force: true });
+  }
 
   if (flags.build) build(udid);
 
@@ -283,9 +295,13 @@ function compare(positional, flags) {
   const out = path.resolve(
     flags.out && flags.out !== true ? flags.out : path.join(headDir, 'diff')
   );
-  fs.mkdirSync(out, { recursive: true });
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-screens-'));
   const names = [...new Set([...pngs(baseDir), ...pngs(headDir)])];
+  if (names.length === 0) {
+    throw new Error(`no screenshots in ${baseDir} or ${headDir}`);
+  }
+  fs.mkdirSync(out, { recursive: true });
+  for (const name of pngs(out)) fs.rmSync(path.join(out, name));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-screens-'));
   const rows = names.map((name) => {
     const base = path.join(baseDir, name);
     const head = path.join(headDir, name);
@@ -312,13 +328,20 @@ function consistency(positional) {
   const [dir] = positional;
   if (!dir) throw new Error('consistency needs <dir>');
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-screens-'));
+  fs.rmSync(path.join(dir, 'consistency'), { recursive: true, force: true });
   const rows = [];
   for (const [name, variant] of Object.entries(variants)) {
     if (!variant.matches) continue;
     for (const file of pngs(dir).filter((f) => f.endsWith(`--${name}.png`))) {
       const fixture = file.slice(0, -`--${name}.png`.length);
       const expected = path.join(dir, `${fixture}--${variant.matches}.png`);
-      if (!fs.existsSync(expected)) continue;
+      if (!fs.existsSync(expected)) {
+        rows.push({
+          name: `${fixture}: ${name} vs ${variant.matches}`,
+          missing: `${path.basename(expected)} is missing`,
+        });
+        continue;
+      }
       const diffFile = path.join(dir, 'consistency', file);
       fs.mkdirSync(path.dirname(diffFile), { recursive: true });
       rows.push({
@@ -328,10 +351,15 @@ function consistency(positional) {
     }
   }
   fs.rmSync(scratch, { recursive: true, force: true });
+  if (rows.length === 0) {
+    throw new Error(
+      `no live variants in ${dir}; capture dark-live or xxl-live with their launch-time variants`
+    );
+  }
   process.stdout.write(
     report(rows, 'Settings changed while running vs set at launch')
   );
-  return rows.every((row) => row.changed === 0);
+  return rows.every((row) => !row.missing && row.changed === 0);
 }
 
 const [command, ...rest] = process.argv.slice(2);
