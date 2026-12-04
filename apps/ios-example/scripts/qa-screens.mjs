@@ -137,10 +137,17 @@ async function capture(flags) {
   const settle = Number(flags.settle ?? 3000);
   // Extra launch arguments for every screenshot, e.g. `-QARenderer uikit`
   // or `-QAPlugins off`. Split on whitespace; values never contain spaces.
-  const extraArgs =
-    flags['launch-args'] && flags['launch-args'] !== true
-      ? flags['launch-args'].split(/\s+/).filter(Boolean)
-      : [];
+  if (flags['launch-args'] === true) {
+    throw new Error(
+      '--launch-args needs a value, e.g. --launch-args "-QARenderer uikit"'
+    );
+  }
+  const extraArgs = flags['launch-args']
+    ? flags['launch-args'].split(/\s+/).filter(Boolean)
+    : [];
+  if (flags['launch-args'] !== undefined && extraArgs.length === 0) {
+    throw new Error('--launch-args is empty');
+  }
   const fixtures = list(flags.fixtures, fixtureNames());
   const chosen = list(flags.variants, Object.keys(variants));
   const out = path.resolve(flags.out);
