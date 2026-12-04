@@ -98,8 +98,9 @@ public final class ENRMRaTeXBridge: NSObject {
   // emptied when the app is asked to free memory.
   private static let parsed: NSCache<ParseKey, ParseOutcome> = {
     let cache = NSCache<ParseKey, ParseOutcome>()
-    // An item is a glyph, line or rect, well under a KB with its font name: this holds the formulas of
-    // many long answers in a few MB.
+    // An item is a glyph, line or rect, a few hundred bytes with its font name, and the formula's source
+    // costs one per 256 characters (a long formula that fails to parse holds only its source): this holds
+    // the formulas of many long answers in a few MB.
     cache.totalCostLimit = 20_000
     cache.countLimit = 512
     #if canImport(UIKit)
@@ -141,7 +142,7 @@ public final class ENRMRaTeXBridge: NSObject {
     // A formula RaTeX cannot parse stays one it cannot. The engine reports every failure as a parse
     // error today; another kind would be tried again.
     if let key, outcome.result != nil || outcome.isParseError {
-      parsed.setObject(outcome, forKey: key, cost: max(1, outcome.items))
+      parsed.setObject(outcome, forKey: key, cost: max(1, outcome.items + latex.utf16.count / 256))
     }
     error?.pointee = outcome.error
     return outcome.result
