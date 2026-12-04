@@ -125,13 +125,16 @@ extension EnrichedMarkdownView {
             // reaches `traitCollection` only at the next layout pass.
             updateTraitsIfNeeded()
         }
-        let layers = (usesDefaultTheme ? [MarkdownTheme.default] : []) + themes
+        // Plugin defaults go directly above `MarkdownTheme.default`, so they
+        // never override an app theme, with or without the default.
+        var layers = (usesDefaultTheme ? [MarkdownTheme.default] : []) + themes
+        layers.insert(contentsOf: renderPlugins.compactMap(\.defaultTheme), at: usesDefaultTheme ? 1 : 0)
         return MarkdownRenderInputs(
             markdown: baseMarkdown,
             config: MarkdownStyleConfiguration.resolve(layers: layers, traitCollection: traitCollection),
             options: parsingOptions,
             imageRequestHeaders: imageRequestHeaders,
-            plugins: RenderPluginList(),
+            plugins: RenderPluginList(values: renderPlugins),
             writingDirection: writingDirection,
             layoutDirection: effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight,
             codeBlockLayout: codeBlockLayout,
@@ -163,14 +166,19 @@ extension EnrichedMarkdownView {
             // was pending, so the snapshot must describe it.
             dimmedResolution = Resolution(inputs)
         }
-        if inputs == (inFlightInputs ?? lastAppliedInputs) { return }
-        if inFlightInputs != nil, inputs == lastAppliedInputs {
+        if let running = inFlightInputs {
+            if inputs == running, pluginRevision == inFlightPluginRevision { return }
+        } else if inputs == lastAppliedInputs, pluginRevision == appliedPluginRevision {
+            return
+        }
+        if inFlightInputs != nil, inputs == lastAppliedInputs, pluginRevision == appliedPluginRevision {
             // Changed back to what is shown: the running render is stale.
             dropRunningRender()
             return
         }
 
         inFlightInputs = inputs
+        inFlightPluginRevision = pluginRevision
         if baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
             syncRenderCount += 1
             renderTrigger = trigger
@@ -215,6 +223,7 @@ extension EnrichedMarkdownView {
         case let .rendered(text, source):
             if let inputs = inFlightInputs {
                 lastAppliedInputs = inputs
+                appliedPluginRevision = inFlightPluginRevision
                 textView.styleConfig = inputs.config
             }
             inFlightInputs = nil

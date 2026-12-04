@@ -66,7 +66,16 @@ import UIKit
 /// change while dimmed still renders, with the dimmed tint, and undimming
 /// brings the real tint back. `Color.accentColor`
 /// is the app's accent colour and doesn't follow the view's tint.
-@_spi(UIKit)
+///
+/// ## LaTeX and syntax highlighting
+///
+/// `enableLaTeX(accessibilityLabel:)` (from `EnrichedMarkdownLaTeX`) and
+/// `enableSyntaxHighlighting()` (from `EnrichedMarkdownSyntaxHighlighting`)
+/// turn them on, like the `.markdownLaTeX` and `.markdownSyntaxHighlighting`
+/// modifiers. Their default themes sit directly above
+/// `MarkdownTheme.default`, below every layer in `themes`. A call that
+/// changes nothing renders nothing, so a bridge can call them on every
+/// update.
 @MainActor
 public final class EnrichedMarkdownView: UIView {
     // MARK: Content
@@ -193,6 +202,23 @@ public final class EnrichedMarkdownView: UIView {
     /// that turned `selfSizingInvalidation` off calls
     /// `performBatchUpdates(nil)` or `invalidateLayout()` from here.
     public var onContentSizeChange: ((CGSize) -> Void)?
+
+    // MARK: Plugins
+
+    /// The optional modules' plugins, in the order they were enabled.
+    package internal(set) var renderPlugins: [any MarkdownRenderPlugin] = []
+
+    /// What each enabled plugin was configured with, by plugin type, so a
+    /// module can tell a repeat call from a change. Absent when a setting
+    /// can't be compared (a closure).
+    package internal(set) var renderPluginSettings: [ObjectIdentifier: AnyHashable] = [:]
+
+    /// Bumped on every plugin change. Render inputs compare plugins by type
+    /// only, so a new setting for an enabled plugin renders through this.
+    var pluginRevision = 0
+    /// `pluginRevision` when the running render, and the shown one, started.
+    var inFlightPluginRevision = 0
+    var appliedPluginRevision = 0
 
     // MARK: Internal state
 
