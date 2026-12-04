@@ -1430,6 +1430,9 @@ static CGSize ENRMRoundedContentSize(CGSize contentSize, CGFloat width)
   [self updatePendingCodeBlockSegment:endsInsideOpenCodeFence segments:renderedSegments];
   BOOL segmentTopologyChanged = _streaming && [self renderedSegmentsChangeTopology:renderedSegments];
 
+  // Dropped segments updated in place (a quote far off screen gaining a table): what they gained is
+  // dropped too.
+  __block NSMutableArray<RCTUIView *> *updatedDropped = nil;
   ENRMSegmentReconciliationResult *result = [ENRMSegmentReconciler reconcileCurrentViews:_segmentViews
       currentSignatures:_segmentSignatures
       renderedSegments:renderedSegments
@@ -1439,6 +1442,11 @@ static CGSize ENRMRoundedContentSize(CGSize contentSize, CGFloat width)
       }
       updateView:^(RCTUIView *view, ENRMRenderedSegment *segment) {
         [self->_segmentViewRegistry updateView:view withSegment:segment];
+#if !TARGET_OS_OSX
+        if ([self->_undrawnSegments containsObject:view]) {
+          [updatedDropped ?: (updatedDropped = [NSMutableArray array]) addObject:view];
+        }
+#endif
       }
       attachView:^(RCTUIView *view) { [[self segmentContainer] addSubview:view]; }
       removeView:^(RCTUIView *view) { [view removeFromSuperview]; }
@@ -1450,6 +1458,11 @@ static CGSize ENRMRoundedContentSize(CGSize contentSize, CGFloat width)
 
   _segmentViews = result.views;
   _segmentSignatures = result.signatures;
+#if !TARGET_OS_OSX
+  if (updatedDropped != nil) {
+    [self dropSegments:updatedDropped];
+  }
+#endif
   _streamEnding = NO;
   if (_streaming) {
     // The last text settles too once everything shown is finished: the next block is held back.
@@ -2159,6 +2172,8 @@ static void ENRMSetViewDrawsContent(UIView *view, BOOL draws)
     [view setNeedsDisplay];
   else
     view.layer.contents = nil;
+  if ([view respondsToSelector:@selector(setContentDropped:)])
+    [(id<ENRMDroppableContent>)view setContentDropped:!draws];
 }
 
 // Core Animation commits (and draws the layers that need it) from a before-waiting observer of order
@@ -2235,30 +2250,41 @@ static void ENRMAfterCommit(dispatch_block_t block)
     }
     if (draws) {
       [_undrawnSegments removeObject:segment];
+      ENRMSetViewDrawsContent(segment, YES);
     } else {
       [_undrawnSegments addObject:segment];
       dropped = dropped ?: [NSMutableArray array];
       [dropped addObject:segment];
     }
-    ENRMSetViewDrawsContent(segment, draws);
   }
   if (dropped != nil) {
-    // A view that never drew (a new segment) draws when this run loop turn commits: drop that too.
-    __weak EnrichedMarkdown *weakSelf = self;
-    ENRMAfterCommit(^{
-      EnrichedMarkdown *strongSelf = weakSelf;
-      if (strongSelf == nil) {
-        return;
-      }
-      for (RCTUIView *segment in dropped) {
-        if ([strongSelf->_undrawnSegments containsObject:segment]) {
-          ENRMSetViewDrawsContent(segment, NO);
-        }
-      }
-    });
+    [self dropSegments:dropped];
   }
 #endif
 }
+
+#if !TARGET_OS_OSX
+// Drops what `segments` (dropped segments) draw and animate, now and once this run loop turn
+// committed: a view that never drew (a new segment, or one new in it) draws at that commit.
+- (void)dropSegments:(NSArray<RCTUIView *> *)segments
+{
+  for (RCTUIView *segment in segments) {
+    ENRMSetViewDrawsContent(segment, NO);
+  }
+  __weak EnrichedMarkdown *weakSelf = self;
+  ENRMAfterCommit(^{
+    EnrichedMarkdown *strongSelf = weakSelf;
+    if (strongSelf == nil) {
+      return;
+    }
+    for (RCTUIView *segment in segments) {
+      if ([strongSelf->_undrawnSegments containsObject:segment]) {
+        ENRMSetViewDrawsContent(segment, NO);
+      }
+    }
+  });
+}
+#endif
 
 #if !TARGET_OS_OSX
 + (Class)layerClass

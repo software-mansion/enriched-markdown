@@ -229,6 +229,7 @@ static void ENRMDrawText(UITextView *textView, ENRMStreamingEffects *effects, UI
   // when none: the tiles cover it as well while the capture is in progress.
   CGRect _capturedRect;
   NSInteger _captures;
+  BOOL _hasDrawnRect;
 }
 
 - (instancetype)initWithTextView:(UITextView *)textView
@@ -392,7 +393,9 @@ static BOOL ENRMTextTilesDisabled(void)
   }
   _captures++;
   _capturedRect = CGRectUnion(_capturedRect, shown);
-  return [self layoutTiles] ? ENRMCaptureCoverageAdded : ENRMCaptureCoverageDrawn;
+  BOOL added = [self layoutTiles];
+  added = [self notifyShownRectChanged] || added;
+  return added ? ENRMCaptureCoverageAdded : ENRMCaptureCoverageDrawn;
 }
 
 // A capture inside another one (a view capturing itself as it draws) ends with the outer one.
@@ -401,19 +404,42 @@ static BOOL ENRMTextTilesDisabled(void)
   if (--_captures == 0) {
     _capturedRect = CGRectNull;
     [self layoutTiles];
+    [self notifyShownRectChanged];
   }
 }
 
 - (void)setDrawnRect:(CGRect)rect
 {
   _drawnRect = rect;
+  _hasDrawnRect = YES;
   [self layoutTiles];
+  [self notifyShownRectChanged];
+}
+
+- (CGRect)shownRect
+{
+  // Without tiles (turned off, or no canvas to find) the text view draws all of its text, and a
+  // capture can't widen this: everything counts as shown.
+  if (!_hasDrawnRect || _tiles == nil) {
+    return CGRectInfinite;
+  }
+  CGRect drawn = CGRectIsEmpty(_drawnRect) ? CGRectNull : _drawnRect;
+  return CGRectUnion(drawn, _capturedRect);
+}
+
+- (BOOL)notifyShownRectChanged
+{
+  return _shownRectChanged != nil && _shownRectChanged();
 }
 
 - (void)layout
 {
   // UIKit may make its canvas only after the first drawn rect, or make a new one.
+  BOOL hadTiles = _tiles != nil;
   [self layoutTiles];
+  if (!hadTiles && _tiles != nil) {
+    [self notifyShownRectChanged];
+  }
   [self redrawEditedTiles];
   // Effects that began before the text view was in a window animate once it is.
   if (_effectsLink == nil && [_streamingEffects changesOverTimeAt:CACurrentMediaTime()]) {

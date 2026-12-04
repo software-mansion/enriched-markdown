@@ -1,7 +1,14 @@
 #import "../../ios/EnrichedMarkdown.h"
+#import "../../ios/parser/ENRMMarkdownParser.h"
+#import "../../ios/parser/MarkdownASTNode.h"
+#import "../../ios/segments/TableContainerView.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMSpoilerOverlayView.h"
 #import "../../ios/views/EnrichedMarkdownInternalText.h"
 #import <XCTest/XCTest.h>
+#include <memory>
+#include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
+#include <react/renderer/core/LayoutMetrics.h>
 
 static const CGFloat kENRMBlockTestWidth = 390;
 static const CGFloat kENRMBlockTestWindowHeight = 844;
@@ -383,6 +390,277 @@ static CGRect ENRMBlockTestDrawnTextRect(UIView *view, UIView *textView)
     [scrollView removeFromSuperview];
   }
   XCTAssertNil(weakScrollView);
+}
+
+@end
+
+// The spoiler overlays in a view, top to bottom.
+static NSArray<ENRMSpoilerOverlayView *> *ENRMTableTestSpoilerOverlays(UIView *view)
+{
+  NSMutableArray<ENRMSpoilerOverlayView *> *found = [NSMutableArray array];
+  if ([view isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+    [found addObject:(ENRMSpoilerOverlayView *)view];
+  }
+  for (UIView *subview in view.subviews) {
+    [found addObjectsFromArray:ENRMTableTestSpoilerOverlays(subview)];
+  }
+  return found;
+}
+
+/// Whether the overlay shows particles: a paused overlay hides its emitter.
+static BOOL ENRMTableTestHasEmitter(UIView *overlay)
+{
+  for (CALayer *layer in overlay.layer.sublayers) {
+    if ([layer isKindOfClass:[CAEmitterLayer class]] && !layer.hidden) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+static NSString *ENRMTableSpoilerTestMarkdown(void)
+{
+  NSString *table = @"| a | b |\n|---|---|\n| 1 | ||hidden|| |";
+  NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithObject:table];
+  for (NSUInteger i = 0; i < 200; i++) {
+    [parts addObject:[NSString stringWithFormat:@"Paragraph %lu runs over a few lines of the view so that the "
+                                                @"document gets long, as a long answer does.",
+                                                (unsigned long)i]];
+  }
+  [parts addObject:table];
+  return [parts componentsJoinedByString:@"\n\n"];
+}
+
+static void ENRMCollectTableContainers(UIView *view, NSMutableArray<UIView *> *tables)
+{
+  if ([NSStringFromClass([view class]) isEqualToString:@"TableContainerView"]) {
+    [tables addObject:view];
+  }
+  for (UIView *child in view.subviews) {
+    ENRMCollectTableContainers(child, tables);
+  }
+}
+
+// Spoilers in table cells sit in the table, outside the document's text views: their particles stop
+// with the table's bitmap while the table is far off screen.
+@interface ENRMTableSpoilerPauseTests : XCTestCase
+@end
+
+@implementation ENRMTableSpoilerPauseTests {
+  UIWindow *_window;
+  UIScrollView *_scrollView;
+  EnrichedMarkdown *_document;
+  NSArray<UIView *> *_tables;
+}
+
+- (void)setUp
+{
+  _window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, kENRMBlockTestWidth, kENRMBlockTestWindowHeight)];
+  _window.hidden = NO;
+  _scrollView = [[UIScrollView alloc] initWithFrame:_window.bounds];
+  [_window addSubview:_scrollView];
+  _document = [[EnrichedMarkdown alloc] initWithFrame:CGRectMake(0, 0, kENRMBlockTestWidth, 0)];
+  _document.config = [[StyleConfig alloc] init];
+  [_scrollView addSubview:_document];
+  [self render:ENRMTableSpoilerTestMarkdown()];
+}
+
+- (void)render:(NSString *)markdown
+{
+  [_document renderMarkdownSynchronously:markdown];
+  CGSize size = [_document computeSegmentLayoutForWidth:kENRMBlockTestWidth applyFrames:YES];
+  _document.frame = CGRectMake(0, 0, kENRMBlockTestWidth, size.height);
+  _scrollView.contentSize = CGSizeMake(kENRMBlockTestWidth, size.height);
+  [_document layoutIfNeeded];
+  NSMutableArray<UIView *> *tables = [NSMutableArray array];
+  ENRMCollectTableContainers(_document, tables);
+  XCTAssertEqual(tables.count, 2u);
+  _tables = tables;
+}
+
+- (void)tearDown
+{
+  _window.hidden = YES;
+  _window = nil;
+}
+
+- (ENRMSpoilerOverlayView *)overlayInTable:(NSUInteger)index
+{
+  NSArray<ENRMSpoilerOverlayView *> *overlays = ENRMTableTestSpoilerOverlays(_tables[index]);
+  XCTAssertEqual(overlays.count, 1u);
+  return overlays.firstObject;
+}
+
+- (void)testTablesInsideANativeListPauseAndResumeTheirSpoilers
+{
+  NSString *body = [ENRMTableSpoilerTestMarkdown() stringByReplacingOccurrencesOfString:@"\n" withString:@"\n  "];
+  [self render:[@"- A list\n\n  " stringByAppendingString:body]];
+  ENRMSpoilerOverlayView *top = [self overlayInTable:0];
+  ENRMSpoilerOverlayView *below = [self overlayInTable:1];
+  XCTAssertFalse(top.paused);
+  XCTAssertTrue(below.paused);
+  XCTAssertFalse(ENRMTableTestHasEmitter(below));
+
+  _scrollView.contentOffset = CGPointMake(0, _document.bounds.size.height - kENRMBlockTestWindowHeight);
+  XCTAssertTrue(top.paused);
+  XCTAssertFalse(ENRMTableTestHasEmitter(top));
+  XCTAssertFalse(below.paused);
+  XCTAssertTrue(ENRMTableTestHasEmitter(below));
+
+  _scrollView.contentOffset = CGPointZero;
+  XCTAssertFalse(top.paused);
+  XCTAssertTrue(ENRMTableTestHasEmitter(top));
+  XCTAssertTrue(below.paused);
+}
+
+- (void)testATableFarBelowPausesItsSpoilers
+{
+  ENRMSpoilerOverlayView *top = [self overlayInTable:0];
+  ENRMSpoilerOverlayView *below = [self overlayInTable:1];
+
+  XCTAssertFalse(top.paused);
+  XCTAssertTrue(ENRMTableTestHasEmitter(top));
+  XCTAssertTrue(below.paused);
+  XCTAssertFalse(ENRMTableTestHasEmitter(below));
+  // Still in its cell, covering the text.
+  XCTAssertNotNil(below.superview);
+  XCTAssertFalse(below.hidden);
+  XCTAssertTrue(below.layer.backgroundColor != NULL);
+}
+
+- (void)testScrollingToATableStartsItsSpoilersAndScrollingAwayStopsThem
+{
+  ENRMSpoilerOverlayView *top = [self overlayInTable:0];
+  ENRMSpoilerOverlayView *below = [self overlayInTable:1];
+
+  _scrollView.contentOffset = CGPointMake(0, _document.bounds.size.height - kENRMBlockTestWindowHeight);
+  XCTAssertTrue(top.paused);
+  XCTAssertFalse(ENRMTableTestHasEmitter(top));
+  XCTAssertFalse(below.paused);
+  XCTAssertTrue(ENRMTableTestHasEmitter(below));
+
+  _scrollView.contentOffset = CGPointZero;
+  XCTAssertFalse(top.paused);
+  XCTAssertTrue(ENRMTableTestHasEmitter(top));
+  XCTAssertTrue(below.paused);
+}
+
+// Overlays rebuilt in a table far off screen (another spoilerOverlay) are added to its paused cells:
+// they start paused.
+- (void)testOverlaysRebuiltInATableFarBelowStartPaused
+{
+  TableContainerView *table = (TableContainerView *)_tables[1];
+  ENRMSpoilerOverlayView *old = [self overlayInTable:1];
+  XCTAssertTrue(old.paused);
+
+  table.spoilerOverlay = ENRMSpoilerOverlaySolid;
+  table.spoilerOverlay = ENRMSpoilerOverlayParticles;
+  ENRMSpoilerOverlayView *rebuilt = [self overlayInTable:1];
+  XCTAssertNotEqual(rebuilt, old);
+  XCTAssertTrue(rebuilt.paused);
+  XCTAssertFalse(ENRMTableTestHasEmitter(rebuilt));
+
+  _scrollView.contentOffset = CGPointMake(0, _document.bounds.size.height - kENRMBlockTestWindowHeight);
+  XCTAssertFalse(rebuilt.paused);
+  XCTAssertTrue(ENRMTableTestHasEmitter(rebuilt));
+}
+
+// A cell that gets a new spoiler in a table far off screen gets a new cell, paused like the others.
+- (void)testANewSpoilerCellInATableFarBelowStartsPaused
+{
+  TableContainerView *table = (TableContainerView *)_tables[1];
+  MarkdownASTNode *ast =
+      [[[ENRMMarkdownParser alloc] init] parseMarkdown:@"| a | b |\n|---|---|\n| ||one|| | ||hidden|| and ||more|| |\n"
+                                                 flags:[ENRMMd4cFlags defaultFlags]
+                                                 isGFM:YES];
+  MarkdownASTNode *tableNode = nil;
+  for (MarkdownASTNode *node in ast.children) {
+    if (node.type == MarkdownNodeTypeTable) {
+      tableNode = node;
+    }
+  }
+  XCTAssertNotNil(tableNode);
+  [table applyTableNode:tableNode];
+  [table layoutIfNeeded];
+  XCTAssertEqual(table.superview, _document);
+
+  NSArray<ENRMSpoilerOverlayView *> *overlays = ENRMTableTestSpoilerOverlays(table);
+  XCTAssertEqual(overlays.count, 3u);
+  for (ENRMSpoilerOverlayView *overlay in overlays) {
+    XCTAssertTrue(overlay.paused);
+    XCTAssertFalse(ENRMTableTestHasEmitter(overlay));
+  }
+}
+
+// A quote far off screen that gains a spoiler table when the document renders again keeps the quote view:
+// the new table's spoilers start paused too.
+- (void)testASpoilerTableAddedToAQuoteFarBelowStartsPaused
+{
+  using namespace facebook::react;
+  NSMutableArray<NSString *> *paragraphs = [NSMutableArray array];
+  for (NSUInteger i = 0; i < 200; i++) {
+    [paragraphs addObject:[NSString stringWithFormat:@"Paragraph %lu runs over a few lines of the view so that the "
+                                                     @"document gets long, as a long answer does.",
+                                                     (unsigned long)i]];
+  }
+  NSString *body = [paragraphs componentsJoinedByString:@"\n\n"];
+  NSString *first = [body stringByAppendingString:@"\n\n> A quote at the end."];
+  NSString *next = [body stringByAppendingString:@"\n\n> A quote at the end.\n>\n> | a |\n> |---|\n> | ||hidden|| |"];
+
+  EnrichedMarkdown *document = [[EnrichedMarkdown alloc] initWithFrame:CGRectZero];
+  [_scrollView addSubview:document];
+  [self mountDocument:document markdown:first oldMarkdown:nil];
+  UIView *quote = [self quoteIn:document];
+  XCTAssertNotNil(quote);
+  XCTAssertGreaterThan(CGRectGetMinY(quote.frame), kENRMBlockTestWindowHeight * 3);
+
+  [self mountDocument:document markdown:next oldMarkdown:first];
+  XCTAssertEqual([self quoteIn:document], quote);
+  NSArray<ENRMSpoilerOverlayView *> *overlays = ENRMTableTestSpoilerOverlays(quote);
+  XCTAssertEqual(overlays.count, 1u);
+  XCTAssertTrue(overlays.firstObject.paused);
+  XCTAssertFalse(ENRMTableTestHasEmitter(overlays.firstObject));
+
+  _scrollView.contentOffset = CGPointMake(0, document.bounds.size.height - kENRMBlockTestWindowHeight);
+  XCTAssertFalse(overlays.firstObject.paused);
+}
+
+- (UIView *)quoteIn:(EnrichedMarkdown *)document
+{
+  for (UIView *subview in document.subviews) {
+    if ([NSStringFromClass([subview class]) isEqualToString:@"ENRMBlockquoteContainerView"]) {
+      return subview;
+    }
+  }
+  return nil;
+}
+
+// Renders `markdown` the way Fabric updates a mounted view: props, layout metrics, finalizeUpdates.
+- (void)mountDocument:(EnrichedMarkdown *)document markdown:(NSString *)markdown oldMarkdown:(nullable NSString *)old
+{
+  using namespace facebook::react;
+  auto props = std::make_shared<EnrichedMarkdownProps>();
+  props->markdown = std::string(markdown.UTF8String);
+  auto oldProps = std::make_shared<EnrichedMarkdownProps>();
+  if (old != nil) {
+    oldProps->markdown = std::string(old.UTF8String);
+  }
+  [document updateProps:props oldProps:oldProps];
+  if (old == nil) {
+    LayoutMetrics metrics;
+    metrics.frame = {{0, 0}, {kENRMBlockTestWidth, kENRMBlockTestWindowHeight}};
+    [document updateLayoutMetrics:metrics oldLayoutMetrics:EmptyLayoutMetrics];
+  }
+  [document finalizeUpdates:RNComponentViewUpdateMaskProps];
+  NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+  while (![document hasRenderedMarkdown:markdown] && deadline.timeIntervalSinceNow > 0) {
+    [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  XCTAssertTrue([document hasRenderedMarkdown:markdown]);
+  CGSize size = [document computeSegmentLayoutForWidth:kENRMBlockTestWidth applyFrames:YES];
+  document.frame = CGRectMake(0, 0, kENRMBlockTestWidth, size.height);
+  _scrollView.contentSize = CGSizeMake(kENRMBlockTestWidth, size.height);
+  [document layoutIfNeeded];
 }
 
 @end

@@ -30,6 +30,14 @@ NSAttributedString *_Nullable ENRMHighlightedAttributedCode(NSAttributedString *
 BOOL ENRMApplyHighlightTokens(NSMutableAttributedString *output, NSRange range, NSString *code,
                               NSString *_Nullable language, StyleConfig *config);
 
+/// Starts compiling the highlight query of `language` on a background queue,
+/// unless it was asked for already (Markdown::prepareHighlighting). The first
+/// highlight of a language otherwise compiles it where it runs: on the main
+/// thread for the github flavor's code block views, up to tens of milliseconds
+/// for a large grammar. A highlight that needs the query while it compiles waits
+/// for it. Called as the document's segments render, before their views exist.
+void ENRMPrepareCodeHighlighting(NSString *_Nullable language);
+
 #ifdef __cplusplus
 }
 #endif
