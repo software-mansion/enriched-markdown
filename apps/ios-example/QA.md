@@ -85,6 +85,8 @@ node scripts/qa-screens.mjs consistency /tmp/qa/branch
 - `compare` writes `report.md` and, for each changed screenshot, a copy with
   the changed pixels painted red. It exits with 1 when anything differs, and
   with 2 when there is nothing to compare.
+  It skips the home indicator strip at the bottom centre, which iOS shows and
+  hides on its own timer. Pass `--include-home-indicator` to compare it too.
 - `consistency` checks that changing a setting while the app runs gives the
   same pixels as launching with it. `dark-live` must match `dark`, and
   `xxl-live` must match `xxl`.

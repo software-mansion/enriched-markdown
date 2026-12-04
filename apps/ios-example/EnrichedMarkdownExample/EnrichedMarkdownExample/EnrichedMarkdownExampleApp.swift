@@ -11,6 +11,7 @@ struct EnrichedMarkdownExampleApp: App {
             if let fixture = QAFixture.launchArgument {
                 QAFixtureScreen(fixture: fixture, isStandalone: true)
                     .statusBarHidden()
+                    .persistentSystemOverlays(.hidden)
             } else {
                 AppShell()
             }
