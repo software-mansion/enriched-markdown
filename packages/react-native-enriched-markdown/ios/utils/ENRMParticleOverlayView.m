@@ -62,7 +62,7 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didAttachToSuperview
 {
   self.layer.backgroundColor = [self resolveBackgroundCGColor];
-  if (!_emitterLayer) {
+  if (!_emitterLayer && !self.paused) {
     [self setupEmitter];
   }
 }
@@ -70,8 +70,10 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didLayoutOverlay
 {
   if (!_emitterLayer) {
-    // Emitter creation is deferred when bounds were zero at attach time.
-    [self setupEmitter];
+    // Emitter creation is deferred when bounds were zero at attach time, or while paused.
+    if (!self.paused) {
+      [self setupEmitter];
+    }
     return;
   }
   if (!self.revealing) {
@@ -90,6 +92,22 @@ static CGImageRef sharedDotCGImage(void)
     NSString *alphaPath = [NSString stringWithFormat:@"emitterCells.%@.alphaSpeed", cell.name];
     [_emitterLayer setValue:@(cell.velocity * kRevealVelocityMultiplier) forKeyPath:velocityPath];
     [_emitterLayer setValue:@(cell.alphaSpeed * kRevealAlphaSpeedMultiplier) forKeyPath:alphaPath];
+  }
+}
+
+// A paused overlay drops its emitter and the particles in it. Unpaused, it starts a new emitter,
+// backdated as the first one is so that it shows full at once. A revealing overlay keeps its
+// emitter: the reveal scatters its particles.
+- (void)didChangePaused
+{
+  if (self.revealing) {
+    return;
+  }
+  if (self.paused) {
+    [_emitterLayer removeFromSuperlayer];
+    _emitterLayer = nil;
+  } else if (!_emitterLayer && self.superview) {
+    [self setupEmitter];
   }
 }
 

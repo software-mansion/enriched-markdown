@@ -22,6 +22,15 @@ NS_ASSUME_NONNULL_BEGIN
 /// Called from the text view's layoutSubviews.
 - (void)layout;
 
+/// The part of the text drawn now (the text view's space): the drawn rect, with the part a capture in
+/// progress shows. CGRectInfinite until the first drawn rect, as the text view then draws itself
+/// whole; empty when nothing is drawn. With the tiles off the text view draws all of its text, but
+/// this still follows the drawn rect, and captures do not widen it.
+@property (nonatomic, readonly) CGRect shownRect;
+/// Called when shownRect may have changed. Returns whether it started drawing something, which a
+/// capture then commits (ENRMCaptureCoverageAdded).
+@property (nonatomic, copy, nullable) BOOL (^shownRectChanged)(void);
+
 /// How the streaming text's newest characters look; the tiles draw them so.
 @property (nonatomic, readonly) ENRMStreamingEffects *streamingEffects;
 /// Redraws the characters the effects animate, every frame while they do.

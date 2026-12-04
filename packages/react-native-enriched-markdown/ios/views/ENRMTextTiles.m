@@ -229,6 +229,7 @@ static void ENRMDrawText(UITextView *textView, ENRMStreamingEffects *effects, UI
   // when none: the tiles cover it as well while the capture is in progress.
   CGRect _capturedRect;
   NSInteger _captures;
+  BOOL _hasDrawnRect;
 }
 
 - (instancetype)initWithTextView:(UITextView *)textView
@@ -392,7 +393,9 @@ static BOOL ENRMTextTilesDisabled(void)
   }
   _captures++;
   _capturedRect = CGRectUnion(_capturedRect, shown);
-  return [self layoutTiles] ? ENRMCaptureCoverageAdded : ENRMCaptureCoverageDrawn;
+  BOOL added = [self layoutTiles];
+  added = [self notifyShownRectChanged] || added;
+  return added ? ENRMCaptureCoverageAdded : ENRMCaptureCoverageDrawn;
 }
 
 // A capture inside another one (a view capturing itself as it draws) ends with the outer one.
@@ -401,13 +404,30 @@ static BOOL ENRMTextTilesDisabled(void)
   if (--_captures == 0) {
     _capturedRect = CGRectNull;
     [self layoutTiles];
+    [self notifyShownRectChanged];
   }
 }
 
 - (void)setDrawnRect:(CGRect)rect
 {
   _drawnRect = rect;
+  _hasDrawnRect = YES;
   [self layoutTiles];
+  [self notifyShownRectChanged];
+}
+
+- (CGRect)shownRect
+{
+  if (!_hasDrawnRect) {
+    return CGRectInfinite;
+  }
+  CGRect drawn = CGRectIsEmpty(_drawnRect) ? CGRectNull : _drawnRect;
+  return CGRectUnion(drawn, _capturedRect);
+}
+
+- (BOOL)notifyShownRectChanged
+{
+  return _shownRectChanged != nil && _shownRectChanged();
 }
 
 - (void)layout
