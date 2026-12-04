@@ -16,7 +16,8 @@
 //   --base <ref>         git ref to compare against (built in a worktree under the temp dir)
 //   --udid <simulator>   simulator UDID (default: $IOS_SIMULATOR_UDID, else "booted")
 //   --only <test>        one PerformanceBenchmarks test method, e.g. testRenderLongList,
-//                        plus its <test>Reference partner when it has one
+//                        plus its <test>Reference partner when it has one; with --base,
+//                        a test the base can't build skips the base run
 //   --fail-above <ratio> exit 1 when any head/base (or head/reference) ratio exceeds it
 //                        (default: report only)
 //   --markdown <file>    also append the report to <file> as Markdown (e.g. $GITHUB_STEP_SUMMARY)
@@ -27,6 +28,7 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -99,6 +101,19 @@ function main(options) {
 
 function runBenchmarksAt(ref, options, udid) {
   const commit = git(['rev-parse', '--verify', `${ref}^{commit}`]).trim();
+  // A test that needs API the base lacks lives outside
+  // PerformanceBenchmarks.swift, so the base can't run it; the head compares
+  // it with its reference instead, and the base needs no build at all.
+  let tests = selectedTests(options);
+  if (tests) {
+    tests = tests.filter((test) => baseDefinesTest(commit, test));
+    if (tests.length === 0) {
+      console.log(
+        `\n▷ base ${commit.slice(0, 12)}: skipped, it can't build ${options.only}`
+      );
+      return new Map();
+    }
+  }
   const worktree = path.join(workDir, `worktree-${commit.slice(0, 12)}`);
   // An interrupted run leaves the worktree registered; prune it, or the
   // directory removal alone makes the next add fail.
@@ -135,27 +150,38 @@ function runBenchmarksAt(ref, options, udid) {
       path.join(worktree, packageRelative),
       `base-${commit.slice(0, 12)}`,
       options,
-      udid
+      udid,
+      tests
     );
   } finally {
     git(['worktree', 'remove', '--force', worktree]);
   }
 }
 
-function runBenchmarks(dir, label, options, udid) {
-  // One test runs with its reference partner, if it has one, so its ratio
-  // is never silently missing; xcodebuild skips a filter that matches nothing.
-  const suites = options.only
-    ? [
-        options.only,
-        ...(options.only.endsWith(referenceSuffix)
-          ? []
-          : [`${options.only}${referenceSuffix}`]),
-      ].map((test) => `EnrichedMarkdownTests/PerformanceBenchmarks/${test}`)
+// The test methods to run: all, or `--only <test>` with its reference
+// partner, if it has one, so its ratio is never silently missing
+// (xcodebuild skips a filter that matches nothing).
+function selectedTests(options) {
+  if (!options.only) return null;
+  return options.only.endsWith(referenceSuffix)
+    ? [options.only]
+    : [options.only, `${options.only}${referenceSuffix}`];
+}
+
+function runBenchmarks(
+  dir,
+  label,
+  options,
+  udid,
+  tests = selectedTests(options)
+) {
+  const isBase = label.startsWith('base');
+  const suites = tests
+    ? tests.map((test) => `EnrichedMarkdownTests/PerformanceBenchmarks/${test}`)
     : ['EnrichedMarkdownTests/PerformanceBenchmarks'];
   const derivedData = path.join(
     cacheDir,
-    `derived-${label.startsWith('base') ? 'base' : 'head'}`
+    `derived-${isBase ? 'base' : 'head'}`
   );
   const logFile = path.join(workDir, `${label}.log`);
   console.log(`\n▶ ${label}: ${dir}`);
@@ -204,6 +230,32 @@ function runBenchmarks(dir, label, options, udid) {
     }
   }
   process.exit(2);
+}
+
+// Whether the base run can build `test`: the base gets the head's
+// PerformanceBenchmarks.swift, so a test there counts, as does one declared
+// anywhere in the base commit's test target.
+function baseDefinesTest(commit, test) {
+  const declaration = new RegExp(`\\bfunc\\s+${test}\\s*\\(`);
+  if (
+    declaration.test(readFileSync(path.join(packageDir, benchmarkFile), 'utf8'))
+  ) {
+    return true;
+  }
+  const found = spawnSync(
+    'git',
+    [
+      'grep',
+      '--quiet',
+      '-E',
+      `func[[:space:]]+${test}[[:space:]]*\\(`,
+      commit,
+      '--',
+      path.join(packageRelative, 'Tests', 'EnrichedMarkdownTests'),
+    ],
+    { cwd: repoDir }
+  );
+  return found.status === 0;
 }
 
 // "Test Case '-[...PerformanceBenchmarks testX]' measured [Clock Monotonic Time, s]
