@@ -22,6 +22,7 @@
 		A10000010000000000000081 /* QAFixtureScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000081 /* QAFixtureScreen.swift */; };
 		A10000010000000000000082 /* QAOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000082 /* QAOptions.swift */; };
 		A10000010000000000000083 /* QASizingFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000083 /* QASizingFixture.swift */; };
+		A10000010000000000000084 /* QABehaviourFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000084 /* QABehaviourFixtures.swift */; };
 		A10000010000000000000060 /* CodeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000060 /* CodeScreen.swift */; };
 		A10000010000000000000061 /* EnrichedMarkdownSyntaxHighlighting in Frameworks */ = {isa = PBXBuildFile; productRef = A10000050000000000000003 /* EnrichedMarkdownSyntaxHighlighting */; };
 		A10000010000000000000015 /* PlaygroundScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000015 /* PlaygroundScreen.swift */; };
@@ -61,6 +62,7 @@
 		A10000020000000000000081 /* QAFixtureScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QAFixtureScreen.swift; sourceTree = "<group>"; };
 		A10000020000000000000082 /* QAOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QAOptions.swift; sourceTree = "<group>"; };
 		A10000020000000000000083 /* QASizingFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QASizingFixture.swift; sourceTree = "<group>"; };
+		A10000020000000000000084 /* QABehaviourFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QABehaviourFixtures.swift; sourceTree = "<group>"; };
 		A10000020000000000000060 /* CodeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeScreen.swift; sourceTree = "<group>"; };
 		A10000020000000000000015 /* PlaygroundScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaygroundScreen.swift; sourceTree = "<group>"; };
 		A10000020000000000000016 /* ExampleMarkdownStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleMarkdownStyles.swift; sourceTree = "<group>"; };
@@ -223,6 +225,7 @@
 				A10000020000000000000080 /* QAFixture.swift */,
 				A10000020000000000000081 /* QAFixtureScreen.swift */,
 				A10000020000000000000082 /* QAOptions.swift */,
+				A10000020000000000000084 /* QABehaviourFixtures.swift */,
 				A10000020000000000000083 /* QASizingFixture.swift */,
 			);
 			path = QA;
@@ -362,6 +365,7 @@
 				A10000010000000000000081 /* QAFixtureScreen.swift in Sources */,
 				A10000010000000000000082 /* QAOptions.swift in Sources */,
 				A10000010000000000000083 /* QASizingFixture.swift in Sources */,
+				A10000010000000000000084 /* QABehaviourFixtures.swift in Sources */,
 				A10000010000000000000011 /* ExampleRoute.swift in Sources */,
 				A10000010000000000000012 /* HomeScreen.swift in Sources */,
 				A10000010000000000000013 /* HomeScreenButton.swift in Sources */,

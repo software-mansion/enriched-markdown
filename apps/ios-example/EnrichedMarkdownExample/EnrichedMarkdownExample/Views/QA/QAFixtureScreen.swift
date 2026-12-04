@@ -32,6 +32,10 @@ struct QAFixtureScreen: View {
         switch fixture {
         case .sizing:
             QASizingFixture()
+        case .interactive:
+            QAInteractiveFixture()
+        case .updates:
+            QAUpdatesFixture()
         case .themed:
             QAMarkdown(markdown: fixture.markdown(), theme: CustomMarkdownTheme, options: options)
         default:

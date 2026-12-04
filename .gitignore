@@ -127,3 +127,6 @@ storybook-static
 # Maestro assertScreenshot diff artifacts
 .maestro/**/*_diff.png
 *.tgz
+
+# Argent e2e snapshot baselines: seeded locally from main (see apps/ios-example/QA.md)
+.argent/e2e/__baselines__/
