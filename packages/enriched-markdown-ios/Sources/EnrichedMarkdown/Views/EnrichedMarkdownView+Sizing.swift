@@ -22,11 +22,15 @@ extension EnrichedMarkdownView {
     /// The height at `width`, rendering a pending small change first. A
     /// request that takes a pending change sees the new content, so its
     /// height needs no callback; a background render it starts reports later.
+    /// An empty view's 0 counts as seen too: a host that applied it after a
+    /// clear must hear about the next document, even when that one is as tall
+    /// as the document before the clear. Counting it where the host didn't
+    /// apply it costs at most one extra callback.
     func measuredHeight(forWidth width: CGFloat) -> CGFloat {
         let takesPendingChange = needsRender
         renderPendingChange(.measurement)
         let height = shownHeight(forWidth: width)
-        if takesPendingChange { knownHeight = height }
+        if takesPendingChange || controller.attributedText.length == 0 { knownHeight = height }
         return height
     }
 

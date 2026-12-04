@@ -200,6 +200,35 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         XCTAssertEqual(view.frame.height, referenceHeight(ViewFixtures.large, width: 300, traits: view.traitCollection), accuracy: 0.5)
     }
 
+    /// A host that applied the empty height of a cleared view, then set the
+    /// same large document again before the clear's size check ran, still
+    /// hears about the height when the background render lands, although it
+    /// equals the height from before the clear.
+    func testCallbackAfterAClearAndTheSameLargeDocumentAgain() {
+        let view = EnrichedMarkdownView()
+        view.frame = CGRect(x: 0, y: 0, width: 300, height: 0)
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { size in
+            reported.append(size)
+            view.frame.size.height = size.height
+        }
+        view.markdown = ViewFixtures.large
+        view.frame.size = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        XCTAssertTrue(spin(until: { !reported.isEmpty }))
+        let height = view.frame.height
+        XCTAssertGreaterThan(height, 0)
+        reported.removeAll()
+
+        view.markdown = ""
+        view.frame.size = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        XCTAssertEqual(view.frame.height, 0)
+        view.markdown = ViewFixtures.large
+        XCTAssertTrue(spin(until: { !reported.isEmpty }))
+
+        XCTAssertEqual(reported.last?.height ?? 0, height, accuracy: 0.5)
+        XCTAssertEqual(view.frame.height, height, accuracy: 0.5)
+    }
+
     /// The cells' markdown views are 32 points narrower than the table, so
     /// the first measurement, taken at the table's width before the views
     /// have one, is wrong for the width-sensitive row. The view reports the
