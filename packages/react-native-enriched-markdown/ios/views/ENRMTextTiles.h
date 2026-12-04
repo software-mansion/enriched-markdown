@@ -24,8 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// The part of the text drawn now (the text view's space): the drawn rect, with the part a capture in
 /// progress shows. CGRectInfinite until the first drawn rect, as the text view then draws itself
-/// whole; empty when nothing is drawn. With the tiles off the text view draws all of its text, but
-/// this still follows the drawn rect, and captures do not widen it.
+/// whole, and while the tiles are off or unavailable, as it then draws all of its text and captures
+/// could not widen this; empty when nothing is drawn.
 @property (nonatomic, readonly) CGRect shownRect;
 /// Called when shownRect may have changed. Returns whether it started drawing something, which a
 /// capture then commits (ENRMCaptureCoverageAdded).

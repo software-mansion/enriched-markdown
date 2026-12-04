@@ -535,14 +535,21 @@ static NSArray<ENRMSpoilerOverlayView *> *ENRMSpoilerOverlays(EnrichedMarkdownIn
   return found;
 }
 
-static BOOL ENRMHasEmitter(UIView *overlay)
+static CAEmitterLayer *ENRMEmitterLayer(UIView *overlay)
 {
   for (CALayer *layer in overlay.layer.sublayers) {
     if ([layer isKindOfClass:[CAEmitterLayer class]]) {
-      return YES;
+      return (CAEmitterLayer *)layer;
     }
   }
-  return NO;
+  return nil;
+}
+
+/// Whether the overlay shows particles: a paused overlay hides its emitter.
+static BOOL ENRMHasEmitter(UIView *overlay)
+{
+  CAEmitterLayer *emitter = ENRMEmitterLayer(overlay);
+  return emitter != nil && !emitter.hidden;
 }
 
 /// A long text segment in the scroll view with a spoiler in its first and in its hundredth paragraph.
@@ -694,6 +701,9 @@ static BOOL ENRMHasEmitter(UIView *overlay)
   EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
   ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).lastObject;
   XCTAssertTrue(below.paused);
+  // The paused overlay keeps its emitter, hidden: shown again, it is full of particles at once.
+  CAEmitterLayer *emitter = ENRMEmitterLayer(below);
+  XCTAssertNotNil(emitter);
   // As ENRMCapture calls the text's tiles around a capture of the scroll view.
   id<ENRMCaptureParticipant> tiles = [segment.textView valueForKey:@"_tiles"];
 
@@ -701,17 +711,47 @@ static BOOL ENRMHasEmitter(UIView *overlay)
   XCTAssertEqual([tiles beginCaptureOfView:segment], ENRMCaptureCoverageAdded);
   XCTAssertFalse(below.paused);
   XCTAssertTrue(ENRMHasEmitter(below));
+  XCTAssertEqual(ENRMEmitterLayer(below), emitter);
 
   [tiles endCapture];
   XCTAssertTrue(below.paused);
   XCTAssertFalse(ENRMHasEmitter(below));
+  XCTAssertEqual(ENRMEmitterLayer(below), emitter);
 }
 
-- (void)testASpoilerRevealedWhilePausedStaysRevealingWithoutAnEmitter
+- (void)testASpoilerInATextWithoutTilesKeepsItsParticles
+{
+  // As when the tiles are turned off (EnrichedMarkdownDisableTextTiles) or UIKit has no canvas to
+  // find: the text view draws all of its text, and a capture could not start a paused spoiler.
+  EnrichedMarkdownInternalText *segment = [[EnrichedMarkdownInternalText alloc] initWithConfig:_config];
+  for (UIView *subview in [segment.textView.subviews copy]) {
+    if ([NSStringFromClass([subview class]) isEqualToString:@"_UITextContainerView"]) {
+      [subview removeFromSuperview];
+    }
+  }
+  NSMutableAttributedString *text = ENRMRenderMarkdown(ENRMParagraphs(200), _config);
+  [text addAttribute:SpoilerAttributeName value:@YES range:[text.string rangeOfString:@"Paragraph 100 runs"]];
+  [segment applyAttributedText:text context:nil];
+  CGFloat height = [segment measureHeight:kWidth];
+  segment.frame = CGRectMake(0, 0, kWidth, height);
+  _scrollView.contentSize = CGSizeMake(kWidth, height);
+  [_scrollView addSubview:segment];
+  [segment layoutIfNeeded];
+
+  ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).firstObject;
+  XCTAssertNotNil(below);
+  // No tiles: ENRMTextTiles found no canvas.
+  XCTAssertNil([[segment.textView valueForKey:@"_tiles"] valueForKey:@"_tiles"]);
+  XCTAssertFalse(below.paused);
+  XCTAssertTrue(ENRMHasEmitter(below));
+}
+
+- (void)testASpoilerRevealedWhilePausedShowsItsRevealWhenScrolledTo
 {
   EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
   ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).lastObject;
   XCTAssertTrue(below.paused);
+  CAEmitterLayer *emitter = ENRMEmitterLayer(below);
 
   [below animateRevealWithCompletion:nil];
   XCTAssertTrue(below.revealing);
@@ -723,7 +763,10 @@ static BOOL ENRMHasEmitter(UIView *overlay)
   UIView *host = below.superview;
   [below removeFromSuperview];
   [host addSubview:below];
-  XCTAssertFalse(ENRMHasEmitter(below));
+  // Its own emitter, scattering for the reveal (no new one, which would not).
+  XCTAssertEqual(ENRMEmitterLayer(below), emitter);
+  XCTAssertTrue(ENRMHasEmitter(below));
+  XCTAssertEqual(emitter.birthRate, 0.0f);
 }
 
 - (void)testASpoilerPausedWhileItRevealsKeepsItsParticlesForTheReveal
@@ -732,10 +775,15 @@ static BOOL ENRMHasEmitter(UIView *overlay)
   ENRMSpoilerOverlayView *top = ENRMSpoilerOverlays(segment).firstObject;
   XCTAssertTrue(ENRMHasEmitter(top));
 
+  CAEmitterLayer *emitter = ENRMEmitterLayer(top);
   [top animateRevealWithCompletion:nil];
   _scrollView.contentOffset = CGPointMake(0, 20000);
   XCTAssertTrue(top.paused);
+  XCTAssertEqual(ENRMEmitterLayer(top), emitter);
+
+  _scrollView.contentOffset = CGPointZero;
   XCTAssertTrue(ENRMHasEmitter(top));
+  XCTAssertEqual(ENRMEmitterLayer(top), emitter);
 }
 
 @end

@@ -418,7 +418,9 @@ static BOOL ENRMTextTilesDisabled(void)
 
 - (CGRect)shownRect
 {
-  if (!_hasDrawnRect) {
+  // Without tiles (turned off, or no canvas to find) the text view draws all of its text, and a
+  // capture can't widen this: everything counts as shown.
+  if (!_hasDrawnRect || _tiles == nil) {
     return CGRectInfinite;
   }
   CGRect drawn = CGRectIsEmpty(_drawnRect) ? CGRectNull : _drawnRect;
@@ -433,7 +435,11 @@ static BOOL ENRMTextTilesDisabled(void)
 - (void)layout
 {
   // UIKit may make its canvas only after the first drawn rect, or make a new one.
+  BOOL hadTiles = _tiles != nil;
   [self layoutTiles];
+  if (!hadTiles && _tiles != nil) {
+    [self notifyShownRectChanged];
+  }
   [self redrawEditedTiles];
   // Effects that began before the text view was in a window animate once it is.
   if (_effectsLink == nil && [_streamingEffects changesOverTimeAt:CACurrentMediaTime()]) {

@@ -62,7 +62,7 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didAttachToSuperview
 {
   self.layer.backgroundColor = [self resolveBackgroundCGColor];
-  if (!_emitterLayer && !self.paused && !self.revealing) {
+  if (!_emitterLayer && !self.revealing) {
     [self setupEmitter];
   }
 }
@@ -70,9 +70,9 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didLayoutOverlay
 {
   if (!_emitterLayer) {
-    // Emitter creation is deferred when bounds were zero at attach time, or while paused. A revealing
-    // overlay gets none: its reveal would not scatter it.
-    if (!self.paused && !self.revealing) {
+    // Emitter creation is deferred when bounds were zero at attach time. A revealing overlay gets
+    // none: its reveal would not scatter it.
+    if (!self.revealing) {
       [self setupEmitter];
     }
     return;
@@ -96,20 +96,18 @@ static CGImageRef sharedDotCGImage(void)
   }
 }
 
-// A paused overlay drops its emitter and the particles in it. Unpaused, it starts a new emitter,
-// backdated as the first one is so that it shows full at once. A revealing overlay keeps its
-// emitter: the reveal scatters its particles.
+// A paused overlay hides its emitter, which Core Animation then stops moving, and shows it again
+// when unpaused. Keeping the emitter (not making a new one) keeps it full of particles at once,
+// also in a capture that unpauses it for a moment (ENRMCapture).
 - (void)didChangePaused
 {
-  if (self.revealing) {
-    return;
-  }
-  if (self.paused) {
-    [_emitterLayer removeFromSuperlayer];
-    _emitterLayer = nil;
-  } else if (!_emitterLayer && self.superview) {
+  if (!_emitterLayer && self.superview && !self.revealing) {
     [self setupEmitter];
   }
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  _emitterLayer.hidden = self.paused;
+  [CATransaction commit];
 }
 
 #pragma mark - Emitter setup
@@ -171,6 +169,7 @@ static CGImageRef sharedDotCGImage(void)
 
   // Backdate the emitter so it appears pre-populated with particles.
   _emitterLayer.beginTime = CACurrentMediaTime() - kMaxParticleLifetime;
+  _emitterLayer.hidden = self.paused;
 
   [self.layer addSublayer:_emitterLayer];
 }
