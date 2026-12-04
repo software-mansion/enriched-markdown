@@ -65,6 +65,13 @@ private let menuItems: [HomeMenuItem] = [
         color: .tilePink,
         accessibilityId: "home-block-storybook"
     ),
+    HomeMenuItem(
+        route: .qaFixtures,
+        label: "QA Fixtures",
+        subtext: "fixed documents for screenshot diffs",
+        color: .tileGreen,
+        accessibilityId: "home-block-qa-fixtures"
+    ),
 ]
 
 struct HomeScreen: View {
