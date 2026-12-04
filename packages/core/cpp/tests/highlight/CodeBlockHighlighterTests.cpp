@@ -4,6 +4,8 @@
 
 #include <optional>
 #include <string>
+#include <thread>
+#include <vector>
 
 using Markdown::highlightCode;
 using Markdown::HighlightTokenType;
@@ -86,4 +88,83 @@ TEST_CASE("a scope ends right before the code that follows it") {
   const std::string js = "function load(require) {}require(\"x\");";
   CHECK(typeOf(js, "javascript", "require", 1) == HighlightTokenType::Variable);
   CHECK(typeOf(js, "javascript", "require", 2) == HighlightTokenType::Function);
+}
+
+namespace {
+bool sameTokens(const std::vector<Markdown::HighlightToken> &a, const std::vector<Markdown::HighlightToken> &b) {
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (a[i].start != b[i].start || a[i].end != b[i].end || a[i].type != b[i].type) {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // namespace
+
+TEST_CASE("prepareHighlighting compiles the language so its first highlight does not") {
+  // No earlier case highlights C++.
+  const size_t before = Markdown::highlightQueriesCompiled();
+  Markdown::prepareHighlighting("cpp");
+  CHECK(Markdown::highlightQueriesCompiled() == before + 1);
+  const std::string cpp = "int main() {\n  return 0;\n}";
+  CHECK(typeOf(cpp, "cpp", "return") == HighlightTokenType::Keyword);
+  CHECK(Markdown::highlightQueriesCompiled() == before + 1);
+  // Prepared again, it is not compiled again.
+  Markdown::prepareHighlighting("cxx");
+  CHECK(Markdown::highlightQueriesCompiled() == before + 1);
+}
+
+TEST_CASE("prepareHighlighting takes a fence's name whose grammar has another one") {
+  // `cs` reaches the `c-sharp` grammar; no earlier case highlights C#.
+  const size_t before = Markdown::highlightQueriesCompiled();
+  Markdown::prepareHighlighting("cs");
+  CHECK(Markdown::highlightQueriesCompiled() == before + 1);
+  const std::string cs = "class A {\n  int F() { return 1; }\n}";
+  CHECK_FALSE(highlightCode(cs, "csharp").empty());
+  CHECK(Markdown::highlightQueriesCompiled() == before + 1);
+}
+
+TEST_CASE("prepareHighlighting ignores languages it does not know") {
+  const size_t before = Markdown::highlightQueriesCompiled();
+  Markdown::prepareHighlighting("");
+  Markdown::prepareHighlighting("not-a-language");
+  CHECK(highlightCode("x = 1", "not-a-language").empty());
+  CHECK(Markdown::highlightQueriesCompiled() == before);
+}
+
+TEST_CASE("languages prepared and highlighted from several threads at once highlight as on one") {
+  // Languages no earlier case highlights, so their queries compile here, several threads asking for
+  // each at once: for each language, some prepare it first and some highlight it directly.
+  const std::vector<std::pair<std::string, std::string>> samples = {
+      {"go", "func main() { x := 1 }"},
+      {"java", "class A { int f() { return 1; } }"},
+      {"c", "int f(void) { return 1; }"},
+      {"css", "a { color: red; }"},
+  };
+  const size_t before = Markdown::highlightQueriesCompiled();
+  std::vector<std::vector<Markdown::HighlightToken>> results(samples.size() * 4);
+  std::vector<std::thread> threads;
+  for (size_t i = 0; i < results.size(); ++i) {
+    threads.emplace_back([&, i] {
+      const auto &sample = samples[i % samples.size()];
+      if ((i / samples.size()) % 2 == 0) {
+        Markdown::prepareHighlighting(sample.first);
+      }
+      results[i] = highlightCode(sample.second, sample.first);
+    });
+  }
+  for (auto &thread : threads) {
+    thread.join();
+  }
+  // Each language compiled once, by whichever thread asked first.
+  CHECK(Markdown::highlightQueriesCompiled() == before + samples.size());
+  for (size_t i = 0; i < results.size(); ++i) {
+    const auto &sample = samples[i % samples.size()];
+    CHECK_FALSE(results[i].empty());
+    CHECK(sameTokens(results[i], highlightCode(sample.second, sample.first)));
+  }
 }

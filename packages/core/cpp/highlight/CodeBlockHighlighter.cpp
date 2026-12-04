@@ -12,9 +12,17 @@ std::vector<HighlightToken> highlightCode(const std::string & /*code*/, const st
   return {};
 }
 
+void prepareHighlighting(const std::string & /*language*/) {}
+
+size_t highlightQueriesCompiled() {
+  return 0;
+}
+
 } // namespace Markdown
 
 #else
+
+#include <atomic>
 
 #include "CodeBlockLanguages.hpp"
 #include "HighlightGrammars.hpp"
@@ -24,6 +32,7 @@ std::vector<HighlightToken> highlightCode(const std::string & /*code*/, const st
 
 #include <algorithm>
 #include <cstring>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -114,20 +123,9 @@ struct HighlightQuery {
   uint32_t referenceCapture = kNoCapture;
 };
 
-// Compiled queries are immutable after creation and reused across calls. Access
-// is serialized on the main thread today; the mutex is cheap insurance should
-// highlighting ever move off-main. A cached nullptr marks a query that failed to
-// compile so it is not retried.
-const HighlightQuery *queryForGrammar(const GrammarEntry &grammar, const TSLanguage *language) {
-  static std::mutex mutex;
-  static std::unordered_map<const TSLanguage *, std::unique_ptr<HighlightQuery>> cache;
-
-  std::lock_guard<std::mutex> lock(mutex);
-  auto it = cache.find(language);
-  if (it != cache.end()) {
-    return it->second.get();
-  }
-
+// Compiles locals.scm + highlights.scm for the language; nullptr when the query
+// does not compile.
+std::unique_ptr<HighlightQuery> compileQuery(const GrammarEntry &grammar, const TSLanguage *language) {
   // nullptr in a registry generated before locals existed.
   const char *locals = grammar.localsQuery != nullptr ? grammar.localsQuery : "";
   const std::string source = std::string(locals) + grammar.highlightsQuery;
@@ -160,7 +158,47 @@ const HighlightQuery *queryForGrammar(const GrammarEntry &grammar, const TSLangu
       }
     }
   }
-  return cache.emplace(language, std::move(compiled)).first->second.get();
+  return compiled;
+}
+
+// Compiled queries are immutable after creation and reused across calls, from
+// any thread. A nullptr marks a query that failed to compile (or ran out of
+// memory compiling) so it is not retried. A compile takes up to tens of
+// milliseconds, so it runs outside the lock: a compile running off the main
+// thread (prepareHighlighting) does not hold up the main thread highlighting
+// another language, and a thread asking for a language another one is
+// compiling waits for that compile rather than running its own.
+std::atomic<size_t> queriesCompiled{0};
+
+const HighlightQuery *queryForGrammar(const GrammarEntry &grammar, const TSLanguage *language) {
+  using Compiled = std::shared_ptr<const HighlightQuery>;
+  // Never destroyed: a compile can still be running on another thread when the process exits. Entries
+  // are never erased, so the queries handed out stay valid.
+  static std::mutex &mutex = *new std::mutex;
+  static auto &cache = *new std::unordered_map<const TSLanguage *, std::shared_future<Compiled>>;
+
+  std::optional<std::promise<Compiled>> promise;
+  std::shared_future<Compiled> compiled;
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = cache.find(language);
+    if (it != cache.end()) {
+      compiled = it->second;
+    } else {
+      promise.emplace();
+      compiled = promise->get_future().share();
+      cache.emplace(language, compiled);
+    }
+  }
+  if (promise) {
+    queriesCompiled.fetch_add(1, std::memory_order_relaxed);
+    Compiled query;
+    try {
+      query = compileQuery(grammar, language);
+    } catch (...) {}
+    promise->set_value(std::move(query));
+  }
+  return compiled.get().get();
 }
 
 // Precomputes, for every byte offset that starts a code point, the number of
@@ -388,6 +426,24 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
   } catch (...) {
     return {};
   }
+}
+
+void prepareHighlighting(const std::string &language) {
+  try {
+    const std::string grammarId = canonicalGrammarId(language);
+    if (grammarId.empty()) {
+      return;
+    }
+    const GrammarEntry *grammar = findGrammar(grammarId.c_str());
+    const TSLanguage *tsLanguage = grammar != nullptr ? grammar->language() : nullptr;
+    if (tsLanguage != nullptr) {
+      queryForGrammar(*grammar, tsLanguage);
+    }
+  } catch (...) {}
+}
+
+size_t highlightQueriesCompiled() {
+  return queriesCompiled.load(std::memory_order_relaxed);
 }
 
 } // namespace Markdown

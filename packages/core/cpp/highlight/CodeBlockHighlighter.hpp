@@ -35,32 +35,46 @@
 namespace Markdown {
 
 enum class HighlightTokenType : uint8_t {
-    Keyword = 0,
-    Operator = 1,
-    Punctuation = 2,
-    String = 3,
-    Number = 4,
-    Constant = 5,
-    Comment = 6,
-    Function = 7,
-    Type = 8,
-    Variable = 9,
-    Property = 10,
-    Tag = 11,
-    Attribute = 12,
-    Embedded = 13,
+  Keyword = 0,
+  Operator = 1,
+  Punctuation = 2,
+  String = 3,
+  Number = 4,
+  Constant = 5,
+  Comment = 6,
+  Function = 7,
+  Type = 8,
+  Variable = 9,
+  Property = 10,
+  Tag = 11,
+  Attribute = 12,
+  Embedded = 13,
 };
 
 struct HighlightToken {
-    uint32_t start;
-    uint32_t end;
-    HighlightTokenType type;
+  uint32_t start;
+  uint32_t end;
+  HighlightTokenType type;
 };
 
 // code is the UTF-8 code block content without the fence lines; language is
 // the fence info string (for example "python"), empty when absent. Returns an
 // empty vector whenever highlighting is unavailable (module compiled out,
 // unknown language, parse failure).
-std::vector<HighlightToken> highlightCode(const std::string& code, const std::string& language);
+std::vector<HighlightToken> highlightCode(const std::string &code, const std::string &language);
+
+// Compiles the language's highlight query on the calling thread, unless it is
+// compiled or compiling already: the first highlight of a language otherwise
+// compiles it, which takes milliseconds to tens of milliseconds for a large
+// grammar. Called on a background thread for a code block about to be shown, so
+// its highlight on the main thread finds the query ready, or waits only for the
+// rest of that compile. Safe from any thread; a no-op when highlighting is
+// unavailable or the language unknown.
+void prepareHighlighting(const std::string &language);
+
+// How many highlight queries this process has compiled, whichever thread
+// compiled them; 0 when highlighting is unavailable. For tests: each language
+// compiles once.
+size_t highlightQueriesCompiled();
 
 } // namespace Markdown
