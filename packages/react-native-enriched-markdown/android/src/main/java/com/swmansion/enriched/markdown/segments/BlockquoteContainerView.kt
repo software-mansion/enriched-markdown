@@ -389,6 +389,7 @@ class BlockquoteContainerView(
       outerRightToLeft: Boolean? = null,
       listDepth: Int = 0,
       parentMarkerWidth: Float? = null,
+      tableCells: TableContainerView.MeasuredCells? = null,
     ): Float {
       val style = config.blockquoteStyle
       val leadingInset = ceil(style.borderWidth + style.gapWidth + style.padding).toInt()
@@ -438,6 +439,7 @@ class BlockquoteContainerView(
           originXPx = originXPx + leftInset,
           originYPx = originYPx + verticalInset + headerReserved,
           quoteRightToLeft = rightToLeft,
+          tableCells = tableCells,
         )
 
       return childrenHeight + verticalInset * 2f + headerReserved

@@ -9,6 +9,17 @@ struct TableCellModel: Equatable {
     /// links, …), for Copy as Markdown.
     let markdownText: String
     let isHeader: Bool
+
+    static func strippingLinks(_ text: NSAttributedString) -> NSAttributedString {
+        let drawn = NSMutableAttributedString(attributedString: text)
+        drawn.removeAttribute(.link, range: NSRange(location: 0, length: drawn.length))
+        return drawn
+    }
+}
+
+struct TableCellIndex: Hashable {
+    let row: Int
+    let column: Int
 }
 
 struct TableModel: Equatable {
@@ -17,6 +28,11 @@ struct TableModel: Equatable {
     /// Raw `align` attribute per column ("left"/"center"/"right"/nil),
     /// taken from the header row; used to rebuild markdown separators.
     let columnAlignments: [String?]
+
+    func cell(at index: TableCellIndex) -> TableCellModel? {
+        guard rows.indices.contains(index.row), rows[index.row].indices.contains(index.column) else { return nil }
+        return rows[index.row][index.column]
+    }
 }
 
 /// Style values resolved from `MarkdownStyleConfiguration.table`, with RN-parity
@@ -41,6 +57,7 @@ struct TableAttachmentStyle: Equatable {
     var marginTop: CGFloat = 0
     var marginBottom: CGFloat = 16
     var alignment: TableAlignment = .leading
+    var spoiler = SpoilerStyle()
 
     static let minColumnWidth: CGFloat = 60
     static let maxColumnWidth: CGFloat = 300
@@ -50,6 +67,7 @@ struct TableAttachmentStyle: Equatable {
     init(config: MarkdownStyleConfiguration) {
         applyColors(from: config.table)
         applyMetrics(from: config.table)
+        spoiler = config.spoiler
     }
 
     private mutating func applyColors(from table: TableStyle) {
@@ -157,6 +175,14 @@ final class TableAttachment: NSTextAttachment, HorizontallyScrollingAttachment {
 
     var preservedContentOffset: CGPoint = .zero
 
+    private struct RevealedCell {
+        let ordinals: Set<Int>
+        let text: NSAttributedString
+        let drawnText: NSAttributedString
+    }
+
+    private var revealedCells: [TableCellIndex: RevealedCell] = [:]
+
     init(model: TableModel, style: TableAttachmentStyle) {
         self.model = model
         self.style = style
@@ -169,6 +195,66 @@ final class TableAttachment: NSTextAttachment, HorizontallyScrollingAttachment {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func text(of cell: TableCellIndex) -> NSAttributedString? {
+        revealedCells[cell]?.text ?? model.cell(at: cell)?.attributedText
+    }
+
+    func drawnText(of cell: TableCellIndex) -> NSAttributedString? {
+        revealedCells[cell]?.drawnText ?? model.cell(at: cell)?.drawnText
+    }
+
+    @discardableResult
+    func revealSpoiler(at location: Int, in cell: TableCellIndex) -> Bool {
+        guard let rendered = model.cell(at: cell)?.attributedText,
+              let ordinal = SpoilerInteraction.spoilerRanges(in: rendered)
+                  .firstIndex(where: { NSLocationInRange(location, $0) })
+        else { return false }
+        var ordinals = revealedCells[cell]?.ordinals ?? []
+        guard ordinals.insert(ordinal).inserted else { return false }
+        reveal(ordinals, in: cell)
+        return true
+    }
+
+    static func carryRevealedSpoilers(from previous: NSAttributedString, to next: NSAttributedString) {
+        let predecessors = tables(in: previous)
+        guard predecessors.contains(where: { !$0.revealedCells.isEmpty }) else { return }
+        for (table, predecessor) in zip(tables(in: next), predecessors) {
+            table.adoptRevealedSpoilers(from: predecessor)
+        }
+    }
+
+    private static func tables(in text: NSAttributedString) -> [TableAttachment] {
+        var tables: [TableAttachment] = []
+        let options: NSAttributedString.EnumerationOptions = .longestEffectiveRangeNotRequired
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length), options: options) { value, _, _ in
+            if let table = value as? TableAttachment { tables.append(table) }
+        }
+        return tables
+    }
+
+    func adoptRevealedSpoilers(from predecessor: TableAttachment) {
+        guard predecessor !== self else { return }
+        for (cell, revealed) in predecessor.revealedCells {
+            guard let text = model.cell(at: cell)?.attributedText,
+                  let previous = predecessor.model.cell(at: cell)?.attributedText,
+                  text.string == previous.string,
+                  SpoilerInteraction.spoilerRanges(in: text) == SpoilerInteraction.spoilerRanges(in: previous)
+            else { continue }
+            reveal(revealed.ordinals, in: cell)
+        }
+    }
+
+    private func reveal(_ ordinals: Set<Int>, in cell: TableCellIndex) {
+        guard let rendered = model.cell(at: cell)?.attributedText,
+              let text = SpoilerInteraction.revealing(in: rendered, ordinals: ordinals)
+        else { return }
+        revealedCells[cell] = RevealedCell(
+            ordinals: ordinals,
+            text: text,
+            drawnText: TableCellModel.strippingLinks(text)
+        )
     }
 
     /// Tab-separated plain text for the pasteboard and accessibility.

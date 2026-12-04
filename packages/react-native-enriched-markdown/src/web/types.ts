@@ -10,6 +10,7 @@ import type {
 } from '../types/events';
 import type { KaTeXInstance } from './katex';
 import type { ResolvedAdmonitionTitles } from '../admonitionDefaults';
+import type { LinkPillContent } from '../types/linkPill';
 
 export type NodeType =
   | 'Document'
@@ -111,6 +112,9 @@ export interface RenderCapabilities {
    */
   blockDir: 'auto' | undefined;
   admonitionTitles?: ResolvedAdmonitionTitles;
+  /** `linkPillContent` prop: per-link pill label and icon, keyed by exact URL. */
+  linkPillContent?: Readonly<Record<string, LinkPillContent>>;
+  spoilerOverlay: 'particles' | 'solid';
 }
 
 export interface RendererProps {

@@ -15,7 +15,7 @@ idempotent — a `.stamp` fingerprint in each vendor directory makes repeated in
 | Asset | Source | Used by |
 |---|---|---|
 | tree-sitter runtime | GitHub release tarball (`github.com/tree-sitter/tree-sitter`) | code highlighting (iOS + Android) |
-| grammar sources (`parser.c`/`scanner.c`/`highlights.scm`) | npm registry (`registry.npmjs.org`) | code highlighting (iOS + Android) |
+| grammar sources (`parser.c`/`scanner.c`/`highlights.scm`/`locals.scm`) | npm registry (`registry.npmjs.org`) | code highlighting (iOS + Android) |
 | [RaTeX](https://ratex.lites.dev/) XCFramework + core Swift sources + fonts | GitHub release | LaTeX math (iOS only) |
 
 The pins live in `grammar-versions.json` and `ratex-version.json` inside the installed package. The

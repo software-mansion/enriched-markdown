@@ -360,7 +360,7 @@ A variant can also present its links as **pills** - rounded chips with an option
 Nonfinite dimensions fall back to their defaults and negative dimensions clamp to zero. Per-link labels, icons and tints are not style: they live in the [`linkPillContent`](/react-native/api-reference/enriched-markdown-text#linkpillcontent) prop and win over the three content fields above.
 
 :::note
-Pills are drawn by the native text stack, so `pill` applies on **iOS and Android only**. The web build and macOS render those links as ordinary links with the variant's colors and font. The [Link pills](/react-native/guides/link-pills) guide covers the rest: per-link content, line height, icon sources and behavior.
+`pill` applies on **iOS, Android and web**. macOS renders those links as ordinary links with the variant's colors and font. The [Link pills](/react-native/guides/link-pills) guide covers the rest: per-link content, line height, icon sources and behavior.
 :::
 
 #### Inline link icons {#inline-icon}
@@ -550,10 +550,6 @@ Styles for inline LaTeX math (`$...$`). Inline math is rendered within the surro
 Styles for spoiler text (`||hidden text||`). The text is concealed behind an overlay until the user taps to reveal it.
 
 Which overlay preset is used - `'particles'` or `'solid'` - is not a style property; it is chosen with the [`spoilerOverlay`](/react-native/api-reference/enriched-markdown-text#spoileroverlay) prop on the component. The keys below only tune appearance: `color` applies to both presets, while `particles.*` and `solid.*` each affect only their matching preset.
-
-:::note
-The web build always draws the solid cover, so `color` and `solid.borderRadius` apply there while `particles.*` has no effect. The preview below runs the web build, so it shows the solid cover whatever `spoilerOverlay` says.
-:::
 
 | Property             | Type     | Default   | Description                                             |
 | -------------------- | -------- | --------- | ------------------------------------------------------- |

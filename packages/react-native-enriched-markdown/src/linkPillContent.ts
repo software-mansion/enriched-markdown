@@ -2,7 +2,7 @@ import type { LinkPillContentInternal } from './EnrichedMarkdownNativeComponent'
 import { normalizeColor } from './normalizeColor';
 import type { LinkPillContent } from './types/linkPill';
 
-// Native-only (link pills are not rendered on web). Kept out of
+// Native-only (the web build reads `linkPillContent` directly). Kept out of
 // `linkVariantUtils.ts`, which the web build shares, because colors here go
 // through `react-native`'s `processColor`.
 

@@ -8,7 +8,9 @@ import type {
   RendererMap,
 } from '../types';
 import { toHeadingLevel } from '../styles';
+import { withPillLineHeight } from '../linkPills';
 import { KaTeXRenderer } from './KaTeXRenderer';
+import { SpoilerParticles } from './SpoilerParticles';
 import {
   ADMONITION_ICON_PATHS,
   ADMONITION_ICON_VIEWBOX,
@@ -25,6 +27,7 @@ import {
 import {
   ConcealedSpoilerContext,
   ImageOnlySpoilerContext,
+  SpoilerParticlesContext,
   InsideLinkContext,
 } from './ConcealedSpoilerContext';
 
@@ -32,6 +35,7 @@ const LIST_ITEM_PARAGRAPH_STYLE: CSSProperties = { display: 'block' };
 
 function ParagraphRenderer({
   node,
+  style,
   styles,
   parentType,
   index,
@@ -55,9 +59,21 @@ function ParagraphRenderer({
   if (isImageOnly) return <>{renderChildren(node)}</>;
 
   if (inQuote) {
-    return <p style={styles.paragraphInBlockquote}>{renderChildren(node)}</p>;
+    return (
+      <p
+        style={withPillLineHeight(
+          styles.paragraphInBlockquote,
+          style,
+          node,
+          style.paragraph.lineHeight
+        )}
+      >
+        {renderChildren(node)}
+      </p>
+    );
   }
 
+  // The list item raises its own line height for pills.
   if (parentType === 'ListItem') {
     return (
       <span style={index ? LIST_ITEM_PARAGRAPH_STYLE : undefined}>
@@ -67,7 +83,15 @@ function ParagraphRenderer({
   }
 
   return (
-    <p style={styles.paragraph} dir={capabilities.blockDir}>
+    <p
+      style={withPillLineHeight(
+        styles.paragraph,
+        style,
+        node,
+        style.paragraph.lineHeight
+      )}
+      dir={capabilities.blockDir}
+    >
       {renderChildren(node)}
     </p>
   );
@@ -75,13 +99,22 @@ function ParagraphRenderer({
 
 function HeadingRenderer({
   node,
+  style,
   styles,
   capabilities,
   renderChildren,
 }: RendererProps) {
   const Tag = toHeadingLevel(node.attributes?.level ?? '1');
   return (
-    <Tag style={styles[Tag]} dir={capabilities.blockDir}>
+    <Tag
+      style={withPillLineHeight(
+        styles[Tag],
+        style,
+        node,
+        style[Tag].lineHeight
+      )}
+      dir={capabilities.blockDir}
+    >
       {renderChildren(node)}
     </Tag>
   );
@@ -263,6 +296,7 @@ function blockSlotFor(
 
 function ImageRenderer({
   node,
+  style,
   styles,
   parentType,
   callbacks,
@@ -271,6 +305,10 @@ function ImageRenderer({
   const isConcealed = useContext(ConcealedSpoilerContext);
   const isInsideLink = useContext(InsideLinkContext);
   const isInImageOnlySpoiler = useContext(ImageOnlySpoilerContext);
+  const spoilerParticles = useContext(SpoilerParticlesContext);
+  const particles = spoilerParticles
+    ? { spoiler: style.spoiler, ...spoilerParticles }
+    : null;
   const url = node.attributes?.url;
   if (!url) return null;
 
@@ -312,7 +350,14 @@ function ImageRenderer({
       />
     );
     return isInImageOnlySpoiler
-      ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+      ? withSpoilerCover(
+          img,
+          baseStyle,
+          isInline,
+          isConcealed,
+          styles,
+          particles
+        )
       : img;
   }
 
@@ -340,7 +385,7 @@ function ImageRenderer({
     />
   );
   return isInImageOnlySpoiler
-    ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+    ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles, particles)
     : img;
 }
 
@@ -349,7 +394,12 @@ function withSpoilerCover(
   imgStyle: CSSProperties,
   isInline: boolean,
   isConcealed: boolean,
-  styles: RendererProps['styles']
+  styles: RendererProps['styles'],
+  particles: {
+    spoiler: RendererProps['style']['spoiler'];
+    onUnavailable: () => void;
+    covered: boolean;
+  } | null
 ): ReactNode {
   const boxStyle: CSSProperties = isInline
     ? {
@@ -364,14 +414,14 @@ function withSpoilerCover(
         width: imgStyle.width === '100%' ? '100%' : 'fit-content',
         maxWidth: '100%',
       };
-  const coverStyle: CSSProperties = {
-    position: 'absolute',
-    inset: 0,
-    backgroundColor: styles.spoiler.backgroundColor,
-    borderRadius: styles.spoiler.borderRadius,
-    opacity: isConcealed ? 1 : 0,
-    pointerEvents: 'none',
-  };
+  const coverStyle: CSSProperties = particles
+    ? SPOILER_COVER_STYLE
+    : {
+        ...SPOILER_COVER_STYLE,
+        backgroundColor: styles.spoiler.backgroundColor,
+        borderRadius: styles.spoiler.borderRadius,
+        opacity: isConcealed ? 1 : 0,
+      };
   return (
     <span style={boxStyle}>
       {img}
@@ -379,10 +429,26 @@ function withSpoilerCover(
         className={ENRM_SPOILER_IMAGE_COVER_CLASS}
         style={coverStyle}
         aria-hidden
-      />
+      >
+        {particles && !particles.covered && (
+          <SpoilerParticles
+            concealed={isConcealed}
+            color={particles.spoiler.color}
+            density={particles.spoiler.particles.density}
+            speed={particles.spoiler.particles.speed}
+            onUnavailable={particles.onUnavailable}
+          />
+        )}
+      </span>
     </span>
   );
 }
+
+const SPOILER_COVER_STYLE: CSSProperties = {
+  position: 'absolute',
+  inset: 0,
+  pointerEvents: 'none',
+};
 
 function LatexMathDisplayRenderer({
   node,

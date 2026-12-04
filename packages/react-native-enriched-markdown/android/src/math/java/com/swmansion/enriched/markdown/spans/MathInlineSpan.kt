@@ -9,6 +9,7 @@ import android.text.style.ReplacementSpan
 import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.accessibility.SpokenSpan
 import com.swmansion.enriched.markdown.math.LatexErrorReporter
+import com.swmansion.enriched.markdown.math.MathBitmaps
 import com.swmansion.enriched.markdown.math.MathDisplayLists
 import com.swmansion.enriched.markdown.math.mathLabel
 import com.swmansion.enriched.markdown.spoiler.colorWithAlpha
@@ -26,10 +27,16 @@ class MathInlineSpan(
   private val onLatexError: LatexErrorReporter? = null,
 ) : ReplacementSpan(),
   SpokenSpan {
+  // Measuring needs only the formula's metrics. Its bitmap used to be drawn then, in software and again
+  // for every new span: most of the time a text with math took to measure on the main thread. It is now
+  // drawn when the formula first is, and shared with other spans showing it (see [MathBitmaps]).
+  private var renderer: RaTeXRenderer? = null
   private var cachedBitmap: Bitmap? = null
+
+  // The bitmap's size: the formula's width cut to a whole pixel, and its height rounded up.
   private var cachedWidth = 0
+  private var cachedHeight = 0
   private var mathAscent = 0f
-  private var mathDescent = 0f
   private var renderFailed = false
 
   private var fallbackText: String? = null
@@ -37,30 +44,37 @@ class MathInlineSpan(
   override fun accessibilityLabel(labels: AccessibilityLabels): String = labels.mathLabel(latex)
 
   private fun prepareResources() {
-    if (cachedBitmap != null && !cachedBitmap!!.isRecycled) return
-    if (renderFailed) return
+    if (renderer != null || renderFailed) return
 
     try {
       val displayList = MathDisplayLists.get(latex, displayMode = false, color = textColor)
-      val renderer = RaTeXRenderer(displayList, fontSize) { RaTeXFontLoader.getTypeface(it) }
+      val prepared = RaTeXRenderer(displayList, fontSize) { RaTeXFontLoader.getTypeface(it) }
 
-      cachedWidth = renderer.widthPx.toInt().coerceAtLeast(1)
-      mathAscent = renderer.heightPx
-      mathDescent = renderer.depthPx
-
-      val bitmap =
-        Bitmap.createBitmap(
-          cachedWidth,
-          ceil(renderer.totalHeightPx).toInt().coerceAtLeast(1),
-          Bitmap.Config.ARGB_8888,
-        )
-
-      renderer.draw(Canvas(bitmap))
-      cachedBitmap = bitmap
+      cachedWidth = prepared.widthPx.toInt().coerceAtLeast(1)
+      cachedHeight = ceil(prepared.totalHeightPx).toInt().coerceAtLeast(1)
+      mathAscent = prepared.heightPx
+      renderer = prepared
     } catch (e: Exception) {
       renderFailed = true
       fallbackText = "\$" + latex + "\$"
       onLatexError?.report(latex, e.message, false)
+    }
+  }
+
+  // A formula that fails to draw is reported and left blank: its line was already measured with it.
+  private fun bitmap(): Bitmap? {
+    cachedBitmap?.let { return it }
+    val prepared = renderer ?: return null
+    return try {
+      MathBitmaps
+        .get(context, latex, fontSize, textColor) {
+          Bitmap.createBitmap(cachedWidth, cachedHeight, Bitmap.Config.ARGB_8888).also { prepared.draw(Canvas(it)) }
+        }.also { cachedBitmap = it }
+    } catch (e: Exception) {
+      renderer = null
+      renderFailed = true
+      onLatexError?.report(latex, e.message, false)
+      null
     }
   }
 
@@ -90,7 +104,7 @@ class MathInlineSpan(
       val ascentPx = ceil(mathAscent).toInt()
       ascent = -ascentPx
       top = ascent
-      descent = (cachedBitmap?.height ?: ceil(mathAscent + mathDescent).toInt()) - ascentPx
+      descent = cachedHeight - ascentPx
       bottom = descent
     }
 
@@ -115,7 +129,7 @@ class MathInlineSpan(
 
     prepareResources()
 
-    val bitmap = cachedBitmap
+    val bitmap = bitmap()
     if (bitmap != null) {
       val bitmapY = y - ceil(mathAscent)
       val originalAlpha = paint.alpha

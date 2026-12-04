@@ -24,7 +24,7 @@
 - ✨ Text selection and copy support
 - 📌 Custom text selection context menu items
 - 🔗 Interactive link handling with [per-URL-pattern styling](../../docs-md/MENTIONS.md#link-variants-styling) (`linkVariants`)
-- 💊 [Native link pills](../../docs-md/MENTIONS.md#native-link-pills) — links as rounded chips with an icon and label, per URL pattern or per link (iOS, Android)
+- 💊 [Native link pills](../../docs-md/MENTIONS.md#native-link-pills) — links as rounded chips with an icon and label, per URL pattern or per link (iOS, Android, web)
 - 📎 [Long-press menus for links](../../docs-md/API_REFERENCE.md#linkcontextmenuitems) with your own items per URL pattern (`linkContextMenuItems`, iOS 17+)
 - 👤 Renders mentions as styled links (compatible with `EnrichedMarkdownTextInput` mention output)
 - 🙈 Spoiler text with animated particle overlay and tap-to-reveal
@@ -271,7 +271,7 @@ We're actively working on expanding the capabilities of `react-native-enriched-m
 - `EnrichedMarkdownTextInput`: blockquotes, code blocks, inline images
 - `EnrichedMarkdownTextInput` on web: links and mentions
 - macOS: block math rendering, VoiceOver accessibility, streaming animations
-- Web (`EnrichedMarkdownText`): particle spoilers, streaming animation, configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
+- Web (`EnrichedMarkdownText`): streaming animation, configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
 
 ## Compatibility Table
 

@@ -169,10 +169,7 @@ The full announcement model is in
 
 The web editor does not yet cover the native editor's surface - see [Web editor](/react-native/guides/web-editor#not-supported-on-web). The rest of this section is about the renderer.
 
-Spoilers always use the solid cover on web: the particle preset and
-`spoilerOverlay` are native-only.
-
-Also missing there: code-block syntax highlighting (fenced blocks render as plain
+Missing there: code-block syntax highlighting (fenced blocks render as plain
 monospaced text, with no header or copy button) and any clipboard integration at
 all. Every link opens in a new tab; `target` is not configurable. There is no
 `flavor` prop: GFM is always on. LaTeX math needs the optional `katex` peer

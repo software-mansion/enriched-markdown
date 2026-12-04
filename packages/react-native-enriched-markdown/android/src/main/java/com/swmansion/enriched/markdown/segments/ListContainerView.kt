@@ -421,6 +421,7 @@ class ListContainerView(
       originY: Float,
       breakStrategy: Int,
       quoteRightToLeft: Boolean? = null,
+      tableCells: TableContainerView.MeasuredCells? = null,
     ): Float {
       var height = 0f
       for (item in items(segment, style, context)) {
@@ -441,6 +442,7 @@ class ListContainerView(
             originY + height,
             quoteRightToLeft = quoteRightToLeft,
             nestedBlockquote = item.withinBlockquote,
+            tableCells = tableCells,
           )
         height += max(ceil(style.listStyle.lineHeight), bodyHeight) + item.spacing
       }

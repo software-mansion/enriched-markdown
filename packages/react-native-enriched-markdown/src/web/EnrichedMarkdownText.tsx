@@ -54,6 +54,7 @@ export const EnrichedMarkdownText = ({
   admonitionTitles,
   md4cFlags = {},
   linkRecognition,
+  linkPillContent,
   onLinkPress,
   onLinkLongPress,
   onImagePress,
@@ -68,6 +69,7 @@ export const EnrichedMarkdownText = ({
   selectable = true,
   dir,
   selectionColor,
+  spoilerOverlay = 'particles',
   testID,
   className,
   ...rest
@@ -223,7 +225,9 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
+      linkPillContent,
       admonitionTitles: resolvedAdmonitionTitles,
+      spoilerOverlay,
     }),
     [
       katex,
@@ -231,7 +235,9 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
+      linkPillContent,
       resolvedAdmonitionTitles,
+      spoilerOverlay,
     ]
   );
 

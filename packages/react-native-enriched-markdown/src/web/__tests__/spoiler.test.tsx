@@ -1,10 +1,11 @@
 /**
  * @jest-environment jsdom
  */
-import { act } from 'react';
+import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TextEncoder } from 'util';
 import type { EnrichedMarkdownTextProps } from '../../types/MarkdownTextProps.web';
+import { normalizeMarkdownStyle } from '../../normalizeMarkdownStyle.web';
 import { loadParser } from '../parseMarkdown';
 
 // Off web, normalizeColor turns a custom color into a native color number.
@@ -26,6 +27,44 @@ let root: Root;
 
 beforeAll(() => loadParser());
 
+const originalGetContext = HTMLCanvasElement.prototype.getContext;
+const originalMatchMedia = window.matchMedia;
+const originalRequestAnimationFrame = window.requestAnimationFrame;
+const originalGetClientRects = HTMLElement.prototype.getClientRects;
+const originalGetBoundingClientRect =
+  HTMLElement.prototype.getBoundingClientRect;
+
+function particleCanvas(element: Element): HTMLCanvasElement | null {
+  for (const span of element.querySelectorAll('span')) {
+    const canvas = span.shadowRoot?.querySelector('canvas');
+    if (canvas) return canvas;
+  }
+  return null;
+}
+
+function withCanvas(context: object | null = {}) {
+  const noop = () => {};
+  const drawing = context && {
+    setTransform: noop,
+    clearRect: noop,
+    save: noop,
+    restore: noop,
+    beginPath: noop,
+    rect: noop,
+    clip: noop,
+    translate: noop,
+    moveTo: noop,
+    arc: noop,
+    fill: noop,
+    ...context,
+  };
+  (
+    globalThis as { CanvasRenderingContext2D?: unknown }
+  ).CanvasRenderingContext2D = class {};
+  HTMLCanvasElement.prototype.getContext = (() =>
+    drawing) as unknown as HTMLCanvasElement['getContext'];
+}
+
 beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -35,6 +74,13 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  delete (globalThis as { CanvasRenderingContext2D?: unknown })
+    .CanvasRenderingContext2D;
+  HTMLCanvasElement.prototype.getContext = originalGetContext;
+  window.matchMedia = originalMatchMedia;
+  window.requestAnimationFrame = originalRequestAnimationFrame;
+  HTMLElement.prototype.getClientRects = originalGetClientRects;
+  HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
 });
 
 function render(props: EnrichedMarkdownTextProps) {
@@ -78,6 +124,7 @@ it('conceals the text under a button a screen reader still reads through', () =>
     markdownStyle: {
       spoiler: { color: 'rgb(1, 2, 3)', solid: { borderRadius: 9 } },
     },
+    spoilerOverlay: 'solid',
   });
 
   expect(container.textContent).toBe('a secret b');
@@ -266,6 +313,7 @@ it('keeps an inline image in a spoiler with text unpressable until revealed', ()
     markdown: '||photo ![tree](https://example.com/tree.png) here||',
     markdownStyle: { spoiler: { color: 'rgb(1, 2, 3)' } },
     onImagePress: jest.fn(),
+    spoilerOverlay: 'solid',
   });
 
   const spoiler = onlySpoiler();
@@ -288,6 +336,7 @@ it('covers an images-only spoiler with a layer that cross-fades with the image',
       image: { borderRadius: 8 },
       spoiler: { color: 'rgb(1, 2, 3)', solid: { borderRadius: 3 } },
     },
+    spoilerOverlay: 'solid',
   });
 
   const spoiler = onlySpoiler();
@@ -320,4 +369,157 @@ it('keeps a revealed image inside a link as link content', () => {
   press(img);
   expect(onImagePress).not.toHaveBeenCalled();
   expect(onLinkPress).toHaveBeenCalledTimes(1);
+});
+
+it('draws particles over a spoiler by default, until it is revealed', () => {
+  withCanvas();
+  render({ markdown: 'a ||secret|| b ||![a](https://example.com/a.png)||' });
+
+  const [text, image] = spoilers();
+  const cover = container.querySelector<HTMLElement>(
+    '.enrm-spoiler-image-cover'
+  )!;
+  expect(text!.style.backgroundColor).toBe('transparent');
+  expect(text!.style.position).toBe('relative');
+  const canvas = particleCanvas(text!)!;
+  expect([canvas.width, canvas.height]).toEqual([0, 0]);
+  expect(container.querySelector('canvas')).toBeNull();
+  expect(cover.style.backgroundColor).toBe('');
+  expect(particleCanvas(cover)).not.toBeNull();
+
+  press(text!);
+  press(image!.querySelector('img')!);
+  expect(particleCanvas(container)).toBeNull();
+});
+
+it('falls back to the solid cover when the browser cannot draw on a canvas', () => {
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const markdownStyle = { spoiler: { color: 'rgb(1, 2, 3)' } };
+  render({ markdown: 'a ||secret|| b', markdownStyle });
+
+  expect(onlySpoiler().style.backgroundColor).toBe('rgb(1, 2, 3)');
+  expect(particleCanvas(container)).toBeNull();
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
+
+  withCanvas(null);
+  render({ markdown: 'a ||other|| b', markdownStyle });
+  expect(onlySpoiler().style.backgroundColor).toBe('rgb(1, 2, 3)');
+  expect(particleCanvas(container)).toBeNull();
+});
+
+it('uses the solid cover while the reader prefers reduced motion', () => {
+  withCanvas();
+  let reduce = true;
+  let onChange = () => {};
+  window.matchMedia = (() => ({
+    get matches() {
+      return reduce;
+    },
+    addEventListener: (_: string, listener: () => void) => {
+      onChange = listener;
+    },
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+  render({
+    markdown: 'a ||secret|| b',
+    markdownStyle: { spoiler: { color: 'rgb(1, 2, 3)' } },
+  });
+
+  expect(onlySpoiler().style.backgroundColor).toBe('rgb(1, 2, 3)');
+  expect(particleCanvas(container)).toBeNull();
+
+  reduce = false;
+  act(() => onChange());
+  expect(onlySpoiler().style.backgroundColor).toBe('transparent');
+  expect(particleCanvas(container)).not.toBeNull();
+});
+
+it('keeps the particles on a spoiler concealed again as its reveal ends', () => {
+  withCanvas();
+  const line = {
+    left: 0,
+    top: 0,
+    right: 80,
+    bottom: 20,
+    width: 80,
+    height: 20,
+  };
+  HTMLElement.prototype.getClientRects = () => [line] as unknown as DOMRectList;
+  HTMLElement.prototype.getBoundingClientRect = () => line as DOMRect;
+  let frames: FrameRequestCallback[] = [];
+  window.requestAnimationFrame = (callback) => frames.push(callback);
+  const flush = (time: number) => {
+    const queued = frames;
+    frames = [];
+    queued.forEach((callback) => callback(time));
+  };
+  // A frame that lands after a commit but before React cleans up its effects.
+  let frameInCommit: number | null = null;
+  function FrameInCommit() {
+    useLayoutEffect(() => {
+      if (frameInCommit !== null) flush(frameInCommit);
+      frameInCommit = null;
+    });
+    return null;
+  }
+  const show = (markdown: string) =>
+    act(() =>
+      root.render(
+        <>
+          <EnrichedMarkdownText markdown={markdown} />
+          <FrameInCommit />
+        </>
+      )
+    );
+
+  show('a ||first|| b');
+  act(() => flush(performance.now()));
+  press(onlySpoiler());
+  frameInCommit = performance.now() + 1000;
+  show('a ||second|| b');
+
+  expect(onlySpoiler().hasAttribute('data-revealed')).toBe(false);
+  expect(particleCanvas(onlySpoiler())).not.toBeNull();
+});
+
+it('falls back to the default particles for missing or unusable values', () => {
+  const particles = (style: object) =>
+    normalizeMarkdownStyle({ spoiler: style }).spoiler.particles;
+
+  expect(particles({ particles: undefined })).toEqual({
+    density: 8,
+    speed: 20,
+  });
+  expect(particles({ particles: { density: Infinity, speed: NaN } })).toEqual({
+    density: 8,
+    speed: 20,
+  });
+  expect(particles({ particles: { density: 0, speed: 30 } })).toEqual({
+    density: 0,
+    speed: 30,
+  });
+});
+
+it('leaves an image spoiler to the particles of a concealed spoiler around it', () => {
+  withCanvas();
+  render({
+    markdown:
+      '||outer [||![a](https://example.com/a.png)||](https://example.com) tail||',
+  });
+
+  const [outer] = spoilers();
+  const cover = () =>
+    container.querySelector<HTMLElement>('.enrm-spoiler-image-cover')!;
+  expect(particleCanvas(outer!)).not.toBeNull();
+  expect(particleCanvas(cover())).toBeNull();
+  expect(cover().style.backgroundColor).toBe('');
+
+  press(outer!);
+  expect(particleCanvas(cover())).not.toBeNull();
+
+  render({
+    markdown: '||[||![a](https://example.com/a.png)||](https://example.com)||',
+  });
+  expect(particleCanvas(cover())).not.toBeNull();
 });

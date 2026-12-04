@@ -18,8 +18,11 @@ export default function App() {
     return {
       ...base,
       linkVariants: {
-        '^user:': { color: '#1264A3', underline: false },
-        '^channel:': { color: '#0f8a5f', underline: false },
+        '^user:': { color: isDark ? '#6cb6ff' : '#1264A3', underline: false },
+        '^channel:': {
+          color: isDark ? '#4ade80' : '#0f8a5f',
+          underline: false,
+        },
       },
     };
   }, [isDark]);

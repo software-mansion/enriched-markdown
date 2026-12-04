@@ -6,12 +6,15 @@ on:
   pull_request:
     branches:
       - main
-      # The block renderers stack (#1026 → #1027 → #1028): its upper PRs target
-      # these branches until the one below merges. Drop once the stack is in.
-      - 'feat/block-renderers-*'
+      # The UIKit view stack: its upper PRs target these branches until the one
+      # below merges. Drop once the stack is in.
+      - 'ios/uikit-*'
   merge_group:
     types:
       - checks_requested
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,6 +27,9 @@ env:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       react-native: ${{ steps.filter.outputs.react-native }}
       android: ${{ steps.filter.outputs.android }}
@@ -43,6 +49,10 @@ jobs:
           filters: |
             core:
               - 'packages/core/**'
+              - 'vendor/vendor-grammars.mjs'
+              - 'vendor/gen-registry.mjs'
+              - 'vendor/grammar-versions.json'
+              - 'packages/react-native-enriched-markdown/package.json'
               - 'package.json'
               - '.github/**'
             react-native:
@@ -143,6 +153,9 @@ jobs:
       - name: Lint C++ core formatting
         if: matrix.build_type == 'RelWithDebInfo'
         run: yarn workspace @enriched-markdown/core lint-clang
+
+      - name: Restore tree-sitter grammars for the highlight tests
+        run: node vendor/vendor-grammars.mjs
 
       - name: Build and run C++ core tests (${{ matrix.build_type }}${{ matrix.sanitize && ', sanitized' || '' }})
         env:
