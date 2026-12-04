@@ -4,6 +4,7 @@ import android.app.Activity
 import android.text.Spannable
 import android.util.TypedValue
 import android.view.View
+import android.view.animation.ScaleAnimation
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -72,6 +73,7 @@ class SpoilerOffscreenTest {
     above: Int,
     wordsBefore: Int = 0,
     contentScale: Float = 1f,
+    contentAnimationScale: Float = 1f,
   ): Screen {
     val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     val style = styleConfig(elements = mapOf("spoiler" to mapOf("color" to 0xFF884422.toInt())))
@@ -88,6 +90,13 @@ class SpoilerOffscreenTest {
     content.pivotY = 0f
     content.scaleX = contentScale
     content.scaleY = contentScale
+    if (contentAnimationScale != 1f) {
+      content.animation =
+        ScaleAnimation(1f, contentAnimationScale, 1f, contentAnimationScale).apply {
+          duration = 10_000
+          fillAfter = true
+        }
+    }
     val scrollView = ScrollView(activity)
     scrollView.addView(content)
     activity.setContentView(scrollView)
@@ -163,6 +172,15 @@ class SpoilerOffscreenTest {
   @Test
   fun aTextUnderAScaledViewAnimatesWhileAnyOfItIsShown() {
     val screen = screen(above = 0, wordsBefore = 1500, contentScale = 0.5f)
+    screen.draw()
+    assertTrue(screen.animates)
+  }
+
+  // A view Animation scales by its own matrix, leaving the scale properties alone: it is treated as a
+  // scaled view.
+  @Test
+  fun aTextUnderAViewAnimationAnimatesWhileAnyOfItIsShown() {
+    val screen = screen(above = 0, wordsBefore = 1500, contentAnimationScale = 0.5f)
     screen.draw()
     assertTrue(screen.animates)
   }

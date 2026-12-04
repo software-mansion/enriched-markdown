@@ -186,8 +186,8 @@ class SpoilerOverlayDrawer(
     if (animatedRects.isEmpty()) return false
     val textView = textViewReference.get() ?: return false
     if (!textView.getLocalVisibleRect(visibleRect)) return false
-    // getLocalVisibleRect maps back by an offset only: under a scaled or rotated view its rect is off,
-    // so any part shown counts.
+    // getLocalVisibleRect maps back by an offset only: under a scaled or rotated view, or one a view
+    // Animation transforms, its rect is off, so any part shown counts.
     if (!onlyTranslatedUpTo(textView)) return true
     for (index in animatedRects.indices) {
       val rect = animatedRects[index]
@@ -205,8 +205,9 @@ class SpoilerOverlayDrawer(
   private fun onlyTranslatedUpTo(view: View): Boolean {
     var current: Any? = view
     while (current is View) {
+      // A view Animation (ScaleAnimation and the like) transforms by its own matrix, not these properties.
       if (current.scaleX != 1f || current.scaleY != 1f || current.rotation != 0f || current.rotationX != 0f ||
-        current.rotationY != 0f
+        current.rotationY != 0f || current.animation != null
       ) {
         return false
       }
