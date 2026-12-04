@@ -31,6 +31,9 @@ struct RenderPluginList: Equatable {
     }
 }
 
+/// Publishes a `MarkdownRenderController`'s text and source for SwiftUI.
+/// Each update assigns exactly the fields it carries, `attributedText`
+/// first, so a subscriber sees one emission per field that changed.
 @MainActor
 final class MarkdownRenderStore: ObservableObject {
     @Published private(set) var attributedText = NSAttributedString()
@@ -38,123 +41,49 @@ final class MarkdownRenderStore: ObservableObject {
     // source with a stale render result.
     @Published private(set) var source: RenderedSource?
 
-    /// The caller's markdown as last scheduled. A schedule for the same base
-    /// re-renders `currentMarkdown` instead — toggles survive style/flag
-    /// re-renders — while a new base always wins.
-    private var baseMarkdown: String?
+    private let controller = MarkdownRenderController()
 
-    /// `baseMarkdown` plus any checkbox toggles applied since, tracked
-    /// synchronously (unlike `source`, which waits for the render).
-    private var currentMarkdown: String?
-
-    /// Ordinals (see `SpoilerInteraction.spoilerRanges`) of spoilers revealed
-    /// since the markdown last changed. Re-applied after a re-render of the
-    /// same source (a theme change, say) so a revealed spoiler does not snap
-    /// shut; a new source starts concealed. Table cells keep theirs on the
-    /// table attachment, carried over by the same rule.
-    private var revealedSpoilers: Set<Int> = []
-
-    /// The caller's markdown behind `attributedText`, while its table reveals
-    /// still count. A change of markdown clears it, so a detour such as
-    /// A → B → A whose renders never applied can't bring A's reveals back.
-    private var shownBaseMarkdown: String?
-
-    private let coordinator = AsyncRenderCoordinator()
+    init() {
+        controller.onUpdate = { [weak self] update in
+            self?.publish(update)
+        }
+    }
 
     func schedule(_ inputs: MarkdownRenderInputs) {
-        let markdown = inputs.markdown
-        if isBlank(markdown) {
-            attributedText = NSAttributedString()
-            source = nil
-            baseMarkdown = nil
-            currentMarkdown = nil
-            revealedSpoilers = []
-            shownBaseMarkdown = nil
-            return
-        }
-        let keepsReveals = markdown == baseMarkdown
-        let resolved = keepsReveals ? (currentMarkdown ?? markdown) : markdown
-        if !keepsReveals {
-            revealedSpoilers = []
-            shownBaseMarkdown = nil
-        }
-        baseMarkdown = markdown
-        currentMarkdown = resolved
-        let plugins = inputs.plugins.values
-        // render adjusts the options itself; the source keeps the adjusted ones for copying.
-        let effectiveOptions = MarkdownRenderer.effectiveParsingOptions(inputs.options, plugins: plugins)
-
-        coordinator.scheduleRender {
-            MarkdownRenderer.render(
-                resolved,
-                config: inputs.config,
-                options: inputs.options,
-                imageRequestHeaders: inputs.imageRequestHeaders,
-                plugins: plugins,
-                writingDirection: inputs.writingDirection,
-                layoutDirection: UIUserInterfaceLayoutDirection(inputs.layoutDirection),
-                codeBlockLayout: inputs.codeBlockLayout,
-                admonitionTitles: inputs.admonitionTitles
-            )
-        } apply: { [weak self] result in
-            guard let self else { return }
-            let shown = SpoilerInteraction.revealing(in: result, ordinals: revealedSpoilers) ?? result
-            if keepsReveals, shownBaseMarkdown == markdown {
-                TableAttachment.carryRevealedSpoilers(from: attributedText, to: shown)
-            }
-            attributedText = shown
-            shownBaseMarkdown = markdown
-            source = RenderedSource(markdown: resolved, options: effectiveOptions)
-        }
+        controller.schedule(inputs)
     }
 
     /// Shows the concealed spoiler covering `range` in place.
     func revealSpoiler(in range: NSRange) {
-        guard let ordinal = SpoilerInteraction.spoilerRanges(in: attributedText)
-            .firstIndex(where: { NSLocationInRange(range.location, $0) }),
-            let revealed = SpoilerInteraction.revealing(in: attributedText, ordinals: [ordinal])
-        else { return }
-        attributedText = revealed
-        revealedSpoilers.insert(ordinal)
+        controller.revealSpoiler(in: range)
     }
 
     /// Flips one task item's checked state in place: rendered text and
     /// tracked source, no re-parse. Drops any in-flight render so a stale
     /// result can't revert the toggle.
     func applyTaskListToggle(index: Int, checked: Bool, config: MarkdownStyleConfiguration) {
-        guard let toggled = TaskListInteraction.togglingItem(
-            in: attributedText,
-            index: index,
-            checked: checked,
-            config: config
-        ) else { return }
-
-        coordinator.invalidate()
-        attributedText = toggled
-        if let markdown = currentMarkdown {
-            let updatedSource = TaskListInteraction.togglingSource(markdown, index: index, checked: checked)
-            currentMarkdown = updatedSource
-            if let options = source?.options {
-                source = RenderedSource(markdown: updatedSource, options: options)
-            }
-        }
+        controller.applyTaskListToggle(index: index, checked: checked, config: config)
     }
 
     func invalidate() {
-        coordinator.invalidate()
+        controller.invalidate()
     }
 
-    private func isBlank(_ markdown: String) -> Bool {
-        markdown.isEmpty || markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-}
-
-private extension UIUserInterfaceLayoutDirection {
-    init(_ layoutDirection: LayoutDirection) {
-        switch layoutDirection {
-        case .rightToLeft: self = .rightToLeft
-        case .leftToRight: self = .leftToRight
-        @unknown default: self = .leftToRight
+    private func publish(_ update: MarkdownRenderController.Update) {
+        switch update {
+        case .cleared:
+            attributedText = controller.attributedText
+            source = nil
+        case let .rendered(text, renderedSource):
+            attributedText = text
+            source = renderedSource
+        case let .revealed(text):
+            attributedText = text
+        case let .toggled(text, toggledSource):
+            attributedText = text
+            if let toggledSource {
+                source = toggledSource
+            }
         }
     }
 }
