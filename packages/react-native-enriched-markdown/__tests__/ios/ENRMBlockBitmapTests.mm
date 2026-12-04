@@ -6,6 +6,9 @@
 #import "../../ios/utils/ENRMSpoilerOverlayView.h"
 #import "../../ios/views/EnrichedMarkdownInternalText.h"
 #import <XCTest/XCTest.h>
+#include <memory>
+#include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
+#include <react/renderer/core/LayoutMetrics.h>
 
 static const CGFloat kENRMBlockTestWidth = 390;
 static const CGFloat kENRMBlockTestWindowHeight = 844;
@@ -407,6 +410,77 @@ static NSString *ENRMTableSpoilerTestMarkdown(void)
     XCTAssertTrue(overlay.paused);
     XCTAssertFalse(ENRMTableTestHasEmitter(overlay));
   }
+}
+
+// A quote far off screen that gains a spoiler table when the document renders again keeps the quote view:
+// the new table's spoilers start paused too.
+- (void)testASpoilerTableAddedToAQuoteFarBelowStartsPaused
+{
+  using namespace facebook::react;
+  NSMutableArray<NSString *> *paragraphs = [NSMutableArray array];
+  for (NSUInteger i = 0; i < 200; i++) {
+    [paragraphs addObject:[NSString stringWithFormat:@"Paragraph %lu runs over a few lines of the view so that the "
+                                                     @"document gets long, as a long answer does.",
+                                                     (unsigned long)i]];
+  }
+  NSString *body = [paragraphs componentsJoinedByString:@"\n\n"];
+  NSString *first = [body stringByAppendingString:@"\n\n> A quote at the end."];
+  NSString *next = [body stringByAppendingString:@"\n\n> A quote at the end.\n>\n> | a |\n> |---|\n> | ||hidden|| |"];
+
+  EnrichedMarkdown *document = [[EnrichedMarkdown alloc] initWithFrame:CGRectZero];
+  [_scrollView addSubview:document];
+  [self mountDocument:document markdown:first oldMarkdown:nil];
+  UIView *quote = [self quoteIn:document];
+  XCTAssertNotNil(quote);
+  XCTAssertGreaterThan(CGRectGetMinY(quote.frame), kENRMBlockTestWindowHeight * 3);
+
+  [self mountDocument:document markdown:next oldMarkdown:first];
+  XCTAssertEqual([self quoteIn:document], quote);
+  NSArray<ENRMSpoilerOverlayView *> *overlays = ENRMTableTestSpoilerOverlays(quote);
+  XCTAssertEqual(overlays.count, 1u);
+  XCTAssertTrue(overlays.firstObject.paused);
+  XCTAssertFalse(ENRMTableTestHasEmitter(overlays.firstObject));
+
+  _scrollView.contentOffset = CGPointMake(0, document.bounds.size.height - kENRMBlockTestWindowHeight);
+  XCTAssertFalse(overlays.firstObject.paused);
+}
+
+- (UIView *)quoteIn:(EnrichedMarkdown *)document
+{
+  for (UIView *subview in document.subviews) {
+    if ([NSStringFromClass([subview class]) isEqualToString:@"ENRMBlockquoteContainerView"]) {
+      return subview;
+    }
+  }
+  return nil;
+}
+
+// Renders `markdown` the way Fabric updates a mounted view: props, layout metrics, finalizeUpdates.
+- (void)mountDocument:(EnrichedMarkdown *)document markdown:(NSString *)markdown oldMarkdown:(nullable NSString *)old
+{
+  using namespace facebook::react;
+  auto props = std::make_shared<EnrichedMarkdownProps>();
+  props->markdown = std::string(markdown.UTF8String);
+  auto oldProps = std::make_shared<EnrichedMarkdownProps>();
+  if (old != nil) {
+    oldProps->markdown = std::string(old.UTF8String);
+  }
+  [document updateProps:props oldProps:oldProps];
+  if (old == nil) {
+    LayoutMetrics metrics;
+    metrics.frame = {{0, 0}, {kENRMBlockTestWidth, kENRMBlockTestWindowHeight}};
+    [document updateLayoutMetrics:metrics oldLayoutMetrics:EmptyLayoutMetrics];
+  }
+  [document finalizeUpdates:RNComponentViewUpdateMaskProps];
+  NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+  while (![document hasRenderedMarkdown:markdown] && deadline.timeIntervalSinceNow > 0) {
+    [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+  }
+  XCTAssertTrue([document hasRenderedMarkdown:markdown]);
+  CGSize size = [document computeSegmentLayoutForWidth:kENRMBlockTestWidth applyFrames:YES];
+  document.frame = CGRectMake(0, 0, kENRMBlockTestWidth, size.height);
+  _scrollView.contentSize = CGSizeMake(kENRMBlockTestWidth, size.height);
+  [document layoutIfNeeded];
 }
 
 @end
