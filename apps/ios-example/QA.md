@@ -58,6 +58,9 @@ and `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`.
 two captures pixel by pixel. It needs macOS and a booted simulator. Use the
 same simulator model and iOS version for both captures.
 
+Both sides need this harness, so the base commit must include it: compare
+against `main` from after it was added, not against an older commit.
+
 ```sh
 cd apps/ios-example
 

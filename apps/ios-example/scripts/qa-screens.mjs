@@ -301,8 +301,13 @@ function compare(positional, flags) {
   }
   fs.mkdirSync(out, { recursive: true });
   // The output folder is cleared below, so it must not be an input folder.
-  const real = (dir) => fs.realpathSync(path.resolve(dir));
-  if ([baseDir, headDir].some((dir) => real(dir) === real(out))) {
+  // Device and inode identify a folder whatever its spelling, including on
+  // case-insensitive volumes and through symlinks.
+  const identity = (dir) => {
+    const { dev, ino } = fs.statSync(dir);
+    return `${dev}:${ino}`;
+  };
+  if ([baseDir, headDir].some((dir) => identity(dir) === identity(out))) {
     throw new Error(`--out must not be ${baseDir} or ${headDir}`);
   }
   for (const name of pngs(out)) fs.rmSync(path.join(out, name));
