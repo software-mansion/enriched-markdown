@@ -1,0 +1,257 @@
+import UIKit
+
+/// A UIKit view that renders Markdown: the UIKit counterpart of
+/// `EnrichedMarkdownText`, on the same renderer and text view.
+///
+/// The view sizes itself: its `intrinsicContentSize` is the rendered height
+/// at its width, so constraints, stack views, self-sizing table and
+/// collection view cells, and `sizeThatFits(_:)` all work without host code.
+/// Small documents render on the main thread the first time a size is
+/// needed, so the first layout already has the right height. Larger ones
+/// render in the background: until they land the view keeps its last
+/// height, then it invalidates its size (and its enclosing cell's) and calls
+/// `onContentSizeChange`.
+///
+/// Property changes are batched: several setters in one run loop turn cost
+/// one render.
+///
+/// ## Content
+///
+/// `markdown` is the input. Setting it:
+/// - to blank text (empty or whitespace only) clears the view at once;
+/// - to the current `renderedMarkdown` (the document with its task toggles)
+///   does nothing, so a host that stores toggled text and sends it back
+///   neither re-renders nor loses revealed spoilers;
+/// - to anything else starts a new document: toggles and revealed spoilers
+///   are forgotten, and the old text stays on screen until the new render
+///   replaces it. Taps on tasks and spoilers are ignored meanwhile.
+///
+/// The `markdown` getter returns the text that started the current document,
+/// not the value last set: after sending back toggled text, it still returns
+/// the original. `renderedMarkdown` returns what is shown.
+///
+/// For cell reuse, set `markdown = ""` in `prepareForReuse()`, then configure.
+@_spi(UIKit)
+@MainActor
+public final class EnrichedMarkdownView: UIView {
+    // MARK: Content
+
+    /// The text that started the current document. See "Content" above for
+    /// what setting it does.
+    public var markdown: String {
+        get { baseMarkdown }
+        set { setMarkdown(newValue) }
+    }
+
+    public var parsingOptions: MarkdownParsingOptions = .commonMark {
+        didSet { if parsingOptions != oldValue { setNeedsRender() } }
+    }
+
+    /// `markdown` with the task toggles applied since, updated at once on a
+    /// toggle. Sending it back as `markdown` does nothing.
+    public internal(set) var renderedMarkdown: String = ""
+
+    // MARK: Appearance
+
+    /// The app's theme layers, later layers overriding earlier ones, above
+    /// `MarkdownTheme.default` when `usesDefaultTheme` is true.
+    public var themes: [MarkdownTheme] = [] {
+        didSet { setNeedsRender() }
+    }
+
+    /// The top theme layer. Setting it replaces `themes` with just this one
+    /// (or none, for nil).
+    public var theme: MarkdownTheme? {
+        get { themes.last }
+        set { themes = newValue.map { [$0] } ?? [] }
+    }
+
+    /// Whether `MarkdownTheme.default` is the bottom layer. False leaves the
+    /// unthemed baseline below `themes`, as a SwiftUI host does when it
+    /// replaces `markdownThemeLayers`.
+    public var usesDefaultTheme: Bool = true {
+        didSet { if usesDefaultTheme != oldValue { setNeedsRender() } }
+    }
+
+    public var writingDirection: MarkdownWritingDirection = .firstStrong {
+        didSet { if writingDirection != oldValue { setNeedsRender() } }
+    }
+
+    public var codeBlockLayout: MarkdownCodeBlockLayout = .wrapping {
+        didSet { if codeBlockLayout != oldValue { setNeedsRender() } }
+    }
+
+    public var admonitionTitles: MarkdownAdmonitionTitles = .default {
+        didSet { if admonitionTitles != oldValue { setNeedsRender() } }
+    }
+
+    public var spoilerOverlay: any SpoilerOverlayProvider = ParticleSpoilerOverlayProvider() {
+        didSet { textView.spoilerOverlayProvider = spoilerOverlay }
+    }
+
+    /// Whether the last block keeps its bottom margin.
+    public var isBottomMarginEnabled: Bool = false {
+        didSet {
+            guard isBottomMarginEnabled != oldValue else { return }
+            textView.isBottomMarginEnabled = isBottomMarginEnabled
+            contentSizeMayHaveChanged()
+        }
+    }
+
+    public var imageRequestHeaders: [String: String] = [:] {
+        didSet { if imageRequestHeaders != oldValue { setNeedsRender() } }
+    }
+
+    public var accessibilityLabels: MarkdownAccessibilityLabels = .default {
+        didSet { textView.accessibilityLabels = accessibilityLabels }
+    }
+
+    /// The selection highlight and handles. nil inherits the view's
+    /// `tintColor`, so the tint colours the selection too. Link colours come
+    /// from the theme, not from this.
+    public var selectionColor: UIColor? {
+        didSet { textView.tintColor = selectionColor }
+    }
+
+    // MARK: Interaction
+
+    /// Whether text can be selected. Links stay tappable either way.
+    public var isSelectable: Bool = true {
+        didSet { textView.isSelectionEnabled = isSelectable }
+    }
+
+    public var selectionMenu = MarkdownSelectionMenu() {
+        didSet { textViewDelegate.menuBuilder.config = selectionMenu }
+    }
+
+    /// Whether a tap on a task item's checkbox toggles it.
+    public var isTaskListItemToggleEnabled: Bool = true {
+        didSet { if isTaskListItemToggleEnabled != oldValue { updateTapHandlers() } }
+    }
+
+    // MARK: Events
+
+    /// Called on a link tap. nil lets the system open the link. Long-presses
+    /// go to `onLinkLongPress` only.
+    public var onLinkPress: ((URL) -> Void)? {
+        didSet { updateLinkHandlers() }
+    }
+
+    /// Called on a link long-press. nil shows the system link menu.
+    public var onLinkLongPress: ((URL) -> Void)? {
+        didSet { updateLinkHandlers() }
+    }
+
+    /// Called after a task item was toggled, with its new state.
+    public var onTaskListItemToggle: ((TaskListItemToggle) -> Void)?
+
+    /// Called after a code block's copy button put its code on the pasteboard.
+    public var onCodeBlockCopy: ((CodeBlockCopy) -> Void)? {
+        didSet { textView.onCodeBlockCopy = onCodeBlockCopy }
+    }
+
+    /// Called when the view's height changed for a reason the host can't
+    /// see: a background render landing, an image loading. At most once per
+    /// run loop turn, and only for a change of more than half a point. A
+    /// self-sizing table or collection view cell resizes without it; a host
+    /// that turned `selfSizingInvalidation` off calls
+    /// `performBatchUpdates(nil)` or `invalidateLayout()` from here.
+    public var onContentSizeChange: ((CGSize) -> Void)?
+
+    // MARK: Internal state
+
+    let textView = MarkdownTextView()
+    let textViewDelegate = MarkdownTextViewDelegate()
+    let controller = MarkdownRenderController()
+
+    /// What `markdown` returns: the text that started the current document.
+    var baseMarkdown = ""
+
+    /// A property changed since the last render was started.
+    var needsRender = false
+    var isFlushScheduled = false
+    var isSizeCheckScheduled = false
+
+    /// The inputs of the render running now (scheduled in the background, or
+    /// synchronous while it runs), and of the last one shown.
+    var inFlightInputs: MarkdownRenderInputs?
+    var lastAppliedInputs: MarkdownRenderInputs?
+
+    /// A new document is set but its render isn't shown yet.
+    var isAwaitingNewDocument = false {
+        didSet { if isAwaitingNewDocument != oldValue { updateTapHandlers() } }
+    }
+
+    /// Why a synchronous render is running, if one is.
+    var renderTrigger: RenderTrigger?
+
+    /// The height the host last saw for new content: from the size request
+    /// that rendered it, or from `onContentSizeChange`.
+    var knownHeight: CGFloat?
+    /// The width of the last `sizeThatFits(_:)` request, for a view that has
+    /// no width of its own.
+    var lastRequestedWidth: CGFloat?
+    var lastLayoutWidth: CGFloat = 0
+
+    /// Documents up to this many UTF-8 bytes render on the main thread;
+    /// larger ones render in the background.
+    var syncRenderThresholdBytes = EnrichedMarkdownView.defaultSyncRenderThresholdBytes
+
+    /// Where a link goes when there's no `onLinkPress`, for the paths the
+    /// text view delegate doesn't cover: table-cell links and VoiceOver.
+    var urlOpener: (URL) -> Void = { UIApplication.shared.open($0) } {
+        didSet { updateLinkHandlers() }
+    }
+
+    /// Renders started, on the main thread and in the background.
+    var syncRenderCount = 0
+    var asyncRenderCount = 0
+
+    // MARK: Initialisers
+
+    override public init(frame: CGRect) {
+        super.init(frame: frame)
+        setUp()
+    }
+
+    public convenience init(markdown: String, options: MarkdownParsingOptions = .commonMark) {
+        self.init(frame: .zero)
+        parsingOptions = options
+        self.markdown = markdown
+    }
+
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setUp()
+    }
+
+    // MARK: Sizing
+
+    override public func sizeThatFits(_ size: CGSize) -> CGSize {
+        let proposed = size.width > 0 && size.width.isFinite ? size.width : nil
+        if let proposed { lastRequestedWidth = proposed }
+        guard let width = proposed ?? layoutWidth else {
+            renderPendingChange(.measurement)
+            return .zero
+        }
+        return CGSize(width: width, height: measuredHeight(forWidth: width))
+    }
+
+    override public var intrinsicContentSize: CGSize {
+        guard let width = layoutWidth else {
+            return CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        }
+        return CGSize(width: UIView.noIntrinsicMetric, height: measuredHeight(forWidth: width))
+    }
+
+    override public func layoutSubviews() {
+        super.layoutSubviews()
+        renderPendingChange(.layout)
+        textView.frame = bounds
+        if bounds.width != lastLayoutWidth {
+            lastLayoutWidth = bounds.width
+            invalidateIntrinsicContentSize()
+            invalidateEnclosingCell()
+        }
+    }
+}

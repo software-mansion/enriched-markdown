@@ -1,0 +1,463 @@
+import UIKit
+import XCTest
+@_spi(UIKit) @testable import EnrichedMarkdown
+
+@MainActor
+final class EnrichedMarkdownViewSizingTests: XCTestCase {
+    private var window: UIWindow?
+
+    override func tearDown() {
+        window?.isHidden = true
+        window = nil
+        super.tearDown()
+    }
+
+    private func hostedWindow() -> UIWindow {
+        let window = makeWindow()
+        self.window = window
+        return window
+    }
+
+    // MARK: - Measuring
+
+    func testSizeThatFitsMatchesTheTextViewAtThreeWidths() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.medium)
+        window.rootViewController!.view.addSubview(view)
+
+        for width: CGFloat in [200, 320, 390] {
+            let size = view.sizeThatFits(CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+            let expected = referenceHeight(ViewFixtures.medium, width: width, traits: view.traitCollection)
+            XCTAssertEqual(size.width, width)
+            XCTAssertEqual(size.height, expected, accuracy: 0.5, "at \(width)")
+        }
+        XCTAssertEqual(view.renderCount, 1)
+    }
+
+    func testHeightIsRightAfterConfigurationWithoutARunLoopTurn() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView()
+        pin(view, in: window)
+        window.layoutIfNeeded()
+        XCTAssertEqual(view.frame.height, 0)
+
+        view.markdown = ViewFixtures.medium
+        window.layoutIfNeeded()
+
+        let expected = referenceHeight(ViewFixtures.medium, width: 390, traits: view.traitCollection)
+        XCTAssertEqual(view.frame.height, expected, accuracy: 0.5)
+        XCTAssertEqual(view.syncRenderCount, 1)
+        XCTAssertEqual(view.asyncRenderCount, 0)
+    }
+
+    func testEmptyViewMeasuresZero() {
+        let view = EnrichedMarkdownView()
+        XCTAssertEqual(view.sizeThatFits(CGSize(width: 300, height: 1000)).height, 0)
+        view.markdown = ViewFixtures.short
+        XCTAssertGreaterThan(view.sizeThatFits(CGSize(width: 300, height: 1000)).height, 0)
+        view.markdown = ""
+        XCTAssertEqual(view.sizeThatFits(CGSize(width: 300, height: 1000)).height, 0)
+    }
+
+    func testLargeDocumentRendersInTheBackgroundThenReportsItsSize() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView()
+        pin(view, in: window)
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+
+        view.markdown = ViewFixtures.large
+        window.layoutIfNeeded()
+        XCTAssertEqual(view.frame.height, 0, "keeps the last height (none) until the render lands")
+        XCTAssertEqual(view.syncRenderCount, 0)
+        XCTAssertEqual(view.asyncRenderCount, 1)
+
+        XCTAssertTrue(spin(until: { !reported.isEmpty }))
+        window.layoutIfNeeded()
+        let expected = referenceHeight(ViewFixtures.large, width: 390, traits: view.traitCollection)
+        XCTAssertEqual(view.frame.height, expected, accuracy: 0.5)
+        XCTAssertEqual(reported.last?.height ?? 0, expected, accuracy: 0.5)
+        XCTAssertEqual(reported.last?.width, 390)
+        spinRunLoop()
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertEqual(view.syncRenderCount, 0)
+    }
+
+    func testResizesAfterAMarkdownChange() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.short)
+        pin(view, in: window)
+        window.layoutIfNeeded()
+
+        view.markdown = ViewFixtures.medium
+        window.layoutIfNeeded()
+
+        let expected = referenceHeight(ViewFixtures.medium, width: 390, traits: view.traitCollection)
+        XCTAssertEqual(view.frame.height, expected, accuracy: 0.5)
+    }
+
+    func testResizesAfterAThemeChange() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.medium)
+        pin(view, in: window)
+        window.layoutIfNeeded()
+        let before = view.frame.height
+
+        let large = MarkdownTheme { Paragraph().font(size: 30) }
+        view.theme = large
+        window.layoutIfNeeded()
+
+        let expected = referenceHeight(ViewFixtures.medium, width: 390, themes: [large], traits: view.traitCollection)
+        XCTAssertGreaterThan(expected, before)
+        XCTAssertEqual(view.frame.height, expected, accuracy: 0.5)
+    }
+
+    func testImageLoadReportsTheNewSizeOnce() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+        try XCTUnwrap(makeImage(width: 300, height: 100).pngData()).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView()
+        view.themes = [MarkdownTheme { BlockImage().maxHeight(150) }]
+        pin(view, in: window)
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+
+        view.markdown = "Before\n\n![](\(url.absoluteString))\n\nAfter"
+        window.layoutIfNeeded()
+        let placeholderHeight = view.frame.height
+        XCTAssertTrue(reported.isEmpty)
+
+        XCTAssertTrue(spin(until: { !reported.isEmpty }))
+        spinRunLoop()
+        window.layoutIfNeeded()
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertLessThan(view.frame.height, placeholderHeight - 10)
+        XCTAssertEqual(reported.first?.height ?? 0, view.frame.height, accuracy: 0.5)
+    }
+
+    func testBottomMarginChangeResizes() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.medium)
+        pin(view, in: window)
+        window.layoutIfNeeded()
+        let before = view.frame.height
+
+        view.isBottomMarginEnabled = true
+        window.layoutIfNeeded()
+
+        XCTAssertGreaterThan(view.frame.height, before)
+    }
+
+    // MARK: - Hosts
+
+    func testStackViewSizesEachView() {
+        let window = hostedWindow()
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 8
+        let first = EnrichedMarkdownView(markdown: ViewFixtures.short)
+        let second = EnrichedMarkdownView(markdown: ViewFixtures.medium)
+        let empty = EnrichedMarkdownView()
+        [first, empty, second].forEach(stack.addArrangedSubview)
+        pin(stack, in: window, inset: 16)
+
+        window.layoutIfNeeded()
+
+        let traits = first.traitCollection
+        XCTAssertEqual(first.frame.height, referenceHeight(ViewFixtures.short, width: 358, traits: traits), accuracy: 0.5)
+        XCTAssertEqual(second.frame.height, referenceHeight(ViewFixtures.medium, width: 358, traits: traits), accuracy: 0.5)
+        XCTAssertEqual(empty.frame.height, 0)
+    }
+
+    func testManualFramesFromSizeThatFits() {
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.medium)
+        let size = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        view.frame = CGRect(origin: .zero, size: size)
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(size.height, referenceHeight(ViewFixtures.medium, width: 300, traits: view.traitCollection), accuracy: 0.5)
+        XCTAssertEqual(view.textView.frame, view.bounds)
+        spinRunLoop()
+        XCTAssertEqual(view.renderCount, 1)
+    }
+
+    func testManualFrameHostHearsAboutABackgroundRender() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView()
+        view.frame = CGRect(x: 0, y: 0, width: 300, height: 0)
+        window.rootViewController!.view.addSubview(view)
+        var reported: CGSize?
+        view.onContentSizeChange = { size in
+            reported = size
+            view.frame.size = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        }
+
+        view.markdown = ViewFixtures.large
+        XCTAssertTrue(spin(until: { reported != nil }))
+
+        XCTAssertEqual(view.frame.height, referenceHeight(ViewFixtures.large, width: 300, traits: view.traitCollection), accuracy: 0.5)
+    }
+
+    func testSelfSizingTableCells() {
+        let window = hostedWindow()
+        let documents = [ViewFixtures.short, ViewFixtures.medium, "", ViewFixtures.tasks]
+        let host = MarkdownTableHost(documents: documents)
+        host.tableView.frame = window.bounds
+        window.rootViewController!.view.addSubview(host.tableView)
+
+        window.layoutIfNeeded()
+
+        let width = host.tableView.bounds.width - 32
+        for (row, markdown) in documents.enumerated() {
+            let cell = host.tableView.cellForRow(at: IndexPath(row: row, section: 0))
+            let expected = markdown.isEmpty ? 0 : referenceHeight(markdown, width: width, traits: window.traitCollection)
+            XCTAssertEqual(cell?.frame.height ?? 0, expected + 16, accuracy: 1, "row \(row)")
+        }
+        XCTAssertLessThanOrEqual(host.configuredCells, documents.count + 2, "measured at the table's width, not at zero")
+    }
+
+    /// iOS 16+ self-sizing cells resize when the cell itself is invalidated,
+    /// so the view invalidates its cell when a background render lands. A
+    /// window without a connected scene, as in this test process, doesn't
+    /// process that invalidation, so the documented host call stands in.
+    func testTableCellIsInvalidatedWhenABackgroundRenderLands() {
+        let window = hostedWindow()
+        let host = MarkdownTableHost(documents: [ViewFixtures.short, ViewFixtures.short])
+        host.tableView.frame = window.bounds
+        window.rootViewController!.view.addSubview(host.tableView)
+        window.layoutIfNeeded()
+        let cell = host.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? MarkdownTableHost.Cell
+        var reported: CGSize?
+        cell?.markdownView.onContentSizeChange = { size in
+            reported = size
+            host.tableView.performBatchUpdates(nil)
+        }
+
+        host.documents[0] = ViewFixtures.large
+        cell?.markdownView.markdown = ViewFixtures.large
+        window.layoutIfNeeded()
+        let invalidations = cell?.invalidations ?? 0
+        XCTAssertTrue(spin(until: { reported != nil }))
+        window.layoutIfNeeded()
+
+        XCTAssertGreaterThan(cell?.invalidations ?? 0, invalidations)
+        let expected = referenceHeight(ViewFixtures.large, width: host.tableView.bounds.width - 32, traits: window.traitCollection)
+        XCTAssertEqual(reported?.height ?? 0, expected, accuracy: 0.5)
+        XCTAssertEqual(cell?.frame.height ?? 0, expected + 16, accuracy: 1)
+    }
+
+    func testSelfSizingCollectionCells() {
+        let window = hostedWindow()
+        let documents = [ViewFixtures.short, ViewFixtures.medium, ViewFixtures.tasks]
+        let host = MarkdownCollectionHost(documents: documents)
+        host.collectionView.frame = window.bounds
+        window.rootViewController!.view.addSubview(host.collectionView)
+
+        window.layoutIfNeeded()
+
+        let width = host.collectionView.bounds.width - 32
+        for (item, markdown) in documents.enumerated() {
+            let cell = host.collectionView.cellForItem(at: IndexPath(item: item, section: 0))
+            let expected = referenceHeight(markdown, width: width, traits: window.traitCollection)
+            XCTAssertEqual(cell?.frame.height ?? 0, expected + 16, accuracy: 1, "item \(item)")
+        }
+    }
+
+    // MARK: - Layout passes
+
+    func testMeasurementTriggeredRenderLaysOutOnceWithoutASizeCallback() {
+        let window = hostedWindow()
+        let container = LayoutCountingView()
+        container.frame = window.bounds
+        window.rootViewController!.view.addSubview(container)
+        let view = EnrichedMarkdownView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: container.topAnchor),
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+        ])
+        window.layoutIfNeeded()
+        var callbacks = 0
+        view.onContentSizeChange = { _ in callbacks += 1 }
+        container.layoutCount = 0
+
+        view.markdown = ViewFixtures.medium
+        window.layoutIfNeeded()
+        spinRunLoop(0.3)
+        window.layoutIfNeeded()
+
+        XCTAssertEqual(container.layoutCount, 1)
+        XCTAssertEqual(callbacks, 0)
+        XCTAssertEqual(view.syncRenderCount, 1)
+        XCTAssertGreaterThan(view.frame.height, 0)
+    }
+
+    // MARK: - Lifecycle
+
+    func testStoryboardInit() throws {
+        let archiver = NSKeyedArchiver(requiringSecureCoding: false)
+        UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 50)).encode(with: archiver)
+        archiver.finishEncoding()
+        let unarchiver = try NSKeyedUnarchiver(forReadingFrom: archiver.encodedData)
+        unarchiver.requiresSecureCoding = false
+
+        let view = try XCTUnwrap(EnrichedMarkdownView(coder: unarchiver))
+        view.markdown = ViewFixtures.short
+
+        XCTAssertTrue(view.textView.superview === view)
+        XCTAssertEqual(
+            view.sizeThatFits(CGSize(width: 300, height: 1000)).height,
+            referenceHeight(ViewFixtures.short, width: 300, traits: view.traitCollection),
+            accuracy: 0.5
+        )
+    }
+
+    func testNoRetainCycle() {
+        weak var weakView: EnrichedMarkdownView?
+        autoreleasepool {
+            let window = makeWindow()
+            let view = EnrichedMarkdownView(markdown: ViewFixtures.tasks)
+            view.onLinkPress = { _ in }
+            view.onContentSizeChange = { _ in }
+            pin(view, in: window)
+            window.layoutIfNeeded()
+            view.markdown = ViewFixtures.large
+            window.layoutIfNeeded()
+            view.removeFromSuperview()
+            window.isHidden = true
+            weakView = view
+        }
+        spinRunLoop(0.5)
+        XCTAssertNil(weakView)
+    }
+}
+
+/// Counts its own layout passes.
+private final class LayoutCountingView: UIView {
+    var layoutCount = 0
+
+    override func layoutSubviews() {
+        layoutCount += 1
+        super.layoutSubviews()
+    }
+}
+
+/// A self-sizing table whose cells each hold one markdown view, reused
+/// through `""` as the docs recommend.
+@MainActor
+final class MarkdownTableHost: NSObject, UITableViewDataSource {
+    final class Cell: UITableViewCell {
+        let markdownView = EnrichedMarkdownView()
+        private(set) var invalidations = 0
+
+        override func invalidateIntrinsicContentSize() {
+            invalidations += 1
+            super.invalidateIntrinsicContentSize()
+        }
+
+        override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+            super.init(style: style, reuseIdentifier: reuseIdentifier)
+            markdownView.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(markdownView)
+            NSLayoutConstraint.activate([
+                markdownView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+                markdownView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+                markdownView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+                markdownView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16)
+            ])
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func prepareForReuse() {
+            super.prepareForReuse()
+            markdownView.markdown = ""
+        }
+    }
+
+    let tableView = UITableView(frame: .zero, style: .plain)
+    var documents: [String]
+    private(set) var configuredCells = 0
+
+    init(documents: [String]) {
+        self.documents = documents
+        super.init()
+        tableView.register(Cell.self, forCellReuseIdentifier: "cell")
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 44
+        tableView.dataSource = self
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        documents.count
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        guard let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath) as? Cell else {
+            return UITableViewCell()
+        }
+        configuredCells += 1
+        cell.markdownView.markdown = documents[indexPath.row]
+        return cell
+    }
+}
+
+/// A compositional-layout collection view with estimated heights.
+@MainActor
+final class MarkdownCollectionHost: NSObject, UICollectionViewDataSource {
+    final class Cell: UICollectionViewCell {
+        let markdownView = EnrichedMarkdownView()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            markdownView.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(markdownView)
+            NSLayoutConstraint.activate([
+                markdownView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+                markdownView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+                markdownView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+                markdownView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16)
+            ])
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func prepareForReuse() {
+            super.prepareForReuse()
+            markdownView.markdown = ""
+        }
+    }
+
+    let collectionView: UICollectionView
+    let documents: [String]
+
+    init(documents: [String]) {
+        self.documents = documents
+        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44))
+        let item = NSCollectionLayoutItem(layoutSize: size)
+        let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [item])
+        let layout = UICollectionViewCompositionalLayout(section: NSCollectionLayoutSection(group: group))
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init()
+        collectionView.register(Cell.self, forCellWithReuseIdentifier: "cell")
+        collectionView.dataSource = self
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        documents.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "cell", for: indexPath) as? Cell else {
+            return UICollectionViewCell()
+        }
+        cell.markdownView.markdown = documents[indexPath.item]
+        return cell
+    }
+}
