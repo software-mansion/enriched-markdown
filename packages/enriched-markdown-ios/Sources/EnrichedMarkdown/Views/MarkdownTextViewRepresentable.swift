@@ -63,68 +63,62 @@ struct MarkdownTextViewRepresentable: UIViewRepresentable {
         return CGSize(width: width, height: size.height)
     }
 
+    /// Forwards the text view's delegate calls to a `MarkdownTextViewDelegate`,
+    /// and the representable's link handlers, source and menu config to its
+    /// router and menu builder.
     final class Coordinator: NSObject, UITextViewDelegate {
+        private let textViewDelegate: MarkdownTextViewDelegate
+        let linkRouter: MarkdownLinkRouter
+
+        override init() {
+            textViewDelegate = MarkdownTextViewDelegate()
+            linkRouter = textViewDelegate.linkRouter
+            super.init()
+        }
+
         /// nil only in tests; the view always installs the environment's action.
-        var openURL: ((URL) -> Void)?
-        var onLinkPress: ((URL) -> Void)?
-        var onLinkLongPress: ((URL) -> Void)?
-        var source: RenderedSource?
-        var selectionMenuConfig = MarkdownSelectionMenu()
+        var openURL: ((URL) -> Void)? {
+            get { linkRouter.openURL }
+            set { linkRouter.openURL = newValue }
+        }
 
-        /// Routes a link tap to the legacy press handler, else to `openURL`;
-        /// returns true when either consumed it.
+        var onLinkPress: ((URL) -> Void)? {
+            get { linkRouter.onLinkPress }
+            set { linkRouter.onLinkPress = newValue }
+        }
+
+        var onLinkLongPress: ((URL) -> Void)? {
+            get { linkRouter.onLinkLongPress }
+            set { linkRouter.onLinkLongPress = newValue }
+        }
+
+        var source: RenderedSource? {
+            get { textViewDelegate.menuBuilder.source }
+            set { textViewDelegate.menuBuilder.source = newValue }
+        }
+
+        var selectionMenuConfig: MarkdownSelectionMenu {
+            get { textViewDelegate.menuBuilder.config }
+            set { textViewDelegate.menuBuilder.config = newValue }
+        }
+
+        /// See `MarkdownLinkRouter.handleLinkPress`.
         func handleLinkPress(_ url: URL) -> Bool {
-            if let onLinkPress {
-                onLinkPress(url)
-                return true
-            }
-            guard let openURL else { return false }
-            openURL(url)
-            return true
+            linkRouter.handleLinkPress(url)
         }
 
-        /// Routes a link long-press; returns true when a handler consumed it.
-        /// Without a long-press handler, a legacy press handler consumes
-        /// every link interaction (pre-existing behavior: suppresses the
-        /// system menu/preview and fires the press). `openURL` alone leaves
-        /// the long-press to the system menu.
+        /// See `MarkdownLinkRouter.handleLinkLongPress`.
         func handleLinkLongPress(_ url: URL) -> Bool {
-            if let onLinkLongPress {
-                onLinkLongPress(url)
-                return true
-            }
-            guard let onLinkPress else { return false }
-            onLinkPress(url)
-            return true
+            linkRouter.handleLinkLongPress(url)
         }
 
-        /// See `MarkdownTextView.isTouchOnSelectionHandle`: a selection knob
-        /// parked over a link would otherwise fire it on drag start.
-        private func isGrabbingSelectionHandle(_ textView: UITextView) -> Bool {
-            (textView as? SelectionHandleTouchReporting)?.isTouchOnSelectionHandle ?? false
-        }
-
-        // iOS 16 (and 17+ fallback when the UITextItem methods are
-        // unavailable): tap arrives as .invokeDefaultAction, long-press as
-        // .presentActions or .preview.
         func textView(
             _ textView: UITextView,
             shouldInteractWith URL: URL,
             in characterRange: NSRange,
             interaction: UITextItemInteraction
         ) -> Bool {
-            // `false` suppresses the system preview, as `nil` does for the two
-            // UITextItem callbacks below.
-            guard !isGrabbingSelectionHandle(textView) else { return false }
-
-            switch interaction {
-            case .invokeDefaultAction:
-                return !handleLinkPress(URL)
-            case .presentActions, .preview:
-                return !handleLinkLongPress(URL)
-            @unknown default:
-                return true
-            }
+            textViewDelegate.textView(textView, shouldInteractWith: URL, in: characterRange, interaction: interaction)
         }
 
         @available(iOS 17.0, *)
@@ -133,11 +127,7 @@ struct MarkdownTextViewRepresentable: UIViewRepresentable {
             primaryActionFor textItem: UITextItem,
             defaultAction: UIAction
         ) -> UIAction? {
-            guard !isGrabbingSelectionHandle(textView) else { return nil }
-            guard case .link(let url) = textItem.content, let handler = onLinkPress ?? openURL else {
-                return defaultAction
-            }
-            return UIAction { _ in handler(url) }
+            textViewDelegate.textView(textView, primaryActionFor: textItem, defaultAction: defaultAction)
         }
 
         @available(iOS 17.0, *)
@@ -146,11 +136,7 @@ struct MarkdownTextViewRepresentable: UIViewRepresentable {
             menuConfigurationFor textItem: UITextItem,
             defaultMenu: UIMenu
         ) -> UITextItem.MenuConfiguration? {
-            guard !isGrabbingSelectionHandle(textView) else { return nil }
-            guard case .link(let url) = textItem.content else {
-                return UITextItem.MenuConfiguration(menu: defaultMenu)
-            }
-            return handleLinkLongPress(url) ? nil : UITextItem.MenuConfiguration(menu: defaultMenu)
+            textViewDelegate.textView(textView, menuConfigurationFor: textItem, defaultMenu: defaultMenu)
         }
 
         func textView(
@@ -158,90 +144,27 @@ struct MarkdownTextViewRepresentable: UIViewRepresentable {
             editMenuForTextIn range: NSRange,
             suggestedActions: [UIMenuElement]
         ) -> UIMenu? {
-            let specs = SelectionMenuItems.build(
-                config: selectionMenuConfig,
-                selectedRange: range,
-                attributedText: textView.attributedText ?? NSAttributedString(),
-                source: source
-            )
-            var actions = specs.map(Self.makeAction(for:))
-
-            // Recent iOS versions stop suggesting Select All for non-editable text
-            // views, leaving no way to grow a long-press selection to the whole
-            // document; provide it ourselves when the system didn't.
-            // The system shows its own item only when the command is suggested AND
-            // canPerformAction allows it; recent iOS returns false there for
-            // non-editable text views, hiding Select All even though the command
-            // is present in suggestedActions.
-            let textLength = textView.attributedText?.length ?? 0
-            let systemShowsSelectAll = Self.containsSelectAll(suggestedActions)
-                && textView.canPerformAction(#selector(UIResponder.selectAll(_:)), withSender: nil)
-            if range.length < textLength, !systemShowsSelectAll {
-                actions.append(Self.makeSelectAllAction(for: textView))
-            }
-
-            guard !actions.isEmpty else { return UIMenu(children: suggestedActions) }
-            return UIMenu(children: Self.splice(actions, into: suggestedActions))
+            textViewDelegate.textView(textView, editMenuForTextIn: range, suggestedActions: suggestedActions)
         }
 
         static func makeAction(for spec: MenuItemSpec) -> UIAction {
-            UIAction(
-                title: spec.title,
-                image: UIImage(systemName: spec.systemImageName),
-                identifier: UIAction.Identifier(spec.identifier)
-            ) { _ in
-                UIPasteboard.general.string = spec.pasteboardString
-            }
+            SelectionMenuBuilder.makeAction(for: spec)
         }
 
         static func makeSelectAllAction(for textView: UITextView) -> UIAction {
-            UIAction(
-                title: "Select All",
-                image: UIImage(systemName: "text.badge.checkmark"),
-                identifier: UIAction.Identifier("com.swmansion.enriched.markdown.selectAll")
-            ) { [weak textView] _ in
-                guard let textView else { return }
-                Self.selectEntireDocument(in: textView)
-            }
+            SelectionMenuBuilder.makeSelectAllAction(for: textView)
         }
 
         static func selectEntireDocument(in textView: UITextView) {
-            textView.selectedRange = NSRange(location: 0, length: textView.attributedText?.length ?? 0)
+            SelectionMenuBuilder.selectEntireDocument(in: textView)
         }
 
         static func containsSelectAll(_ elements: [UIMenuElement]) -> Bool {
-            elements.contains { element in
-                if let command = element as? UICommand, command.action == #selector(UIResponder.selectAll(_:)) {
-                    return true
-                }
-                if let menu = element as? UIMenu {
-                    return containsSelectAll(menu.children)
-                }
-                return false
-            }
+            SelectionMenuBuilder.containsSelectAll(elements)
         }
 
-        /// Inserts `actions` right after the system standard-edit submenu,
-        /// keeping every system item (dropping them would remove Select All,
-        /// which is the only way to grow a selection from the long-press menu
-        /// of a non-editable text view). Falls back to prepending when the
-        /// submenu is absent.
         static func splice(_ actions: [UIMenuElement], into suggestedActions: [UIMenuElement]) -> [UIMenuElement] {
-            var result: [UIMenuElement] = []
-            var foundStandardEdit = false
-
-            for element in suggestedActions {
-                result.append(element)
-                if !foundStandardEdit, let menu = element as? UIMenu, menu.identifier == .standardEdit {
-                    result.append(contentsOf: actions)
-                    foundStandardEdit = true
-                }
-            }
-
-            if !foundStandardEdit {
-                result.insert(contentsOf: actions, at: 0)
-            }
-            return result
+            SelectionMenuBuilder.splice(actions, into: suggestedActions)
         }
     }
 }
