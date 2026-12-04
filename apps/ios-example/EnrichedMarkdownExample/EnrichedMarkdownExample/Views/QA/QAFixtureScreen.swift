@@ -1,20 +1,9 @@
-import EnrichedMarkdown
-import EnrichedMarkdownLaTeX
-import EnrichedMarkdownSyntaxHighlighting
 import SwiftUI
 
-private let allParsingOptions = MarkdownParsingOptions(
-    superscript: true,
-    subscript: true,
-    highlight: true,
-    admonitions: true
-)
-
-private let noOverrides = MarkdownTheme {}
-
-/// Renders one `QAFixture` with fixed settings: every parsing option on,
-/// LaTeX and syntax highlighting on, and `.solid` spoilers instead of the
-/// animated particles, so screenshots are stable between runs.
+/// Renders one `QAFixture` through `QAMarkdown`, with the settings from
+/// `QAOptions`: every parsing option on, LaTeX and syntax highlighting on
+/// unless `-QAPlugins off`, and `.solid` spoilers instead of the animated
+/// particles, so screenshots are stable between runs.
 ///
 /// Launched on its own (`isStandalone`), the screen ignores the safe area and
 /// uses a fixed top inset instead: the safe area changes while the status bar
@@ -22,22 +11,32 @@ private let noOverrides = MarkdownTheme {}
 struct QAFixtureScreen: View {
     let fixture: QAFixture
     var isStandalone: Bool = false
+    var options: QAOptions = .launchArguments
 
     var body: some View {
         ScrollView {
-            EnrichedMarkdownText(fixture.markdown(), options: allParsingOptions)
-                .markdownTheme(fixture == .themed ? CustomMarkdownTheme : noOverrides)
-                .markdownLaTeX()
-                .markdownSyntaxHighlighting()
-                .markdownSpoilerOverlay(.solid)
+            content
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .padding(.top, isStandalone ? 48 : 0)
         }
         .scrollDisabled(isStandalone)
-        .background(Color.white)
+        .background(Color(UIColor.systemBackground))
         .ignoresSafeArea(edges: isStandalone ? .all : [])
+        .preferredColorScheme(options.colorScheme)
         .accessibilityIdentifier("qa-fixture-\(fixture.rawValue)")
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch fixture {
+        case .sizing:
+            QASizingFixture()
+        case .themed:
+            QAMarkdown(markdown: fixture.markdown(), theme: CustomMarkdownTheme, options: options)
+        default:
+            QAMarkdown(markdown: fixture.markdown(), options: options)
+        }
     }
 }
 

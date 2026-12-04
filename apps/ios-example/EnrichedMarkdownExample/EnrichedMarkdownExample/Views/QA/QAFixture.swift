@@ -2,6 +2,9 @@ import Foundation
 
 /// Fixed documents for screenshot comparisons between `main` and a branch.
 ///
+/// Temporary: these screens back the QA for the UIKit `EnrichedMarkdownView`
+/// stack and are removed once it lands. See `apps/ios-example/QA.md`.
+///
 /// Each document fits one iPhone screen, uses only bundled images and never
 /// changes between runs, so two screenshots of the same fixture differ only
 /// when rendering does. Open one directly with the `-QAFixture <rawValue>`
@@ -19,6 +22,8 @@ enum QAFixture: String, CaseIterable, Identifiable {
     case images
     case spoilers
     case themed
+    case rtl
+    case sizing
 
     var id: String { rawValue }
 
@@ -33,7 +38,14 @@ enum QAFixture: String, CaseIterable, Identifiable {
         case .images: return "Local images"
         case .spoilers: return "Solid spoilers"
         case .themed: return "Custom theme"
+        case .rtl: return "Right-to-left text"
+        case .sizing: return "Sizing hosts"
         }
+    }
+
+    /// Fixtures that draw their own screen instead of one static document.
+    var isDynamic: Bool {
+        self == .sizing
     }
 
     /// The launch argument value, e.g. `-QAFixture prose`.
@@ -60,6 +72,8 @@ enum QAFixture: String, CaseIterable, Identifiable {
         case .images: return Self.imagesSource
         case .spoilers: return Self.spoilersSource
         case .themed: return Self.proseSource
+        case .rtl: return Self.rtlSource
+        case .sizing: return QASizingFixture.sample
         }
     }
 
@@ -225,5 +239,31 @@ enum QAFixture: String, CaseIterable, Identifiable {
     | Cell | Value |
     |---|---|
     | Secret | ||hidden|| |
+    """#
+
+    private static let rtlSource = #"""
+    # כותרת ראשית
+
+    פסקה עם **מודגש**, *נטוי* ו־`קוד`, וגם [קישור](https://swmansion.com) באמצע המשפט.
+
+    - פריט ראשון
+    - פריט שני
+      - פריט מקונן
+
+    1. אחד
+    2. שתיים
+
+    - [x] משימה שבוצעה
+    - [ ] משימה פתוחה
+
+    > ציטוט בעברית שנמשך מספיק כדי לעבור לשורה השנייה של הפסקה.
+
+    مرحبا بالعالم، هذه فقرة باللغة العربية مع **نص غامق**.
+
+    An English paragraph with עברית in the middle of it.
+
+    ```python
+    print("code stays left-to-right")
+    ```
     """#
 }
