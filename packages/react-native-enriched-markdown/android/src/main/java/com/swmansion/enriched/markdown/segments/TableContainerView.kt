@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.Layout
 import android.text.Spannable
 import android.text.Spanned
@@ -239,7 +240,6 @@ class TableContainerView(
   private var rowHeights = emptyList<Float>()
   private var totalTableWidth = 0f
   private var totalTableHeight = 0f
-  private var tableMarkdown = ""
 
   init {
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -293,7 +293,6 @@ class TableContainerView(
     cellPool = nextPool
 
     columnCount = rows.maxOfOrNull { it.size } ?: 0
-    tableMarkdown = buildMarkdownFromRows()
 
     val (widths, heights) = measureRows()
     columnWidths = widths
@@ -440,11 +439,22 @@ class TableContainerView(
 
   private fun renderGrid() {
     stopWidthsAnimation()
-    // A cell keeps its views by position as the grid is rebuilt (see the reuse below).
+    // A cell keeps its views by position, whether the grid is updated in place or rebuilt (see the reuse below).
     val previousCells = placedCells.associateBy { cellPosition(it.row, it.column) }
+    val previousOverlays = rowOverlays.toList()
+    // Every row placed has a view for each column, blank cells included.
+    val sameColumns = placedCells.size == previousOverlays.size * columnCount
+    // Defensive: a render that threw part way leaves the grid's children out of step with the lists.
+    val gridMatches = gridContainer.childCount == previousOverlays.size + placedCells.size
+    // No row fewer, in the same columns: as a stream adds rows, and as a remeasure or new labels keep them.
+    // The views in place stay attached and are moved or resized where needed; a new row's views are added
+    // in the order a rebuild would give. Detaching and attaching every cell again on each chunk cost in
+    // proportion to the whole table, and cut short what the reader was doing in it: a press, a spoiler
+    // being revealed, TalkBack's focus on a row. Otherwise the grid is rebuilt.
+    val inPlace = previousOverlays.size <= rows.size && sameColumns && gridMatches
     placedCells.clear()
     rowOverlays.clear()
-    gridContainer.removeAllViews()
+    if (!inPlace) gridContainer.removeAllViews()
     gridContainer.configure(totalTableWidth, totalTableHeight, tableStyle)
 
     var yOffset = 0f
@@ -500,20 +510,33 @@ class TableContainerView(
             }
           }
 
-        gridContainer.addView(
-          cellBg,
-          LayoutParams(ceil(columnWidth + tableStyle.borderWidth).toInt(), ceil(rowHeight + tableStyle.borderWidth).toInt()).apply {
-            leftMargin = ceil(cellX).toInt()
-            topMargin = ceil(yOffset).toInt()
-          },
-        )
+        val cellWidth = ceil(columnWidth + tableStyle.borderWidth).toInt()
+        val cellHeight = ceil(rowHeight + tableStyle.borderWidth).toInt()
+        if (inPlace && reused != null) {
+          placeChild(cellBg, ceil(cellX).toInt(), ceil(yOffset).toInt(), cellWidth, cellHeight)
+        } else {
+          gridContainer.addView(
+            cellBg,
+            LayoutParams(cellWidth, cellHeight).apply {
+              leftMargin = ceil(cellX).toInt()
+              topMargin = ceil(yOffset).toInt()
+            },
+          )
+        }
 
         placedCells.add(PlacedCell(cellBg, rowIndex, col, data, rowBg))
         if (reused == null && col < row.size) addTextToCell(cellBg, row[col], columnWidth, rowHeight)
         if (!isRtl) xOffset += columnWidth
       }
 
-      addRowAccessibilityOverlay(row, rowIndex, isHeaderRow, yOffset, rowHeight)
+      placeRowAccessibilityOverlay(
+        row,
+        rowIndex,
+        isHeaderRow,
+        yOffset,
+        rowHeight,
+        if (inPlace) previousOverlays.getOrNull(rowIndex) else null,
+      )
 
       if (!isHeaderRow) bodyRowIndex++
       yOffset += rowHeight
@@ -586,18 +609,30 @@ class TableContainerView(
   ): TableCellData =
     renderCellData(cell, isHeader).also { SpoilerOverlayDrawer.carryOverReveals(previous.attributedText, it.attributedText) }
 
-  private fun addRowAccessibilityOverlay(
+  private fun placeRowAccessibilityOverlay(
     row: List<TableCellData>,
     rowIndex: Int,
     isHeaderRow: Boolean,
     yOffset: Float,
     rowHeight: Float,
+    // The row's overlay, still in the grid, to update rather than replace.
+    kept: View?,
   ) {
     val joinedContent = row.joinToString(", ") { it.plainText }
     val description =
       accessibilityLabels.tableRow
         .replace("{n}", (rowIndex + 1).toString())
         .replace("{content}", joinedContent)
+
+    val overlayWidth = ceil(totalTableWidth).toInt()
+    val overlayHeight = ceil(rowHeight + tableStyle.borderWidth).toInt()
+    if (kept != null) {
+      if (kept.contentDescription != description) kept.contentDescription = description
+      if (ViewCompat.isAccessibilityHeading(kept) != isHeaderRow) ViewCompat.setAccessibilityHeading(kept, isHeaderRow)
+      placeChild(kept, 0, ceil(yOffset).toInt(), overlayWidth, overlayHeight)
+      rowOverlays.add(kept)
+      return
+    }
 
     val overlay =
       View(context).apply {
@@ -613,14 +648,29 @@ class TableContainerView(
     gridContainer.addView(
       overlay,
       0,
-      LayoutParams(
-        ceil(totalTableWidth).toInt(),
-        ceil(rowHeight + tableStyle.borderWidth).toInt(),
-      ).apply {
+      LayoutParams(overlayWidth, overlayHeight).apply {
         leftMargin = 0
         topMargin = ceil(yOffset).toInt()
       },
     )
+  }
+
+  // Moves or resizes a view already in the grid; unchanged, it is left alone, as setting its layout
+  // params asks for a layout pass.
+  private fun placeChild(
+    view: View,
+    left: Int,
+    top: Int,
+    width: Int,
+    height: Int,
+  ) {
+    val params = view.layoutParams as? LayoutParams ?: return
+    if (params.leftMargin == left && params.topMargin == top && params.width == width && params.height == height) return
+    params.leftMargin = left
+    params.topMargin = top
+    params.width = width
+    params.height = height
+    view.layoutParams = params
   }
 
   private fun addTextToCell(
@@ -688,10 +738,23 @@ class TableContainerView(
       }
 
       else -> {
+        cancelLinkTouch(text)
         reuseCellText(container, width, height)
         showCellData(text, data)
       }
     }
+  }
+
+  // A cell whose content changes under a finger on a link or spoiler stops that press, as taking the cell
+  // off the grid did: a long-press still pending would otherwise fire for a link no longer shown. A cell
+  // that did not change keeps its press.
+  private fun cancelLinkTouch(text: CellTextView) {
+    val movement = text.movementMethod as? LinkLongPressMovementMethod ?: return
+    if (!movement.isLinkTouchActive) return
+    val now = SystemClock.uptimeMillis()
+    val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+    text.dispatchTouchEvent(cancel)
+    cancel.recycle()
   }
 
   // A reused cell keeps its text view: a column that widened or a row that grew only resizes it.
@@ -816,6 +879,8 @@ class TableContainerView(
         }
       }
       item(ContextMenuPopup.Icon.DOCUMENT, dynamicProps.copyAsMarkdownLabel) {
+        // Built here, not on every apply: a streamed table is applied on every chunk.
+        val tableMarkdown = buildMarkdownFromRows()
         if (tableMarkdown.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText("Table", tableMarkdown))
       }
     }
