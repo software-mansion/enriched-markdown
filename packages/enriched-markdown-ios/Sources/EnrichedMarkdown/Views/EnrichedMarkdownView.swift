@@ -235,6 +235,12 @@ public final class EnrichedMarkdownView: UIView {
     /// Renders started, on the main thread and in the background.
     var syncRenderCount = 0
     var asyncRenderCount = 0
+    /// Trait changes delivered to the view, rendering or not.
+    var traitChangeCount = 0
+
+    /// Off-window after this, the view waits for the next window instead
+    /// of following the tint and traits it may have lost.
+    var hasBeenInWindow = false
 
     // MARK: Initialisers
 

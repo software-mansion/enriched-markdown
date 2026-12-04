@@ -145,10 +145,16 @@ extension EnrichedMarkdownView {
     func renderPendingChange(_ trigger: RenderTrigger) {
         if !needsRender, trigger == .measurement, supersedesInFlightRenderForFirstMeasure() { return }
         guard needsRender else { return }
-        needsRender = false
-        guard !baseMarkdown.isEmpty else { return }
+        guard !baseMarkdown.isEmpty else {
+            needsRender = false
+            return
+        }
 
+        // Resolving brings the traits up to date, which can call the trait
+        // handlers: with the change still pending they leave it to this
+        // render instead of asking for another.
         let inputs = resolvedInputs()
+        needsRender = false
         if inputs == (inFlightInputs ?? lastAppliedInputs) { return }
         if inFlightInputs != nil, inputs == lastAppliedInputs {
             // Changed back to what is shown: the running render is stale.

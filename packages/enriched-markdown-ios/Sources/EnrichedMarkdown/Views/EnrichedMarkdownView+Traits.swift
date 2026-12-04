@@ -21,7 +21,7 @@ extension EnrichedMarkdownView {
     func registerForResolutionChanges() {
         guard #available(iOS 17.0, *) else { return }
         registerForTraitChanges(Self.resolutionTraits) { (view: Self, _: UITraitCollection) in
-            view.resolutionMayHaveChanged()
+            view.traitsDidChange()
         }
     }
 
@@ -30,16 +30,17 @@ extension EnrichedMarkdownView {
     override public func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         if #unavailable(iOS 17.0) {
-            resolutionMayHaveChanged()
+            traitsDidChange()
         }
     }
 
-    /// An alert or a sheet dims the tint; re-rendering the document for that
-    /// would cost a render on the way in and another on the way out, for
-    /// links and checkboxes greyed out under a dimming view.
+    private func traitsDidChange() {
+        traitChangeCount += 1
+        resolutionMayHaveChanged()
+    }
+
     override public func tintColorDidChange() {
         super.tintColorDidChange()
-        guard tintAdjustmentMode != .dimmed else { return }
         resolutionMayHaveChanged()
     }
 
@@ -48,6 +49,7 @@ extension EnrichedMarkdownView {
     override public func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil else { return }
+        hasBeenInWindow = true
         resolutionMayHaveChanged()
     }
 
@@ -65,7 +67,20 @@ extension EnrichedMarkdownView {
     /// Schedules a render when the inputs resolved now differ from the ones
     /// shown, or from the running render's. With a render already pending,
     /// or nothing rendered yet, that render resolves the new values itself.
+    ///
+    /// Two states wait instead of comparing:
+    /// - Off-window after having been in one: the tint and traits it
+    ///   inherited may be gone. `didMoveToWindow` compares on the way back,
+    ///   so a detach and re-attach renders nothing. A view that was never in
+    ///   a window follows its own tint and traits, for hosts that measure it
+    ///   before attaching.
+    /// - A dimmed tint (an alert or a sheet is up): any comparison would see
+    ///   the grey tint, and rendering it costs a render on the way in and
+    ///   another on the way out. `tintColorDidChange` compares again when
+    ///   the tint comes back. A setter still renders while dimmed.
     func resolutionMayHaveChanged() {
+        if window == nil, hasBeenInWindow { return }
+        guard tintAdjustmentMode != .dimmed else { return }
         guard !needsRender, !baseMarkdown.isEmpty else { return }
         guard let current = inFlightInputs ?? lastAppliedInputs else { return }
         if resolvedInputs() != current {

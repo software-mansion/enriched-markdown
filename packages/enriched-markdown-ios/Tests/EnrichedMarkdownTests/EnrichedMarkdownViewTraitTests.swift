@@ -124,11 +124,13 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         let view = shownView()
         let renders = view.renderCount
         let config = view.textView.styleConfig
+        let traitChanges = view.traitChangeCount
 
         window!.traitOverrides.userInterfaceLevel = .elevated
         settle(view)
 
         XCTAssertEqual(view.traitCollection.userInterfaceLevel, .elevated)
+        XCTAssertEqual(view.traitChangeCount, traitChanges + 1, "the trait handler ran")
         XCTAssertEqual(expectedConfig(view), config, "precondition: the level changes no colour")
         XCTAssertEqual(view.renderCount, renders)
     }
@@ -141,13 +143,80 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         view.markdown = ViewFixtures.large
         window.layoutIfNeeded()
         XCTAssertNotNil(view.inFlightInputs)
+        XCTAssertEqual(view.asyncRenderCount, 1)
+        var shownStyles: [UIUserInterfaceStyle] = []
+        let show = view.controller.onUpdate
+        view.controller.onUpdate = { update in
+            show?(update)
+            if case .rendered = update {
+                let color = view.controller.attributedText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+                let dark = UIColor.label.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+                shownStyles.append(color == dark ? .dark : .light)
+            }
+        }
 
         window.overrideUserInterfaceStyle = .dark
         settle(view)
         view.awaitRenders(in: self)
+        spinRunLoop(0.3)
 
+        XCTAssertEqual(view.asyncRenderCount, 2)
+        XCTAssertEqual(view.syncRenderCount, 0)
+        XCTAssertEqual(shownStyles, [.dark], "the stale light render never lands")
         XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
         XCTAssertEqual(color(of: "Paragraph 1", in: view), expectedConfig(view).paragraph.foregroundColor)
+    }
+
+    func testLegibilityWeightChangeRendersAgain() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
+        let view = shownView()
+        let renders = view.renderCount
+        let regularFont = view.textView.styleConfig.paragraph.font
+
+        window!.traitOverrides.legibilityWeight = .bold
+        settle(view)
+
+        XCTAssertEqual(view.renderCount, renders + 1)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
+        XCTAssertNotEqual(view.textView.styleConfig.paragraph.font, regularFont, "Bold Text changes the body font")
+        assertHeightMatchesTraits(view)
+    }
+
+    /// The pre-iOS 17 way to override traits, which is what an iOS 16 host
+    /// uses: text size and layout direction through a parent controller.
+    @available(iOS, deprecated: 17.0)
+    func testParentOverrideTraitCollectionRendersAgain() {
+        let window = makeWindow()
+        self.window = window
+        let parent = window.rootViewController!
+        let child = UIViewController()
+        parent.addChild(child)
+        child.view.frame = parent.view.bounds
+        parent.view.addSubview(child.view)
+        child.didMove(toParent: parent)
+        let view = EnrichedMarkdownView(markdown: "123\n\nSome text that is long enough to wrap at the larger text size.")
+        view.frame = CGRect(x: 0, y: 0, width: 390, height: 0)
+        child.view.addSubview(view)
+        view.frame.size = view.sizeThatFits(CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude))
+        let renders = view.renderCount
+        let before = view.frame.height
+        var reported: CGSize?
+        view.onContentSizeChange = { reported = $0 }
+
+        parent.setOverrideTraitCollection(
+            UITraitCollection(traitsFrom: [
+                UITraitCollection(preferredContentSizeCategory: .accessibilityExtraLarge),
+                UITraitCollection(layoutDirection: .rightToLeft)
+            ]),
+            forChild: child
+        )
+        window.layoutIfNeeded()
+        XCTAssertTrue(spin(until: { reported != nil }))
+
+        XCTAssertEqual(view.renderCount, renders + 1)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
+        XCTAssertEqual(writingDirection(of: "123", in: view), .rightToLeft)
+        XCTAssertGreaterThan(reported?.height ?? 0, before)
     }
 
     // MARK: - Moving to a window
@@ -177,16 +246,78 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         XCTAssertEqual(reported.last?.height ?? 0, expected, accuracy: 0.5)
     }
 
-    func testReattachingToTheSameWindowDoesNotRender() {
+    /// Leaving a window takes its tint and traits away; the view must not
+    /// render for that, nor again on coming back.
+    func testDetachingAndReattachingDoesNotRender() {
         let view = shownView()
+        window!.tintColor = .systemRed
+        window!.overrideUserInterfaceStyle = .dark
+        settle(view)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view), "precondition: red and dark are shown")
         let renders = view.renderCount
+        var reported = 0
+        view.onContentSizeChange = { _ in reported += 1 }
 
         view.removeFromSuperview()
+        XCTAssertNotEqual(view.tintColor, .systemRed, "precondition: detaching drops the tint")
+        view.updateTraitsIfNeeded()
+        // iOS 27 sends no callback on a detach (and keeps the last traits);
+        // send the one another UIKit version may send.
+        view.tintColorDidChange()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
         spinRunLoop()
+        _ = view.sizeThatFits(CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude))
+        XCTAssertEqual(view.renderCount, renders, "detached")
+
         pin(view, in: window!)
         settle(view)
+        XCTAssertEqual(view.renderCount, renders, "re-attached")
+        XCTAssertEqual(reported, 0)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
+    }
 
-        XCTAssertEqual(view.renderCount, renders)
+    /// A view that has never been in a window follows its own tint, so a
+    /// measurement before attaching sees it.
+    func testNeverAttachedViewFollowsItsTint() {
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.short)
+        _ = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        let renders = view.renderCount
+
+        view.tintColor = .systemRed
+        _ = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+
+        XCTAssertEqual(view.renderCount, renders + 1)
+        XCTAssertEqual(color(of: "link", in: view), UIColor.systemRed.resolvedColor(with: view.traitCollection))
+    }
+
+    /// Traits that reach the view while a measurement renders a pending
+    /// change are taken by that render, which leaves nothing pending and
+    /// schedules no layout.
+    func testTraitsDeliveredDuringAMeasurementRenderLeaveNothingPending() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
+        let window = makeWindow()
+        self.window = window
+        let cell = InvalidationCountingCell()
+        cell.frame = CGRect(x: 0, y: 0, width: 390, height: 200)
+        window.rootViewController!.view.addSubview(cell)
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.medium)
+        view.frame = cell.contentView.bounds
+        cell.contentView.addSubview(view)
+        window.layoutIfNeeded()
+        spinRunLoop()
+        let renders = view.renderCount
+
+        view.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+        view.theme = MarkdownTheme { Paragraph().foregroundStyle(Color(UIColor.red)) }
+        let invalidations = cell.invalidations
+        _ = view.sizeThatFits(CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude))
+
+        XCTAssertEqual(cell.invalidations, invalidations, "measuring invalidated the cell")
+        XCTAssertFalse(view.needsRender, "the trait callback asked for another render")
+        XCTAssertEqual(view.renderCount, renders + 1)
+        XCTAssertEqual(view.traitCollection.preferredContentSizeCategory, .accessibilityLarge)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view, themes: [view.theme!]))
     }
 
     // MARK: - Tint
@@ -249,6 +380,26 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         settle(view)
         XCTAssertEqual(view.renderCount, renders + 1)
         XCTAssertEqual(color(of: "link", in: view), link)
+    }
+
+    /// While an alert is up, trait and direction changes wait for the tint
+    /// to come back, then render once.
+    func testChangesWhileDimmedRenderOnceOnUndim() {
+        let view = shownView("123")
+        let renders = view.renderCount
+        window!.rootViewController!.view.tintAdjustmentMode = .dimmed
+        settle(view)
+
+        window!.overrideUserInterfaceStyle = .dark
+        view.semanticContentAttribute = .forceRightToLeft
+        settle(view)
+        XCTAssertEqual(view.renderCount, renders, "nothing renders while dimmed")
+
+        window!.rootViewController!.view.tintAdjustmentMode = .automatic
+        settle(view)
+        XCTAssertEqual(view.renderCount, renders + 1)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
+        XCTAssertEqual(writingDirection(of: "123", in: view), .rightToLeft)
     }
 
     // MARK: - Direction
@@ -340,5 +491,14 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
               let textRange = textView.textRange(from: start, to: end)
         else { return nil }
         return textView.firstRect(for: textRange).midY
+    }
+}
+
+private final class InvalidationCountingCell: UITableViewCell {
+    var invalidations = 0
+
+    override func invalidateIntrinsicContentSize() {
+        invalidations += 1
+        super.invalidateIntrinsicContentSize()
     }
 }
