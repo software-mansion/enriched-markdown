@@ -42,10 +42,12 @@ struct QAUIKitMarkdown: UIViewRepresentable {
         view.parsingOptions = options
         view.writingDirection = writingDirection
         // Called on every update, as a bridge would: a repeat call renders
-        // nothing.
+        // nothing. In the order SwiftUI's `.markdownLaTeX()
+        // .markdownSyntaxHighlighting()` gives: the environment flows inward,
+        // so the outer modifier's plugin is appended first.
         if pluginsEnabled {
-            view.enableLaTeX()
             view.enableSyntaxHighlighting()
+            view.enableLaTeX()
         } else {
             view.disableLaTeX()
             view.disableSyntaxHighlighting()
