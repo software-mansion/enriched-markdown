@@ -47,6 +47,10 @@ const cacheDir = path.join(
   'enriched-markdown-ios-benchmark'
 );
 
+// A test the base can't run (it needs API the base lacks) is compared with
+// its `<name>Reference` partner from the same run instead.
+const referenceSuffix = 'Reference';
+
 // Ratios inside this band are machine noise, not a change.
 const noiseBand = { faster: 0.8, slower: 1.25 };
 
@@ -234,32 +238,41 @@ export function report(head, base, options) {
   const rows = [];
   let worst = null;
   for (const [key, measurement] of head) {
-    const other = base?.get(key);
+    const reference = base?.get(key)
+      ? null
+      : head.get(`${measurement.test}${referenceSuffix}|${measurement.kind}`);
+    const other = base?.get(key) ?? reference;
     const ratio = other ? measurement.value / other.value : null;
     const verdict = ratio ? verdictFor(ratio, options) : null;
     const name = `${measurement.test} (${measurement.kind})`;
+    const against = reference ? 'its reference' : 'the base';
     if (ratio && (!worst || ratio > worst.ratio)) {
-      worst = { name, ratio, verdict };
+      worst = { name, ratio, verdict, against };
     }
     rows.push({
       name,
-      base: other ? format(other) : '',
+      base: other ? `${reference ? 'ref ' : ''}${format(other)}` : '',
       head: format(measurement),
       ratio,
       verdict,
+      reference: Boolean(reference),
     });
   }
 
-  const header = base
-    ? ['benchmark', 'base', 'head', 'head/base']
+  const hasReference = rows.some((row) => row.reference);
+  const compared = base || rows.some((row) => row.ratio);
+  const header = compared
+    ? ['benchmark', base ? 'base' : 'reference', 'head', 'head/base']
     : ['benchmark', 'head'];
   const cells = (row, ratioCell) =>
-    base
+    compared
       ? [row.name, row.base, row.head, ratioCell(row)]
       : [row.name, row.head];
 
   const text = [
-    base ? paint(summarize(worst, options), worst?.verdict) : null,
+    compared
+      ? paint(summarize(worst, options, hasReference), worst?.verdict)
+      : null,
     table([
       header,
       ...rows.map((row) =>
@@ -290,7 +303,9 @@ export function report(head, base, options) {
     base
       ? `### iOS benchmarks: ${headName} vs base ${baseName}`
       : `### iOS benchmarks: ${headName}`,
-    base ? `${marker(worst?.verdict)} ${summarize(worst, options)}` : null,
+    compared
+      ? `${marker(worst?.verdict)} ${summarize(worst, options, hasReference)}`
+      : null,
     [
       header,
       header.map(() => '---'),
@@ -298,7 +313,7 @@ export function report(head, base, options) {
     ]
       .map((row) => `| ${row.join(' | ')} |`)
       .join('\n'),
-    base ? legend : null,
+    compared ? legend : null,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -313,16 +328,16 @@ function verdictFor(ratio, options) {
   return 'same';
 }
 
-function summarize(worst, options) {
+function summarize(worst, options, hasReference) {
   if (!worst) return 'No measurements to compare.';
   const ratio = formatRatio(worst.ratio);
   switch (worst.verdict) {
     case 'fail':
-      return `${worst.name} is ${ratio} the base, over the ${options.failAbove}× failure threshold.`;
+      return `${worst.name} is ${ratio} ${worst.against}, over the ${options.failAbove}× failure threshold.`;
     case 'slower':
-      return `${worst.name} is ${ratio} the base.`;
+      return `${worst.name} is ${ratio} ${worst.against}.`;
     default:
-      return `No benchmark over the base beyond noise (highest ratio ${ratio}).`;
+      return `No benchmark over ${hasReference ? 'its base or reference' : 'the base'} beyond noise (highest ratio ${ratio}).`;
   }
 }
 
