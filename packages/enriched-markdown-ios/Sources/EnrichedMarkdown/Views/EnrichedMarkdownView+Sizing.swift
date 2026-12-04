@@ -1,6 +1,9 @@
 import UIKit
 
 extension EnrichedMarkdownView {
+    /// Proposed widths from here up count as no width at all.
+    static let unconstrainedWidth: CGFloat = 100_000
+
     /// The width to measure at: the view's own, else (before its first
     /// layout, as in a cell's first sizing pass) the nearest sized
     /// ancestor's, else the last width a `sizeThatFits(_:)` asked for.
@@ -32,6 +35,20 @@ extension EnrichedMarkdownView {
     func shownHeight(forWidth width: CGFloat) -> CGFloat {
         guard controller.attributedText.length > 0 else { return 0 }
         return textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+
+    /// Before its first layout the view measured at a stand-in width (an
+    /// ancestor's, or the last requested one), so the host may hold a height
+    /// for the wrong width: check it, and call back if it differs. Later
+    /// width changes come from the host, which measures again itself, so the
+    /// height at the new width becomes the one the host knows.
+    func layoutWidthDidChange(from previousWidth: CGFloat) {
+        guard bounds.width > 0 else { return }
+        if previousWidth == 0 {
+            scheduleSizeCheck()
+        } else if knownHeight != nil, !needsRender {
+            knownHeight = shownHeight(forWidth: bounds.width)
+        }
     }
 
     /// The text view changed its text or an attachment resized.
@@ -80,7 +97,11 @@ extension EnrichedMarkdownView {
     }
 
     private func reportContentSizeIfChanged() {
-        guard let width = layoutWidth else { return }
+        // A change still waiting for its render would report the text it
+        // replaces (an empty view, after `""` and a new document): render it
+        // first, and leave a background render to report when it lands.
+        renderPendingChange(.runLoop)
+        guard inFlightInputs == nil, let width = layoutWidth else { return }
         let height = shownHeight(forWidth: width)
         guard abs(height - (knownHeight ?? 0)) > 0.5 else { return }
         knownHeight = height

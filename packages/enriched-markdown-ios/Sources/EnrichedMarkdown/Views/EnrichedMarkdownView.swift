@@ -228,11 +228,15 @@ public final class EnrichedMarkdownView: UIView {
     // MARK: Sizing
 
     override public func sizeThatFits(_ size: CGSize) -> CGSize {
-        let proposed = size.width > 0 && size.width.isFinite ? size.width : nil
+        // Zero, infinite or huge widths (`greatestFiniteMagnitude`) mean
+        // "unconstrained": measure at the layout width, else at the text's
+        // own width, and don't remember them as the host's width.
+        let proposed = size.width > 0 && size.width < Self.unconstrainedWidth ? size.width : nil
         if let proposed { lastRequestedWidth = proposed }
         guard let width = proposed ?? layoutWidth else {
             renderPendingChange(.measurement)
-            return .zero
+            guard controller.attributedText.length > 0 else { return .zero }
+            return textView.sizeThatFits(CGSize(width: Self.unconstrainedWidth, height: .greatestFiniteMagnitude))
         }
         return CGSize(width: width, height: measuredHeight(forWidth: width))
     }
@@ -249,9 +253,11 @@ public final class EnrichedMarkdownView: UIView {
         renderPendingChange(.layout)
         textView.frame = bounds
         if bounds.width != lastLayoutWidth {
+            let previousWidth = lastLayoutWidth
             lastLayoutWidth = bounds.width
             invalidateIntrinsicContentSize()
             invalidateEnclosingCell()
+            layoutWidthDidChange(from: previousWidth)
         }
     }
 }

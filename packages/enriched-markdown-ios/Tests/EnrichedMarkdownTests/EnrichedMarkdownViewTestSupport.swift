@@ -48,6 +48,19 @@ extension XCTestCase {
         return textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }
 
+    /// A paragraph one line long at `wide` that wraps at `narrow`, so a
+    /// measurement at the wrong one of the two widths shows in the height.
+    func widthSensitiveMarkdown(narrow: CGFloat, wide: CGFloat, traits: UITraitCollection) -> String {
+        for count in 4...60 {
+            let markdown = Array(repeating: "word", count: count).joined(separator: " ")
+            if referenceHeight(markdown, width: narrow, traits: traits) > referenceHeight(markdown, width: wide, traits: traits) + 1 {
+                return markdown
+            }
+        }
+        XCTFail("no paragraph wraps at \(narrow) but not at \(wide)")
+        return ""
+    }
+
     /// A window with a container view controller, so trait collections are
     /// the ones a real screen has.
     func makeWindow(width: CGFloat = 390, height: CGFloat = 844) -> UIWindow {

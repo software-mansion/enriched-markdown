@@ -218,19 +218,72 @@ final class EnrichedMarkdownViewContentTests: XCTestCase {
         XCTAssertEqual(view.textView.styleConfig, redConfig(for: view))
     }
 
-    func testTaskAndSpoilerTapsAreIgnoredWhileANewDocumentRenders() {
-        let view = shownView(ViewFixtures.tasks, asynchronously: true)
+    /// The handlers are removed while a new document renders, and the old
+    /// ones, if a tap already holds them, do nothing: tasks, text spoilers
+    /// and table-cell spoilers all stay as they are.
+    func testTaskAndSpoilerTapsAreIgnoredWhileANewDocumentRenders() throws {
+        let window = makeWindow()
+        defer { window.isHidden = true }
+        let view = EnrichedMarkdownView()
+        view.syncRenderThresholdBytes = 0
+        pin(view, in: window)
+        let markdown = ViewFixtures.tasks + "\n\n" + ViewFixtures.tableWithSpoiler
+        view.markdown = markdown
+        window.layoutIfNeeded()
+        view.awaitRenders(in: self)
+        window.layoutIfNeeded()
         var toggles = 0
         view.onTaskListItemToggle = { _ in toggles += 1 }
+        let taskTap = try XCTUnwrap(view.textView.onTaskListItemTap)
+        let spoilerTap = try XCTUnwrap(view.textView.onSpoilerTap)
+        let hit = try XCTUnwrap(view.taskHit(0))
+        let spoiler = try XCTUnwrap(SpoilerInteraction.concealedRanges(in: view.controller.attributedText).first)
+        let table = try XCTUnwrap(view.textView.firstSubview(of: TableAttachmentView.self))
+        table.layoutIfNeeded()
+        let grid = try XCTUnwrap(table.firstSubview(of: TableGridView.self))
+        let overlay = try XCTUnwrap(grid.subviews.compactMap { $0 as? SpoilerOverlayView }.first)
+        let concealed = concealedSpoilers(view)
 
-        view.markdown = ViewFixtures.tasks + "\n\nMore."
+        view.markdown = markdown + "\n\nMore."
         XCTAssertNil(view.textView.onTaskListItemTap)
         XCTAssertNil(view.textView.onSpoilerTap)
+        taskTap(hit)
+        spoilerTap(spoiler)
+        table.handleTap(atGridPoint: CGPoint(x: overlay.frame.midX, y: overlay.frame.midY))
+
+        XCTAssertEqual(toggles, 0)
+        XCTAssertEqual(view.renderedMarkdown, markdown + "\n\nMore.")
+        XCTAssertEqual(isChecked(view, 0), false)
+        XCTAssertEqual(concealedSpoilers(view), concealed)
+        XCTAssertFalse(overlay.isRevealing)
 
         view.awaitRenders(in: self)
         XCTAssertNotNil(view.textView.onTaskListItemTap)
         XCTAssertNotNil(view.textView.onSpoilerTap)
-        XCTAssertEqual(toggles, 0)
+        XCTAssertEqual(isChecked(view, 0), false)
+    }
+
+    /// `reset()` drops the running render: a large document in flight never
+    /// shows once another document is set, with no blank in between.
+    func testNewDocumentDropsAStaleRenderInFlight() {
+        let view = EnrichedMarkdownView()
+        var shown: [String] = []
+        let observer = view.controller.onUpdate
+        view.controller.onUpdate = { update in
+            observer?(update)
+            shown.append(view.shownString)
+        }
+        view.markdown = ViewFixtures.large
+        view.layoutIfNeeded()
+        XCTAssertNotNil(view.inFlightInputs)
+
+        view.markdown = ViewFixtures.short
+        _ = view.sizeThatFits(CGSize(width: 320, height: 1000))
+        spinRunLoop(1)
+
+        XCTAssertFalse(shown.contains { $0.contains("Section") })
+        XCTAssertTrue(view.shownString.hasPrefix("Some markdown"))
+        XCTAssertEqual(view.asyncRenderCount, 1)
     }
 
     func testNewDocumentKeepsTheOldTextUntilItsRenderLands() {
@@ -294,8 +347,13 @@ final class EnrichedMarkdownViewContentTests: XCTestCase {
 
         XCTAssertEqual(view.textView.tintColor, .systemRed)
         let expected = MarkdownStyleConfiguration.resolve(layers: [.default], traitCollection: view.traitCollection)
-        XCTAssertEqual(view.textView.styleConfig.link.foregroundColor, expected.link.foregroundColor)
-        XCTAssertNotEqual(view.textView.styleConfig.link.foregroundColor, .systemRed)
+        let text = view.controller.attributedText
+        let linkIndex = (text.string as NSString).range(of: "link").location
+        XCTAssertNotNil(text.attribute(.link, at: linkIndex, effectiveRange: nil))
+        let linkColor = text.attribute(.foregroundColor, at: linkIndex, effectiveRange: nil) as? UIColor
+        XCTAssertEqual(linkColor, expected.link.foregroundColor)
+        XCTAssertNotEqual(linkColor, .systemRed)
+        XCTAssertTrue(view.textView.linkTextAttributes.isEmpty, "the text view's own link styling would override the theme")
 
         view.selectionColor = nil
         view.tintColor = .systemGreen

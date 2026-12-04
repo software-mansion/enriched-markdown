@@ -200,22 +200,53 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         XCTAssertEqual(view.frame.height, referenceHeight(ViewFixtures.large, width: 300, traits: view.traitCollection), accuracy: 0.5)
     }
 
+    /// The cells' markdown views are 32 points narrower than the table, so
+    /// the first measurement, taken at the table's width before the views
+    /// have one, is wrong for the width-sensitive row. The view reports the
+    /// corrected height once it is laid out, and the documented host call
+    /// applies it (this test process doesn't run self-sizing invalidation).
     func testSelfSizingTableCells() {
         let window = hostedWindow()
-        let documents = [ViewFixtures.short, ViewFixtures.medium, "", ViewFixtures.tasks]
-        let host = MarkdownTableHost(documents: documents)
+        let width = window.bounds.width - 32
+        let sensitive = widthSensitiveMarkdown(narrow: width, wide: window.bounds.width, traits: window.traitCollection)
+        let documents = [ViewFixtures.short, sensitive, ViewFixtures.medium, "", ViewFixtures.tasks]
+        let host = MarkdownTableHost(documents: documents, reportsSizeChanges: true)
         host.tableView.frame = window.bounds
         window.rootViewController!.view.addSubview(host.tableView)
 
         window.layoutIfNeeded()
+        spinRunLoop(0.2)
+        window.layoutIfNeeded()
 
-        let width = host.tableView.bounds.width - 32
         for (row, markdown) in documents.enumerated() {
-            let cell = host.tableView.cellForRow(at: IndexPath(row: row, section: 0))
+            let cell = host.tableView.cellForRow(at: IndexPath(row: row, section: 0)) as? MarkdownTableHost.Cell
             let expected = markdown.isEmpty ? 0 : referenceHeight(markdown, width: width, traits: window.traitCollection)
             XCTAssertEqual(cell?.frame.height ?? 0, expected + 16, accuracy: 1, "row \(row)")
+            XCTAssertEqual(cell?.markdownView.knownHeight ?? 0, expected, accuracy: 0.5, "row \(row)")
         }
         XCTAssertLessThanOrEqual(host.configuredCells, documents.count + 2, "measured at the table's width, not at zero")
+    }
+
+    /// Finding the cell's real width only at layout, the view calls back with
+    /// the height for it, for a host whose table doesn't self-size on
+    /// invalidation.
+    func testInsetCellReportsTheHeightForItsRealWidth() {
+        let window = hostedWindow()
+        let width = window.bounds.width - 32
+        let sensitive = widthSensitiveMarkdown(narrow: width, wide: window.bounds.width, traits: window.traitCollection)
+        let host = MarkdownTableHost(documents: [sensitive], reportsSizeChanges: true)
+        host.tableView.frame = window.bounds
+        window.rootViewController!.view.addSubview(host.tableView)
+
+        window.layoutIfNeeded()
+        XCTAssertTrue(spin(until: { !host.reportedSizes.isEmpty }))
+        window.layoutIfNeeded()
+
+        let expected = referenceHeight(sensitive, width: width, traits: window.traitCollection)
+        XCTAssertEqual(host.reportedSizes.count, 1)
+        XCTAssertEqual(host.reportedSizes.first?.width, width)
+        XCTAssertEqual(host.reportedSizes.first?.height ?? 0, expected, accuracy: 0.5)
+        XCTAssertEqual(host.tableView.cellForRow(at: IndexPath(row: 0, section: 0))?.frame.height ?? 0, expected + 16, accuracy: 1)
     }
 
     /// iOS 16+ self-sizing cells resize when the cell itself is invalidated,
@@ -250,19 +281,90 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
 
     func testSelfSizingCollectionCells() {
         let window = hostedWindow()
-        let documents = [ViewFixtures.short, ViewFixtures.medium, ViewFixtures.tasks]
+        let width = window.bounds.width - 32
+        let sensitive = widthSensitiveMarkdown(narrow: width, wide: window.bounds.width, traits: window.traitCollection)
+        let documents = [ViewFixtures.short, sensitive, ViewFixtures.medium, ViewFixtures.tasks]
         let host = MarkdownCollectionHost(documents: documents)
         host.collectionView.frame = window.bounds
         window.rootViewController!.view.addSubview(host.collectionView)
 
         window.layoutIfNeeded()
+        spinRunLoop(0.2)
+        window.layoutIfNeeded()
 
-        let width = host.collectionView.bounds.width - 32
         for (item, markdown) in documents.enumerated() {
             let cell = host.collectionView.cellForItem(at: IndexPath(item: item, section: 0))
             let expected = referenceHeight(markdown, width: width, traits: window.traitCollection)
             XCTAssertEqual(cell?.frame.height ?? 0, expected + 16, accuracy: 1, "item \(item)")
         }
+    }
+
+    // MARK: - Size callbacks
+
+    func testWidthChangeRefreshesTheKnownHeightWithoutACallback() throws {
+        let window = hostedWindow()
+        let sensitive = widthSensitiveMarkdown(narrow: 288, wide: 358, traits: window.traitCollection)
+        let view = EnrichedMarkdownView(markdown: sensitive + "\n\nReveal ||this||.")
+        pin(view, in: window, inset: 16)
+        window.layoutIfNeeded()
+        spinRunLoop()
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+
+        window.frame.size.width = 320
+        window.layoutIfNeeded()
+        spinRunLoop()
+        XCTAssertEqual(view.bounds.width, 288)
+        XCTAssertEqual(view.knownHeight ?? 0, referenceHeight(view.markdown, width: 288, traits: view.traitCollection), accuracy: 0.5)
+
+        let range = try XCTUnwrap(SpoilerInteraction.concealedRanges(in: view.controller.attributedText).first)
+        try XCTUnwrap(view.textView.onSpoilerTap)(range)
+        spinRunLoop()
+
+        XCTAssertTrue(reported.isEmpty, "a width change and a reveal change no height the host doesn't know: \(reported)")
+    }
+
+    func testBlankThenNewTextNeverReportsAnEmptyHeight() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.short)
+        pin(view, in: window)
+        window.layoutIfNeeded()
+        spinRunLoop()
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+
+        view.markdown = ""
+        view.markdown = ViewFixtures.medium
+        spinRunLoop(0.3)
+        window.layoutIfNeeded()
+
+        XCTAssertLessThanOrEqual(reported.count, 1)
+        XCTAssertFalse(reported.contains { $0.height == 0 }, "\(reported)")
+        XCTAssertEqual(view.frame.height, referenceHeight(ViewFixtures.medium, width: 390, traits: view.traitCollection), accuracy: 0.5)
+
+        // Then a width change: the host's own, so no callback.
+        let count = reported.count
+        window.frame.size.width = 320
+        window.layoutIfNeeded()
+        spinRunLoop()
+        XCTAssertEqual(reported.count, count)
+    }
+
+    func testUnconstrainedSizeThatFitsIsNotTakenAsTheWidth() {
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.short)
+
+        let size = view.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+
+        XCTAssertNil(view.lastRequestedWidth)
+        XCTAssertGreaterThan(size.width, 0)
+        XCTAssertLessThan(size.width, 10_000, "the text's own width")
+        XCTAssertGreaterThan(size.height, 0)
+
+        let window = hostedWindow()
+        pin(view, in: window)
+        window.layoutIfNeeded()
+        XCTAssertEqual(view.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 0)).width, 390)
+        XCTAssertNil(view.lastRequestedWidth)
     }
 
     // MARK: - Layout passes
@@ -383,10 +485,16 @@ final class MarkdownTableHost: NSObject, UITableViewDataSource {
     let tableView = UITableView(frame: .zero, style: .plain)
     var documents: [String]
     private(set) var configuredCells = 0
+    private(set) var reportedSizes: [CGSize] = []
+    private let reportsSizeChanges: Bool
 
-    init(documents: [String]) {
+    /// With `reportsSizeChanges`, self-sizing invalidation is off and every
+    /// `onContentSizeChange` makes the documented `performBatchUpdates(nil)`.
+    init(documents: [String], reportsSizeChanges: Bool = false) {
         self.documents = documents
+        self.reportsSizeChanges = reportsSizeChanges
         super.init()
+        if reportsSizeChanges { tableView.selfSizingInvalidation = .disabled }
         tableView.register(Cell.self, forCellReuseIdentifier: "cell")
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 44
@@ -402,6 +510,12 @@ final class MarkdownTableHost: NSObject, UITableViewDataSource {
             return UITableViewCell()
         }
         configuredCells += 1
+        if reportsSizeChanges {
+            cell.markdownView.onContentSizeChange = { [weak self] size in
+                self?.reportedSizes.append(size)
+                self?.tableView.performBatchUpdates(nil)
+            }
+        }
         cell.markdownView.markdown = documents[indexPath.row]
         return cell
     }
@@ -456,6 +570,9 @@ final class MarkdownCollectionHost: NSObject, UICollectionViewDataSource {
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "cell", for: indexPath) as? Cell else {
             return UICollectionViewCell()
+        }
+        cell.markdownView.onContentSizeChange = { [weak collectionView] _ in
+            collectionView?.collectionViewLayout.invalidateLayout()
         }
         cell.markdownView.markdown = documents[indexPath.item]
         return cell

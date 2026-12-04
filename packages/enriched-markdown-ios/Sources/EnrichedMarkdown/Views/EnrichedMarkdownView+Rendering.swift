@@ -177,7 +177,8 @@ extension EnrichedMarkdownView {
             return
         }
         textView.onSpoilerTap = { [weak self] range in
-            self?.controller.revealSpoiler(in: range)
+            guard let self, !isAwaitingNewDocument else { return }
+            controller.revealSpoiler(in: range)
         }
         textView.onTaskListItemTap = isTaskListItemToggleEnabled ? { [weak self] hit in
             self?.toggleTaskListItem(hit)
@@ -185,6 +186,7 @@ extension EnrichedMarkdownView {
     }
 
     private func toggleTaskListItem(_ hit: TaskListInteraction.Hit) {
+        guard !isAwaitingNewDocument else { return }
         let checked = !hit.checked
         controller.applyTaskListToggle(index: hit.index, checked: checked, config: textView.styleConfig)
         onTaskListItemToggle?(TaskListItemToggle(index: hit.index, isChecked: checked, text: hit.itemText))
