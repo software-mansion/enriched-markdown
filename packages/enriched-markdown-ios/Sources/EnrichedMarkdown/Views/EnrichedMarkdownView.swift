@@ -41,6 +41,21 @@ import UIKit
 /// although both properties already describe the new one.
 ///
 /// For cell reuse, set `markdown = ""` in `prepareForReuse()`, then configure.
+///
+/// ## Traits, tint and direction
+///
+/// Themes resolve against the view's own `traitCollection` (colour scheme,
+/// Dynamic Type, contrast, legibility weight), its `tintColor` and its
+/// effective layout direction, where SwiftUI reads `colorScheme`,
+/// `dynamicTypeSize`, `.tint` and `layoutDirection`. The view renders again
+/// when any of them changes in a way that changes the result, including when
+/// it moves into a window with other traits than it was configured with.
+/// Set `semanticContentAttribute` to mirror the view; with `.firstStrong`,
+/// paragraphs without strong text (numbers, punctuation) follow it.
+///
+/// Theme colours given as `.tint` follow the view's tint, except while it
+/// is dimmed: an alert doesn't re-render the document. `Color.accentColor`
+/// is the app's accent colour and doesn't follow the view's tint.
 @_spi(UIKit)
 @MainActor
 public final class EnrichedMarkdownView: UIView {

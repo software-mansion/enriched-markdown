@@ -43,6 +43,7 @@ extension EnrichedMarkdownView {
         }
         updateLinkHandlers()
         updateTapHandlers()
+        registerForResolutionChanges()
     }
 
     // MARK: - Content rules
