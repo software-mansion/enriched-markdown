@@ -212,9 +212,18 @@ function runBenchmarks(
     writeFileSync(logFile, output);
 
     const measurements = parseMeasurements(output);
-    if (result.status === 0 && measurements.size > 0) {
+    // The test --only names must measure itself: its reference partner's
+    // measurement alone would leave nothing to compare.
+    const missing = missingTests(
+      measurements,
+      (tests ?? []).filter((test) => test === options.only)
+    );
+    if (result.status === 0 && measurements.size > 0 && missing.length === 0) {
       console.log(`  ${measurements.size} measurements`);
       return measurements;
+    }
+    if (missing.length > 0) {
+      console.error(`  no measurement for ${missing.join(', ')}`);
     }
     const tail = output
       .split('\n')
@@ -230,6 +239,14 @@ function runBenchmarks(
     }
   }
   process.exit(2);
+}
+
+// The tests in `required` that `measurements` has no row for.
+export function missingTests(measurements, required) {
+  const measured = new Set(
+    [...measurements.values()].map((measurement) => measurement.test)
+  );
+  return required.filter((test) => !measured.has(test));
 }
 
 // Whether the base run can build `test`: the base gets the head's
