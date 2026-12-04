@@ -54,8 +54,10 @@ const cacheDir = path.join(
 );
 
 // A test the base can't run (it needs API the base lacks) is compared with
-// its `<name>Reference` partner from the same run instead.
+// its `<name>Reference` partner from the same run instead: a test of that
+// name, or a `Reference <metric>` measurement the test reports itself.
 const referenceSuffix = 'Reference';
+const referenceMetricPrefix = 'Reference ';
 
 // Ratios inside this band are machine noise, not a change.
 const noiseBand = { faster: 0.8, slower: 1.25 };
@@ -282,8 +284,15 @@ export function parseMeasurements(output) {
     /PerformanceBenchmarks (\w+)\]' measured \[([^,\]]+), ([^\]]+)\] average: ([\d.]+), relative standard deviation: ([\d.]+)%(?:, values: \[([^\]]*)\])?/g;
   const measurements = new Map();
   for (const match of output.matchAll(pattern)) {
-    const [, test, metric, , average, deviation, values] = match;
-    const kind = metricKind(metric);
+    const [, name, metric, , average, deviation, values] = match;
+    // A test that times its reference itself, interleaved with its own work
+    // so neither side always runs first, reports it as `Reference <metric>`:
+    // that is the test's `<test>Reference` row.
+    const isReference = metric.startsWith(referenceMetricPrefix);
+    const test = isReference ? `${name}${referenceSuffix}` : name;
+    const kind = metricKind(
+      isReference ? metric.slice(referenceMetricPrefix.length) : metric
+    );
     if (!kind) {
       console.warn(`  ${test}: ignoring the ${metric} measurement`);
       continue;

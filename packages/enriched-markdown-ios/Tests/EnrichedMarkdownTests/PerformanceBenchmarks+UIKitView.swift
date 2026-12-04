@@ -4,9 +4,11 @@ import XCTest
 
 /// The UIKit view's sizing path, which the base branch of a comparison can't
 /// build: `benchmark.mjs` copies only `PerformanceBenchmarks.swift` into the
-/// base worktree, so nothing there may name `EnrichedMarkdownView`. Each test
-/// here is paired with a `…Reference` test that does the same work with a
-/// bare text view, and `benchmark.mjs` reports the ratio between the two.
+/// base worktree, so nothing there may name `EnrichedMarkdownView`. The test
+/// times the view and a reference that does the same work with a bare text
+/// view, interleaved, and reports them as `Time` and `Reference Time`;
+/// `benchmark.mjs` reads the second as a `…Reference` row and reports the
+/// ratio between the two.
 extension PerformanceBenchmarks {
     /// Forty documents under the sync-render threshold, as the visible rows
     /// of a table: each one configured and measured once.
@@ -24,19 +26,44 @@ extension PerformanceBenchmarks {
 
     private static let width: CGFloat = 390
 
-    /// Configure, render on the main thread and measure: what a self-sizing
-    /// cell's first layout costs.
+    /// Configure, render on the main thread and measure, as a self-sizing
+    /// cell's first layout does: through the view (`Time`), and through
+    /// main's API only (`Reference Time`: resolve the default theme, render,
+    /// show and measure in a bare text view).
+    ///
+    /// Both run in every iteration in the order view, reference, reference,
+    /// view, so neither always runs first and drift within an iteration
+    /// affects both alike; each value is the mean of its two passes.
     @MainActor
     func testUIKitViewSizingOfSmallDocuments() {
         precondition(Self.smallDocuments.allSatisfy { $0.utf8.count <= EnrichedMarkdownView.defaultSyncRenderThresholdBytes })
-        measureSizing(timing: Self.sizeWithView, between: Self.sizeWithTextView)
+        let timings = PairedTimings()
+        Self.smallDocuments.forEach(Self.sizeWithView)
+        Self.smallDocuments.forEach(Self.sizeWithTextView)
+        Self.drainMainQueue()
+        measure(metrics: [PairedTimeMetric(timings)]) {
+            timings.reset()
+            timings.view += Self.time(Self.sizeWithView)
+            timings.reference += Self.time(Self.sizeWithTextView)
+            timings.reference += Self.time(Self.sizeWithTextView)
+            timings.view += Self.time(Self.sizeWithView)
+        }
     }
 
-    /// The same work through main's API only: resolve the default theme,
-    /// render, show and measure in a bare text view.
+    /// Seconds to size every document with `size`. The main queue drains
+    /// afterwards, untimed, since the view schedules its batched flush there.
     @MainActor
-    func testUIKitViewSizingOfSmallDocumentsReference() {
-        measureSizing(timing: Self.sizeWithTextView, between: Self.sizeWithView)
+    private static func time(_ size: (String) -> Void) -> Double {
+        let start = DispatchTime.now().uptimeNanoseconds
+        autoreleasepool { smallDocuments.forEach(size) }
+        let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000
+        drainMainQueue()
+        return elapsed
+    }
+
+    @MainActor
+    private static func drainMainQueue() {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
     }
 
     @MainActor
@@ -58,30 +85,56 @@ extension PerformanceBenchmarks {
     /// What an off-window view resolves against.
     @MainActor
     private static let referenceTraits = UIView().traitCollection
+}
 
-    /// Times `timed` over every document. XCTest runs the two tests one after
-    /// the other in a fixed order, so each iteration also runs the partner's
-    /// workload, untimed, before and after the timed pass: both tests then see
-    /// the same sequence of work and the same machine state, and drift over
-    /// the run can't favour whichever test runs second. The main queue drains
-    /// between iterations, outside the timing, since the view schedules its
-    /// batched flush there.
-    @MainActor
-    private func measureSizing(timing timed: (String) -> Void, between partner: (String) -> Void) {
-        Self.smallDocuments.forEach(timed)
-        Self.smallDocuments.forEach(partner)
-        RunLoop.main.run(until: Date())
-        let options = XCTMeasureOptions()
-        options.invocationOptions = [.manuallyStart, .manuallyStop]
-        measure(metrics: [XCTClockMetric()], options: options) {
-            autoreleasepool { Self.smallDocuments.forEach(partner) }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-            startMeasuring()
-            autoreleasepool { Self.smallDocuments.forEach(timed) }
-            stopMeasuring()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-            autoreleasepool { Self.smallDocuments.forEach(partner) }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        }
+/// The two totals of one iteration, in seconds, shared with the metric.
+private final class PairedTimings {
+    var view: Double = 0
+    var reference: Double = 0
+
+    func reset() {
+        view = 0
+        reference = 0
+    }
+}
+
+/// Reports an iteration's view and reference timings, each the mean of its
+/// two passes, as `Time` and `Reference Time`.
+private final class PairedTimeMetric: NSObject, XCTMetric {
+    private let timings: PairedTimings
+    private var view: Double = 0
+    private var reference: Double = 0
+
+    init(_ timings: PairedTimings) {
+        self.timings = timings
+    }
+
+    func didStopMeasuring() {
+        view = timings.view / 2
+        reference = timings.reference / 2
+    }
+
+    func reportMeasurements(
+        from startTime: XCTPerformanceMeasurementTimestamp,
+        to endTime: XCTPerformanceMeasurementTimestamp
+    ) throws -> [XCTPerformanceMeasurement] {
+        [
+            XCTPerformanceMeasurement(
+                identifier: "com.swmansion.enriched.markdown.benchmarks.time",
+                displayName: "Time",
+                value: Measurement(value: view, unit: UnitDuration.seconds),
+                polarity: .prefersSmaller
+            ),
+            XCTPerformanceMeasurement(
+                identifier: "com.swmansion.enriched.markdown.benchmarks.referenceTime",
+                displayName: "Reference Time",
+                value: Measurement(value: reference, unit: UnitDuration.seconds),
+                polarity: .prefersSmaller
+            )
+        ]
+    }
+
+    func copy(with zone: NSZone? = nil) -> Any {
+        PairedTimeMetric(timings)
     }
 }
