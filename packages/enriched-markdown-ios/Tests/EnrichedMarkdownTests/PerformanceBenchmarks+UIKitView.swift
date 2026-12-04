@@ -29,40 +29,58 @@ extension PerformanceBenchmarks {
     @MainActor
     func testUIKitViewSizingOfSmallDocuments() {
         precondition(Self.smallDocuments.allSatisfy { $0.utf8.count <= EnrichedMarkdownView.defaultSyncRenderThresholdBytes })
-        measureSizing { markdown in
-            let view = EnrichedMarkdownView()
-            view.markdown = markdown
-            _ = view.sizeThatFits(CGSize(width: Self.width, height: CGFloat.greatestFiniteMagnitude))
-        }
+        measureSizing(timing: Self.sizeWithView, between: Self.sizeWithTextView)
     }
 
     /// The same work through main's API only: resolve the default theme,
     /// render, show and measure in a bare text view.
     @MainActor
     func testUIKitViewSizingOfSmallDocumentsReference() {
-        let traits = UIView().traitCollection
-        measureSizing { markdown in
-            let config = MarkdownStyleConfiguration.resolve(layers: [.default], traitCollection: traits)
-            let textView = MarkdownTextView()
-            textView.styleConfig = config
-            textView.setMarkdownAttributedText(MarkdownRenderer.render(markdown, config: config))
-            _ = textView.sizeThatFits(CGSize(width: Self.width, height: CGFloat.greatestFiniteMagnitude))
-        }
+        measureSizing(timing: Self.sizeWithTextView, between: Self.sizeWithView)
     }
 
-    /// Times `size` over every document after one untimed warm-up pass, and
-    /// drains the main queue between iterations, outside the timing: the view
-    /// schedules its batched flush there.
     @MainActor
-    private func measureSizing(_ size: (String) -> Void) {
-        Self.smallDocuments.forEach(size)
+    private static func sizeWithView(_ markdown: String) {
+        let view = EnrichedMarkdownView()
+        view.markdown = markdown
+        _ = view.sizeThatFits(CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+    }
+
+    @MainActor
+    private static func sizeWithTextView(_ markdown: String) {
+        let config = MarkdownStyleConfiguration.resolve(layers: [.default], traitCollection: referenceTraits)
+        let textView = MarkdownTextView()
+        textView.styleConfig = config
+        textView.setMarkdownAttributedText(MarkdownRenderer.render(markdown, config: config))
+        _ = textView.sizeThatFits(CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+    }
+
+    /// What an off-window view resolves against.
+    @MainActor
+    private static let referenceTraits = UIView().traitCollection
+
+    /// Times `timed` over every document. XCTest runs the two tests one after
+    /// the other in a fixed order, so each iteration also runs the partner's
+    /// workload, untimed, before and after the timed pass: both tests then see
+    /// the same sequence of work and the same machine state, and drift over
+    /// the run can't favour whichever test runs second. The main queue drains
+    /// between iterations, outside the timing, since the view schedules its
+    /// batched flush there.
+    @MainActor
+    private func measureSizing(timing timed: (String) -> Void, between partner: (String) -> Void) {
+        Self.smallDocuments.forEach(timed)
+        Self.smallDocuments.forEach(partner)
         RunLoop.main.run(until: Date())
         let options = XCTMeasureOptions()
         options.invocationOptions = [.manuallyStart, .manuallyStop]
         measure(metrics: [XCTClockMetric()], options: options) {
+            autoreleasepool { Self.smallDocuments.forEach(partner) }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
             startMeasuring()
-            autoreleasepool { Self.smallDocuments.forEach(size) }
+            autoreleasepool { Self.smallDocuments.forEach(timed) }
             stopMeasuring()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+            autoreleasepool { Self.smallDocuments.forEach(partner) }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
         }
     }
