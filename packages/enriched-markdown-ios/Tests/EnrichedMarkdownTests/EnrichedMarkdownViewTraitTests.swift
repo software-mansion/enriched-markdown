@@ -17,6 +17,9 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
     /// A view pinned in a window, rendered and laid out.
     private func shownView(_ markdown: String = ViewFixtures.medium, themes: [MarkdownTheme] = []) -> EnrichedMarkdownView {
         let window = makeWindow()
+        // Start light whatever the simulator's appearance, so a switch to dark
+        // is always a real change.
+        window.overrideUserInterfaceStyle = .light
         self.window = window
         let view = EnrichedMarkdownView(markdown: markdown)
         view.themes = themes
@@ -137,6 +140,7 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
 
     func testTraitChangeDuringALargeRenderRestartsItWithTheNewTraits() {
         let window = makeWindow()
+        window.overrideUserInterfaceStyle = .light
         self.window = window
         let view = EnrichedMarkdownView()
         pin(view, in: window)
@@ -187,6 +191,7 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
     @available(iOS, deprecated: 17.0)
     func testParentOverrideTraitCollectionRendersAgain() {
         let window = makeWindow()
+        window.overrideUserInterfaceStyle = .light
         self.window = window
         let parent = window.rootViewController!
         let child = UIViewController()
@@ -231,6 +236,7 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         view.onContentSizeChange = { reported.append($0) }
 
         let window = makeWindow()
+        window.overrideUserInterfaceStyle = .light
         self.window = window
         window.overrideUserInterfaceStyle = .dark
         window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
@@ -260,7 +266,9 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
 
         view.removeFromSuperview()
         XCTAssertNotEqual(view.tintColor, .systemRed, "precondition: detaching drops the tint")
-        view.updateTraitsIfNeeded()
+        if #available(iOS 17.0, *) {
+            view.updateTraitsIfNeeded()
+        }
         // iOS 27 sends no callback on a detach (and keeps the last traits);
         // send the one another UIKit version may send.
         view.tintColorDidChange()
@@ -297,6 +305,7 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
     func testTraitsDeliveredDuringAMeasurementRenderLeaveNothingPending() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
         let window = makeWindow()
+        window.overrideUserInterfaceStyle = .light
         self.window = window
         let cell = InvalidationCountingCell()
         cell.frame = CGRect(x: 0, y: 0, width: 390, height: 200)
