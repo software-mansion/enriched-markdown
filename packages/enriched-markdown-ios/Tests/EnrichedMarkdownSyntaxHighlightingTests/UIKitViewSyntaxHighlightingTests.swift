@@ -14,7 +14,7 @@ private struct MarkerPlugin: MarkdownRenderPlugin {
 }
 
 @MainActor
-final class EnrichedMarkdownViewSyntaxHighlightingTests: XCTestCase {
+final class UIKitViewSyntaxHighlightingTests: XCTestCase {
     private let width: CGFloat = 390
     private let markdown = "```python\ndef f():\n    return 1\n```"
     private let appKeywordColor = UIColor(red: 0, green: 0, blue: 1, alpha: 1)
