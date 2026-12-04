@@ -194,6 +194,20 @@ class ImageInputTest {
   }
 
   @Test
+  fun keepsAnImageBelowAnEmptyListItemThatExitsItsList() {
+    view.toggleUnorderedList()
+    type("a\n\n")
+    view.insertImageAtCursor("u", "cat")
+
+    view.setSelection(1)
+    type("\n\n")
+
+    assertEquals("a\n\n$IMAGE", view.text.toString())
+    assertEquals(1, imageSpans().size)
+    assertEquals("- a\n\n![cat](u)", markdown())
+  }
+
+  @Test
   fun insertsTheSameImageTwiceAsTwoImages() {
     view.insertImageAtCursor("u", "a")
     view.insertImageAtCursor("u", "a")

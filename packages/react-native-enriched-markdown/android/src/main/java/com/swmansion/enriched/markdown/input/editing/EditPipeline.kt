@@ -167,6 +167,7 @@ class EditPipeline(
       // item collapses in place instead of leaving an extra indented blank line.
       blockStore.removeBlock(prevLineStart, prevLineEnd, editable)
       host.runAsATransaction { editable.delete(context.editStart, newLineStart) }
+      formattingStore.adjustForEdit(context.editStart, context.insertedLength, 0, editable)
       blockStore.adjustForEdit(context.editStart, context.insertedLength, 0)
       host.setViewSelection(prevLineStart.coerceAtMost(editable.length))
       return null

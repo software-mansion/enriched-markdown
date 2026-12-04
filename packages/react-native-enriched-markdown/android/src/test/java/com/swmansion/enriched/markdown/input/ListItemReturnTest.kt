@@ -140,6 +140,20 @@ class ListItemReturnTest {
   }
 
   @Test
+  fun keepsInlineStylesBelowInPlaceWhenAnEmptyItemExitsTheList() {
+    view.toggleUnorderedList()
+    type("apples\n\n")
+    view.toggleInlineStyle(StyleType.BOLD)
+    type("bananas")
+
+    view.setSelection("apples".length)
+    type("\n\n")
+
+    assertEquals(listOf("- apples", "", "bananas"), lines())
+    assertEquals("- apples\n\n**bananas**", markdown())
+  }
+
+  @Test
   fun insertsTwoAnchoredItemsOnTwoReturnsAtTheStartOfAnItem() {
     view.toggleUnorderedList()
     type("apples\nbananas")
