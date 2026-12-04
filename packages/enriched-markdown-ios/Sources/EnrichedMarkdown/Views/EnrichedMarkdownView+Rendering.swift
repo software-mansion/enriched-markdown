@@ -5,6 +5,12 @@ extension EnrichedMarkdownView {
     /// The spike's limit: half the largest table-heavy document that renders
     /// in under 4 ms on the simulator in a Release build. Tables are the
     /// slowest content per byte, so prose and code stay well inside it.
+    ///
+    /// Re-measured with LaTeX and highlighting on: tables still set it.
+    /// Warm, math renders and applies in about 0.6 ms at 424 bytes and
+    /// highlighted code in about 0.4 ms at 654. The first render after
+    /// launch pays a fixed one-time cost (about 18 ms for RaTeX, 6 ms for
+    /// the grammars) whatever the size, so a lower limit wouldn't avoid it.
     static let defaultSyncRenderThresholdBytes = 384
 
     /// A higher limit for the first measurement of an empty view, as in a
