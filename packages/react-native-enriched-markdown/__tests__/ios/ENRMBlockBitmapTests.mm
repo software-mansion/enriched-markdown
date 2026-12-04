@@ -256,10 +256,11 @@ static NSArray<ENRMSpoilerOverlayView *> *ENRMTableTestSpoilerOverlays(UIView *v
   return found;
 }
 
+/// Whether the overlay shows particles: a paused overlay hides its emitter.
 static BOOL ENRMTableTestHasEmitter(UIView *overlay)
 {
   for (CALayer *layer in overlay.layer.sublayers) {
-    if ([layer isKindOfClass:[CAEmitterLayer class]]) {
+    if ([layer isKindOfClass:[CAEmitterLayer class]] && !layer.hidden) {
       return YES;
     }
   }
