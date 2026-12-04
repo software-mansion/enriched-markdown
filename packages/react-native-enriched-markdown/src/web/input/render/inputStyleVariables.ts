@@ -24,6 +24,7 @@ export const inputStyleVar = {
   blockquoteBorderWidth: '--enrm-blockquote-border-width',
   blockquoteGapWidth: '--enrm-blockquote-gap-width',
   blockquoteColor: '--enrm-blockquote-color',
+  inlineImageSize: '--enrm-inline-image-size',
   headingFontSize: (level: HeadingLevelKey) => `--enrm-${level}-font-size`,
   headingLineHeight: (level: HeadingLevelKey) => `--enrm-${level}-line-height`,
   headingFontWeight: (level: HeadingLevelKey) => `--enrm-${level}-font-weight`,
@@ -100,6 +101,9 @@ export function inputStyleVariables(
   }
   if (style.blockquote?.color !== undefined) {
     out[inputStyleVar.blockquoteColor] = style.blockquote.color;
+  }
+  if (style.inlineImage?.size !== undefined) {
+    out[inputStyleVar.inlineImageSize] = `${style.inlineImage.size}px`;
   }
   for (const level of HEADING_BLOCK_TYPES) {
     headingVariables(level, style[level], out);

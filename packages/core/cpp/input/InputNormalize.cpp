@@ -27,6 +27,10 @@ std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRan
     if (range.end <= range.start) {
       continue;
     }
+    if (range.type == StyleType::Image) {
+      merged.push_back(std::move(range));
+      continue;
+    }
     const bool isLink = range.type == StyleType::Link;
     const size_t *open = nullptr;
     if (isLink) {

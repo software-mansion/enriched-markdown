@@ -139,6 +139,20 @@ The built-in native format bar also includes a link option that presents a URL p
 
 A complete example of a setup that supports both setting links on the selected text, as well as inserting them at the cursor position can be found in the example app code.
 
+## Images
+
+An image is one character in the input. It is drawn inline at a fixed size and saved as `![alt](url)`.
+
+- [`insertImage(url, alt?)`](API_REFERENCE.md#insertimageurl-string-alt-string) — inserts an image at the cursor position, replacing the selection if there is one.
+
+Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. The cursor moves over an image in one step, and Backspace removes it.
+
+Each image fits inside a square box. Use [`markdownStyle.inlineImage.size`](API_REFERENCE.md#markdownstyle) to change the size of the box.
+
+In the text from `onChangeText`, an image is the object replacement character (`U+FFFC`). Copying as plain text writes the alt text in its place.
+
+An image title is not kept: `![alt](url "title")` is saved as `![alt](url)`.
+
 ## Auto-Link Detection
 
 `EnrichedMarkdownTextInput` can automatically detect URLs as the user types and convert them into Markdown links. Detected links are visually styled in the input and serialized as `[text](url)` in the Markdown output.
@@ -355,3 +369,4 @@ Available style properties:
 - `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines (defaults to `#D1D5DB` and `3`).
 - `blockquote.gapWidth` — space between the bar and the text (defaults to `16`).
 - `blockquote.color` — text color in quotes (defaults to `#4B5563`). Text that has its own color, like a link, keeps it.
+- `inlineImage.size` — width and height of the box an image is drawn in (defaults to `20`).

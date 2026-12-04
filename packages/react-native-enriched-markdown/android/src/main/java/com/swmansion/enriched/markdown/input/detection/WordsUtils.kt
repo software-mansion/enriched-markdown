@@ -1,5 +1,7 @@
 package com.swmansion.enriched.markdown.input.detection
 
+import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
+
 object WordsUtils {
   /**
    * Returns the start index of the token (non-whitespace run) that ends at [position].
@@ -10,7 +12,7 @@ object WordsUtils {
     position: Int,
   ): Int {
     var start = position
-    while (start > 0 && !text[start - 1].isWhitespace()) {
+    while (start > 0 && !text[start - 1].endsWord()) {
       start--
     }
     return start
@@ -27,15 +29,15 @@ object WordsUtils {
     var left = editStart.coerceIn(0, textLength)
     if (left > 0) {
       left--
-      while (left > 0 && !text[left].isWhitespace()) {
+      while (left > 0 && !text[left].endsWord()) {
         left--
       }
-      if (text[left].isWhitespace()) left++
+      if (text[left].endsWord()) left++
     }
 
     var right = (editStart + editLength).coerceIn(0, textLength)
     if (right < textLength) {
-      while (right < textLength && !text[right].isWhitespace()) {
+      while (right < textLength && !text[right].endsWord()) {
         right++
       }
     }
@@ -47,7 +49,7 @@ object WordsUtils {
     var i = left
 
     while (i < right) {
-      if (text[i].isWhitespace()) {
+      if (text[i].endsWord()) {
         if (i > wordStart) {
           results.add(WordResult(text.substring(wordStart, i), wordStart, i))
         }
@@ -62,4 +64,6 @@ object WordsUtils {
 
     return results
   }
+
+  private fun Char.endsWord(): Boolean = isWhitespace() || this == IMAGE_PLACEHOLDER
 }

@@ -44,6 +44,20 @@
   return [self serializeText:plainText ranges:[self allRangesIncludingTransient] blockRanges:_blockStore.allRanges];
 }
 
+- (NSString *)plainTextWithImageAltsInRange:(NSRange)range ofText:(NSString *)fullText
+{
+  NSMutableString *plainText = [[fullText substringWithRange:range] mutableCopy];
+  NSArray<ENRMFormattingRange *> *images = [_formattingStore rangesOfType:ENRMInputStyleTypeImage];
+  for (ENRMFormattingRange *image in images.reverseObjectEnumerator) {
+    if (!NSLocationInRange(image.range.location, range) || ![image isImageOnPlaceholderInText:fullText]) {
+      continue;
+    }
+    [plainText replaceCharactersInRange:NSMakeRange(image.range.location - range.location, 1)
+                             withString:image.alt ?: @""];
+  }
+  return plainText;
+}
+
 - (nullable NSString *)serializeSelectedRange:(NSRange)selection inText:(NSString *)fullText
 {
   if (selection.length == 0) {
@@ -63,7 +77,7 @@
     NSUInteger clippedStart = MAX(rangeStart, selection.location);
     NSUInteger clippedEnd = MIN(rangeEnd, selEnd);
     NSRange shifted = NSMakeRange(clippedStart - selection.location, clippedEnd - clippedStart);
-    [clippedRanges addObject:[ENRMFormattingRange rangeWithType:range.type range:shifted url:range.url]];
+    [clippedRanges addObject:[range rangeMovedTo:shifted]];
   }
 
   NSMutableArray<ENRMBlockRange *> *clippedBlockRanges = [NSMutableArray array];

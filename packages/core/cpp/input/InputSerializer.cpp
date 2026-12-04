@@ -29,6 +29,8 @@ const char16_t *openingDelimiter(StyleType type) {
       return u"[";
     case StyleType::Spoiler:
       return u"||";
+    case StyleType::Image:
+      return u"![";
   }
   return u"";
 }
@@ -90,6 +92,23 @@ std::u16string linkDestination(std::u16string_view url) {
   return wrapped;
 }
 
+std::u16string imageDescription(std::u16string_view alt) {
+  std::u16string escaped;
+  escaped.reserve(alt.size());
+  for (size_t i = 0; i < alt.size(); i++) {
+    const char16_t c = alt[i];
+    if (c == u'\n' || c == u'\r') {
+      escaped.push_back(u' ');
+      continue;
+    }
+    if (needsInlineEscape(alt, i, alt.size())) {
+      escaped.push_back(u'\\');
+    }
+    escaped.push_back(c);
+  }
+  return escaped;
+}
+
 // For styles over the same text, lower is outer. Links and spoilers go outside
 // font styles: "[**docs**](u)s" parses, "**[docs](u)**s" does not.
 int nestingPriority(StyleType type) {
@@ -106,15 +125,17 @@ int nestingPriority(StyleType type) {
       return 4;
     case StyleType::Strikethrough:
       return 5;
+    case StyleType::Image:
+      return 6;
   }
-  return 6;
+  return 7;
 }
 
 // The part of a range on one line, trimmed of whitespace so its delimiters
 // flank.
 struct Segment {
   StyleType type;
-  const std::u16string *url;
+  const FormattingRange *range;
   size_t start;
   size_t end;
 };
@@ -124,7 +145,7 @@ struct Event {
   size_t position;
   bool isOpening;
   StyleType type;
-  const std::u16string *url;
+  const FormattingRange *range;
   size_t segment; // index into the segment list
 };
 
@@ -173,6 +194,9 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
     if (start >= rangeEnd) {
       continue;
     }
+    if (range.type == StyleType::Image && (range.end - range.start != 1 || text[start] != kImagePlaceholder)) {
+      continue;
+    }
     if (start < lineStarts[cursor]) {
       cursor = lineAt(lineStarts, start);
     }
@@ -191,7 +215,7 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
       }
       if (from < to) {
         sorted = sorted && (segments.empty() || segments.back().start <= from);
-        segments.push_back({range.type, &range.url, from, to});
+        segments.push_back({range.type, &range, from, to});
       }
       start = end + 1;
     }
@@ -230,7 +254,7 @@ std::vector<Event> nestedEvents(std::u16string_view text, const std::vector<Segm
         const size_t index = stack.back();
         stack.pop_back();
         const Segment &segment = segments[index];
-        events.push_back({position, false, segment.type, segment.url, index});
+        events.push_back({position, false, segment.type, segment.range, index});
         if (segment.end > position) {
           opening.push_back(index);
         }
@@ -253,7 +277,7 @@ std::vector<Event> nestedEvents(std::u16string_view text, const std::vector<Segm
     for (size_t index : opening) {
       stack.push_back(index);
       const Segment &segment = segments[index];
-      events.push_back({openAt, true, segment.type, segment.url, index});
+      events.push_back({openAt, true, segment.type, segment.range, index});
     }
     opening.clear();
   }
@@ -302,7 +326,7 @@ Neighbor neighborAfter(std::u16string_view text, const std::vector<Event> &event
 // against the parser:
 // - "*", "**": CommonMark left/right flanking.
 // - "_", "~~": not inside a word.
-// - "||" and links: always.
+// - "||", links and images: always.
 bool isFlanking(StyleType type, bool isOpening, Neighbor before, Neighbor after) {
   const Neighbor inner = isOpening ? after : before;
   const Neighbor outer = isOpening ? before : after;
@@ -315,6 +339,7 @@ bool isFlanking(StyleType type, bool isOpening, Neighbor before, Neighbor after)
       return inner != Neighbor::Whitespace && outer != Neighbor::Word;
     case StyleType::Spoiler:
     case StyleType::Link:
+    case StyleType::Image:
       return true;
   }
   return true;
@@ -327,7 +352,7 @@ std::vector<char> unflankedSegments(std::u16string_view text, const std::vector<
   any = false;
   for (size_t i = 0; i < events.size(); i++) {
     const Event &event = events[i];
-    if (event.type != StyleType::Link && event.type != StyleType::Spoiler &&
+    if (event.type != StyleType::Link && event.type != StyleType::Spoiler && event.type != StyleType::Image &&
         !isFlanking(event.type, event.isOpening, neighborBefore(text, events, i), neighborAfter(text, events, i))) {
       unflanked[event.segment] = 1;
       any = true;
@@ -425,9 +450,13 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
     copyTo(event.position);
     if (event.isOpening) {
       markdown.append(openingDelimiter(event.type));
-    } else if (event.type == StyleType::Link) {
+      if (event.type == StyleType::Image) {
+        markdown.append(imageDescription(event.range->alt));
+        written = event.position + 1;
+      }
+    } else if (event.type == StyleType::Link || event.type == StyleType::Image) {
       markdown.append(u"](");
-      markdown.append(linkDestination(*event.url));
+      markdown.append(linkDestination(event.range->url));
       markdown.push_back(u')');
     } else {
       markdown.append(openingDelimiter(event.type));

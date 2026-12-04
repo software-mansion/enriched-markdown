@@ -54,4 +54,9 @@ export interface MarkdownTextInputStyle {
     /** @default '#4B5563' */
     color?: string;
   };
+  /** Images, drawn in the line of text. */
+  inlineImage?: {
+    /** Width and height of the box an image is fitted into. @default 20 */
+    size?: number;
+  };
 }

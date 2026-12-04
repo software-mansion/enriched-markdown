@@ -174,6 +174,25 @@ class ImageLineLayoutTest {
   }
 
   @Test
+  fun anInlineImageDrawsOnItsLineWhateverTheCanvasHeight() {
+    val (span, finishLoading) = pendingImage("https://example.com/inline-drawn.png", styleConfig(), isInline = true)
+    finishLoading(bitmap(40, 40).apply { eraseColor(Color.RED) })
+    val paint = TextPaint().apply { textSize = 30f }
+    val metrics = Paint.FontMetricsInt()
+    val width = span.getSize(paint, "￼", 0, 1, metrics)
+    val canvas = bitmap(width, TALL_CANVAS_HEIGHT)
+    val baseline = TALL_CANVAS_HEIGHT / 2
+
+    span.draw(Canvas(canvas), "￼", 0, 1, 0f, baseline + metrics.ascent, baseline, baseline + metrics.descent, paint)
+
+    val paintedRows =
+      (0 until TALL_CANVAS_HEIGHT).filter { y -> (0 until width).any { x -> Color.alpha(canvas.getPixel(x, y)) != 0 } }
+    assertTrue(paintedRows.isNotEmpty())
+    assertTrue(paintedRows.first() >= baseline + metrics.ascent)
+    assertTrue(paintedRows.last() < baseline + metrics.descent)
+  }
+
+  @Test
   fun aLoadedBlockImageFillingItsBoxDoesNotLayTheTextOutAgain() {
     val (span, finishLoading) = pendingImage("https://example.com/block.png", styleConfig())
     val (_, neighbour) = viewShowing(span)
@@ -474,5 +493,6 @@ class ImageLineLayoutTest {
   private companion object {
     const val WIDTH = 400
     const val IMAGE_HEIGHT = 100
+    const val TALL_CANVAS_HEIGHT = 1000
   }
 }

@@ -85,6 +85,7 @@ export interface MarkdownTextInputInstance<Node = unknown> {
   setLink: (url: string) => void;
   insertLink: (text: string, url: string) => void;
   insertText: (text: string) => void;
+  insertImage: (url: string, alt?: string) => void;
   insertMention: (displayText: string, url: string) => void;
   startMention: (indicator: string) => void;
   removeLink: () => void;

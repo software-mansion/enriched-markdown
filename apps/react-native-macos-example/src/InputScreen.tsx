@@ -51,6 +51,8 @@ const INITIAL_MESSAGES: Message[] = [
   },
 ];
 
+const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
+
 const MARKDOWN_STYLE = {
   link: { color: '#2563EB', underline: true },
 };
@@ -356,6 +358,14 @@ export default function InputScreen() {
             onPress={() => inputRef.current?.indentList()}
           >
             <Text style={styles.toolbarButtonText}>⇥</Text>
+          </Pressable>
+          <Pressable
+            style={styles.toolbarButton}
+            onPress={() =>
+              inputRef.current?.insertImage(SAMPLE_IMAGE_URL, 'icon')
+            }
+          >
+            <Text style={styles.toolbarButtonText}>▣</Text>
           </Pressable>
         </ScrollView>
 

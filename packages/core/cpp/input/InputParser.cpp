@@ -110,6 +110,7 @@ struct WalkState {
   bool afterQuote = false;
   bool wroteQuote = false;
   bool tooDeep = false;
+  bool images = false;
 };
 
 void append(WalkState &state, std::u16string_view chunk) {
@@ -149,11 +150,43 @@ void addQuoteLines(WalkState &state, size_t from) {
   }
 }
 
+void appendAltText(const MarkdownASTNode &node, std::string &alt, WalkState &state, int depth) {
+  if (depth > kMaxWalkDepth) {
+    state.tooDeep = true;
+  }
+  if (state.tooDeep) {
+    return;
+  }
+  for (const auto &child : node.children) {
+    if (child->type == NodeType::Text) {
+      alt += child->content;
+    } else if (child->type == NodeType::LineBreak || child->type == NodeType::SoftBreak) {
+      alt.push_back(' ');
+    }
+    appendAltText(*child, alt, state, depth + 1);
+  }
+}
+
 void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool orderedContainer, int depth) {
   if (depth > kMaxWalkDepth) {
     state.tooDeep = true;
   }
   if (state.tooDeep) {
+    return;
+  }
+  if (state.images && node.type == NodeType::Image) {
+    FormattingRange image;
+    image.type = StyleType::Image;
+    image.start = static_cast<uint32_t>(state.text.size());
+    image.end = image.start + 1;
+    if (const std::string *url = attributeOf(node, "url")) {
+      image.url = Markdown::toUtf16(*url);
+    }
+    std::string alt;
+    appendAltText(node, alt, state, depth + 1);
+    image.alt = Markdown::toUtf16(alt);
+    append(state, std::u16string_view(&kImagePlaceholder, 1));
+    state.formattingRanges.push_back(std::move(image));
     return;
   }
   const std::optional<StyleType> styleType = styleTypeOf(node.type);
@@ -391,8 +424,9 @@ size_t markerEnd(const std::u16string &text, size_t at, size_t lineEnd) {
 
 } // namespace
 
-bool parseResultFromAst(const MarkdownASTNode &ast, ParseResult &result) {
+bool parseResultFromAst(const MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options) {
   WalkState state;
+  state.images = options.images;
   walkNode(ast, state, 0, false, 0);
   if (state.tooDeep) {
     return false;
@@ -489,7 +523,7 @@ std::optional<WhitespaceStandIns> chooseWhitespaceStandIns(std::u16string_view m
   return standIns;
 }
 
-ParseResult parse(std::u16string_view markdown) {
+ParseResult parse(std::u16string_view markdown, const ParseOptions &options) {
   ParseResult result;
   if (markdown.empty()) {
     return result;
@@ -513,14 +547,18 @@ ParseResult parse(std::u16string_view markdown) {
     Markdown::MD4CParser parser;
     const std::shared_ptr<MarkdownASTNode> ast = parser.parse(
         Markdown::toUtf8(standIns ? protectLeadingWhitespace(markdown, *standIns) : std::u16string(markdown)), flags);
-    if (ast && parseResultFromAst(*ast, result)) {
+    if (ast && parseResultFromAst(*ast, result, options)) {
       if (standIns) {
         restoreLeadingWhitespace(result.plainText, *standIns);
-        // A link destination can sit on an indented line.
+        // A link destination or an image's alt text can sit on an indented line.
+        const auto eraseStandIns = [&](std::u16string &text) {
+          text.erase(std::remove_if(text.begin(), text.end(),
+                                    [&](char16_t c) { return c == standIns->tab || c == standIns->space; }),
+                     text.end());
+        };
         for (FormattingRange &range : result.formattingRanges) {
-          range.url.erase(std::remove_if(range.url.begin(), range.url.end(),
-                                         [&](char16_t c) { return c == standIns->tab || c == standIns->space; }),
-                          range.url.end());
+          eraseStandIns(range.url);
+          eraseStandIns(range.alt);
         }
       }
       normalizeListMetadata(result.blockRanges);

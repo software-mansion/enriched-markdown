@@ -50,6 +50,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) CGFloat blockquoteGapWidth;
 @property (nonatomic, strong, nullable) RCTUIColor *blockquoteColor;
 
+@property (nonatomic, assign) CGFloat inlineImageSize;
+
 /// Per-level heading config, indexed by level 1-6. A nil/0 entry means the level
 /// uses a built-in default derived from the base font. Configured from the
 /// `markdownStyle.h1..h6` props.
