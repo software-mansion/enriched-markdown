@@ -8,7 +8,7 @@ sidebar_position: 2
 <ComingSoonBadge>Coming in the next release</ComingSoonBadge>
 
 :::note
-`EnrichedMarkdownView` is on `main` and not in a release yet: it is not in 0.4.0, which [Installation](/ios/basics/installation) pins. Until the next release, use [`EnrichedMarkdownText` in a hosting controller](/ios/guides/uikit-interop#hosting), or depend on `main`.
+`EnrichedMarkdownView` is not in a release yet: it is not in 0.4.0, which [Installation](/ios/basics/installation) pins. Until the next release, use [`EnrichedMarkdownText` in a hosting controller](/ios/guides/uikit-interop#hosting).
 :::
 
 `EnrichedMarkdownView` is the UIKit view of the package: a `UIView` on the same renderer as [`EnrichedMarkdownText`](/ios/api-reference/enriched-markdown-text), with the same features - links, task toggles, spoilers, the selection menu, VoiceOver - configured through properties instead of view modifiers.
@@ -248,7 +248,7 @@ See [Sizing](/ios/guides/uikit-interop#view-sizing) for each kind of host.
 
 ### `onContentSizeChange` {#oncontentsizechange}
 
-Called with the new size when the view's height changes for a reason the host cannot see: a background render landing, a remote image loading, or the view re-rendering in a window with other traits than it was configured with. At most once per run loop turn, and only for a change of more than half a point.
+Called with the new size when the view's height differs from the last height the host measured: mostly for reasons the host cannot see, such as a background render landing, a remote image loading, or the view re-rendering in a window with other traits than it was configured with. At most once per run loop turn, and only for a change of more than half a point.
 
 Changes you make yourself invalidate the intrinsic size as usual, so under Auto Layout or in self-sizing cells you do not need this callback. Use it with manual frames, or to call `performBatchUpdates(nil)` when a table or collection view has `selfSizingInvalidation` turned off. It compares against the last height you measured, so it also fires after your own change (a new `markdown` or theme) if you have not measured since: a manual-frames host needs only this callback.
 

@@ -19,7 +19,7 @@ That gives a UIKit codebase four routes, from the most common to the most specia
 <ComingSoonBadge>Coming in the next release</ComingSoonBadge>
 
 :::note
-`EnrichedMarkdownView` is on `main` and not in a release yet: it is not in 0.4.0, which [Installation](/ios/basics/installation) pins. Until the next release, use [`EnrichedMarkdownText` in a hosting controller](/ios/guides/uikit-interop#hosting), or depend on `main`.
+`EnrichedMarkdownView` is not in a release yet: it is not in 0.4.0, which [Installation](/ios/basics/installation) pins. Until the next release, use [`EnrichedMarkdownText` in a hosting controller](/ios/guides/uikit-interop#hosting).
 :::
 
 ### Quick start

@@ -96,8 +96,9 @@ See the full example in [`apps/ios-example`](https://github.com/software-mansion
 `UIView` on the same renderer, with the same features, configured through
 properties instead of view modifiers.
 
-> Unreleased: `EnrichedMarkdownView` is on `main` and ships in the next
-> release. It is not in 0.4.0.
+> Unreleased: `EnrichedMarkdownView` ships in the next release; it is not
+> in 0.4.0. Until then, host `EnrichedMarkdownText` in a
+> `UIHostingController`.
 
 ```swift
 import EnrichedMarkdown
@@ -290,6 +291,8 @@ public struct EnrichedMarkdownText: View {
 Style and interaction handling come from the environment (`.markdownTheme`, `openURL`, and the other modifiers below), not from initializer parameters.
 
 ### `EnrichedMarkdownView`
+
+Unreleased: ships in the next release.
 
 ```swift
 @MainActor
@@ -799,7 +802,7 @@ import EnrichedMarkdownLaTeX
 EnrichedMarkdownText(content)
   .markdownLaTeX()
 
-// UIKit
+// UIKit (next release)
 markdownView.enableLaTeX()
 ```
 
@@ -846,7 +849,7 @@ import EnrichedMarkdownSyntaxHighlighting
 EnrichedMarkdownText(content)
   .markdownSyntaxHighlighting()
 
-// UIKit
+// UIKit (next release)
 markdownView.enableSyntaxHighlighting()
 ```
 
