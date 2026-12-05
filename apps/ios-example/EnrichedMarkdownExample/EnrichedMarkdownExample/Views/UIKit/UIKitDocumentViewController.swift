@@ -121,10 +121,14 @@ final class UIKitDocumentViewController: UIViewController {
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            // Pinned to the content guide on every edge, with the content as
+            // wide as the scroll view: it scrolls vertically only, and the
+            // markdown view's height sets the content height.
+            content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
             markdownView.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
             markdownView.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-            markdownView.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 16),
-            markdownView.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -16),
+            markdownView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            markdownView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
         ])
 
         configureMarkdownView()
