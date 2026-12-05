@@ -398,6 +398,41 @@ final class MarkdownRenderControllerTests: XCTestCase {
         XCTAssertEqual(sources, ["- [ ] todo", "- [ ] todo"])
     }
 
+    /// Two nested updates from one sink are published one after the other,
+    /// each with its own state, not merged into the controller's final
+    /// state: checking then unchecking a task publishes the checked source.
+    @MainActor
+    func testStoreQueuesEachNestedUpdateInOrder() {
+        let store = MarkdownRenderStore()
+        var reentered = false
+        let subscription = store.$attributedText.dropFirst().sink { [config] text in
+            guard !reentered, text.length > 0 else { return }
+            reentered = true
+            store.applyTaskListToggle(index: 0, checked: true, config: config!)
+            store.applyTaskListToggle(index: 0, checked: false, config: config!)
+        }
+        var pairs: [(checked: Bool?, source: String?)] = []
+        let settled = expectation(description: "render and both nested toggles published")
+        settled.expectedFulfillmentCount = 3
+        let sourceSubscription = store.$source.dropFirst().sink { source in
+            pairs.append((self.firstTaskChecked(in: store.attributedText), source?.markdown))
+            settled.fulfill()
+        }
+        defer {
+            subscription.cancel()
+            sourceSubscription.cancel()
+        }
+
+        store.schedule(MarkdownRenderInputs(markdown: "- [ ] todo", config: config))
+        wait(for: [settled], timeout: 10)
+
+        XCTAssertTrue(reentered)
+        XCTAssertEqual(pairs.map(\.source), ["- [ ] todo", "- [x] todo", "- [ ] todo"])
+        XCTAssertEqual(pairs.map(\.checked), [false, true, false])
+        XCTAssertEqual(store.source?.markdown, "- [ ] todo")
+        XCTAssertEqual(firstTaskChecked(in: store.attributedText), false)
+    }
+
     // MARK: - Helpers
 
     private final class Counter {

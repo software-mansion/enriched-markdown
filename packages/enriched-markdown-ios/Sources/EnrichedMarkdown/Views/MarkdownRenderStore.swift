@@ -69,50 +69,50 @@ final class MarkdownRenderStore: ObservableObject {
         controller.invalidate()
     }
 
+    /// One update's fields, captured when the update arrives.
+    private struct PendingPublish {
+        let text: NSAttributedString
+        let source: RenderedSource?
+        let publishesSource: Bool
+    }
+
     /// Set while `publish` assigns, so a nested update is queued, not
     /// published mid-assignment.
     private var isPublishing = false
-    private var pendingText = false
-    private var pendingSource = false
+    private var pending: [PendingPublish] = []
 
-    /// Publishes exactly the fields `update` names, text first, read back
-    /// from the controller.
+    /// Publishes exactly the fields `update` names, text first.
     ///
     /// `@Published` emits before it stores, so a subscriber that re-enters
     /// the store from a sink (toggling a task, say) would otherwise have its
-    /// nested update overwritten when the outer assignment completes. A
-    /// nested update is therefore queued and published after the outer one,
-    /// in order, so the store always ends on the controller's state.
+    /// nested update overwritten when the outer assignment completes. Each
+    /// update's text and source are therefore snapshotted when it arrives
+    /// and published in arrival order, so every update gets its own
+    /// emissions (two nested toggles publish both states) and the store
+    /// ends on the controller's state.
     private func publish(_ update: MarkdownRenderController.Update) {
-        let changesSource: Bool
+        let publishesSource: Bool
         switch update {
-        case .cleared, .rendered: changesSource = true
-        case .revealed: changesSource = false
-        case let .toggled(_, toggledSource): changesSource = toggledSource != nil
+        case .cleared, .rendered: publishesSource = true
+        case .revealed: publishesSource = false
+        case let .toggled(_, toggledSource): publishesSource = toggledSource != nil
         }
-        pendingText = true
-        pendingSource = pendingSource || changesSource
+        pending.append(PendingPublish(
+            text: controller.attributedText,
+            source: controller.source,
+            publishesSource: publishesSource
+        ))
         guard !isPublishing else { return }
 
         isPublishing = true
         defer { isPublishing = false }
-        while pendingText || pendingSource {
-            let publishesText = pendingText
-            let publishesSource = pendingSource
-            pendingText = false
-            pendingSource = false
-            // Snapshot both before assigning: a sink may move the controller
-            // on, and each pass must publish a text and source that belong
-            // together. The queued pass then publishes the newer pair.
-            let text = controller.attributedText
-            let source = controller.source
-            if publishesText {
-                attributedText = text
-            }
+        while !pending.isEmpty {
+            let next = pending.removeFirst()
+            attributedText = next.text
             // Every update that names the source publishes it, even when
             // the value is unchanged, as an update outside a sink does.
-            if publishesSource {
-                self.source = source
+            if next.publishesSource {
+                source = next.source
             }
         }
     }
