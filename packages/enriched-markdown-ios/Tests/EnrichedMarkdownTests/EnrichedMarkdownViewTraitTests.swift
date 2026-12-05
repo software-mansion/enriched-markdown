@@ -489,6 +489,21 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
     /// of it, show the old tint until the replacement lands (a real app's
     /// main queue may drain both in one batch, with no layout pass between).
     func testTintChangeDropsARenderWhoseCompletionIsQueued() {
+        assertTintChangeDropsARenderWhoseCompletionIsQueued()
+    }
+
+    /// The same with a render already pending from a setter that changed
+    /// nothing: the tint change still drops the running render at once,
+    /// rather than leaving it to the pending flush.
+    func testTintChangeWithARenderPendingDropsARenderWhoseCompletionIsQueued() {
+        assertTintChangeDropsARenderWhoseCompletionIsQueued(beforeTint: { $0.themes = [] })
+    }
+
+    private func assertTintChangeDropsARenderWhoseCompletionIsQueued(
+        beforeTint: @escaping (EnrichedMarkdownView) -> Void = { _ in },
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         let window = makeWindow()
         window.overrideUserInterfaceStyle = .light
         window.tintColor = .systemBlue
@@ -502,6 +517,7 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
             show?(update)
             if case .rendered = update { linkColors.append(self.color(of: "link", in: view)) }
         }
+
         // One main-queue block, queued before the render starts, holds the
         // main thread while the render finishes and queues its completion
         // behind it, then changes the tint. XCTest's run loop lays out
@@ -510,19 +526,20 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         var droppedAtOnce = false
         DispatchQueue.main.async {
             Thread.sleep(forTimeInterval: 1)
+            beforeTint(view)
             window.tintColor = .systemOrange
             droppedAtOnce = view.inFlightInputs == nil
         }
         window.layoutIfNeeded()
-        XCTAssertNotNil(view.inFlightInputs)
-        XCTAssertTrue(spin(until: { linkColors.contains { $0 != nil } }))
-        XCTAssertTrue(droppedAtOnce, "the stale render is dropped before its queued completion runs")
+        XCTAssertNotNil(view.inFlightInputs, file: file, line: line)
+        XCTAssertTrue(spin(until: { linkColors.contains { $0 != nil } }), file: file, line: line)
+        XCTAssertTrue(droppedAtOnce, "the stale render is dropped before its queued completion runs", file: file, line: line)
         view.awaitRenders(in: self)
         spinRunLoop(0.3)
 
         let orange = UIColor.systemOrange.resolvedColor(with: view.traitCollection)
-        XCTAssertEqual(linkColors, [orange], "only the render with the new tint lands")
-        XCTAssertEqual(color(of: "link", in: view), orange)
+        XCTAssertEqual(linkColors, [orange], "only the render with the new tint lands", file: file, line: line)
+        XCTAssertEqual(color(of: "link", in: view), orange, file: file, line: line)
     }
 
     func testDimmedTintDoesNotRender() {

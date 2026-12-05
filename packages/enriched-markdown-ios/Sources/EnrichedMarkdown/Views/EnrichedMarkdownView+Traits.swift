@@ -118,9 +118,17 @@ extension EnrichedMarkdownView {
     /// instead: only a real trait or direction change renders (with the
     /// grey tint, as UIKit's own controls show it), and undimming renders
     /// the real tint back.
+    ///
+    /// With a render pending, a running render the change made stale is
+    /// still dropped at once, as a setter's change drops it: its completion
+    /// may be queued ahead of the pending flush.
     func resolutionMayHaveChanged() {
         if window == nil, hasBeenInWindow { return }
-        guard !needsRender, !baseMarkdown.isEmpty else { return }
+        guard !baseMarkdown.isEmpty else { return }
+        if needsRender {
+            dropRunningRenderIfStale()
+            return
+        }
         guard let current = inFlightInputs ?? lastAppliedInputs else { return }
         let inputs = resolvedInputs()
         if tintAdjustmentMode != .dimmed {
@@ -131,24 +139,13 @@ extension EnrichedMarkdownView {
             let resolution = Resolution(inputs)
             let reference = dimmedResolution ?? Resolution(current)
             dimmedResolution = resolution
-            if resolution != reference { resolutionDidChange() }
+            if resolution != reference { setNeedsRender() }
             return
         }
         if inputs != current {
-            resolutionDidChange()
+            // Drops a running render too: it now differs.
+            setNeedsRender()
         }
-    }
-
-    /// Drops a running render at once, as a markdown change does: its
-    /// completion may already be queued on the main thread, ahead of the
-    /// flush `setNeedsRender()` schedules, and would show the old traits or
-    /// tint until the replacement lands.
-    private func resolutionDidChange() {
-        if inFlightInputs != nil {
-            controller.invalidate()
-            inFlightInputs = nil
-        }
-        setNeedsRender()
     }
 
     /// What traits, tint and direction decide in a render's inputs.
