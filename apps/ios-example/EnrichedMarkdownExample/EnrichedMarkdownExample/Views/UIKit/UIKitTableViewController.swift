@@ -1,0 +1,89 @@
+import EnrichedMarkdown
+import UIKit
+
+/// A table with automatic row heights. Each cell pins an
+/// `EnrichedMarkdownView` to its margins and nothing else: rows size
+/// themselves, including when a large document's background render or a
+/// remote image lands later.
+final class UIKitTableViewController: UITableViewController {
+    // MARK: - Properties
+
+    private let report: (String) -> Void
+    private var documents = UIKitCellDocument.samples()
+
+    // MARK: - Initialisers
+
+    init(report: @escaping (String) -> Void) {
+        self.report = report
+        super.init(style: .plain)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    // MARK: - Lifecycle
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.accessibilityIdentifier = "uikit-table"
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 120
+        tableView.register(MarkdownTableCell.self, forCellReuseIdentifier: MarkdownTableCell.reuseIdentifier)
+    }
+
+    // MARK: - UITableViewDataSource
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        documents.count
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: MarkdownTableCell.reuseIdentifier, for: indexPath)
+        guard let cell = cell as? MarkdownTableCell else { return cell }
+        let document = documents[indexPath.row]
+        cell.accessibilityIdentifier = "uikit-table-row-\(document.id + 1)"
+        events.configure(cell.markdownView, for: document)
+        return cell
+    }
+
+    // MARK: - Methods
+
+    private var events: UIKitCellEvents {
+        UIKitCellEvents(
+            report: { [weak self] in self?.report($0) },
+            openLink: { [weak self] in self?.presentLinkAlert(for: $0) },
+            storeMarkdown: { [weak self] id, markdown in
+                guard let index = self?.documents.firstIndex(where: { $0.id == id }) else { return }
+                self?.documents[index].markdown = markdown
+            }
+        )
+    }
+}
+
+// MARK: -
+
+private final class MarkdownTableCell: UITableViewCell {
+    static let reuseIdentifier = "MarkdownTableCell"
+
+    let markdownView = EnrichedMarkdownView.makeCellView()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        selectionStyle = .none
+        markdownView.pin(to: contentView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        // The documented reuse recipe: clear, then configure. The next row
+        // starts clean even when its text is the same.
+        markdownView.markdown = ""
+    }
+}
