@@ -222,6 +222,16 @@
   return CGSizeMake(outerWidth, yOffset);
 }
 
+- (void)frameChildren
+{
+  [self layoutChildrenForOuterWidth:self.bounds.size.width applyFrames:YES];
+  for (RCTUIView *view in _segmentViews) {
+    if ([view isKindOfClass:[ENRMContainerNodeView class]]) {
+      [(ENRMContainerNodeView *)view frameChildren];
+    }
+  }
+}
+
 - (CGFloat)computeContentHeightForWidth:(CGFloat)contentWidth
 {
   return [self layoutChildrenForOuterWidth:contentWidth + _contentInsets.left + _contentInsets.right applyFrames:NO]

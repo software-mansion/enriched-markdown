@@ -157,7 +157,7 @@
 - (void)didMoveToWindow
 {
   [super didMoveToWindow];
-  [_viewport update];
+  [self updateViewport];
 }
 #endif
 
@@ -171,9 +171,12 @@
   return _viewport.visibleArea;
 }
 
+// Follows the bounds, as layoutSubviews does. The document also calls this right after it framed its
+// segments, before their layoutSubviews: following the new bounds there keeps the text at the width
+// it was just measured at, rather than laying it out again at the old one and then at the new one.
 - (void)updateViewport
 {
-  [_viewport update];
+  _viewport.contentFrame = self.bounds;
 }
 
 - (void)refreshAfterWindowAttach
