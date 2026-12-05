@@ -241,6 +241,43 @@ static NSString *ENRMParagraphs(NSUInteger count)
   XCTAssertGreaterThanOrEqual(CGRectGetMaxY(drawn), middle + kWindowHeight);
 }
 
+// An area released while its view stays in the scroll view leaves the shared observation in its
+// dealloc: the others still get the scroll, and releasing the last one stops observing it.
+- (void)testAnAreaReleasedWhileItsViewIsMountedLeavesTheSharedObservation
+{
+  void *observedBefore = _scrollView.layer.observationInfo;
+  UIView *firstView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kWidth, 100)];
+  UIView *secondView = [[UIView alloc] initWithFrame:CGRectMake(0, 200, kWidth, 100)];
+  _scrollView.contentSize = CGSizeMake(kWidth, kWindowHeight * 3);
+  [_scrollView addSubview:firstView];
+  [_scrollView addSubview:secondView];
+
+  __block NSInteger firstChanges = 0;
+  __block NSInteger secondChanges = 0;
+  ENRMVisibleArea *second = [[ENRMVisibleArea alloc] initWithView:secondView onChange:^{ secondChanges++; }];
+  __weak ENRMVisibleArea *weakFirst;
+  @autoreleasepool {
+    ENRMVisibleArea *first = [[ENRMVisibleArea alloc] initWithView:firstView onChange:^{ firstChanges++; }];
+    weakFirst = first;
+    // Reading the rect starts observing, the view being in a window.
+    XCTAssertFalse(CGRectIsNull([first visibleRect]));
+    XCTAssertFalse(CGRectIsNull([second visibleRect]));
+    _scrollView.contentOffset = CGPointMake(0, 10);
+    XCTAssertEqual(firstChanges, 1);
+    XCTAssertEqual(secondChanges, 1);
+  }
+  XCTAssertNil(weakFirst);
+  XCTAssertNotNil(firstView.superview);
+
+  // A dangling entry for the released area would be messaged here.
+  _scrollView.contentOffset = CGPointMake(0, 20);
+  XCTAssertEqual(firstChanges, 1);
+  XCTAssertEqual(secondChanges, 2);
+
+  second = nil;
+  XCTAssertTrue(_scrollView.layer.observationInfo == observedBefore);
+}
+
 // In a scroll view inside another, a text follows both of them.
 - (void)testATextInNestedScrollViewsFollowsBoth
 {
