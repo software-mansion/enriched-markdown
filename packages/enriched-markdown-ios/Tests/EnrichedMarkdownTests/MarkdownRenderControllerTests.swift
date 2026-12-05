@@ -366,6 +366,38 @@ final class MarkdownRenderControllerTests: XCTestCase {
         XCTAssertEqual(pairs.map(\.source), ["- [ ] todo", "- [x] todo"])
     }
 
+    /// A nested update that names the source publishes it even when its
+    /// value is unchanged (here, unchecking a task that is already
+    /// unchecked), exactly as it would outside a sink: one source emission
+    /// per update.
+    @MainActor
+    func testStoreReentrantUpdatePublishesAnUnchangedSource() {
+        let store = MarkdownRenderStore()
+        var reentered = false
+        let subscription = store.$attributedText.dropFirst().sink { [config] text in
+            guard !reentered, text.length > 0 else { return }
+            reentered = true
+            store.applyTaskListToggle(index: 0, checked: false, config: config!)
+        }
+        var sources: [String?] = []
+        let settled = expectation(description: "render and nested toggle published")
+        settled.expectedFulfillmentCount = 2
+        let sourceSubscription = store.$source.dropFirst().sink { source in
+            sources.append(source?.markdown)
+            settled.fulfill()
+        }
+        defer {
+            subscription.cancel()
+            sourceSubscription.cancel()
+        }
+
+        store.schedule(MarkdownRenderInputs(markdown: "- [ ] todo", config: config))
+        wait(for: [settled], timeout: 10)
+
+        XCTAssertTrue(reentered)
+        XCTAssertEqual(sources, ["- [ ] todo", "- [ ] todo"])
+    }
+
     // MARK: - Helpers
 
     private final class Counter {

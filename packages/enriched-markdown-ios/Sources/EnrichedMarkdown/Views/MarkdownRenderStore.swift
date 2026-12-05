@@ -96,7 +96,6 @@ final class MarkdownRenderStore: ObservableObject {
 
         isPublishing = true
         defer { isPublishing = false }
-        var firstPass = true
         while pendingText || pendingSource {
             let publishesText = pendingText
             let publishesSource = pendingSource
@@ -110,12 +109,11 @@ final class MarkdownRenderStore: ObservableObject {
             if publishesText {
                 attributedText = text
             }
-            // A queued pass names the source again even when the nested
-            // update left it where it was; publish it only if it moved.
-            if publishesSource, firstPass || self.source != source {
+            // Every update that names the source publishes it, even when
+            // the value is unchanged, as an update outside a sink does.
+            if publishesSource {
                 self.source = source
             }
-            firstPass = false
         }
     }
 }
