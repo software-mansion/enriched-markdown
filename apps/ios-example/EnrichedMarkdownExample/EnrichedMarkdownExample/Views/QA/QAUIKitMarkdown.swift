@@ -31,12 +31,8 @@ struct QAUIKitMarkdown: UIViewRepresentable {
 
     func updateUIView(_ view: EnrichedMarkdownView, context: Context) {
         let environment = context.environment
-        // `.preferredColorScheme` reaches the environment only after the
-        // first render, and the view doesn't follow trait changes yet (a
-        // trait change shows at the next render), so the host hands the
-        // scheme over. Setting the theme on every update schedules that
-        // render, and a theme that resolves the same as before starts none.
-        view.overrideUserInterfaceStyle = environment.colorScheme == .dark ? .dark : .light
+        // The view follows its traits (`.preferredColorScheme` among them)
+        // by itself. A theme that resolves the same as before renders nothing.
         view.theme = theme
         view.parsingOptions = options
         view.writingDirection = writingDirection
