@@ -26,13 +26,26 @@ extension EnrichedMarkdownView {
     /// clear must hear about the next document, even when that one is as tall
     /// as the document before the clear. Counting it where the host didn't
     /// apply it costs at most one extra callback.
+    ///
+    /// A measurement taken while a background render is still running is
+    /// the host's baseline too: the host applies the old document's height
+    /// at this width (a manual-frame host remeasuring at a new width), and
+    /// the render, when it lands, must compare against that, not against a
+    /// height for the previous width that may equal the new document's. A
+    /// probe at another width that the host doesn't apply becomes the
+    /// baseline then too: that costs one extra callback, or a missed one
+    /// only when the new height happens to equal the probed one. Auto
+    /// Layout measures at the layout width, so only explicit
+    /// `sizeThatFits(_:)` probes are affected.
     func measuredHeight(forWidth width: CGFloat) -> CGFloat {
         // A pending change, or an empty view's running render that the
         // measurement takes over: either way the host sees the new height.
         let takesPendingChange = needsRender || (inFlightInputs != nil && controller.attributedText.length == 0)
         renderPendingChange(.measurement)
         let height = shownHeight(forWidth: width)
-        if takesPendingChange || controller.attributedText.length == 0 { knownHeight = height }
+        if takesPendingChange || inFlightInputs != nil || controller.attributedText.length == 0 {
+            knownHeight = height
+        }
         return height
     }
 

@@ -200,6 +200,50 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         XCTAssertEqual(view.frame.height, referenceHeight(ViewFixtures.large, width: 300, traits: view.traitCollection), accuracy: 0.5)
     }
 
+    /// A manual-frame host that remeasures at a new width while a background
+    /// render runs applies the old document's height at that width. The
+    /// render must compare against that height, not the one from the old
+    /// width, even when the new document at the new width happens to be
+    /// exactly as tall as the old one was at the old width.
+    func testWidthChangeDuringABackgroundRenderStillCallsBack() {
+        let traits = makeWindow().traitCollection
+        let sensitive = widthSensitiveMarkdown(narrow: 300, wide: 390, traits: traits)
+        // One line per paragraph at 390, two at 300.
+        let old = Array(repeating: sensitive, count: 20).joined(separator: "\n\n")
+        // One line per paragraph at either width, and over the sync limit.
+        let new = (1...20).map { "Paragraph \($0) is short." }.joined(separator: "\n\n")
+        XCTAssertGreaterThan(new.utf8.count, EnrichedMarkdownView.defaultSyncRenderThresholdBytes)
+        XCTAssertEqual(
+            referenceHeight(new, width: 300, traits: traits),
+            referenceHeight(old, width: 390, traits: traits),
+            accuracy: 0.5,
+            "the test needs the new document at 300 to match the old one at 390"
+        )
+
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView(markdown: old)
+        window.rootViewController!.view.addSubview(view)
+        view.frame.size = view.sizeThatFits(CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude))
+        view.layoutIfNeeded()
+        spinRunLoop()
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { size in
+            reported.append(size)
+            view.frame.size = size
+        }
+
+        view.markdown = new
+        // Layout at the old width starts the background render; it lands on
+        // a later run loop turn, after the host's remeasurement below.
+        view.layoutIfNeeded()
+        XCTAssertNotNil(view.inFlightInputs, "the new document must render in the background")
+        view.frame.size = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        view.layoutIfNeeded()
+        XCTAssertTrue(spin(until: { !reported.isEmpty }), "the host holds the old document's height at 300")
+
+        XCTAssertEqual(view.frame.height, referenceHeight(new, width: 300, traits: view.traitCollection), accuracy: 0.5)
+    }
+
     /// A host that applied the empty height of a cleared view, then set the
     /// same large document again before the clear's size check ran, still
     /// hears about the height when the background render lands, although it
