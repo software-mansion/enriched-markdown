@@ -260,6 +260,24 @@ markdownView.onContentSizeChange = { [weak self] _ in
 }
 ```
 
+### `renderIfNeeded()` {#renderifneeded}
+
+Renders any pending change now, on the main thread, whatever the document's size, and replaces a background render still in flight. Afterwards `sizeThatFits(_:)` and `intrinsicContentSize` describe the current `markdown`, and `onContentSizeChange` isn't called for it.
+
+Use it where you need the exact height before the next run loop turn: snapshot tests, drawing into an image or PDF, filling a height cache. Don't call it for every chunk of streamed text or from `tableView(_:cellForRowAt:)` while scrolling: the cost grows with the document (a few milliseconds per kilobyte, more with LaTeX) and blocks the main thread. Remote images still load later and can change the height; `onContentSizeChange` reports that.
+
+```swift
+let view = EnrichedMarkdownView(markdown: report)
+view.renderIfNeeded()
+let size = view.sizeThatFits(CGSize(width: 600, height: .greatestFiniteMagnitude))
+view.frame = CGRect(origin: .zero, size: size)
+let image = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
+  view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+}
+```
+
+The size limits behind the automatic choice between main-thread and background rendering aren't public: they come from measurements and may change between versions.
+
 ### `writingDirection` {#writingdirection}
 
 How each paragraph's base writing direction is resolved. See [`.markdownWritingDirection`](/ios/api-reference/enriched-markdown-text#markdownwritingdirection) for the cases. Under `.firstStrong`, a paragraph with no strong character follows the view's [layout direction](#inherited-uikit-properties).

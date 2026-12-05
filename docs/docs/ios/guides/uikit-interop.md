@@ -161,6 +161,8 @@ markdownView.onContentSizeChange = { [weak self] _ in
 
 `sizeThatFits(_:)` treats a zero or unbounded width (`.greatestFiniteMagnitude`) as "no width given": it measures at the view's current width, else the nearest sized ancestor's, else the last width passed to `sizeThatFits(_:)`, and with none of those, at the text's natural width. Before its first layout - as in a cell's first sizing pass - the view measures at the nearest sized ancestor's width, so a table does not first see every row as empty.
 
+When you need the exact height straight away for a longer document - a snapshot test, an image or PDF export, a height cache - call [`renderIfNeeded()`](/ios/api-reference/enriched-markdown-view#renderifneeded) first. It renders on the main thread whatever the size, so keep it out of scrolling and streaming paths.
+
 ### In table and collection view cells {#view-cells}
 
 Pin the view to the cell's `contentView` and leave the height to it. No height cache and no `systemLayoutSizeFitting` override: the view invalidates its enclosing cell itself when its height changes later, which is what UIKit's default `selfSizingInvalidation` listens for.
