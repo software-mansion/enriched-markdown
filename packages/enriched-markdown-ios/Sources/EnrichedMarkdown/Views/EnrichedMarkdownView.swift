@@ -50,11 +50,21 @@ import UIKit
 /// `dynamicTypeSize`, `.tint` and `layoutDirection`. The view renders again
 /// when any of them changes in a way that changes the result, including when
 /// it moves into a window with other traits than it was configured with.
-/// Set `semanticContentAttribute` to mirror the view; with `.firstStrong`,
-/// paragraphs without strong text (numbers, punctuation) follow it.
+/// `semanticContentAttribute` sets the view's layout direction, which
+/// decides the direction of paragraphs without strong text (numbers,
+/// punctuation) under `writingDirection = .firstStrong`. Under `.natural`
+/// and the explicit directions it changes nothing in the text.
+///
+/// After the view has been in a window, it follows changes only while in
+/// one: detached, it keeps what it showed, and compares again when it is
+/// attached. A view that has never been in a window follows its own
+/// `tintColor`, `overrideUserInterfaceStyle` and `semanticContentAttribute`,
+/// so it can be measured before it is attached.
 ///
 /// Theme colours given as `.tint` follow the view's tint, except while it
-/// is dimmed: an alert doesn't re-render the document. `Color.accentColor`
+/// is dimmed: an alert or a sheet doesn't re-render the document. A trait
+/// change while dimmed still renders, with the dimmed tint, and undimming
+/// brings the real tint back. `Color.accentColor`
 /// is the app's accent colour and doesn't follow the view's tint.
 @_spi(UIKit)
 @MainActor
@@ -241,6 +251,9 @@ public final class EnrichedMarkdownView: UIView {
     /// Off-window after this, the view waits for the next window instead
     /// of following the tint and traits it may have lost.
     var hasBeenInWindow = false
+    /// What the view resolved while its tint is dimmed; see
+    /// `resolutionMayHaveChanged()`.
+    var dimmedResolution: Resolution?
 
     // MARK: Initialisers
 
@@ -263,6 +276,12 @@ public final class EnrichedMarkdownView: UIView {
     // MARK: Sizing
 
     override public func sizeThatFits(_ size: CGSize) -> CGSize {
+        if #available(iOS 17.0, *) {
+            // A trait override set just now reaches `traitCollection` only at
+            // the next layout pass; deliver it first, so this measurement
+            // renders with it instead of reporting the old height.
+            updateTraitsIfNeeded()
+        }
         // Zero, infinite or huge widths (`greatestFiniteMagnitude`) mean
         // "unconstrained": measure at the layout width, else at the text's
         // own width, and don't remember them as the host's width.

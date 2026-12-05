@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// The view follows what its render resolves against: its trait collection
@@ -39,8 +40,17 @@ extension EnrichedMarkdownView {
         resolutionMayHaveChanged()
     }
 
+    /// Dimming (an alert, a sheet, a popover) renders nothing: the grey tint
+    /// would cost a render on the way in and another on the way out. The
+    /// view remembers what it resolves while dimmed, so a trait or direction
+    /// change during the dim still renders, and undimming compares again.
     override public func tintColorDidChange() {
         super.tintColorDidChange()
+        if tintAdjustmentMode == .dimmed {
+            dimmedResolution = Resolution(resolvedInputs())
+            return
+        }
+        dimmedResolution = nil
         resolutionMayHaveChanged()
     }
 
@@ -53,8 +63,9 @@ extension EnrichedMarkdownView {
         resolutionMayHaveChanged()
     }
 
-    /// Mirrors the layout for `.forceRightToLeft` and the like, which changes
-    /// `effectiveUserInterfaceLayoutDirection` without a trait change.
+    /// `.forceRightToLeft` and the like change
+    /// `effectiveUserInterfaceLayoutDirection` without a trait change. The
+    /// direction decides neutral paragraphs under `.firstStrong` only.
     override public var semanticContentAttribute: UISemanticContentAttribute {
         get { super.semanticContentAttribute }
         set {
@@ -68,23 +79,43 @@ extension EnrichedMarkdownView {
     /// shown, or from the running render's. With a render already pending,
     /// or nothing rendered yet, that render resolves the new values itself.
     ///
-    /// Two states wait instead of comparing:
-    /// - Off-window after having been in one: the tint and traits it
-    ///   inherited may be gone. `didMoveToWindow` compares on the way back,
-    ///   so a detach and re-attach renders nothing. A view that was never in
-    ///   a window follows its own tint and traits, for hosts that measure it
-    ///   before attaching.
-    /// - A dimmed tint (an alert or a sheet is up): any comparison would see
-    ///   the grey tint, and rendering it costs a render on the way in and
-    ///   another on the way out. `tintColorDidChange` compares again when
-    ///   the tint comes back. A setter still renders while dimmed.
+    /// Off-window after having been in one, the view waits instead: the tint
+    /// and traits it inherited may be gone, and `didMoveToWindow` compares on
+    /// the way back, so a detach and re-attach renders nothing. That also
+    /// means its own tint, style or direction changes are ignored while
+    /// detached. A view that was never in a window follows its own tint and
+    /// traits, for hosts that measure it before attaching.
+    ///
+    /// While dimmed, a comparison with what is shown would always see the
+    /// grey tint, so it compares with what it resolved when the dim began
+    /// instead: only a real trait or direction change renders (with the
+    /// grey tint, as UIKit's own controls show it), and undimming renders
+    /// the real tint back.
     func resolutionMayHaveChanged() {
         if window == nil, hasBeenInWindow { return }
-        guard tintAdjustmentMode != .dimmed else { return }
         guard !needsRender, !baseMarkdown.isEmpty else { return }
         guard let current = inFlightInputs ?? lastAppliedInputs else { return }
-        if resolvedInputs() != current {
+        let inputs = resolvedInputs()
+        if tintAdjustmentMode == .dimmed {
+            let resolution = Resolution(inputs)
+            let reference = dimmedResolution ?? Resolution(current)
+            dimmedResolution = resolution
+            if resolution != reference { setNeedsRender() }
+            return
+        }
+        if inputs != current {
             setNeedsRender()
+        }
+    }
+
+    /// What traits, tint and direction decide in a render's inputs.
+    struct Resolution: Equatable {
+        let config: MarkdownStyleConfiguration
+        let layoutDirection: LayoutDirection
+
+        init(_ inputs: MarkdownRenderInputs) {
+            config = inputs.config
+            layoutDirection = inputs.layoutDirection
         }
     }
 }

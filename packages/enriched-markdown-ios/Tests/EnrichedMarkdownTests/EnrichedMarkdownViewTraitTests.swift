@@ -224,7 +224,123 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         XCTAssertGreaterThan(reported?.height ?? 0, before)
     }
 
+    // MARK: - State across trait renders
+
+    func testTogglesAndRevealedSpoilersSurviveATraitRender() throws {
+        let view = shownView(ViewFixtures.tasks)
+        let hit = try XCTUnwrap(view.taskHit(0))
+        try XCTUnwrap(view.textView.onTaskListItemTap)(hit)
+        let spoiler = try XCTUnwrap(SpoilerInteraction.concealedRanges(in: view.controller.attributedText).first)
+        try XCTUnwrap(view.textView.onSpoilerTap)(spoiler)
+        settle(view)
+        let renders = view.renderCount
+
+        window!.overrideUserInterfaceStyle = .dark
+        settle(view)
+
+        XCTAssertEqual(view.renderCount, renders + 1)
+        XCTAssertEqual(view.taskHit(0)?.checked, true)
+        XCTAssertTrue(SpoilerInteraction.concealedRanges(in: view.controller.attributedText).isEmpty)
+        XCTAssertTrue(view.renderedMarkdown.hasPrefix("- [x] First task"))
+    }
+
+    /// A large document re-rendered for Dynamic Type reports its new height
+    /// once, when the background render lands.
+    func testLargeDocumentReportsItsHeightOnceAfterADynamicTypeChange() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
+        let view = shownView(ViewFixtures.large)
+        view.awaitRenders(in: self)
+        settle(view)
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+
+        window!.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+        settle(view)
+        XCTAssertTrue(spin(until: { !reported.isEmpty }))
+        spinRunLoop(0.3)
+        window!.layoutIfNeeded()
+
+        XCTAssertEqual(reported.count, 1, "\(reported)")
+        let expected = referenceHeight(ViewFixtures.large, width: view.bounds.width, traits: view.traitCollection)
+        XCTAssertEqual(reported.first?.height ?? 0, expected, accuracy: 0.5)
+        XCTAssertEqual(view.frame.height, expected, accuracy: 0.5)
+    }
+
+    /// Dark and back to light while the dark render is still running: the
+    /// running render is dropped and nothing new starts.
+    func testDarkAndBackDuringALargeRenderDropsIt() {
+        let view = shownView(ViewFixtures.large)
+        view.awaitRenders(in: self)
+        settle(view)
+        let light = view.textView.styleConfig
+        let renders = view.renderCount
+        var landed = 0
+        let show = view.controller.onUpdate
+        view.controller.onUpdate = { update in
+            show?(update)
+            if case .rendered = update { landed += 1 }
+        }
+
+        window!.overrideUserInterfaceStyle = .dark
+        window!.layoutIfNeeded()
+        XCTAssertNotNil(view.inFlightInputs, "precondition: the dark render is running")
+        window!.overrideUserInterfaceStyle = .light
+        window!.layoutIfNeeded()
+        XCTAssertNil(view.inFlightInputs)
+        spinRunLoop(0.5)
+
+        XCTAssertEqual(view.renderCount, renders + 1)
+        XCTAssertEqual(landed, 0)
+        XCTAssertEqual(view.textView.styleConfig, light)
+    }
+
+    /// iOS 17+: a measurement right after a trait override renders with it.
+    func testMeasurementRightAfterATraitOverrideUsesIt() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
+        let view = shownView()
+
+        view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+        let height = view.sizeThatFits(CGSize(width: view.bounds.width, height: CGFloat.greatestFiniteMagnitude)).height
+
+        let expected = referenceHeight(ViewFixtures.medium, width: view.bounds.width, traits: view.traitCollection)
+        XCTAssertEqual(view.traitCollection.preferredContentSizeCategory, .accessibilityExtraLarge)
+        XCTAssertEqual(height, expected, accuracy: 0.5)
+    }
+
     // MARK: - Moving to a window
+
+    /// A table in a window with its own tint and style renders each new
+    /// cell's document once, not once off-window and again on attaching.
+    func testCellsInATintedDarkWindowRenderOnce() {
+        let window = makeWindow()
+        window.overrideUserInterfaceStyle = .dark
+        window.tintColor = .systemOrange
+        self.window = window
+        let documents = (0..<12).map { "Row \($0) with a [link](https://swmansion.com) and **bold** text." }
+        let host = MarkdownTableHost(documents: documents)
+        host.tableView.frame = window.bounds
+        window.rootViewController!.view.addSubview(host.tableView)
+
+        window.layoutIfNeeded()
+        spinRunLoop(0.2)
+        window.layoutIfNeeded()
+
+        let collection = MarkdownCollectionHost(documents: documents)
+        collection.collectionView.frame = window.bounds
+        host.tableView.removeFromSuperview()
+        window.rootViewController!.view.addSubview(collection.collectionView)
+        window.layoutIfNeeded()
+        spinRunLoop(0.2)
+        window.layoutIfNeeded()
+
+        let views = host.tableView.visibleCells.compactMap { ($0 as? MarkdownTableHost.Cell)?.markdownView }
+            + collection.collectionView.visibleCells.compactMap { ($0 as? MarkdownCollectionHost.Cell)?.markdownView }
+        XCTAssertGreaterThan(views.count, 4)
+        for view in views {
+            XCTAssertEqual(view.renderCount, 1, "row \(view.markdown.prefix(6))")
+            XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
+        }
+    }
 
     func testOffWindowConfigurationRendersAgainInAWindowWithOtherTraits() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
@@ -391,24 +507,59 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         XCTAssertEqual(color(of: "link", in: view), link)
     }
 
-    /// While an alert is up, trait and direction changes wait for the tint
-    /// to come back, then render once.
-    func testChangesWhileDimmedRenderOnceOnUndim() {
+    /// While a sheet is up, a dark-mode and direction change renders at
+    /// once (with the dimmed tint), so the document never shows light
+    /// colours on a dark screen; undimming renders the real tint back.
+    func testTraitChangesWhileDimmedRenderAtOnce() {
         let view = shownView("123")
         let renders = view.renderCount
         window!.rootViewController!.view.tintAdjustmentMode = .dimmed
         settle(view)
+        XCTAssertEqual(view.renderCount, renders, "dimming alone renders nothing")
 
         window!.overrideUserInterfaceStyle = .dark
         view.semanticContentAttribute = .forceRightToLeft
         settle(view)
-        XCTAssertEqual(view.renderCount, renders, "nothing renders while dimmed")
+        XCTAssertEqual(view.renderCount, renders + 1, "one render for both changes")
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view), "dark, with the dimmed tint")
+        XCTAssertEqual(writingDirection(of: "123", in: view), .rightToLeft)
 
         window!.rootViewController!.view.tintAdjustmentMode = .automatic
         settle(view)
+        XCTAssertEqual(view.renderCount, renders + 2)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view), "dark, with the real tint")
+    }
+
+    /// A trait change that changes nothing renders nothing while dimmed
+    /// either, although the shown tint differs from the dimmed one.
+    func testTraitChangeThatMakesNoDifferenceWhileDimmedDoesNotRender() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
+        let view = shownView()
+        let renders = view.renderCount
+        window!.rootViewController!.view.tintAdjustmentMode = .dimmed
+        settle(view)
+
+        window!.traitOverrides.userInterfaceLevel = .elevated
+        settle(view)
+        XCTAssertEqual(view.renderCount, renders)
+
+        window!.rootViewController!.view.tintAdjustmentMode = .automatic
+        settle(view)
+        XCTAssertEqual(view.renderCount, renders)
+    }
+
+    /// A host that dims a container for good still gets trait changes.
+    func testPermanentlyDimmedViewFollowsDarkMode() {
+        let view = shownView()
+        view.tintAdjustmentMode = .dimmed
+        settle(view)
+        let renders = view.renderCount
+
+        window!.overrideUserInterfaceStyle = .dark
+        settle(view)
+
         XCTAssertEqual(view.renderCount, renders + 1)
         XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
-        XCTAssertEqual(writingDirection(of: "123", in: view), .rightToLeft)
     }
 
     // MARK: - Direction
