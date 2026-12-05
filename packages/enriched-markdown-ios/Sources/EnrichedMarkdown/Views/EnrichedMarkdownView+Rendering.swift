@@ -158,6 +158,7 @@ extension EnrichedMarkdownView {
     /// also replaces a background render still in flight
     /// (`renderIfNeeded()`).
     func renderPendingChange(_ trigger: RenderTrigger, forcesSynchronous: Bool = false) {
+        if !needsRender, !forcesSynchronous, trigger == .measurement, supersedesInFlightRenderForFirstMeasure() { return }
         guard needsRender || (forcesSynchronous && inFlightInputs != nil) else { return }
         guard !baseMarkdown.isEmpty else {
             needsRender = false
