@@ -112,6 +112,7 @@ extension EnrichedMarkdownView {
     /// in the background otherwise. Inputs equal to the running render's (or,
     /// with none running, the shown one's) start nothing.
     func renderPendingChange(_ trigger: RenderTrigger) {
+        if !needsRender, trigger == .measurement, supersedesInFlightRenderForFirstMeasure() { return }
         guard needsRender else { return }
         needsRender = false
         guard !baseMarkdown.isEmpty else { return }
@@ -135,6 +136,22 @@ extension EnrichedMarkdownView {
             asyncRenderCount += 1
             controller.schedule(inputs)
         }
+    }
+
+    /// A flush or layout pass can start a background render for a document
+    /// over the normal limit before anything measures the view. The empty
+    /// view's first measurement must not then report 0 for a document
+    /// within its higher limit: it renders the same inputs now, which drops
+    /// the background render.
+    private func supersedesInFlightRenderForFirstMeasure() -> Bool {
+        guard let inputs = inFlightInputs, controller.attributedText.length == 0,
+              baseMarkdown.utf8.count <= syncThreshold(for: .measurement)
+        else { return false }
+        syncRenderCount += 1
+        renderTrigger = .measurement
+        controller.renderNow(inputs)
+        renderTrigger = nil
+        return true
     }
 
     /// A measurement of an empty view gets the higher first-measurement

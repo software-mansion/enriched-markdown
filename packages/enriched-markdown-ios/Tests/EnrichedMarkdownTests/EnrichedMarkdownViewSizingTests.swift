@@ -353,6 +353,36 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         XCTAssertLessThanOrEqual(host.configuredCells, fit + 3, "built only the cells that fit")
     }
 
+    /// A background render started by a flush before the first measurement
+    /// is taken over by that measurement, for a document within the empty
+    /// view's limit: the host gets the real height, not 0, and no callback.
+    func testFirstMeasurementTakesOverAnEarlierBackgroundRender() {
+        let view = EnrichedMarkdownView()
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+        view.markdown = ViewFixtures.overThreshold
+        view.renderPendingChange(.runLoop)
+        XCTAssertNotNil(view.inFlightInputs, "precondition: the flush started a background render")
+        XCTAssertEqual(view.asyncRenderCount, 1)
+        var landed = 0
+        let show = view.controller.onUpdate
+        view.controller.onUpdate = { update in
+            show?(update)
+            if case .rendered = update { landed += 1 }
+        }
+
+        let height = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)).height
+        view.frame = CGRect(x: 0, y: 0, width: 300, height: height)
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(height, referenceHeight(ViewFixtures.overThreshold, width: 300, traits: view.traitCollection), accuracy: 0.5)
+        XCTAssertEqual(view.syncRenderCount, 1)
+        XCTAssertNil(view.inFlightInputs)
+        spinRunLoop(0.5)
+        XCTAssertTrue(reported.isEmpty, "\(reported)")
+        XCTAssertEqual(landed, 1, "the background render never lands")
+    }
+
     /// Updates to a view that already shows text keep the normal threshold.
     func testOverThresholdUpdateOfAShownDocumentRendersInTheBackground() {
         let window = hostedWindow()

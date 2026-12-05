@@ -27,7 +27,9 @@ extension EnrichedMarkdownView {
     /// as the document before the clear. Counting it where the host didn't
     /// apply it costs at most one extra callback.
     func measuredHeight(forWidth width: CGFloat) -> CGFloat {
-        let takesPendingChange = needsRender
+        // A pending change, or an empty view's running render that the
+        // measurement takes over: either way the host sees the new height.
+        let takesPendingChange = needsRender || (inFlightInputs != nil && controller.attributedText.length == 0)
         renderPendingChange(.measurement)
         let height = shownHeight(forWidth: width)
         if takesPendingChange || controller.attributedText.length == 0 { knownHeight = height }
