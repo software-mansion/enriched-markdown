@@ -54,10 +54,12 @@ final class ArticleViewController: UIViewController {
       scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
+      // Vertical scrolling only: the content is as wide as the scroll view.
+      content.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
       markdownView.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
       markdownView.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-      markdownView.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 16),
-      markdownView.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -16),
+      markdownView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+      markdownView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
     ])
 
     markdownView.theme = appTheme
@@ -102,7 +104,7 @@ Every `EnrichedMarkdownText` modifier has a property or method on `EnrichedMarkd
 
 The values themselves - `MarkdownParsingOptions`, `MarkdownTheme`, `MarkdownSelectionMenu`, `MarkdownAccessibilityLabels`, the spoiler providers, `TaskListItemToggle`, `CodeBlockCopy` - are the same types, documented once on the [`EnrichedMarkdownText` page](/ios/api-reference/enriched-markdown-text).
 
-There is no environment in UIKit, so nothing is inherited: a theme or a handler set on one view applies to that view only. To configure many views alike, build them in one factory function or a small subclass.
+There is no environment in UIKit, so nothing is inherited: a theme or a handler set on one view applies to that view only. To configure many views alike, build them in one factory function, or wrap the view in a small container view of your own; `EnrichedMarkdownView` is `final`, so it can't be subclassed.
 
 ### Content: `markdown` and `renderedMarkdown` {#content}
 
