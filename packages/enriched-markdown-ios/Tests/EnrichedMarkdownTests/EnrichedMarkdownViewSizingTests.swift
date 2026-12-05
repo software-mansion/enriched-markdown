@@ -386,6 +386,25 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
 
     // MARK: - Size callbacks
 
+    /// There and back in one run loop turn: the host took the narrow height,
+    /// so the return to the first width must invalidate again although it
+    /// matches the height measured before.
+    func testWidthThereAndBackInOneTurnEndsWithTheRightHeight() {
+        let window = hostedWindow()
+        let sensitive = widthSensitiveMarkdown(narrow: 300, wide: 390, traits: window.traitCollection)
+        let view = EnrichedMarkdownView(markdown: sensitive)
+        pin(view, in: window)
+
+        window.layoutIfNeeded()
+        window.frame.size.width = 300
+        window.layoutIfNeeded()
+        XCTAssertEqual(view.frame.height, referenceHeight(sensitive, width: 300, traits: view.traitCollection), accuracy: 0.5)
+        window.frame.size.width = 390
+        window.layoutIfNeeded()
+
+        XCTAssertEqual(view.frame.height, referenceHeight(sensitive, width: 390, traits: view.traitCollection), accuracy: 0.5)
+    }
+
     /// Two widths in one run loop turn: the size check queued by the first
     /// layout still compares against the height the host measured.
     func testSecondWidthChangeBeforeTheSizeCheckStillCallsBack() {

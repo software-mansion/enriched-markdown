@@ -63,9 +63,14 @@ extension EnrichedMarkdownView {
 
     /// Whether the height at the new width may differ from the one the host
     /// holds. A cell whose first measurement was already right needs no
-    /// second self-sizing pass when it is laid out at that width.
+    /// second self-sizing pass when it is laid out at that width. While a
+    /// size check is queued `knownHeight` isn't refreshed on width changes,
+    /// so it may not be the height the host holds now (390 → 300 → 390 in
+    /// one turn): invalidate then too.
     func heightMayDifferFromKnown() -> Bool {
-        guard bounds.width > 0, let knownHeight, !needsRender, inFlightInputs == nil else { return true }
+        guard bounds.width > 0, let knownHeight, !needsRender, inFlightInputs == nil, !isSizeCheckScheduled else {
+            return true
+        }
         return abs(shownHeight(forWidth: bounds.width) - knownHeight) > 0.5
     }
 
