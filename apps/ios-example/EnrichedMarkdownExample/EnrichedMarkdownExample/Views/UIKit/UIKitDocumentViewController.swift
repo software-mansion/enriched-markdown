@@ -60,12 +60,15 @@ final class UIKitDocumentViewController: UIViewController {
             self == .code ? .scrollable : .wrapping
         }
 
-        /// The Text and Math screens are white; the custom theme's colours
-        /// are for a light background.
-        var backgroundColor: UIColor {
+        /// The Text and Math screens are always light, as their SwiftUI
+        /// counterparts are white: the Text screen's custom theme has colours
+        /// for a light background. The view resolves themes against its own
+        /// traits, so forcing light on the page keeps text and background
+        /// matching in dark mode.
+        var interfaceStyle: UIUserInterfaceStyle {
             switch self {
-            case .text, .math: return .white
-            case .code, .links: return .systemBackground
+            case .text, .math: return .light
+            case .code, .links: return .unspecified
             }
         }
     }
@@ -93,6 +96,7 @@ final class UIKitDocumentViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.backgroundColor = .systemBackground
 
         documentControl.selectedSegmentIndex = Document.text.rawValue
         documentControl.accessibilityIdentifier = "uikit-document-control"
@@ -130,8 +134,9 @@ final class UIKitDocumentViewController: UIViewController {
     // MARK: - Methods
 
     private func configureMarkdownView() {
-        // The order SwiftUI's `.markdownLaTeX().markdownSyntaxHighlighting()`
-        // gives.
+        // Highlighting, then LaTeX: the order SwiftUI's
+        // `.markdownLaTeX().markdownSyntaxHighlighting()` gives. Order only
+        // matters when two plugins handle the same element; these don't.
         markdownView.enableSyntaxHighlighting()
         markdownView.enableLaTeX()
         markdownView.selectionColor = UIColor(Color.selectionPurple)
@@ -154,7 +159,7 @@ final class UIKitDocumentViewController: UIViewController {
     }
 
     private func show(_ document: Document) {
-        view.backgroundColor = document.backgroundColor
+        view.overrideUserInterfaceStyle = document.interfaceStyle
         markdownView.theme = document.theme
         markdownView.parsingOptions = document.options
         markdownView.codeBlockLayout = document.codeBlockLayout

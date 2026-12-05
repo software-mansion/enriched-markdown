@@ -1,18 +1,18 @@
 import EnrichedMarkdown
-import EnrichedMarkdownLaTeX
-import EnrichedMarkdownSyntaxHighlighting
 import UIKit
 
 /// One row of the self-sizing list examples. `markdown` is what the row
 /// shows: a task toggle stores the view's `renderedMarkdown` here, so the
-/// toggle survives the cell being reused for another row.
-struct UIKitCellDocument: Hashable {
+/// toggle survives the cell being reused for another row. Revealed spoilers
+/// aren't stored, so they cover up again when a row comes back.
+struct UIKitCellDocument {
     let id: Int
     var markdown: String
 
     /// The sample documents, repeated so the list is long enough to reuse
     /// cells. Each row is numbered, so stale text from another row shows.
-    static func samples(rounds: Int = 3) -> [UIKitCellDocument] {
+    static func samples() -> [UIKitCellDocument] {
+        let rounds = 3
         let bodies = sampleBodies()
         return (0..<rounds * bodies.count).map { index in
             let body = bodies[index % bodies.count]
@@ -50,7 +50,8 @@ struct UIKitCellDocument: Hashable {
             ```
             """),
             ("remote image", """
-            A remote image, loaded after the row is configured:
+            A remote image, loaded after the row is configured. The theme \
+            reserves its height, so the row keeps its size when it arrives:
 
             ![Mountain lake](https://picsum.photos/id/1018/600/300)
             """),
@@ -70,8 +71,10 @@ struct UIKitCellDocument: Hashable {
         ]
     }
 
-    /// Well over the view's synchronous threshold (384 UTF-8 bytes), so it
-    /// renders in the background and its row grows when the render lands.
+    /// About 1.2 KB. A new or reused (empty) cell renders up to 2 KB on the
+    /// main thread when first measured, but only 640 bytes with LaTeX on, as
+    /// in these cells. So this one renders in the background, and its row
+    /// grows when the render lands. Without LaTeX it would be sized at once.
     private static let largeDocument = """
     ## The forest floor
 
@@ -110,40 +113,14 @@ struct UIKitCellDocument: Hashable {
     """
 }
 
-// MARK: -
-
-/// A cell's markdown view, configured the same way for the table and the
-/// collection view.
-extension EnrichedMarkdownView {
-    static func makeCellView() -> EnrichedMarkdownView {
-        let view = EnrichedMarkdownView()
-        view.translatesAutoresizingMaskIntoConstraints = false
-        view.enableSyntaxHighlighting()
-        view.enableLaTeX()
-        // Scrollable panels have a copy button.
-        view.codeBlockLayout = .scrollable
-        return view
-    }
-
-    /// Pins the view to the cell's content view margins: the only sizing code
-    /// the cells have.
-    func pin(to contentView: UIView) {
-        contentView.addSubview(self)
-        let margins = contentView.layoutMarginsGuide
-        NSLayoutConstraint.activate([
-            topAnchor.constraint(equalTo: margins.topAnchor),
-            bottomAnchor.constraint(equalTo: margins.bottomAnchor),
-            leadingAnchor.constraint(equalTo: margins.leadingAnchor),
-            trailingAnchor.constraint(equalTo: margins.trailingAnchor),
-        ])
-    }
-}
-
 /// Wires a cell's markdown view to its row. The handlers capture the row's
 /// id, not an index path, so they stay right while rows move.
 @MainActor
 struct UIKitCellEvents {
+    /// User actions (task toggles, code copies), announced to VoiceOver.
     let report: (String) -> Void
+    /// Size changes: shown, not announced, since they happen while scrolling.
+    let log: (String) -> Void
     let openLink: (URL) -> Void
     let storeMarkdown: (Int, String) -> Void
 
@@ -160,7 +137,7 @@ struct UIKitCellEvents {
         }
         // Logging only: the cell resizes without host code.
         view.onContentSizeChange = { size in
-            report("Row \(row) resized to \(Int(size.height.rounded())) pt")
+            log("Row \(row) resized to \(Int(size.height.rounded())) pt")
         }
         view.markdown = document.markdown
     }

@@ -53,7 +53,7 @@ final class UIKitExamplesViewController: UIViewController {
         eventLabel.font = .preferredFont(forTextStyle: .footnote)
         eventLabel.adjustsFontForContentSizeCategory = true
         eventLabel.textColor = .secondaryLabel
-        eventLabel.numberOfLines = 2
+        eventLabel.numberOfLines = 0
         eventLabel.text = "Events show here."
         eventLabel.accessibilityIdentifier = "uikit-event-log"
 
@@ -110,13 +110,19 @@ final class UIKitExamplesViewController: UIViewController {
     }
 
     private func makePage(_ page: Page) -> UIViewController {
+        // A user action is announced, so VoiceOver users hear what a tap
+        // did; a size change is only shown.
         let report: (String) -> Void = { [weak self] event in
+            self?.eventLabel.text = event
+            UIAccessibility.post(notification: .announcement, argument: event)
+        }
+        let log: (String) -> Void = { [weak self] event in
             self?.eventLabel.text = event
         }
         switch page {
         case .documents: return UIKitDocumentViewController(report: report)
-        case .table: return UIKitTableViewController(report: report)
-        case .collection: return UIKitCollectionViewController(report: report)
+        case .table: return UIKitTableViewController(report: report, log: log)
+        case .collection: return UIKitCollectionViewController(report: report, log: log)
         }
     }
 }

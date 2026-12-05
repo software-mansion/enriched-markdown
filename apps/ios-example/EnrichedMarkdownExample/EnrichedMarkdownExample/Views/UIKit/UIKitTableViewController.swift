@@ -1,20 +1,24 @@
 import EnrichedMarkdown
+import EnrichedMarkdownLaTeX
+import EnrichedMarkdownSyntaxHighlighting
 import UIKit
 
 /// A table with automatic row heights. Each cell pins an
 /// `EnrichedMarkdownView` to its margins and nothing else: rows size
-/// themselves, including when a large document's background render or a
-/// remote image lands later.
+/// themselves, including when a large document's background render lands
+/// later.
 final class UIKitTableViewController: UITableViewController {
     // MARK: - Properties
 
     private let report: (String) -> Void
+    private let log: (String) -> Void
     private var documents = UIKitCellDocument.samples()
 
     // MARK: - Initialisers
 
-    init(report: @escaping (String) -> Void) {
+    init(report: @escaping (String) -> Void, log: @escaping (String) -> Void) {
         self.report = report
+        self.log = log
         super.init(style: .plain)
     }
 
@@ -48,11 +52,13 @@ final class UIKitTableViewController: UITableViewController {
         return cell
     }
 
-    // MARK: - Methods
+    // MARK: - Events
 
+    /// The handlers each cell's view gets, with the row id they belong to.
     private var events: UIKitCellEvents {
         UIKitCellEvents(
             report: { [weak self] in self?.report($0) },
+            log: { [weak self] in self?.log($0) },
             openLink: { [weak self] in self?.presentLinkAlert(for: $0) },
             storeMarkdown: { [weak self] id, markdown in
                 guard let index = self?.documents.firstIndex(where: { $0.id == id }) else { return }
@@ -67,12 +73,29 @@ final class UIKitTableViewController: UITableViewController {
 private final class MarkdownTableCell: UITableViewCell {
     static let reuseIdentifier = "MarkdownTableCell"
 
-    let markdownView = EnrichedMarkdownView.makeCellView()
+    let markdownView = EnrichedMarkdownView()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
-        markdownView.pin(to: contentView)
+        // Highlighting, then LaTeX: the order SwiftUI's
+        // `.markdownLaTeX().markdownSyntaxHighlighting()` gives. Order only
+        // matters when two plugins handle the same element; these don't.
+        markdownView.enableSyntaxHighlighting()
+        markdownView.enableLaTeX()
+        // Scrollable code panels have a copy button.
+        markdownView.codeBlockLayout = .scrollable
+
+        // The only sizing code: pin the view to the content view's margins.
+        markdownView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(markdownView)
+        let margins = contentView.layoutMarginsGuide
+        NSLayoutConstraint.activate([
+            markdownView.topAnchor.constraint(equalTo: margins.topAnchor),
+            markdownView.bottomAnchor.constraint(equalTo: margins.bottomAnchor),
+            markdownView.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
+            markdownView.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
+        ])
     }
 
     @available(*, unavailable)
