@@ -18,6 +18,10 @@ const enrichedMarkdownWebEntry = path.resolve(
   __dirname,
   '../packages/react-native-enriched-markdown/lib/module/index.web.js',
 );
+const enrichedMarkdownHighlightDir = path.resolve(
+  __dirname,
+  '../packages/react-native-enriched-markdown/web-highlight',
+);
 
 const lightCodeTheme = require('./src/theme/CodeBlock/highlighting-light.js');
 const darkCodeTheme = require('./src/theme/CodeBlock/highlighting-dark.js');
@@ -145,7 +149,9 @@ const config = {
                 // For the examples' View/Text/Pressable primitives; the
                 // library's web build does not import react-native.
                 'react-native$': 'react-native-web',
-                'react-native-enriched-markdown': enrichedMarkdownWebEntry,
+                'react-native-enriched-markdown$': enrichedMarkdownWebEntry,
+                'react-native-enriched-markdown/web-highlight':
+                  enrichedMarkdownHighlightDir,
               },
             },
           };

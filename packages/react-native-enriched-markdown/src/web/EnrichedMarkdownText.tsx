@@ -17,6 +17,7 @@ import {
   buildStyles,
 } from './styles';
 import {
+  endsInsideOpenCodeFence,
   isParserReady,
   loadParser,
   parseMarkdownSync,
@@ -36,6 +37,7 @@ import { loadKaTeX, subscribeKaTeX } from './katex';
 import { ENRM_TEXT_CLASS, ENRM_SELECTION_BG_VAR } from './globalStyles';
 import { filterNativeOnlyProps } from './nativeProps';
 import { isDev } from '../utils/isDev';
+import { trailingCodeBlock } from './codeHighlight';
 
 const EMPTY: CollectedBlocks = { blocks: [], images: [], links: [] };
 
@@ -235,6 +237,15 @@ export const EnrichedMarkdownText = ({
   // Nothing is known before the first parse.
   useLinksChange(collected.links, onLinksChange, collected !== EMPTY);
 
+  const streaming = streamSnapshot != null && !streamSnapshot.ended;
+  const openCodeBlock = useMemo(
+    () =>
+      ast && streaming && endsInsideOpenCodeFence(markdown, latexMath)
+        ? trailingCodeBlock(ast)
+        : undefined,
+    [ast, streaming, markdown, latexMath]
+  );
+
   const blockDir = dir === 'ltr' || dir === 'rtl' ? undefined : 'auto';
   const capabilities = useMemo<RenderCapabilities>(
     () => ({
@@ -246,6 +257,7 @@ export const EnrichedMarkdownText = ({
       linkPillContent,
       admonitionTitles: resolvedAdmonitionTitles,
       spoilerOverlay,
+      openCodeBlock,
     }),
     [
       katex,
@@ -256,6 +268,7 @@ export const EnrichedMarkdownText = ({
       linkPillContent,
       resolvedAdmonitionTitles,
       spoilerOverlay,
+      openCodeBlock,
     ]
   );
 
