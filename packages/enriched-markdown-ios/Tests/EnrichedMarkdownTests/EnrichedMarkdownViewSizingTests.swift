@@ -244,6 +244,38 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         XCTAssertEqual(view.frame.height, referenceHeight(new, width: 300, traits: view.traitCollection), accuracy: 0.5)
     }
 
+    /// A size check that runs while a background render is in flight waits
+    /// for it to land. When a change back to the shown inputs drops that
+    /// render instead, the check must still run: here the bottom margin
+    /// changed meanwhile, and the manual-frame host must hear about it.
+    func testDroppingARenderStillReportsASizeChangeMadeWhileItRan() {
+        let view = EnrichedMarkdownView()
+        view.frame = CGRect(x: 0, y: 0, width: 300, height: 0)
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { size in
+            reported.append(size)
+            view.frame.size.height = size.height
+        }
+        view.markdown = ViewFixtures.large
+        XCTAssertTrue(spin(until: { !reported.isEmpty }))
+        spinRunLoop()
+        let before = view.frame.height
+        reported.removeAll()
+
+        // Main-queue order: the size check, the setter's flush, then the
+        // revert, all ahead of the render's completion.
+        view.isBottomMarginEnabled = true
+        view.themes = [MarkdownTheme { Paragraph().font(size: 24) }]
+        view.renderPendingChange(.runLoop)
+        XCTAssertNotNil(view.inFlightInputs, "precondition: rendering in the background")
+        DispatchQueue.main.async { view.themes = [] }
+        XCTAssertTrue(spin(until: { !reported.isEmpty }), "the bottom margin's height change is reported")
+        spinRunLoop(0.3)
+
+        XCTAssertGreaterThan(view.frame.height, before)
+        XCTAssertEqual(view.frame.height, view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)).height, accuracy: 0.5)
+    }
+
     /// A host that applied the empty height of a cleared view, then set the
     /// same large document again before the clear's size check ran, still
     /// hears about the height when the background render lands, although it

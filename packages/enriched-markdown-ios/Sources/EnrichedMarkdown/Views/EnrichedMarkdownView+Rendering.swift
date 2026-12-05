@@ -74,6 +74,7 @@ extension EnrichedMarkdownView {
     /// or sooner when a size is requested first.
     func setNeedsRender() {
         needsRender = true
+        dropRunningRenderIfStale()
         invalidateIntrinsicContentSize()
         setNeedsLayout()
         invalidateEnclosingCell()
@@ -86,10 +87,39 @@ extension EnrichedMarkdownView {
         }
     }
 
+    /// Drops a running render whose inputs no longer match what the view
+    /// would render now. Its completion may already be queued on the main
+    /// thread, ahead of the flush that renders the change, and would show
+    /// the old state until the replacement lands.
+    ///
+    /// The cost: a change and its undo within one run loop turn, made while
+    /// a render runs, restart that render, although it already matched the
+    /// final state. The shown pixels are never wrong; the new content just
+    /// arrives one render later.
+    func dropRunningRenderIfStale() {
+        guard let running = inFlightInputs, runningRenderIsStale(running) else { return }
+        dropRunningRender()
+    }
+
+    func runningRenderIsStale(_ running: MarkdownRenderInputs) -> Bool {
+        // Traits not yet delivered reach the trait handlers, which compare
+        // again: resolving here must not deliver them.
+        resolvedInputs(updatingTraits: false) != running
+    }
+
+    /// A size check that ran while the render was in flight waited for it to
+    /// land. When nothing replaces it (a change back to what is shown) no
+    /// render reports, so the check runs again.
+    func dropRunningRender() {
+        controller.invalidate()
+        inFlightInputs = nil
+        scheduleSizeCheck()
+    }
+
     /// The inputs a render would use now, resolved against the view's own
     /// traits.
-    func resolvedInputs() -> MarkdownRenderInputs {
-        if #available(iOS 17.0, *) {
+    func resolvedInputs(updatingTraits: Bool = true) -> MarkdownRenderInputs {
+        if updatingTraits, #available(iOS 17.0, *) {
             // Traits propagate lazily from iOS 17: an override set just now
             // reaches `traitCollection` only at the next layout pass.
             updateTraitsIfNeeded()
@@ -121,8 +151,7 @@ extension EnrichedMarkdownView {
         if inputs == (inFlightInputs ?? lastAppliedInputs) { return }
         if inFlightInputs != nil, inputs == lastAppliedInputs {
             // Changed back to what is shown: the running render is stale.
-            controller.invalidate()
-            inFlightInputs = nil
+            dropRunningRender()
             return
         }
 

@@ -359,4 +359,34 @@ final class EnrichedMarkdownViewContentTests: XCTestCase {
         view.tintColor = .systemGreen
         XCTAssertEqual(view.textView.tintColor, .systemGreen, "nil inherits the view's tint")
     }
+
+    // MARK: - Stale renders
+
+    /// A setter that changes what the view would render drops a running
+    /// render at once: its completion may already be queued ahead of the
+    /// flush, and would show the old theme until the replacement lands.
+    func testSetterChangeDropsARunningRenderAtOnce() {
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.large)
+        view.renderPendingChange(.runLoop)
+        XCTAssertNotNil(view.inFlightInputs, "precondition: rendering in the background")
+
+        view.themes = [MarkdownTheme { Paragraph().font(size: 24) }]
+
+        XCTAssertTrue(view.inFlightInputs == nil, "the stale render is dropped before its completion can run")
+        view.awaitRenders(in: self)
+        XCTAssertEqual(view.textView.styleConfig.paragraph.font?.pointSize, 24)
+    }
+
+    /// A setter that changes nothing leaves a running render alone.
+    func testUnchangedSetterKeepsARunningRender() {
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.large)
+        view.renderPendingChange(.runLoop)
+        XCTAssertNotNil(view.inFlightInputs)
+
+        view.themes = []
+
+        XCTAssertNotNil(view.inFlightInputs)
+        view.awaitRenders(in: self)
+        XCTAssertEqual(view.asyncRenderCount, 1)
+    }
 }
