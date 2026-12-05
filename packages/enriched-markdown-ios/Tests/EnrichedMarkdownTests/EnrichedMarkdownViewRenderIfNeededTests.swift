@@ -32,6 +32,26 @@ final class EnrichedMarkdownViewRenderIfNeededTests: XCTestCase {
         XCTAssertEqual(view.renderCount, 1)
     }
 
+    /// Rendered before the view has any width, the result becomes the
+    /// host's baseline when it next measures: applying that size and laying
+    /// out calls nothing back.
+    func testWidthlessRenderThenMeasureAndLayoutDoesNotCallBack() {
+        let view = EnrichedMarkdownView()
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+        view.markdown = ViewFixtures.large
+
+        view.renderIfNeeded()
+        XCTAssertNil(view.layoutWidth, "precondition: rendered without a width")
+        view.frame.size = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        view.layoutIfNeeded()
+        spinRunLoop(0.3)
+
+        XCTAssertEqual(view.frame.height, referenceHeight(ViewFixtures.large, width: 300, traits: view.traitCollection), accuracy: 0.5)
+        XCTAssertTrue(reported.isEmpty, "\(reported)")
+        XCTAssertEqual(view.renderCount, 1)
+    }
+
     /// A background render already running is replaced, and never lands.
     func testReplacesARenderInFlight() {
         let window = makeWindow()

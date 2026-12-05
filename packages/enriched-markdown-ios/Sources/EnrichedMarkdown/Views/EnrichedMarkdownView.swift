@@ -359,6 +359,10 @@ public final class EnrichedMarkdownView: UIView {
         invalidateEnclosingCell()
         if let width = layoutWidth {
             knownHeight = shownHeight(forWidth: width)
+        } else {
+            // No width to measure at: whatever the host held was for the
+            // previous content, and its next measurement is the baseline.
+            knownHeight = nil
         }
     }
 

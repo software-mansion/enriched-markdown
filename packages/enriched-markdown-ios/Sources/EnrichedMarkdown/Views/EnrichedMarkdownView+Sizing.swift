@@ -37,13 +37,19 @@ extension EnrichedMarkdownView {
     /// only when the new height happens to equal the probed one. Auto
     /// Layout measures at the layout width, so only explicit
     /// `sizeThatFits(_:)` probes are affected.
+    ///
+    /// With no height known yet (nothing measured, or a render that ran
+    /// before the view had any width), the measurement is the first height
+    /// the host sees, and becomes the baseline. As above, a probe the host
+    /// doesn't apply, landing between such a render and its size check, is
+    /// taken as seen too.
     func measuredHeight(forWidth width: CGFloat) -> CGFloat {
         // A pending change, or an empty view's running render that the
         // measurement takes over: either way the host sees the new height.
         let takesPendingChange = needsRender || (inFlightInputs != nil && controller.attributedText.length == 0)
         renderPendingChange(.measurement)
         let height = shownHeight(forWidth: width)
-        if takesPendingChange || inFlightInputs != nil || controller.attributedText.length == 0 {
+        if takesPendingChange || knownHeight == nil || inFlightInputs != nil || controller.attributedText.length == 0 {
             knownHeight = height
         }
         return height
