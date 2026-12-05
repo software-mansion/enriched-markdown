@@ -44,6 +44,9 @@ struct AppShell: View {
             CodeScreen()
         case .links:
             LinksScreen()
+        case .uikit:
+            UIKitScreen()
+                .ignoresSafeArea(edges: .bottom)
         case .qaFixtures:
             QAFixtureListScreen()
         case .home, .input, .stream, .storybook:
@@ -55,7 +58,7 @@ struct AppShell: View {
 
     private func handleNavigate(_ target: ExampleRoute) {
         switch target {
-        case .playground, .text, .math, .code, .links, .qaFixtures:
+        case .playground, .text, .math, .code, .links, .uikit, .qaFixtures:
             path.append(target)
         case .input, .stream, .storybook:
             unavailableRouteName = target.title
