@@ -82,4 +82,4 @@ You have a working screen. From here:
 - [Style properties](/ios/api-reference/style-properties) - every element you can style and the properties each takes.
 - [Parser extensions](/ios/guides/parser-extensions) - turning on the syntax that is off by default, such as underline, super/subscript, and GitHub alerts.
 
-The **Guides** section covers the rest of the package task by task: [syntax highlighting](/ios/guides/syntax-highlighting) and [LaTeX math](/ios/guides/latex-math) (both optional products), [custom fonts](/ios/guides/custom-fonts), [image caching](/ios/guides/image-caching), and [rendering from UIKit](/ios/guides/uikit-interop).
+The **Guides** section covers the rest of the package task by task: [syntax highlighting](/ios/guides/syntax-highlighting) and [LaTeX math](/ios/guides/latex-math) (both optional products), [custom fonts](/ios/guides/custom-fonts), [image caching](/ios/guides/image-caching), and [rendering from UIKit](/ios/guides/uikit-interop) with the `EnrichedMarkdownView` `UIView`.
