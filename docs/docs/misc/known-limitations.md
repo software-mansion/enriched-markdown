@@ -169,8 +169,8 @@ The full announcement model is in
 
 The web editor does not yet cover the native editor's surface - see [Web editor](/react-native/guides/web-editor#not-supported-on-web). The rest of this section is about the renderer.
 
-Missing there: code-block syntax highlighting (fenced blocks render as plain
-monospaced text, with no header or copy button) and any clipboard integration at
+Missing there: the code-block header and copy button (blocks are
+syntax-highlighted, but have no header bar) and any clipboard integration at
 all. Every link opens in a new tab; `target` is not configurable. There is no
 `flavor` prop: GFM is always on. LaTeX math needs the optional `katex` peer
 dependency, falling back to raw `$...$` without it. The accessibility strings are
