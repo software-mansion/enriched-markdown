@@ -578,9 +578,21 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
 
 - (void)testNativeTaskUsesGlobalIndexAndLiveToggleGate
 {
-  for (NSString *label in @[ @"Task", @"Task\uFFFC", @"" ]) {
+  for (NSString *label in @[ @"Task", @"Task\uFFFC", @"Read docs", @"Read docs\uFFFC", @"" ]) {
     StyleConfig *config = [StyleConfig new];
     MarkdownASTNode *paragraph = ENRMTestParagraph(@"Task");
+    if ([label hasPrefix:@"Read docs"]) {
+      MarkdownASTNode *linkText = ENRMTestNode(MarkdownNodeTypeText, @[]);
+      linkText.content = @"docs";
+      MarkdownASTNode *link = ENRMTestNode(MarkdownNodeTypeLink, @[ linkText ]);
+      link.attributes[@"url"] = @"https://example.com/docs";
+      paragraph = ENRMTestParagraph(@"  Read ");
+      [paragraph.children addObject:link];
+      LinkVariantConfig *variant = [LinkVariantConfig new];
+      variant.pattern = @"^https://example\\.com/";
+      variant.pill = [LinkPillConfig new];
+      [config setLinkVariants:@[ variant ]];
+    }
     if ([label containsString:@"\uFFFC"]) {
       MarkdownASTNode *image = ENRMTestNode(MarkdownNodeTypeImage, @[]);
       image.attributes[@"url"] = @"file:///task-icon.png";
@@ -604,6 +616,11 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
       return YES;
     };
     [view applyListSegment:segment];
+    if ([label hasPrefix:@"Read docs"]) {
+      ENRMContainerNodeView *itemView = (ENRMContainerNodeView *)view.segmentViews.firstObject;
+      EnrichedMarkdownInternalText *leaf = (EnrichedMarkdownInternalText *)itemView.segmentViews.firstObject;
+      XCTAssertTrue([leaf.textView.attributedText.string containsString:@"Read \uFFFC"]);
+    }
     UIView *target = ((ENRMContainerNodeView *)view.segmentViews.firstObject).accessibilityElements.firstObject;
     view.dynamicProps.enableTaskListItemToggle = NO;
     XCTAssertTrue((target.accessibilityTraits & UIAccessibilityTraitNotEnabled) != 0);

@@ -20,7 +20,6 @@
 #import "PasteboardUtils.h"
 #import "SegmentRenderer.h"
 #import "TableContainerView.h"
-#import "TaskListTapUtils.h"
 
 static NSArray<ENRMListMarkerDescriptor *> *ENRMListMarkers(ENRMListSegment *segment, StyleConfig *config)
 {
@@ -415,7 +414,10 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
       NSString *taskText = @"";
       if ([first isKindOfClass:[EnrichedMarkdownInternalText class]]) {
         ENRMPlatformTextView *textView = ((EnrichedMarkdownInternalText *)first).textView;
-        taskText = taskListItemText(textView, NSMakeRange(0, ENRMGetAttributedText(textView).length));
+        NSString *renderedText = ENRMStringByExpandingLinkPills(ENRMGetAttributedText(textView));
+        NSUInteger lineEnd = [renderedText rangeOfString:@"\n"].location;
+        taskText = [(lineEnd == NSNotFound ? renderedText : [renderedText substringToIndex:lineEnd])
+            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
       }
       BOOL checked = !target.checked;
       if (!strongSelf.onTaskListItemPress(marker.taskIndex, checked, taskText))
