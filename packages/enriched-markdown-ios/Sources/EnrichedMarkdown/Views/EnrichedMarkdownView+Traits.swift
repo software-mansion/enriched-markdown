@@ -46,11 +46,16 @@ extension EnrichedMarkdownView {
     /// change during the dim still renders, and undimming compares again.
     override public func tintColorDidChange() {
         super.tintColorDidChange()
-        if tintAdjustmentMode == .dimmed {
+        if tintAdjustmentMode == .dimmed, dimmedResolution == nil {
+            // The dim beginning. A later tint callback while dimmed falls
+            // through and compares, so whatever order UIKit delivers tint and
+            // trait callbacks in, none can absorb a change unseen.
             dimmedResolution = Resolution(resolvedInputs())
             return
         }
-        dimmedResolution = nil
+        if tintAdjustmentMode != .dimmed {
+            dimmedResolution = nil
+        }
         resolutionMayHaveChanged()
     }
 
@@ -59,6 +64,13 @@ extension EnrichedMarkdownView {
     override public func didMoveToWindow() {
         super.didMoveToWindow()
         guard window != nil else { return }
+        if !hasBeenInWindow {
+            // A first attach compares with what is shown: a snapshot taken
+            // under the window's traits before this call would hide the
+            // off-window rendering. A re-attach keeps it, so moving back
+            // into a dimmed window renders nothing.
+            dimmedResolution = nil
+        }
         hasBeenInWindow = true
         resolutionMayHaveChanged()
     }

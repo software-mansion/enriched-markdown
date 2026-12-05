@@ -548,6 +548,39 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         XCTAssertEqual(view.renderCount, renders)
     }
 
+    /// A setter render while dimmed leaves the dim's snapshot behind; a
+    /// later trait change that changes nothing still renders nothing.
+    func testSetterRenderWhileDimmedThenANoOpTraitChangeRendersNothing() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("traitOverrides needs iOS 17") }
+        let view = shownView()
+        window!.rootViewController!.view.tintAdjustmentMode = .dimmed
+        settle(view)
+        view.theme = MarkdownTheme { Paragraph().font(size: 20) }
+        settle(view)
+        let renders = view.renderCount
+
+        window!.traitOverrides.userInterfaceLevel = .elevated
+        settle(view)
+
+        XCTAssertEqual(view.renderCount, renders)
+    }
+
+    /// A tint set while dimmed compares instead of only updating the
+    /// snapshot. (iOS 27 reports the dimmed tint either way, so this renders
+    /// nothing visible; it guards the callback path.)
+    func testTintChangeWhileDimmedComparesAgain() {
+        let view = shownView(ViewFixtures.short)
+        window!.rootViewController!.view.tintAdjustmentMode = .dimmed
+        settle(view)
+        let snapshot = view.dimmedResolution
+        XCTAssertNotNil(snapshot)
+
+        view.tintColorDidChange()
+
+        XCTAssertNotNil(view.dimmedResolution)
+        XCTAssertFalse(view.needsRender, "the same dimmed resolution renders nothing")
+    }
+
     /// A host that dims a container for good still gets trait changes.
     func testPermanentlyDimmedViewFollowsDarkMode() {
         let view = shownView()
