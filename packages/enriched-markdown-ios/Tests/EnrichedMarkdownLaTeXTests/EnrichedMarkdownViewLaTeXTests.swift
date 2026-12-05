@@ -137,13 +137,8 @@ final class EnrichedMarkdownViewLaTeXTests: XCTestCase {
     }
 
     /// The view drops the label closure once the render after it was
-    /// replaced or LaTeX disabled has landed. The renderer graph itself
-    /// leaks on `main` (a factory and renderer retain cycle), which keeps
-    /// the closure alive for any render, SwiftUI's too; the fix is on its
-    /// own branch, `fix/ios-renderer-factory-leak`. Until it lands this
-    /// failure is expected, and the strict expectation fails once it passes.
+    /// replaced or LaTeX disabled has landed.
     func testClosureLabelIsReleasedAfterDisableAndReplacement() {
-        XCTExpectFailure("renderer graph leak on main, fixed in fix/ios-renderer-factory-leak", strict: true)
         final class Owner: Sendable {}
         for replaces in [false, true] {
             let view = makeView("$x^2$")
