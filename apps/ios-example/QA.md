@@ -47,12 +47,36 @@ Launch options:
 | `-QAAppearance` | `light`, `dark` | system |
 | `-QAPlugins` | `on`, `off` (LaTeX and syntax highlighting) | `on` |
 | `-QAWritingDirection` | `firstStrong`, `natural`, `ltr`, `rtl` | `firstStrong` |
-| `-QARenderer` | `swiftui` (the UIKit view adds `uikit`) | `swiftui` |
+| `-QARenderer` | `swiftui`, `uikit` (see [Renderers](#renderers)) | `swiftui` |
 
 Dynamic Type and the interface direction use the system's own launch
 arguments, so they reach UIKit traits as a user's settings would:
 `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL`,
 and `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`.
+
+### Renderers
+
+`-QARenderer` picks the public entry point every fixture renders through,
+with the same documents and settings:
+
+- `swiftui`: `EnrichedMarkdownText`.
+- `uikit`: `EnrichedMarkdownView`, hosted in SwiftUI by `QAUIKitMarkdown`.
+  It takes the fixture's theme, parsing options and `-QAWritingDirection`,
+  and the same environment values the SwiftUI view reads (link, long-press,
+  task and code-copy handlers, code block layout, task toggling), so the
+  `interactive` and `updates` fixtures log the same events through it. It
+  sets `markdown` only when the fixture's document changes, as a bridge
+  should.
+
+The other launch options apply to both. `-QAPlugins` included: with `on`,
+the UIKit host calls `enableSyntaxHighlighting()` and `enableLaTeX()` on
+every update (a repeat call renders nothing), in the order SwiftUI's
+`.markdownLaTeX().markdownSyntaxHighlighting()` gives; with `off` it calls
+`disableLaTeX()` and `disableSyntaxHighlighting()`.
+
+```sh
+xcrun simctl launch <udid> swmansion.enriched.markdown.ios.example -QAFixture table -QARenderer uikit
+```
 
 ## Comparing main and a branch
 
@@ -102,6 +126,22 @@ Variants:
 | `xxl-live` | Launched at the default size, then `simctl ui content_size accessibility-large` |
 | `rtl` | Interface forced right-to-left |
 | `plugins-off` | `-QAPlugins off` |
+
+### UIKit against SwiftUI
+
+The same build, captured through each renderer, should give the same pixels
+apart from the documented differences between the two APIs (UIKit renders
+short documents synchronously, follows the view's tint, and so on; see the
+iOS docs' UIKit interop guide):
+
+```sh
+node scripts/qa-screens.mjs capture --udid <udid> --out /tmp/qa/swiftui
+node scripts/qa-screens.mjs capture --udid <udid> --out /tmp/qa/uikit --launch-args "-QARenderer uikit"
+node scripts/qa-screens.mjs compare /tmp/qa/swiftui /tmp/qa/uikit
+```
+
+The `plugins-off` variant passes `-QAPlugins off`, which the UIKit host
+honours too, so every variant compares like for like.
 
 ## Behaviour e2e tests
 

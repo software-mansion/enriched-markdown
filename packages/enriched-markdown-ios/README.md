@@ -6,7 +6,7 @@
 
 # Enriched Markdown iOS
 
-Standalone SwiftUI library for rendering enriched Markdown on iOS. This package is separate from the React Native npm package and is distributed as a Swift Package with three products: `EnrichedMarkdown`, the optional `EnrichedMarkdownLaTeX` for math rendering, and the optional `EnrichedMarkdownSyntaxHighlighting` for colored code blocks.
+Standalone SwiftUI and UIKit library for rendering enriched Markdown on iOS. This package is separate from the React Native npm package and is distributed as a Swift Package with three products: `EnrichedMarkdown`, the optional `EnrichedMarkdownLaTeX` for math rendering, and the optional `EnrichedMarkdownSyntaxHighlighting` for colored code blocks.
 
 ## Installation
 
@@ -89,6 +89,69 @@ struct ContentView: View {
 ```
 
 See the full example in [`apps/ios-example`](https://github.com/software-mansion/enriched-markdown/tree/main/apps/ios-example).
+
+## UIKit
+
+`EnrichedMarkdownView` is the UIKit counterpart of `EnrichedMarkdownText`: a
+`UIView` on the same renderer, with the same features, configured through
+properties instead of view modifiers.
+
+> Unreleased: `EnrichedMarkdownView` ships in the next release; it is not
+> in 0.4.0. Until then, host `EnrichedMarkdownText` in a
+> `UIHostingController`.
+
+```swift
+import EnrichedMarkdown
+import UIKit
+
+final class ArticleViewController: UIViewController {
+  private let markdownView = EnrichedMarkdownView()
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    markdownView.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(markdownView)
+    NSLayoutConstraint.activate([
+      markdownView.topAnchor.constraint(equalTo: view.layoutMarginsGuide.topAnchor),
+      markdownView.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+      markdownView.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+    ])
+
+    markdownView.onLinkPress = { url in
+      print("Tapped \(url)")   // nil (the default) lets the system open links
+    }
+    markdownView.markdown = "# Hello\n\nThis is **enriched** markdown."
+  }
+}
+```
+
+- **Sizing.** The view reports the document's height for its width through
+  `intrinsicContentSize`, like a multi-line `UILabel`: pin its edges, put it
+  in a stack view, or ask `sizeThatFits(_:)`. Self-sizing table and collection
+  view cells need no host code; the view invalidates its cell when its height
+  changes later. Short documents render on the main thread when first
+  measured, so the first layout has the right height; longer ones render in
+  the background and call `onContentSizeChange` when they land.
+- **Content.** Setting `markdown` to blank text clears the view; setting it to
+  `renderedMarkdown` (the text with the reader's task toggles) does nothing;
+  anything else starts a new document. In cells, set `markdown = ""` in
+  `prepareForReuse()`, then configure.
+- **Mapping.** Each modifier has a property: `.markdownTheme` → `themes` /
+  `theme`, `\.openURL` → `onLinkPress`, `.onMarkdownLinkLongPress` →
+  `onLinkLongPress`, `.markdownTextSelection` → `isSelectable`,
+  `.markdownBottomMargin(.visible)` → `isBottomMarginEnabled`, and the rest
+  keep their name without the `markdown` prefix (`spoilerOverlay`,
+  `codeBlockLayout`, `writingDirection`, …).
+- **Colours.** Themes use the same DSL; wrap a `UIColor` in `Color(uiColor:)`.
+  The view follows its own `traitCollection`, `tintColor` (the theme's `.tint`)
+  and `semanticContentAttribute` (RTL).
+- **Plugins.** `enableLaTeX()` (from `EnrichedMarkdownLaTeX`) and
+  `enableSyntaxHighlighting()` (from `EnrichedMarkdownSyntaxHighlighting`)
+  replace the `.markdownLaTeX()` and `.markdownSyntaxHighlighting()`
+  modifiers.
+
+The full guide, including the cell recipe and how the two views differ, is
+[UIKit interop](https://docs.swmansion.com/enriched-markdown/ios/guides/uikit-interop).
 
 ## Styling
 
@@ -226,6 +289,23 @@ public struct EnrichedMarkdownText: View {
 | `options` | Optional parser extensions (see `MarkdownParsingOptions`) |
 
 Style and interaction handling come from the environment (`.markdownTheme`, `openURL`, and the other modifiers below), not from initializer parameters.
+
+### `EnrichedMarkdownView`
+
+Unreleased: ships in the next release.
+
+```swift
+@MainActor
+public final class EnrichedMarkdownView: UIView {
+  public override init(frame: CGRect)
+  public convenience init(markdown: String, options: MarkdownParsingOptions = .commonMark)
+  public required init?(coder: NSCoder)
+}
+```
+
+The UIKit view, configured through properties — see [UIKit](#uikit) above and
+the [`EnrichedMarkdownView` reference](https://docs.swmansion.com/enriched-markdown/ios/api-reference/enriched-markdown-view)
+for every property and method.
 
 ### `MarkdownParsingOptions`
 
@@ -721,6 +801,9 @@ import EnrichedMarkdownLaTeX
 
 EnrichedMarkdownText(content)
   .markdownLaTeX()
+
+// UIKit (next release)
+markdownView.enableLaTeX()
 ```
 
 `$…$` typesets inline at the surrounding text size, and a `$$…$$` block on
@@ -765,6 +848,9 @@ import EnrichedMarkdownSyntaxHighlighting
 
 EnrichedMarkdownText(content)
   .markdownSyntaxHighlighting()
+
+// UIKit (next release)
+markdownView.enableSyntaxHighlighting()
 ```
 
 A fenced block is colored when its info string names one of the bundled

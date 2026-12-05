@@ -71,7 +71,7 @@ EnrichedMarkdownText(content)
 
 | Case | Behavior |
 |---|---|
-| `.firstStrong` (default) | Per-paragraph autodetection; a paragraph with no strong character follows the SwiftUI `layoutDirection`. |
+| `.firstStrong` (default) | Per-paragraph autodetection; a paragraph with no strong character follows the SwiftUI `layoutDirection` (on the UIKit [`EnrichedMarkdownView`](/ios/api-reference/enriched-markdown-view), coming in the next release, its layout direction from `semanticContentAttribute` and the layout-direction trait). |
 | `.natural` | Direction is left to TextKit. Decorations, and paragraphs with no strong character, follow the app's interface direction. |
 | `.leftToRight` | Forces left-to-right on every paragraph. |
 | `.rightToLeft` | Forces right-to-left on every paragraph. |
