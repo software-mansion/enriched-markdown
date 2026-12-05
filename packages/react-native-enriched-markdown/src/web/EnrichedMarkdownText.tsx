@@ -2,6 +2,7 @@ import {
   useState,
   useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
@@ -30,6 +31,7 @@ import { useResolvedImageSources } from '../imageSources';
 import { useLinksChange } from '../linkOccurrences';
 import { hasRenderers, useRenderedBlocks } from '../blockRenderers';
 import type { MarkdownImageOccurrence } from '../types/markdownBlocks';
+import type { LatexErrorEvent } from '../types/events';
 import { loadKaTeX, subscribeKaTeX } from './katex';
 import { ENRM_TEXT_CLASS, ENRM_SELECTION_BG_VAR } from './globalStyles';
 import { filterNativeOnlyProps } from './nativeProps';
@@ -60,6 +62,7 @@ export const EnrichedMarkdownText = ({
   onImagePress,
   onTaskListItemPress,
   onCodeBlockPress,
+  onLatexError,
   renderers,
   resolveImageSource,
   onLinksChange,
@@ -186,6 +189,19 @@ export const EnrichedMarkdownText = ({
     () => null
   );
 
+  // Each failing expression is reported once per instance, and
+  // the record outlives `markdown` changes so a stream does not repeat it.
+  const reportedLatexErrors = useRef(new Set<string>());
+  const reportLatexError = useMemo(() => {
+    if (!onLatexError) return undefined;
+    return (event: LatexErrorEvent) => {
+      const key = `${event.displayMode ? '$$' : '$'}${event.source}`;
+      if (reportedLatexErrors.current.has(key)) return;
+      reportedLatexErrors.current.add(key);
+      onLatexError(event);
+    };
+  }, [onLatexError]);
+
   const callbacks = useMemo<RendererCallbacks>(
     () => ({
       onLinkPress,
@@ -193,6 +209,7 @@ export const EnrichedMarkdownText = ({
       onImagePress,
       onTaskListItemPress,
       onCodeBlockPress,
+      onLatexError: reportLatexError,
     }),
     [
       onLinkPress,
@@ -200,6 +217,7 @@ export const EnrichedMarkdownText = ({
       onImagePress,
       onTaskListItemPress,
       onCodeBlockPress,
+      reportLatexError,
     ]
   );
 

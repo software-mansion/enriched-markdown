@@ -7,6 +7,7 @@ import type {
   ImagePressEvent,
   TaskListItemPressEvent,
   CodeBlockPressEvent,
+  LatexErrorEvent,
 } from '../types/events';
 import type { KaTeXInstance } from './katex';
 import type { ResolvedAdmonitionTitles } from '../admonitionDefaults';
@@ -93,6 +94,7 @@ export interface RendererCallbacks {
   onImagePress?: (event: ImagePressEvent) => void;
   onTaskListItemPress?: (event: TaskListItemPressEvent) => void;
   onCodeBlockPress?: (event: CodeBlockPressEvent) => void;
+  onLatexError?: (event: LatexErrorEvent) => void;
 }
 
 export interface RenderCapabilities {

@@ -453,6 +453,7 @@ const SPOILER_COVER_STYLE: CSSProperties = {
 function LatexMathDisplayRenderer({
   node,
   styles,
+  callbacks,
   capabilities,
 }: RendererProps) {
   const content = extractNodeText(node);
@@ -463,6 +464,7 @@ function LatexMathDisplayRenderer({
       katex={capabilities.katex}
       displayMode
       style={styles.mathDisplay}
+      onError={callbacks.onLatexError}
     />
   );
 }

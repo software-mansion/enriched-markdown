@@ -367,6 +367,7 @@ function hasContentOutsideSpoilers(node: ASTNode): boolean {
 function LatexMathInlineRenderer({
   node,
   styles,
+  callbacks,
   capabilities,
 }: RendererProps) {
   const content = extractNodeText(node);
@@ -377,6 +378,7 @@ function LatexMathInlineRenderer({
       katex={capabilities.katex}
       displayMode={false}
       style={styles.mathInline}
+      onError={callbacks.onLatexError}
     />
   );
 }
