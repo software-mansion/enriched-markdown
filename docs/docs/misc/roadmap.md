@@ -35,7 +35,7 @@ SwiftUI and Jetpack Compose apps, and have their own columns.
 | Spoilers | Yes | Yes | Yes | Yes | Yes |
 | [Videos](/react-native/api-reference/element-structure#videos) | Yes | Planned | Planned | Yes | Yes |
 | [LaTeX math](/rich-text-formatting/latex-math) | Yes | Yes | Yes | Inline only | Yes |
-| [Code-block highlighting](/rich-text-formatting/code-highlighting) | Yes | Yes | Yes | Yes | Planned |
+| [Code-block highlighting](/rich-text-formatting/code-highlighting) | Yes | Yes | Yes | Yes | Yes, without header |
 | [Markdown streaming](/rich-text-formatting/markdown-streaming) | Yes | Planned | Planned | Instant reveal | Planned |
 | [Smart copy](/user-experience/copy-options) | Yes | Plain text + HTML | Yes | Yes | Planned |
 | [Accessibility](/user-experience/accessibility) | Yes | Yes | Partial | Planned | Partial |
@@ -105,7 +105,8 @@ editor. Still to come:
 - **Editor parity.** The [web editor](/react-native/guides/web-editor) is still
   missing Markdown shortcuts, link and mention commands, auto-link detection,
   custom menus and `markdownStyle.linkVariants`.
-- **Code-block highlighting**, including the header and copy button.
+- **Code-block header and copy button.** Code blocks are highlighted, but have
+  no header bar or copy button.
 - **[Streaming](/rich-text-formatting/markdown-streaming)** and
   **[smart copy](/user-experience/copy-options)**, neither of which has a web
   implementation.

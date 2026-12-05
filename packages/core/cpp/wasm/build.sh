@@ -38,17 +38,21 @@ mkdir -p "$OUT_DIR"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+PREFIX_MAP="-ffile-prefix-map=$REPO_ROOT=."
+
 echo "Building md4c WASM…"
 
 # Compile the C file separately (no -std=c++17)
 emcc \
   -I "$CPP_ROOT" \
+  "$PREFIX_MAP" \
   -O2 \
   -c "$CPP_ROOT/enrmrkd/enrmrkd.c" \
   -o "$WORK/enrmrkd.o"
 
 emcc \
   -I "$CPP_ROOT" \
+  "$PREFIX_MAP" \
   -O2 \
   -c "$CPP_ROOT/enrmrkd/enrmrkd-entity.c" \
   -o "$WORK/enrmrkd-entity.o"
@@ -59,6 +63,9 @@ em++ \
   "$SCRIPT_DIR/md4c_wasm.cpp" \
   "$SCRIPT_DIR/ASTSerializer.cpp" \
   "$CPP_ROOT/parser/MD4CParser.cpp" \
+  "$CPP_ROOT/parser/StreamingFilter.cpp" \
+  "$CPP_ROOT/parser/BlockKinds.cpp" \
+  "$CPP_ROOT/parser/BlockSlots.cpp" \
   "$CPP_ROOT"/input/*.cpp \
   "$WORK/enrmrkd.o" \
   "$WORK/enrmrkd-entity.o" \
@@ -67,12 +74,13 @@ em++ \
   -I "$CPP_ROOT/parser" \
   -I "$CPP_ROOT/input" \
   -I "$SCRIPT_DIR" \
+  "$PREFIX_MAP" \
   -O2 \
   -std=c++17 \
   -Wswitch \
   -s WASM=1 \
   -s SINGLE_FILE=1 \
-  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_parseInput","_serializeInput","_malloc","_free"]' \
+  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_endsInsideOpenCodeFence","_parseInput","_serializeInput","_malloc","_free"]' \
   -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAP16","HEAPU16","HEAP32"]' \
   -s ENVIRONMENT='web' \
   -s MODULARIZE=1 \

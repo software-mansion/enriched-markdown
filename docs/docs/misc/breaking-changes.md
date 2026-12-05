@@ -36,6 +36,12 @@ The package works in plain React projects with no React Native installed (see [W
 }
 ```
 
+### Web code blocks are syntax-highlighted with the dark default palette
+
+On web, `codeBlock.syntaxColors` used to be ignored and code rendered in the code block's `color`. The web build now [highlights](/rich-text-formatting/code-highlighting#web) the default languages like iOS and Android, so the default `syntaxColors` apply there too. That palette is made for the default dark code block: on a light `codeBlock.backgroundColor` several token colors are hard to read. Nothing changes for code blocks without a [supported language](/rich-text-formatting/code-highlighting#supported-languages).
+
+**Migrate:** if your code blocks are light on web, pass `codeBlock.syntaxColors` with colors for a light background, as iOS and Android already need. If you set them only for native (with `Platform.select`, say), set them for web too.
+
 ### Web math outside Metro needs `registerKaTeX`
 
 On web, the library used to find an installed `katex` with `require`, which bundlers resolve unevenly: webpack 5 and Vite 7 production builds never found it, so math silently fell back to raw `$...$`, sometimes only in production. Call the new `registerKaTeX` once at startup instead. Metro (Expo web) still finds `katex` on its own, so nothing changes there.

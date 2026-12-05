@@ -3,7 +3,9 @@
 Fenced code blocks are syntax-highlighted natively via [tree-sitter](https://tree-sitter.github.io/).
 Highlighting is **foreground-only** (it recolors tokens and never changes text metrics), so a code
 block's measured height always matches its drawn height. It is enabled by default on iOS and Android
-with a curated set of languages, and can be trimmed or disabled to reduce binary size.
+with a curated set of languages, and can be trimmed or disabled to reduce binary size. The web build
+runs the same highlighter compiled to WebAssembly, with the default languages only (see
+[Web](#web)).
 
 ## Usage
 
@@ -107,6 +109,17 @@ so it can't be changed in **Expo Go**; use a dev client or `expo prebuild`). See
 > corresponding `package.json` key is set. The Expo config plugin was removed — see
 > [Breaking changes](./BREAKING_CHANGES.md). Prefer the `package.json` block above.
 
+## Web
+
+The web build highlights with the same `CodeBlockHighlighter`, tree-sitter runtime and grammar pins,
+compiled to WebAssembly by `packages/core/cpp/wasm/build-highlight.mjs`: the highlighter is one
+emscripten main module and each default grammar a side module, committed under
+`packages/react-native-enriched-markdown/web-highlight/`. `src/` and `lib/` both import them by
+package name (`react-native-enriched-markdown/web-highlight/<id>.js`), so the package ships one copy,
+and bundlers split each into its own chunk, loaded the first time a block needs it. Only the default
+languages are built; `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
+streaming in stays plain until its closing fence arrives, as natively with `flavor="github"`.
+
 ## How it works
 
 Grammars are **vendored** into `packages/core/cpp/highlight/vendor/` (only each grammar's
@@ -123,8 +136,9 @@ pinned grammar devDependencies, and the default registry (`vendor/generated/`) i
 It is wired into the package `prepare` script (so a plain `yarn install` restores everything, with
 `.stamp` guards making repeats a no-op).
 
-The published npm tarball ships only the small default registry, **not** the heavy grammar/runtime
-source — that would bloat every install to ~230 MB. Instead a `postinstall` script downloads the
+The published npm tarball ships only the small default registry and the web build's compiled
+grammars (`web-highlight/`, ~11 MB), **not** the heavy grammar/runtime source — that would bloat
+every install to ~230 MB. Instead a `postinstall` script downloads the
 grammar sources (from the npm registry) and the tree-sitter runtime (from the pinned GitHub release)
 into the installed package, sha256-verified and idempotent. See [Native assets](./NATIVE_ASSETS.md)
 for the install-time behavior, network requirements, and how to recover an offline/pnpm install.
@@ -133,6 +147,9 @@ Highlighting runs synchronously when a code block is applied and is cached per b
 (~50 KB / ~2000 lines) that falls back to plain rendering for pathological inputs. Maintainers re-pin
 by editing `vendor/grammar-versions.json` (for a runtime bump, also update `runtime.sha256` — a full
 `node vendor/vendor-grammars.mjs --force` run prints the correct digest on mismatch) and re-running
-the script; there is nothing generated to commit. To vendor the runtime from a local tree-sitter
+the script; for native there is nothing generated to commit. Web's compiled highlighter is
+committed, so a re-pin or a change under `packages/core/cpp/highlight` also needs
+`node packages/core/cpp/wasm/build-highlight.mjs` (emscripten required) and a commit of
+`packages/react-native-enriched-markdown/web-highlight/` and `src/web/codeHighlightGrammars.ts`. To vendor the runtime from a local tree-sitter
 checkout instead of the network, pass `--runtime-src <path to tree-sitter/lib>` (or set
 `TREE_SITTER_SRC`).

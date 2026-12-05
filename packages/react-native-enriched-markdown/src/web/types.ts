@@ -117,6 +117,7 @@ export interface RenderCapabilities {
   /** `linkPillContent` prop: per-link pill label and icon, keyed by exact URL. */
   linkPillContent?: Readonly<Record<string, LinkPillContent>>;
   spoilerOverlay: 'particles' | 'solid';
+  openCodeBlock?: ASTNode;
 }
 
 export interface RendererProps {

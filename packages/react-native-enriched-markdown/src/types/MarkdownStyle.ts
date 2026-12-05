@@ -85,8 +85,10 @@ interface ListStyle extends BaseBlockStyle {
  * Per-token syntax highlight colors for fenced code blocks, keyed on the
  * tree-sitter highlight token types. Any key omitted falls back to the default
  * palette (Operator/Punctuation/Variable/Embedded inherit the code block's
- * base `color`). Colors only take visible effect when the optional syntax
+ * base `color`). The default palette is made for a dark code block. On iOS
+ * and Android, colors only take visible effect when the optional syntax
  * highlighting module is compiled in; otherwise code blocks render uncolored.
+ * Web always highlights its default languages.
  */
 interface CodeBlockSyntaxColors {
   keyword?: string;

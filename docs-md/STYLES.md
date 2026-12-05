@@ -325,7 +325,7 @@ function App() {
 
 #### `syntaxColors`
 
-Per-token foreground colors for syntax highlighting, keyed on the highlight token type. Any key you omit falls back to the default GitHub-dark palette; `operator`, `punctuation`, `variable`, and `embedded` default to the code block's base `color` (i.e. no visible recolor). Colors only take visible effect when the optional syntax highlighting module is compiled in; otherwise code blocks render uncolored.
+Per-token foreground colors for syntax highlighting, keyed on the highlight token type. Any key you omit falls back to the default GitHub-dark palette; `operator`, `punctuation`, `variable`, and `embedded` default to the code block's base `color` (i.e. no visible recolor). The default palette is made for a dark code block: give a light `backgroundColor` light `syntaxColors` too. On iOS and Android, colors only take visible effect when the optional syntax highlighting module is compiled in; otherwise code blocks render uncolored. Web always highlights its default languages.
 
 | Property | Type | Description |
 |----------|------|-------------|
