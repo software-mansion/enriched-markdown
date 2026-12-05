@@ -333,6 +333,35 @@ public final class EnrichedMarkdownView: UIView {
 
     // MARK: Sizing
 
+    /// Renders any pending change now, on the main thread, whatever the
+    /// document's size, and replaces a background render still in flight.
+    /// Afterwards `sizeThatFits(_:)` and `intrinsicContentSize` describe the
+    /// current `markdown`, and `onContentSizeChange` isn't called for it.
+    ///
+    /// Use it where the exact height is needed before the next run loop
+    /// turn: snapshot tests, drawing into an image or PDF, filling a height
+    /// cache. Don't call it for every chunk of streamed text or from
+    /// `tableView(_:cellForRowAt:)` while scrolling: the cost grows with the
+    /// document (a few milliseconds per kilobyte, more with LaTeX) and blocks
+    /// the main thread.
+    ///
+    /// Remote images still load later and can change the height;
+    /// `onContentSizeChange` reports that.
+    public func renderIfNeeded() {
+        if #available(iOS 17.0, *) {
+            updateTraitsIfNeeded()
+        }
+        guard needsRender || inFlightInputs != nil else { return }
+        renderPendingChange(.measurement, forcesSynchronous: true)
+        // The measurement trigger skipped the text view's own invalidation;
+        // a host under Auto Layout still has to measure the new text.
+        invalidateIntrinsicContentSize()
+        invalidateEnclosingCell()
+        if let width = layoutWidth {
+            knownHeight = shownHeight(forWidth: width)
+        }
+    }
+
     override public func sizeThatFits(_ size: CGSize) -> CGSize {
         if #available(iOS 17.0, *) {
             // A trait override set just now reaches `traitCollection` only at

@@ -153,9 +153,12 @@ extension EnrichedMarkdownView {
     /// Renders a pending change: on this thread when the document is small,
     /// in the background otherwise. Inputs equal to the running render's (or,
     /// with none running, the shown one's) start nothing.
-    func renderPendingChange(_ trigger: RenderTrigger) {
-        if !needsRender, trigger == .measurement, supersedesInFlightRenderForFirstMeasure() { return }
-        guard needsRender else { return }
+    ///
+    /// `forcesSynchronous` renders on this thread whatever the size, and
+    /// also replaces a background render still in flight
+    /// (`renderIfNeeded()`).
+    func renderPendingChange(_ trigger: RenderTrigger, forcesSynchronous: Bool = false) {
+        guard needsRender || (forcesSynchronous && inFlightInputs != nil) else { return }
         guard !baseMarkdown.isEmpty else {
             needsRender = false
             return
@@ -177,7 +180,7 @@ extension EnrichedMarkdownView {
         }
         let isShown = inputs == lastAppliedInputs && plugins == appliedPluginIdentity
         if let running = inFlightInputs {
-            if inputs == running, plugins == inFlightPluginIdentity { return }
+            if inputs == running, plugins == inFlightPluginIdentity, !forcesSynchronous { return }
         } else if isShown {
             return
         }
@@ -189,7 +192,7 @@ extension EnrichedMarkdownView {
 
         inFlightInputs = inputs
         inFlightPluginIdentity = plugins
-        if baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
+        if forcesSynchronous || baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
             syncRenderCount += 1
             renderTrigger = trigger
             controller.renderNow(inputs)
