@@ -46,6 +46,10 @@ extension EnrichedMarkdownView {
     /// change during the dim still renders, and undimming compares again.
     override public func tintColorDidChange() {
         super.tintColorDidChange()
+        // Detached, a snapshot would describe traits the view may not have
+        // when it is attached again, and could hide a change there:
+        // `didMoveToWindow` compares with what is shown instead.
+        if window == nil, hasBeenInWindow { return }
         if tintAdjustmentMode == .dimmed, dimmedResolution == nil {
             // The dim beginning. A later tint callback while dimmed falls
             // through and compares, so whatever order UIKit delivers tint and
@@ -108,6 +112,10 @@ extension EnrichedMarkdownView {
         guard !needsRender, !baseMarkdown.isEmpty else { return }
         guard let current = inFlightInputs ?? lastAppliedInputs else { return }
         let inputs = resolvedInputs()
+        if tintAdjustmentMode != .dimmed {
+            // A dim that ended while the view was detached left its snapshot.
+            dimmedResolution = nil
+        }
         if tintAdjustmentMode == .dimmed {
             let resolution = Resolution(inputs)
             let reference = dimmedResolution ?? Resolution(current)

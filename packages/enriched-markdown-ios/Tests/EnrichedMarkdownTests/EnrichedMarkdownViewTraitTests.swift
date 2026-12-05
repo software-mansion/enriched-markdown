@@ -581,6 +581,47 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         XCTAssertFalse(view.needsRender, "the same dimmed resolution renders nothing")
     }
 
+    /// A render while dimmed resolves a direction change that the callback
+    /// skipped because the render was pending; reverting that change later
+    /// must still render.
+    func testDirectionRevertAfterADimmedRenderRendersAgain() {
+        let view = shownView("123")
+        window!.rootViewController!.view.tintAdjustmentMode = .dimmed
+        settle(view)
+
+        view.markdown = "456"
+        view.semanticContentAttribute = .forceRightToLeft
+        settle(view)
+        XCTAssertEqual(writingDirection(of: "456", in: view), .rightToLeft)
+
+        view.semanticContentAttribute = .forceLeftToRight
+        settle(view)
+
+        XCTAssertEqual(writingDirection(of: "456", in: view), .leftToRight)
+    }
+
+    /// Dimmed while detached, a view must not record a snapshot that hides a
+    /// style change from the attach: dark text must not stay on a light view.
+    /// On iOS 27 the attach also delivers a trait change that renders, so
+    /// this passes without the guard too; it covers UIKit versions that
+    /// deliver the tint callback but no trait change.
+    func testStyleChangeWhileDetachedAndDimmedRendersOnAttach() {
+        let view = shownView()
+        window!.overrideUserInterfaceStyle = .dark
+        settle(view)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view), "precondition: dark is shown")
+
+        view.removeFromSuperview()
+        view.overrideUserInterfaceStyle = .light
+        view.tintAdjustmentMode = .dimmed
+        view.tintColorDidChange()
+        pin(view, in: window!)
+        settle(view)
+
+        XCTAssertEqual(view.traitCollection.userInterfaceStyle, .light)
+        XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
+    }
+
     /// A host that dims a container for good still gets trait changes.
     func testPermanentlyDimmedViewFollowsDarkMode() {
         let view = shownView()
