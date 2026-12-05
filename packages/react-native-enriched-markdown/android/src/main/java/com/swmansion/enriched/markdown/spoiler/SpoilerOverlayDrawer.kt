@@ -189,6 +189,10 @@ class SpoilerOverlayDrawer(
     if (layeredSlices.isNotEmpty()) {
       recordAnimatedLayer()
       animatedLayer?.drawInto(canvas)
+    } else if (canvas.isHardwareAccelerated) {
+      // The text view's display list no longer draws the node. A snapshot's software draw leaves it
+      // alone: the display list on screen still does.
+      animatedLayer?.discard()
     }
 
     if (reveals.isNotEmpty() || showsAnimatedSlice()) {
@@ -318,12 +322,12 @@ class SpoilerOverlayDrawer(
     // Ahead of the draw, so the text is drawn at the alpha the overlays fade by this frame.
     advanceReveals(now)
     val parent = textView.parent
-    // A hidden view or window, or one past the last full draw: invalidating draws nothing until it
-    // shows again, which stops the loop, and its next draw starts it over.
+    // The slices drawn in place (no layered ones since the last full draw, or a reveal), or a hidden
+    // view or window: invalidate. A hidden one draws nothing until it shows again, which stops the
+    // loop, and its next draw starts it over.
     if (layeredSlices.isEmpty() ||
       reveals.isNotEmpty() ||
       parent == null ||
-      !textView.isAttachedToWindow ||
       !textView.isShown ||
       textView.windowVisibility != View.VISIBLE
     ) {

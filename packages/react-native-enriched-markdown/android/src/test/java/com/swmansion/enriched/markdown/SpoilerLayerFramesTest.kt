@@ -286,4 +286,39 @@ class SpoilerLayerFramesTest {
     assertEquals(0, screen.host.framesRequested)
     assertEquals(drawnAt, particleTimeOf(screen))
   }
+
+  @Test
+  fun aFrameWhileTheWindowIsHiddenStopsTheLoop() {
+    val screen = screen()
+    screen.drawHardware()
+    // The activity stopped: its window is no longer visible, while the view stays attached and laid out.
+    val attachInfo = ReflectionHelpers.getField<Any>(screen.textView, "mAttachInfo")
+    ReflectionHelpers.setField(attachInfo, "mWindowVisibility", View.GONE)
+    screen.clearInvalidated()
+
+    screen.frame()
+
+    // It invalidates instead, which a hidden window doesn't draw, and asks for no further frame.
+    assertTrue(screen.textViewInvalidated)
+    assertFalse(screen.animates)
+  }
+
+  @Test
+  fun aSoftwareSnapshotKeepsTheNodeTheScreenDraws() {
+    val screen = screen()
+    screen.drawHardware()
+    screen.drawSoftware()
+
+    assertTrue(screen.layerHasDisplayList)
+  }
+
+  @Test
+  fun aHardwareDrawWithoutAnimatedSlicesDropsTheNode() {
+    val screen = screen()
+    screen.drawHardware()
+    screen.drawer.overlayMode = SpoilerOverlayMode.SOLID
+    screen.drawHardware()
+
+    assertFalse(screen.layerHasDisplayList)
+  }
 }

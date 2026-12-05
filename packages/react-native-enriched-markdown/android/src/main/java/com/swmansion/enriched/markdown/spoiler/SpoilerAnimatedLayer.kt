@@ -12,7 +12,9 @@ import androidx.annotation.RequiresApi
  */
 @RequiresApi(Build.VERSION_CODES.Q)
 internal class SpoilerAnimatedLayer {
-  private val node = RenderNode("EnrichedMarkdownSpoilers")
+  // Not clipped to the text view's bounds: the slices are drawn wherever the text view's canvas
+  // puts them, as when they were drawn in place.
+  private val node = RenderNode("EnrichedMarkdownSpoilers").apply { setClipToBounds(false) }
 
   /**
    * Records [draw] for the slices (it draws in the text view's space). The node covers the whole

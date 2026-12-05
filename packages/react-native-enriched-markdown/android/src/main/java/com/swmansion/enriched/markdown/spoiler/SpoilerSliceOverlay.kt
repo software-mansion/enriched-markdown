@@ -34,7 +34,7 @@ internal abstract class SpoilerSliceOverlay {
   }
 
   /**
-   * Whether the overlay moves on its own, so the view draws every frame; read
+   * Whether the overlay moves on its own, so it is drawn again every frame; read
    * [SpoilerSlice.frameTimeMillis] to advance the animation.
    */
   open val isAnimated: Boolean get() = false
