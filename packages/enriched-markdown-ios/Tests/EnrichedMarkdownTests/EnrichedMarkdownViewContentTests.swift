@@ -10,7 +10,7 @@ final class EnrichedMarkdownViewContentTests: XCTestCase {
     /// A view that rendered `markdown` and shows it.
     private func shownView(_ markdown: String, asynchronously: Bool = false) -> EnrichedMarkdownView {
         let view = EnrichedMarkdownView()
-        if asynchronously { view.syncRenderThresholdBytes = 0 }
+        if asynchronously { view.forcesBackgroundRenders() }
         view.markdown = markdown
         _ = view.sizeThatFits(CGSize(width: 320, height: CGFloat.greatestFiniteMagnitude))
         view.awaitRenders(in: self)
@@ -225,7 +225,7 @@ final class EnrichedMarkdownViewContentTests: XCTestCase {
         let window = makeWindow()
         defer { window.isHidden = true }
         let view = EnrichedMarkdownView()
-        view.syncRenderThresholdBytes = 0
+        view.forcesBackgroundRenders()
         pin(view, in: window)
         let markdown = ViewFixtures.tasks + "\n\n" + ViewFixtures.tableWithSpoiler
         view.markdown = markdown

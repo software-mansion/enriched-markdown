@@ -29,7 +29,10 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
     private var renderedText: NSAttributedString?
 
     private struct CachedFit {
+        /// The width asked for.
         let width: CGFloat
+        /// The width the text took, which an unconstrained request returns.
+        let fittedWidth: CGFloat
         let text: NSAttributedString
         let height: CGFloat
     }
@@ -388,13 +391,13 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let trailingInset = trailingSpacing.inset(marginEnabled: isBottomMarginEnabled)
         if let cachedFit, cachedFit.width == size.width, cachedFit.text === renderedText {
-            return CGSize(width: size.width, height: cachedFit.height + trailingInset)
+            return CGSize(width: cachedFit.fittedWidth, height: cachedFit.height + trailingInset)
         }
         let fitted = super.sizeThatFits(size)
         borderOverhang = max(0, inlineBorderBottom() - fitted.height)
         let height = fitted.height + borderOverhang
         if let renderedText {
-            cachedFit = CachedFit(width: size.width, text: renderedText, height: height)
+            cachedFit = CachedFit(width: size.width, fittedWidth: fitted.width, text: renderedText, height: height)
         }
         return CGSize(width: fitted.width, height: height + trailingInset)
     }

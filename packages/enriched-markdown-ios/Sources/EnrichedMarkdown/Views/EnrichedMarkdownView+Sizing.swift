@@ -46,13 +46,27 @@ extension EnrichedMarkdownView {
     /// for the wrong width: check it, and call back if it differs. Later
     /// width changes come from the host, which measures again itself, so the
     /// height at the new width becomes the one the host knows.
+    ///
+    /// The refresh waits while a size check is queued or a render is running:
+    /// that check (or the render's) compares against the height the host
+    /// really holds, and must not find it already overwritten. Two widths in
+    /// one run loop turn, as in a cell's first layout followed by a rotation,
+    /// would otherwise lose the callback.
     func layoutWidthDidChange(from previousWidth: CGFloat) {
         guard bounds.width > 0 else { return }
         if previousWidth == 0 {
             scheduleSizeCheck()
-        } else if knownHeight != nil, !needsRender {
+        } else if knownHeight != nil, !needsRender, !isSizeCheckScheduled, inFlightInputs == nil {
             knownHeight = shownHeight(forWidth: bounds.width)
         }
+    }
+
+    /// Whether the height at the new width may differ from the one the host
+    /// holds. A cell whose first measurement was already right needs no
+    /// second self-sizing pass when it is laid out at that width.
+    func heightMayDifferFromKnown() -> Bool {
+        guard bounds.width > 0, let knownHeight, !needsRender, inFlightInputs == nil else { return true }
+        return abs(shownHeight(forWidth: bounds.width) - knownHeight) > 0.5
     }
 
     /// The text view changed its text or an attachment resized.

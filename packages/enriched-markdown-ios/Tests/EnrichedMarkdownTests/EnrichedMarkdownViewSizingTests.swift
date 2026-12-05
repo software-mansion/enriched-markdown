@@ -328,7 +328,85 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         }
     }
 
+    /// Documents over the sync threshold still render on the main thread
+    /// when a new or reused (empty) cell is first measured, so every row has
+    /// its height in the first pass and the table builds only what fits.
+    func testOverThresholdDocumentsSizeCellsInTheFirstPass() {
+        let window = hostedWindow()
+        let markdown = ViewFixtures.overThreshold
+        XCTAssertGreaterThan(markdown.utf8.count, EnrichedMarkdownView.defaultSyncRenderThresholdBytes)
+        XCTAssertLessThan(markdown.utf8.count, EnrichedMarkdownView.defaultFirstMeasurementSyncThresholdBytes)
+        let host = MarkdownTableHost(documents: Array(repeating: markdown, count: 40))
+        host.tableView.frame = window.bounds
+        window.rootViewController!.view.addSubview(host.tableView)
+
+        window.layoutIfNeeded()
+
+        let expected = referenceHeight(markdown, width: window.bounds.width - 32, traits: window.traitCollection) + 16
+        let visible = host.tableView.visibleCells.compactMap { $0 as? MarkdownTableHost.Cell }
+        XCTAssertFalse(visible.isEmpty)
+        for cell in visible {
+            XCTAssertEqual(cell.frame.height, expected, accuracy: 1)
+            XCTAssertEqual(cell.markdownView.asyncRenderCount, 0)
+        }
+        let fit = Int((window.bounds.height / expected).rounded(.up))
+        XCTAssertLessThanOrEqual(host.configuredCells, fit + 3, "built only the cells that fit")
+    }
+
+    /// Updates to a view that already shows text keep the normal threshold.
+    func testOverThresholdUpdateOfAShownDocumentRendersInTheBackground() {
+        let window = hostedWindow()
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.short)
+        pin(view, in: window)
+        window.layoutIfNeeded()
+
+        view.markdown = ViewFixtures.overThreshold
+        window.layoutIfNeeded()
+
+        XCTAssertEqual(view.asyncRenderCount, 1)
+    }
+
+    /// A cell measured at the table's width whose height is the same at its
+    /// own, narrower width is not invalidated again by its first layout.
+    func testFirstLayoutAtAWidthWithTheSameHeightDoesNotInvalidateTheCell() {
+        let window = hostedWindow()
+        let width = window.bounds.width - 32
+        let sensitive = widthSensitiveMarkdown(narrow: width, wide: window.bounds.width, traits: window.traitCollection)
+        let host = MarkdownTableHost(documents: ["One line.", sensitive])
+        host.tableView.frame = window.bounds
+        window.rootViewController!.view.addSubview(host.tableView)
+
+        window.layoutIfNeeded()
+        let cells = (0..<2).map { host.tableView.cellForRow(at: IndexPath(row: $0, section: 0)) as? MarkdownTableHost.Cell }
+        let stable = cells[0]?.invalidations ?? 0
+        let changed = cells[1]?.invalidations ?? 0
+
+        XCTAssertEqual(changed, stable + 1, "only the row whose height changed at its own width is invalidated again")
+    }
+
     // MARK: - Size callbacks
+
+    /// Two widths in one run loop turn: the size check queued by the first
+    /// layout still compares against the height the host measured.
+    func testSecondWidthChangeBeforeTheSizeCheckStillCallsBack() {
+        let window = hostedWindow()
+        let sensitive = widthSensitiveMarkdown(narrow: 300, wide: 390, traits: window.traitCollection)
+        let view = EnrichedMarkdownView(markdown: sensitive)
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+        let measured = view.sizeThatFits(CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude))
+        view.frame = CGRect(origin: .zero, size: measured)
+        view.layoutIfNeeded()
+
+        view.frame.size.width = 300
+        view.layoutIfNeeded()
+        spinRunLoop()
+
+        let expected = referenceHeight(sensitive, width: 300, traits: view.traitCollection)
+        XCTAssertEqual(reported.count, 1, "\(reported)")
+        XCTAssertEqual(reported.first?.width, 300)
+        XCTAssertEqual(reported.first?.height ?? 0, expected, accuracy: 0.5)
+    }
 
     func testWidthChangeRefreshesTheKnownHeightWithoutACallback() throws {
         let window = hostedWindow()
@@ -383,7 +461,9 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         let view = EnrichedMarkdownView(markdown: ViewFixtures.short)
 
         let size = view.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        let again = view.sizeThatFits(.zero)
 
+        XCTAssertEqual(again, size, "a second, cached measurement returns the same natural width")
         XCTAssertNil(view.lastRequestedWidth)
         XCTAssertGreaterThan(size.width, 0)
         XCTAssertLessThan(size.width, 10_000, "the text's own width")

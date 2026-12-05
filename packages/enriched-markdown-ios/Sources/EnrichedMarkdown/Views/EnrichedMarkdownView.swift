@@ -7,10 +7,18 @@ import UIKit
 /// at its width, so constraints, stack views, self-sizing table and
 /// collection view cells, and `sizeThatFits(_:)` all work without host code.
 /// Small documents render on the main thread the first time a size is
-/// needed, so the first layout already has the right height. Larger ones
-/// render in the background: until they land the view keeps its last
-/// height, then it invalidates its size (and its enclosing cell's) and calls
-/// `onContentSizeChange`.
+/// needed, so the first layout already has the right height; so do documents
+/// of up to 2 KB measured while the view is empty, as in a new or
+/// reused cell. Larger ones render in the background: until they land the
+/// view keeps its last height, then it invalidates its size (and its
+/// enclosing cell's) and calls `onContentSizeChange`.
+///
+/// The height depends on the width, so the view needs one to report a
+/// height: its own, a sized ancestor's, or one passed to `sizeThatFits(_:)`.
+/// A view that has none of these, such as one measured offscreen with
+/// `systemLayoutSizeFitting(_:)` before it is added to a sized superview,
+/// has no intrinsic height. Measure it with `sizeThatFits(_:)` at the target
+/// width instead, as you would set `preferredMaxLayoutWidth` on a label.
 ///
 /// Property changes are batched: several setters in one run loop turn cost
 /// one render.
@@ -28,7 +36,9 @@ import UIKit
 ///
 /// The `markdown` getter returns the text that started the current document,
 /// not the value last set: after sending back toggled text, it still returns
-/// the original. `renderedMarkdown` returns what is shown.
+/// the original. `renderedMarkdown` is the current document with its
+/// toggles. While a new document renders, the previous one stays on screen
+/// although both properties already describe the new one.
 ///
 /// For cell reuse, set `markdown = ""` in `prepareForReuse()`, then configure.
 @_spi(UIKit)
@@ -48,7 +58,8 @@ public final class EnrichedMarkdownView: UIView {
     }
 
     /// `markdown` with the task toggles applied since, updated at once on a
-    /// toggle. Sending it back as `markdown` does nothing.
+    /// toggle. Sending it back as `markdown` does nothing. It describes the
+    /// current document, which may still be rendering; see "Content" above.
     public internal(set) var renderedMarkdown: String = ""
 
     // MARK: Appearance
@@ -196,6 +207,9 @@ public final class EnrichedMarkdownView: UIView {
     /// Documents up to this many UTF-8 bytes render on the main thread;
     /// larger ones render in the background.
     var syncRenderThresholdBytes = EnrichedMarkdownView.defaultSyncRenderThresholdBytes
+    /// The limit for a measurement of an empty view; see
+    /// `defaultFirstMeasurementSyncThresholdBytes`.
+    var firstMeasurementSyncThresholdBytes = EnrichedMarkdownView.defaultFirstMeasurementSyncThresholdBytes
 
     /// Where a link goes when there's no `onLinkPress`, for the paths the
     /// text view delegate doesn't cover: table-cell links and VoiceOver.
@@ -262,8 +276,10 @@ public final class EnrichedMarkdownView: UIView {
         if bounds.width != lastLayoutWidth {
             let previousWidth = lastLayoutWidth
             lastLayoutWidth = bounds.width
-            invalidateIntrinsicContentSize()
-            invalidateEnclosingCell()
+            if heightMayDifferFromKnown() {
+                invalidateIntrinsicContentSize()
+                invalidateEnclosingCell()
+            }
             layoutWidthDidChange(from: previousWidth)
         }
     }

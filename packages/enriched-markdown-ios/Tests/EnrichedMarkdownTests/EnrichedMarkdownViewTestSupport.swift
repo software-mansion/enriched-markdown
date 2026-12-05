@@ -26,6 +26,12 @@ enum ViewFixtures {
 
     static let tableWithSpoiler = "| A | B |\n|---|---|\n| ||kept|| | [cell link](https://example.com/cell) |"
 
+    /// About 1.5 KB: over the sync-render threshold, under the
+    /// first-measurement one.
+    static let overThreshold = (1...12)
+        .map { "Paragraph \($0) with **bold**, *italic* and `code`, long enough to wrap twice on a phone screen." }
+        .joined(separator: "\n\n")
+
     /// About 9 KB: renders in the background.
     static let large = (1...60)
         .map { "## Section \($0)\n\nParagraph \($0) with **bold**, *italic* and `code`, long enough to wrap twice on a phone." }
@@ -141,5 +147,14 @@ extension EnrichedMarkdownView {
             }
         }
         return found
+    }
+}
+
+extension EnrichedMarkdownView {
+    /// Every render goes to the background, including an empty view's first
+    /// measurement.
+    func forcesBackgroundRenders() {
+        syncRenderThresholdBytes = 0
+        firstMeasurementSyncThresholdBytes = 0
     }
 }

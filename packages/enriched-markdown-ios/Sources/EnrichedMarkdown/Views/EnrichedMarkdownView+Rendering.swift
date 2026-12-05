@@ -7,6 +7,16 @@ extension EnrichedMarkdownView {
     /// slowest content per byte, so prose and code stay well inside it.
     static let defaultSyncRenderThresholdBytes = 384
 
+    /// A higher limit for the first measurement of an empty view, as in a
+    /// new or reused cell. Rendering in the background there would size every
+    /// cell as empty, so a table would build far more cells than fit and
+    /// then shift as each render landed. Tables, the slowest content per
+    /// byte, render in about 2 µs a byte on the simulator, so this is a
+    /// one-off main-thread cost of about 4 ms per empty cell at most. Above
+    /// it, the first measurement is 0 and the height follows when the
+    /// render lands.
+    static let defaultFirstMeasurementSyncThresholdBytes = 2048
+
     /// What started a synchronous render.
     enum RenderTrigger {
         /// The batched flush on the run loop turn after a setter.
@@ -116,7 +126,7 @@ extension EnrichedMarkdownView {
         }
 
         inFlightInputs = inputs
-        if baseMarkdown.utf8.count <= syncRenderThresholdBytes {
+        if baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
             syncRenderCount += 1
             renderTrigger = trigger
             controller.renderNow(inputs)
@@ -125,6 +135,13 @@ extension EnrichedMarkdownView {
             asyncRenderCount += 1
             controller.schedule(inputs)
         }
+    }
+
+    /// A measurement of an empty view gets the higher first-measurement
+    /// limit; everything else the normal one.
+    private func syncThreshold(for trigger: RenderTrigger) -> Int {
+        guard trigger == .measurement, controller.attributedText.length == 0 else { return syncRenderThresholdBytes }
+        return max(syncRenderThresholdBytes, firstMeasurementSyncThresholdBytes)
     }
 
     // MARK: - Showing updates
