@@ -8,6 +8,7 @@
 #endif
 #import "ENRMDroppableContent.h"
 #import "ENRMSegmentHeightMeasurer.h"
+#import "ENRMSpoilerTapUtils.h"
 #import "ENRMTableIOSGridView.h"
 #import "ENRMTextInteractionUtils.h"
 #import "EnrichedMarkdownInternalText.h"
@@ -478,6 +479,14 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
 {
   ENRMPlatformTextView *textView = (ENRMPlatformTextView *)tap.view;
   BOOL hadSelection = textView.selectedRange.length > 0;
+  for (RCTUIView *view in ENRMDescendantSegmentViews(self.segmentViews)) {
+    if ([view isKindOfClass:[EnrichedMarkdownInternalText class]] &&
+        ((EnrichedMarkdownInternalText *)view).textView == textView) {
+      if (handleSpoilerTap(textView, tap, ((EnrichedMarkdownInternalText *)view).spoilerManager))
+        return;
+      break;
+    }
+  }
   __weak ENRMListContainerView *weakSelf = self;
   if (ENRMHandleTapOnTextView(textView, tap, ^(NSString *url) {
         if (weakSelf.onLinkPress)

@@ -320,6 +320,48 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
   XCTAssertEqual(document.linkPressCount, 1u);
 }
 
+- (void)testNativeListSpoilerTapRevealsBeforeLinkOrTextPress
+{
+  ENRMTaskEventsDocument *document = [[ENRMTaskEventsDocument alloc] initWithFrame:CGRectMake(0, 0, 320, 400)];
+  document.config = [StyleConfig new];
+  [document setValue:@YES forKey:@"enableTextPress"];
+  [document renderMarkdownSynchronously:@"- ||[secret](https://example.com)||\n\n  | value |\n  |---|\n  | 1 |\n"];
+  NSMutableArray<ENRMListContainerView *> *lists = [NSMutableArray array];
+  ENRMCollectViews(document, [ENRMListContainerView class], lists);
+  ENRMListContainerView *list = lists.firstObject;
+  XCTAssertNotNil(list);
+  if (!list)
+    return;
+  ENRMListSegment *segment = [list valueForKey:@"listSegment"];
+  list = [[ENRMListContainerView alloc] initWithConfig:document.config];
+  list.onLinkPress = ^(NSString *url) { document.linkPressCount++; };
+  list.onTextPress = ^(NSInteger index, NSString *text) { document.textPressCount++; };
+  [list applyListSegment:segment];
+  XCTAssertNil(list.createLeafView);
+  list.frame = CGRectMake(0, 0, 320, [list measureHeight:320]);
+  [list layoutIfNeeded];
+  NSMutableArray<EnrichedMarkdownInternalText *> *leaves = [NSMutableArray array];
+  ENRMCollectViews(list, [EnrichedMarkdownInternalText class], leaves);
+  UITextView *text = leaves.firstObject.textView;
+  NSRange secret = [text.attributedText.string rangeOfString:@"secret"];
+  XCTAssertNotEqual(secret.location, NSNotFound);
+  if (secret.location == NSNotFound)
+    return;
+  XCTAssertNotNil([text.attributedText attribute:SpoilerAttributeName atIndex:secret.location effectiveRange:NULL]);
+  ENRMListReviewTap *tap = ENRMListReviewTapAtCharacter(text, secret.location);
+  [list textTapped:tap];
+  XCTAssertNil([text.attributedText attribute:SpoilerAttributeName atIndex:secret.location effectiveRange:NULL]);
+  XCTAssertGreaterThan(CGColorGetAlpha(((UIColor *)[text.attributedText attribute:NSForegroundColorAttributeName
+                                                                          atIndex:secret.location
+                                                                   effectiveRange:NULL])
+                                           .CGColor),
+                       0);
+  XCTAssertEqual(document.linkPressCount, 0u);
+  XCTAssertEqual(document.textPressCount, 0u);
+  [list textTapped:tap];
+  XCTAssertEqual(document.linkPressCount, 1u);
+}
+
 - (void)testEmptyItemKeepsItsMarkerAndMatchesViewFreeHeight
 {
   for (NSNumber *rtl in @[ @NO, @YES ]) {
