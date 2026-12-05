@@ -30,7 +30,7 @@ markdownView.onLinkPress = { url in
 ```
 
 :::note
-A **short** document - up to a few hundred bytes of Markdown - renders on the main thread when the view is first measured, so the first layout pass already has its height. A longer one renders off the main thread: until it lands the view keeps its last height (0 the first time), then it invalidates its size and calls [`onContentSizeChange`](#oncontentsizechange). A superseded render is discarded rather than shown late.
+A **short** document - up to a few hundred bytes of Markdown - renders on the main thread when the view is first measured, so the first layout pass already has its height. So does a document of up to about 2 KB measured while the view is **empty**, as in a new or reused cell, so a table sizes every row in its first pass. A longer one renders off the main thread: until it lands the view keeps its last height (0 the first time), then it invalidates its size and calls [`onContentSizeChange`](#oncontentsizechange). A superseded render is discarded rather than shown late.
 :::
 
 For a walkthrough - Auto Layout, cells, the SwiftUI-to-UIKit mapping, and how this view differs from `EnrichedMarkdownText` - see [UIKit interop](/ios/guides/uikit-interop#enriched-markdown-view).
@@ -230,6 +230,7 @@ The view is measured the UIKit way, with nothing to configure:
 - **`intrinsicContentSize`** has no intrinsic width and the document's height at the view's width. Before its first layout - a cell's first sizing pass - it measures at the nearest sized ancestor's width.
 - **`sizeThatFits(_:)`** returns the height for the proposed width. A zero or unbounded width (`.greatestFiniteMagnitude`) counts as no width: the view measures at its own width, or with none, at the text's natural width.
 - **An empty view** measures 0, not one empty line.
+- **A view with no width** - none of its own, no sized ancestor, no width passed to `sizeThatFits(_:)` - has no intrinsic height, so `systemLayoutSizeFitting(_:)` on a detached view returns 0. Measure such a view with `sizeThatFits(_:)` at the target width.
 - **Inside a `UITableViewCell` or `UICollectionViewCell`**, a later height change also invalidates the cell, so self-sizing cells resize without host code.
 
 See [Sizing](/ios/guides/uikit-interop#view-sizing) for each kind of host.

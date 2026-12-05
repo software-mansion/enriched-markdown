@@ -126,7 +126,7 @@ The rules run inside the setter, so the getters are up to date as soon as it ret
 
 ### Sizing {#view-sizing}
 
-The view measures its document at its own width. Short documents render on the main thread at the moment a height is asked for, so the very first layout pass gets the right height. Longer ones render in the background: until the render lands, a size request returns the last height (0 for a first render), then the view invalidates its intrinsic size and calls `onContentSizeChange`. The main thread never waits on a long document. An empty view measures 0.
+The view measures its document at its own width. Short documents render on the main thread at the moment a height is asked for, so the very first layout pass gets the right height. An empty view, such as a new or reused cell, does the same for documents of up to about 2 KB, so a table sizes its rows in the first pass. Longer ones render in the background: until the render lands, a size request returns the last height (0 for a first render), then the view invalidates its intrinsic size and calls `onContentSizeChange`. The main thread never waits on a long document. An empty view measures 0.
 
 How each kind of host picks the height up:
 
