@@ -208,8 +208,8 @@ public final class EnrichedMarkdownView: UIView {
     /// larger ones render in the background.
     var syncRenderThresholdBytes = EnrichedMarkdownView.defaultSyncRenderThresholdBytes
     /// The limit for a measurement of an empty view; see
-    /// `defaultFirstMeasurementSyncThresholdBytes`.
-    var firstMeasurementSyncThresholdBytes = EnrichedMarkdownView.defaultFirstMeasurementSyncThresholdBytes
+    /// `defaultFirstMeasureSyncThresholdBytes`.
+    var firstMeasureSyncThresholdBytes = EnrichedMarkdownView.defaultFirstMeasureSyncThresholdBytes
 
     /// Where a link goes when there's no `onLinkPress`, for the paths the
     /// text view delegate doesn't cover: table-cell links and VoiceOver.

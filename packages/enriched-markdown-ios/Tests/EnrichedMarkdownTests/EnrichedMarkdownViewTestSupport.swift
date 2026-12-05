@@ -155,6 +155,6 @@ extension EnrichedMarkdownView {
     /// measurement.
     func forcesBackgroundRenders() {
         syncRenderThresholdBytes = 0
-        firstMeasurementSyncThresholdBytes = 0
+        firstMeasureSyncThresholdBytes = 0
     }
 }

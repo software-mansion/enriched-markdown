@@ -335,7 +335,7 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
         let window = hostedWindow()
         let markdown = ViewFixtures.overThreshold
         XCTAssertGreaterThan(markdown.utf8.count, EnrichedMarkdownView.defaultSyncRenderThresholdBytes)
-        XCTAssertLessThan(markdown.utf8.count, EnrichedMarkdownView.defaultFirstMeasurementSyncThresholdBytes)
+        XCTAssertLessThan(markdown.utf8.count, EnrichedMarkdownView.defaultFirstMeasureSyncThresholdBytes)
         let host = MarkdownTableHost(documents: Array(repeating: markdown, count: 40))
         host.tableView.frame = window.bounds
         window.rootViewController!.view.addSubview(host.tableView)

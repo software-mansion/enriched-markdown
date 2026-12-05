@@ -15,7 +15,7 @@ extension EnrichedMarkdownView {
     /// one-off main-thread cost of about 4 ms per empty cell at most. Above
     /// it, the first measurement is 0 and the height follows when the
     /// render lands.
-    static let defaultFirstMeasurementSyncThresholdBytes = 2048
+    static let defaultFirstMeasureSyncThresholdBytes = 2048
 
     /// What started a synchronous render.
     enum RenderTrigger {
@@ -141,7 +141,7 @@ extension EnrichedMarkdownView {
     /// limit; everything else the normal one.
     private func syncThreshold(for trigger: RenderTrigger) -> Int {
         guard trigger == .measurement, controller.attributedText.length == 0 else { return syncRenderThresholdBytes }
-        return max(syncRenderThresholdBytes, firstMeasurementSyncThresholdBytes)
+        return max(syncRenderThresholdBytes, firstMeasureSyncThresholdBytes)
     }
 
     // MARK: - Showing updates
