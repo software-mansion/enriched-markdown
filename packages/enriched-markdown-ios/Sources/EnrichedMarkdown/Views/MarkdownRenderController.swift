@@ -194,6 +194,18 @@ final class MarkdownRenderController {
         onUpdate?(.toggled(toggled, toggledSource))
     }
 
+    /// Starts a new document: drops any in-flight render and forgets the
+    /// base, toggles and revealed spoilers. The shown text and its source
+    /// stay until the next render replaces them, so the old document never
+    /// flashes blank and Copy as Markdown still matches what is on screen.
+    func reset() {
+        coordinator.invalidate()
+        baseMarkdown = nil
+        currentMarkdown = nil
+        revealedSpoilers = []
+        shownBaseMarkdown = nil
+    }
+
     /// Drops any in-flight render.
     func invalidate() {
         coordinator.invalidate()
