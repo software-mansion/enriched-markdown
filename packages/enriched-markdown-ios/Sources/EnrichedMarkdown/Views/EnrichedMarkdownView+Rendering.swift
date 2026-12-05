@@ -20,7 +20,9 @@ extension EnrichedMarkdownView {
     /// byte, render in about 2 µs a byte on the simulator, so this is a
     /// one-off main-thread cost of about 4 ms per empty cell at most. Above
     /// it, the first measurement is 0 and the height follows when the
-    /// render lands.
+    /// render lands. Plugins that cost more per byte lower it while enabled:
+    /// LaTeX with formulas that miss its cache takes about 6 µs a byte
+    /// (12 ms at 2 KB, Release, simulator), so it caps the limit at 640.
     static let defaultFirstMeasureSyncThresholdBytes = 2048
 
     /// What started a synchronous render.
@@ -216,9 +218,12 @@ extension EnrichedMarkdownView {
 
     /// A measurement of an empty view gets the higher first-measurement
     /// limit; everything else the normal one.
+    /// Enabled plugins can lower the first-measurement limit, never the
+    /// normal one.
     private func syncThreshold(for trigger: RenderTrigger) -> Int {
         guard trigger == .measurement, controller.attributedText.length == 0 else { return syncRenderThresholdBytes }
-        return max(syncRenderThresholdBytes, firstMeasureSyncThresholdBytes)
+        let firstMeasure = renderPluginFirstMeasureLimits.values.reduce(firstMeasureSyncThresholdBytes, min)
+        return max(syncRenderThresholdBytes, firstMeasure)
     }
 
     // MARK: - Showing updates

@@ -24,11 +24,20 @@ extension EnrichedMarkdownView {
     /// `settings` says what the plugin renders: equal settings must render
     /// the same. Pass a fresh `UUID()` when they can't be compared (a
     /// closure); a plugin without settings keeps the default.
-    package func installRenderPlugin(_ plugin: any MarkdownRenderPlugin, settings: AnyHashable = AnyHashable(0)) {
+    ///
+    /// `firstMeasureLimitBytes` caps the empty view's first-measurement
+    /// sync limit while the plugin is enabled, for plugins that cost more per
+    /// byte than tables on a cold cache.
+    package func installRenderPlugin(
+        _ plugin: any MarkdownRenderPlugin,
+        settings: AnyHashable = AnyHashable(0),
+        firstMeasureLimitBytes: Int? = nil
+    ) {
         let key = ObjectIdentifier(type(of: plugin))
         renderPlugins.removeAll { ObjectIdentifier(type(of: $0)) == key }
         renderPlugins.append(plugin)
         renderPluginSettings[key] = settings
+        renderPluginFirstMeasureLimits[key] = firstMeasureLimitBytes
         setNeedsRender()
     }
 
@@ -38,6 +47,7 @@ extension EnrichedMarkdownView {
         let key = ObjectIdentifier(pluginType)
         renderPlugins.removeAll { ObjectIdentifier(type(of: $0)) == key }
         renderPluginSettings[key] = nil
+        renderPluginFirstMeasureLimits[key] = nil
         setNeedsRender()
     }
 

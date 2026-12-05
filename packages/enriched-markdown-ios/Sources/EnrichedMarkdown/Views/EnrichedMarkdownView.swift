@@ -88,6 +88,8 @@ public final class EnrichedMarkdownView: UIView {
         set { setMarkdown(newValue) }
     }
 
+    /// The Markdown flavour and extensions to parse with, as passed to
+    /// `EnrichedMarkdownText(_:options:)`. A change renders again.
     public var parsingOptions: MarkdownParsingOptions = .commonMark {
         didSet { if parsingOptions != oldValue { setNeedsRender() } }
     }
@@ -119,18 +121,30 @@ public final class EnrichedMarkdownView: UIView {
         didSet { if usesDefaultTheme != oldValue { setNeedsRender() } }
     }
 
+    /// How each paragraph's direction is chosen, as
+    /// `markdownWritingDirection(_:)` sets it in SwiftUI. A change renders
+    /// again.
     public var writingDirection: MarkdownWritingDirection = .firstStrong {
         didSet { if writingDirection != oldValue { setNeedsRender() } }
     }
 
+    /// Whether code blocks wrap or scroll sideways, as
+    /// `markdownCodeBlockLayout(_:)` sets it in SwiftUI. A change renders
+    /// again.
     public var codeBlockLayout: MarkdownCodeBlockLayout = .wrapping {
         didSet { if codeBlockLayout != oldValue { setNeedsRender() } }
     }
 
+    /// The titles shown on admonitions (`> [!NOTE]` and the like), as
+    /// `markdownAdmonitionTitles(_:)` sets them in SwiftUI. A change renders
+    /// again.
     public var admonitionTitles: MarkdownAdmonitionTitles = .default {
         didSet { if admonitionTitles != oldValue { setNeedsRender() } }
     }
 
+    /// What covers a concealed spoiler until it is tapped, as
+    /// `markdownSpoilerOverlay(_:)` sets it in SwiftUI. Particles by default.
+    /// A change applies without a render.
     public var spoilerOverlay: any SpoilerOverlayProvider = ParticleSpoilerOverlayProvider() {
         didSet { textView.spoilerOverlayProvider = spoilerOverlay }
     }
@@ -144,10 +158,17 @@ public final class EnrichedMarkdownView: UIView {
         }
     }
 
+    /// HTTP headers sent with every remote image request (an authorization
+    /// token, say), as `markdownImageRequestHeaders(_:)` sets them in
+    /// SwiftUI. A change renders again.
     public var imageRequestHeaders: [String: String] = [:] {
         didSet { if imageRequestHeaders != oldValue { setNeedsRender() } }
     }
 
+    /// The VoiceOver labels for list bullets, ordered items and checked and
+    /// unchecked tasks, as `markdownAccessibilityLabels(_:)` sets them in
+    /// SwiftUI.
+    /// A change applies without a render.
     public var accessibilityLabels: MarkdownAccessibilityLabels = .default {
         didSet { textView.accessibilityLabels = accessibilityLabels }
     }
@@ -166,6 +187,8 @@ public final class EnrichedMarkdownView: UIView {
         didSet { textView.isSelectionEnabled = isSelectable }
     }
 
+    /// The edit menu's extra items (Copy as Markdown, with its label, and
+    /// Copy Image URL), as `markdownSelectionMenu(_:)` sets them in SwiftUI.
     public var selectionMenu = MarkdownSelectionMenu() {
         didSet { textViewDelegate.menuBuilder.config = selectionMenu }
     }
@@ -213,6 +236,10 @@ public final class EnrichedMarkdownView: UIView {
     /// module can tell a repeat call from a change. A setting that can't be
     /// compared (a closure) is a fresh `UUID`, equal to nothing else.
     package internal(set) var renderPluginSettings: [ObjectIdentifier: AnyHashable] = [:]
+
+    /// Each enabled plugin's cap on the first-measurement sync limit, if it
+    /// set one; see `installRenderPlugin(_:settings:firstMeasureLimitBytes:)`.
+    var renderPluginFirstMeasureLimits: [ObjectIdentifier: Int] = [:]
 
     /// `renderPluginIdentity` of the running render and of the shown one.
     /// Render inputs compare plugins by type only, so these tell a new
@@ -290,6 +317,9 @@ public final class EnrichedMarkdownView: UIView {
         setUp()
     }
 
+    /// A view showing `markdown`, parsed with `options`. Like setting the
+    /// properties, it renders nothing yet: the document renders when the
+    /// view is first measured or laid out, or on the next run loop turn.
     public convenience init(markdown: String, options: MarkdownParsingOptions = .commonMark) {
         self.init(frame: .zero)
         parsingOptions = options

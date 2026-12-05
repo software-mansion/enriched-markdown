@@ -16,7 +16,8 @@ public extension EnrichedMarkdownView {
     /// Calling it again with the same label does nothing, so a bridge can
     /// call it on every update. A new label renders again, and so does
     /// `enableLaTeX()` with no argument on a view that has a custom label:
-    /// it goes back to the default one.
+    /// it goes back to the default one. A new label also moves LaTeX after
+    /// the other enabled plugins, as re-applying a SwiftUI modifier does.
     ///
     /// The first formula in the app's process costs a one-time setup (fonts
     /// and the engine, roughly 20 ms on a simulator). Small documents render
@@ -26,7 +27,11 @@ public extension EnrichedMarkdownView {
     func enableLaTeX(accessibilityLabel: String = "Math: {speech}") {
         guard renderPluginSettings(for: LaTeXRenderPlugin.self) != AnyHashable(accessibilityLabel) else { return }
         LaTeXWarmUp.start()
-        installRenderPlugin(LaTeXRenderPlugin(accessibilityLabel: accessibilityLabel), settings: accessibilityLabel)
+        installRenderPlugin(
+            LaTeXRenderPlugin(accessibilityLabel: accessibilityLabel),
+            settings: accessibilityLabel,
+            firstMeasureLimitBytes: LaTeXWarmUp.firstMeasureLimitBytes
+        )
     }
 
     /// `enableLaTeX()` with a custom VoiceOver label per formula, for apps
@@ -36,11 +41,16 @@ public extension EnrichedMarkdownView {
     /// queue, and a new render can start while an earlier one still runs.
     ///
     /// Closures can't be compared, so every call renders again. The view
-    /// keeps the closure until LaTeX is disabled or the label replaced, so
-    /// capture the view, or an owner of it, weakly.
+    /// keeps the closure until the render after LaTeX is disabled or the
+    /// label replaced has landed, so capture the view, or an owner of it,
+    /// weakly.
     func enableLaTeX(accessibilityLabel: @escaping @Sendable (String) -> String) {
         LaTeXWarmUp.start()
-        installRenderPlugin(LaTeXRenderPlugin(accessibilityLabel: accessibilityLabel), settings: UUID())
+        installRenderPlugin(
+            LaTeXRenderPlugin(accessibilityLabel: accessibilityLabel),
+            settings: UUID(),
+            firstMeasureLimitBytes: LaTeXWarmUp.firstMeasureLimitBytes
+        )
     }
 
     /// Turns LaTeX off: `$…$` renders as plain text again. Does nothing
@@ -69,4 +79,10 @@ private enum LaTeXWarmUp {
     static func start() {
         _ = once
     }
+
+    /// The empty view's first-measurement sync limit while LaTeX is on.
+    /// Formulas that miss the typesetting cache cost about 6 µs a byte
+    /// (Release, simulator), three times a table, so this keeps a cell's
+    /// first measurement near the same 4 ms.
+    static let firstMeasureLimitBytes = 640
 }

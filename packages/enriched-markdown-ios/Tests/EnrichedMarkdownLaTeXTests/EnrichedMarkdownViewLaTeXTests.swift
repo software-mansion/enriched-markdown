@@ -136,6 +136,72 @@ final class EnrichedMarkdownViewLaTeXTests: XCTestCase {
         XCTAssertEqual(shownMath(view).first?.accessibilityLabel, "Second x^2")
     }
 
+    /// The view drops the label closure once the render after it was
+    /// replaced or LaTeX disabled has landed. The renderer graph itself
+    /// leaks on `main` (a factory and renderer retain cycle), which keeps
+    /// the closure alive for any render, SwiftUI's too; the fix is on its
+    /// own branch, `fix/ios-renderer-factory-leak`. Until it lands this
+    /// failure is expected, and the strict expectation fails once it passes.
+    func testClosureLabelIsReleasedAfterDisableAndReplacement() {
+        XCTExpectFailure("renderer graph leak on main, fixed in fix/ios-renderer-factory-leak", strict: true)
+        final class Owner: Sendable {}
+        for replaces in [false, true] {
+            let view = makeView("$x^2$")
+            weak var released: Owner?
+            autoreleasepool {
+                let owner = Owner()
+                released = owner
+                view.enableLaTeX { [owner] in _ = owner; return "Formula \($0)" }
+                measure(view)
+                settle(view)
+            }
+            XCTAssertNotNil(released, "kept while it is the label")
+
+            autoreleasepool {
+                if replaces { view.enableLaTeX(accessibilityLabel: "Plain") } else { view.disableLaTeX() }
+                measure(view)
+                settle(view)
+            }
+
+            XCTAssertNil(released, replaces ? "replaced" : "disabled")
+        }
+    }
+
+    /// With LaTeX on, an empty view's first measurement renders on the main
+    /// thread only up to LaTeX's lower limit; above it, in the background.
+    func testLaTeXLowersTheFirstMeasurementLimit() {
+        let limit = 640
+        XCTAssertLessThan(limit, EnrichedMarkdownView.defaultFirstMeasureSyncThresholdBytes)
+        let under = makeView(Self.latexFixture(bytes: limit - 32))
+        under.enableLaTeX()
+        measure(under)
+        XCTAssertEqual(under.syncRenderCount, 1)
+
+        let over = makeView(Self.latexFixture(bytes: limit + 64))
+        over.enableLaTeX()
+        measure(over)
+        XCTAssertEqual(over.syncRenderCount, 0)
+        XCTAssertEqual(over.asyncRenderCount, 1)
+
+        over.disableLaTeX()
+        let plain = makeView(Self.latexFixture(bytes: limit + 64))
+        measure(plain)
+        XCTAssertEqual(plain.syncRenderCount, 1, "without LaTeX the normal first-measurement limit applies")
+    }
+
+    /// A label change moves LaTeX after the other plugins, as SwiftUI does
+    /// when the modifier is applied again.
+    func testLabelChangeMovesLaTeXLast() {
+        let view = makeView("$x^2$")
+        view.enableLaTeX(accessibilityLabel: "A")
+        view.installRenderPlugin(MarkerPlugin())
+        XCTAssertEqual(pluginOrder(view), ["LaTeXRenderPlugin", "MarkerPlugin"])
+
+        view.enableLaTeX(accessibilityLabel: "B")
+
+        XCTAssertEqual(pluginOrder(view), ["MarkerPlugin", "LaTeXRenderPlugin"])
+    }
+
     func testLabelChangeAloneRenders() {
         let view = makeView("$x^2$")
         view.enableLaTeX(accessibilityLabel: "A {latex}")
