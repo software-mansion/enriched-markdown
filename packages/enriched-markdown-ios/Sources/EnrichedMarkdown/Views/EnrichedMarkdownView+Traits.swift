@@ -51,6 +51,11 @@ extension EnrichedMarkdownView {
         // `didMoveToWindow` compares with what is shown instead.
         if window == nil, hasBeenInWindow { return }
         if tintAdjustmentMode == .dimmed, dimmedResolution == nil {
+            // Attaching into a dimmed window delivers this before
+            // `didMoveToWindow`: a snapshot now would describe the window's
+            // traits rather than what is shown, and hide the difference
+            // `didMoveToWindow` is about to compare.
+            if isAttachingToWindow { return }
             // The dim beginning. A later tint callback while dimmed falls
             // through and compares, so whatever order UIKit delivers tint and
             // trait callbacks in, none can absorb a change unseen.
@@ -65,8 +70,14 @@ extension EnrichedMarkdownView {
 
     /// A view configured off-window resolved against the traits and tint it
     /// had then; the window may bring others.
+    override public func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        isAttachingToWindow = newWindow != nil
+    }
+
     override public func didMoveToWindow() {
         super.didMoveToWindow()
+        isAttachingToWindow = false
         guard window != nil else { return }
         if !hasBeenInWindow {
             // A first attach compares with what is shown: a snapshot taken

@@ -155,7 +155,9 @@ extension EnrichedMarkdownView {
         // render instead of asking for another.
         let inputs = resolvedInputs()
         needsRender = false
-        if tintAdjustmentMode == .dimmed, dimmedResolution != nil {
+        if tintAdjustmentMode != .dimmed {
+            dimmedResolution = nil
+        } else if dimmedResolution != nil {
             // While dimmed, the trait and direction callbacks compare against
             // the snapshot; this render resolves what they skipped while it
             // was pending, so the snapshot must describe it.

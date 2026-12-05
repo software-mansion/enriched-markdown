@@ -254,6 +254,8 @@ public final class EnrichedMarkdownView: UIView {
     /// What the view resolved while its tint is dimmed; see
     /// `resolutionMayHaveChanged()`.
     var dimmedResolution: Resolution?
+    /// Between `willMove(toWindow:)` with a window and `didMoveToWindow()`.
+    var isAttachingToWindow = false
 
     // MARK: Initialisers
 

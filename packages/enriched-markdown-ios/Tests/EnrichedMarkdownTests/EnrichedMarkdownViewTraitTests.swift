@@ -622,6 +622,39 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
     }
 
+    /// A view that rendered while detached and is attached again into a
+    /// dimmed window compares with what it shows, not with a snapshot taken
+    /// during the attach.
+    func testReattachIntoADimmedWindowAfterADetachedRenderComparesWithTheShownText() {
+        let view = shownView("123")
+        window!.rootViewController!.view.tintAdjustmentMode = .dimmed
+        settle(view)
+
+        view.removeFromSuperview()
+        view.semanticContentAttribute = .forceRightToLeft
+        view.markdown = "456"
+        spinRunLoop()
+        XCTAssertEqual(writingDirection(of: "456", in: view), .rightToLeft, "precondition: rendered while detached")
+        view.semanticContentAttribute = .forceLeftToRight
+        pin(view, in: window!)
+        settle(view)
+
+        XCTAssertEqual(writingDirection(of: "456", in: view), .leftToRight)
+    }
+
+    /// A direction set while detached, with the view itself dimmed, renders
+    /// on attach.
+    func testDirectionSetWhileDetachedAndDimmedRendersOnAttach() {
+        let view = shownView("123")
+        view.removeFromSuperview()
+        view.semanticContentAttribute = .forceRightToLeft
+        view.tintAdjustmentMode = .dimmed
+        pin(view, in: window!)
+        settle(view)
+
+        XCTAssertEqual(writingDirection(of: "123", in: view), .rightToLeft)
+    }
+
     /// A host that dims a container for good still gets trait changes.
     func testPermanentlyDimmedViewFollowsDarkMode() {
         let view = shownView()
