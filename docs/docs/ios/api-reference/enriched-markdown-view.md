@@ -30,7 +30,7 @@ markdownView.onLinkPress = { url in
 ```
 
 :::note
-A **short** document - up to a few hundred bytes of Markdown - renders on the main thread when the view is first measured, so the first layout pass already has its height. So does a document of up to about 2 KB measured while the view is **empty**, as in a new or reused cell, so a table sizes every row in its first pass. A longer one renders off the main thread: until it lands the view keeps its last height (0 the first time), then it invalidates its size and calls [`onContentSizeChange`](#oncontentsizechange). A superseded render is discarded rather than shown late.
+A **short** document - up to a few hundred bytes of Markdown - renders on the main thread when the view is first measured, so the first layout pass already has its height. So does a document of up to about 2 KB (640 bytes with LaTeX on) measured while the view is **empty**, as in a new or reused cell, so a table sizes every row in its first pass. A longer one renders off the main thread: until it lands the view keeps its last height (0 the first time), then it invalidates its size and calls [`onContentSizeChange`](#oncontentsizechange). A superseded render is discarded rather than shown late.
 :::
 
 For a walkthrough - Auto Layout, cells, the SwiftUI-to-UIKit mapping, and how this view differs from `EnrichedMarkdownText` - see [UIKit interop](/ios/guides/uikit-interop#enriched-markdown-view).
