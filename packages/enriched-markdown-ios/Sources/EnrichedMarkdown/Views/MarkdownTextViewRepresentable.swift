@@ -65,10 +65,13 @@ struct MarkdownTextViewRepresentable: UIViewRepresentable {
 
     /// Forwards the text view's delegate calls to a `MarkdownTextViewDelegate`,
     /// and the representable's link handlers, source and menu config to its
-    /// router and menu builder.
+    /// router and menu builder. The forwarding keeps the coordinator's
+    /// existing surface, which `LinkInteractionTests` and
+    /// `CoordinatorEditMenuTests` drive unchanged; the UIKit view installs a
+    /// `MarkdownTextViewDelegate` directly and needs none of it.
     final class Coordinator: NSObject, UITextViewDelegate {
         private let textViewDelegate: MarkdownTextViewDelegate
-        let linkRouter: MarkdownLinkRouter
+        private let linkRouter: MarkdownLinkRouter
 
         override init() {
             textViewDelegate = MarkdownTextViewDelegate()

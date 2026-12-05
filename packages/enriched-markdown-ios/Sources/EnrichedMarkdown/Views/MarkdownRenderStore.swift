@@ -69,26 +69,53 @@ final class MarkdownRenderStore: ObservableObject {
         controller.invalidate()
     }
 
-    /// Publishes exactly the fields `update` carries, text first. The source is
-    /// read back from the controller rather than the payload, so a subscriber
-    /// that re-enters the store from its `attributedText` sink (a reveal or a
-    /// toggle) can't leave the store holding a source older than the
-    /// controller's.
+    /// Set while `publish` assigns, so a nested update is queued, not
+    /// published mid-assignment.
+    private var isPublishing = false
+    private var pendingText = false
+    private var pendingSource = false
+
+    /// Publishes exactly the fields `update` names, text first, read back
+    /// from the controller.
+    ///
+    /// `@Published` emits before it stores, so a subscriber that re-enters
+    /// the store from a sink (toggling a task, say) would otherwise have its
+    /// nested update overwritten when the outer assignment completes. A
+    /// nested update is therefore queued and published after the outer one,
+    /// in order, so the store always ends on the controller's state.
     private func publish(_ update: MarkdownRenderController.Update) {
+        let changesSource: Bool
         switch update {
-        case .cleared:
-            attributedText = controller.attributedText
-            source = nil
-        case let .rendered(text, _):
-            attributedText = text
-            source = controller.source
-        case let .revealed(text):
-            attributedText = text
-        case let .toggled(text, toggledSource):
-            attributedText = text
-            if toggledSource != nil {
-                source = controller.source
+        case .cleared, .rendered: changesSource = true
+        case .revealed: changesSource = false
+        case let .toggled(_, toggledSource): changesSource = toggledSource != nil
+        }
+        pendingText = true
+        pendingSource = pendingSource || changesSource
+        guard !isPublishing else { return }
+
+        isPublishing = true
+        defer { isPublishing = false }
+        var firstPass = true
+        while pendingText || pendingSource {
+            let publishesText = pendingText
+            let publishesSource = pendingSource
+            pendingText = false
+            pendingSource = false
+            // Snapshot both before assigning: a sink may move the controller
+            // on, and each pass must publish a text and source that belong
+            // together. The queued pass then publishes the newer pair.
+            let text = controller.attributedText
+            let source = controller.source
+            if publishesText {
+                attributedText = text
             }
+            // A queued pass names the source again even when the nested
+            // update left it where it was; publish it only if it moved.
+            if publishesSource, firstPass || self.source != source {
+                self.source = source
+            }
+            firstPass = false
         }
     }
 }

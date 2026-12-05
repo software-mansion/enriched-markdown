@@ -100,49 +100,79 @@ final class MarkdownRenderControllerTests: XCTestCase {
         XCTAssertTrue(updates.values.isEmpty)
     }
 
-    // MARK: - Prepare and apply
+    // MARK: - Synchronous render
 
     @MainActor
-    func testSynchronousPrepareAndApplyKeepsAToggle() {
+    func testRenderNowKeepsAToggle() {
         let controller = MarkdownRenderController()
         renderSynchronously(controller, markdown: "- [ ] todo")
         controller.applyTaskListToggle(index: 0, checked: true, config: config)
 
-        let prepared = controller.prepare(MarkdownRenderInputs(markdown: "- [ ] todo", config: config))
-        XCTAssertTrue(prepared.keepsReveals)
-        XCTAssertEqual(prepared.markdown, "- [x] todo")
-        controller.apply(prepared.render(), for: prepared)
+        controller.renderNow(MarkdownRenderInputs(markdown: "- [ ] todo", config: config))
 
         XCTAssertEqual(controller.source?.markdown, "- [x] todo")
     }
 
     @MainActor
-    func testSynchronousPrepareAndApplyKeepsARevealedSpoiler() throws {
+    func testRenderNowKeepsARevealedSpoiler() throws {
         let controller = MarkdownRenderController()
         renderSynchronously(controller, markdown: "||hidden|| shown")
         controller.revealSpoiler(in: try range(of: "hidden", in: controller.attributedText))
 
         var restyled = config!
         restyled.paragraph.foregroundColor = .systemRed
-        let prepared = controller.prepare(MarkdownRenderInputs(markdown: "||hidden|| shown", config: restyled))
-        controller.apply(prepared.render(), for: prepared)
+        controller.renderNow(MarkdownRenderInputs(markdown: "||hidden|| shown", config: restyled))
 
         XCTAssertTrue(SpoilerInteraction.concealedRanges(in: controller.attributedText).isEmpty)
     }
 
     @MainActor
-    func testPrepareForANewBaseDropsTogglesAndReveals() throws {
+    func testRenderNowForANewBaseDropsTogglesAndReveals() throws {
         let controller = MarkdownRenderController()
         renderSynchronously(controller, markdown: "- [ ] todo ||hidden||")
         controller.applyTaskListToggle(index: 0, checked: true, config: config)
         controller.revealSpoiler(in: try range(of: "hidden", in: controller.attributedText))
 
-        let prepared = controller.prepare(MarkdownRenderInputs(markdown: "- [ ] other ||hidden||", config: config))
-        XCTAssertFalse(prepared.keepsReveals)
-        controller.apply(prepared.render(), for: prepared)
+        controller.renderNow(MarkdownRenderInputs(markdown: "- [ ] other ||hidden||", config: config))
 
         XCTAssertEqual(controller.source?.markdown, "- [ ] other ||hidden||")
         XCTAssertEqual(SpoilerInteraction.concealedRanges(in: controller.attributedText).count, 1)
+    }
+
+    @MainActor
+    func testRenderNowOfBlankMarkdownReportsCleared() {
+        let controller = MarkdownRenderController()
+        renderSynchronously(controller, markdown: "Hello")
+        let log = record(controller)
+
+        controller.renderNow(MarkdownRenderInputs(markdown: "  \n", config: config))
+
+        XCTAssertEqual(controller.attributedText.length, 0)
+        XCTAssertNil(controller.source)
+        guard case .cleared? = log.values.last else {
+            return XCTFail("expected .cleared, got \(log.values)")
+        }
+    }
+
+    /// A background render scheduled before a synchronous one must not land
+    /// on top of it, for a new document and for a blank one.
+    @MainActor
+    func testRenderNowDropsAnInFlightRender() {
+        for later in ["Second", ""] {
+            let controller = MarkdownRenderController()
+            let stale = expectation(description: "earlier render never lands before \(later.debugDescription)")
+            stale.isInverted = true
+
+            controller.schedule(MarkdownRenderInputs(markdown: "First", config: config))
+            controller.renderNow(MarkdownRenderInputs(markdown: later, config: config))
+            controller.onUpdate = { update in
+                if case .rendered = update { stale.fulfill() }
+            }
+            wait(for: [stale], timeout: 0.5)
+
+            XCTAssertEqual(controller.source?.markdown, later.isEmpty ? nil : later)
+            XCTAssertFalse(controller.attributedText.string.contains("First"))
+        }
     }
 
     // MARK: - Store publishing
@@ -202,8 +232,12 @@ final class MarkdownRenderControllerTests: XCTestCase {
         XCTAssertTrue(published.first === store.attributedText)
     }
 
-    /// Today's behaviour, kept: a blank schedule clears at once but leaves an
-    /// in-flight render alone, so that render still lands afterwards.
+    /// Known SwiftUI bug, kept because this refactor changes no SwiftUI
+    /// behaviour: a blank schedule clears at once but leaves an in-flight
+    /// render alone, so "Hello" → "" before the first render ends up showing
+    /// "Hello". `renderNow` does not share it
+    /// (`testRenderNowDropsAnInFlightRender`). When the SwiftUI path is fixed,
+    /// this test flips to assert the store stays empty.
     @MainActor
     func testStoreBlankScheduleLeavesAnInFlightRenderAlone() {
         let store = MarkdownRenderStore()
@@ -237,7 +271,7 @@ final class MarkdownRenderControllerTests: XCTestCase {
 
         controller.schedule(MarkdownRenderInputs(markdown: "Another document", config: config))
         controller.applyTaskListToggle(index: 0, checked: true, config: config)
-        wait(for: [stale], timeout: 1)
+        wait(for: [stale], timeout: 0.5)
 
         XCTAssertTrue(controller.attributedText.string.contains("todo"))
         XCTAssertFalse(controller.attributedText.string.contains("Another document"))
@@ -266,7 +300,7 @@ final class MarkdownRenderControllerTests: XCTestCase {
         controller.onUpdate = { update in
             if case let .rendered(_, source) = update, source.markdown == "First" { late.fulfill() }
         }
-        wait(for: [late], timeout: 1)
+        wait(for: [late], timeout: 0.5)
 
         let rendered = log.values.compactMap { update -> String? in
             if case let .rendered(_, source) = update { return source.markdown }
@@ -307,7 +341,10 @@ final class MarkdownRenderControllerTests: XCTestCase {
         }
         let settled = expectation(description: "render and nested toggle published")
         settled.assertForOverFulfill = false
+        var pairs: [(checked: Bool?, source: String?)] = []
         let sourceSubscription = store.$source.dropFirst().sink { source in
+            // The text published with this source, which is stored by now.
+            pairs.append((self.firstTaskChecked(in: store.attributedText), source?.markdown))
             if source?.markdown == "- [x] todo" { settled.fulfill() }
         }
         defer {
@@ -320,6 +357,13 @@ final class MarkdownRenderControllerTests: XCTestCase {
 
         XCTAssertTrue(reentered)
         XCTAssertEqual(store.source?.markdown, "- [x] todo")
+        XCTAssertEqual(
+            firstTaskChecked(in: store.attributedText), true,
+            "the store must show the toggled text, not the render it was publishing"
+        )
+        // Each source is published after, and alongside, the text it belongs to.
+        XCTAssertEqual(pairs.map(\.checked), [false, true])
+        XCTAssertEqual(pairs.map(\.source), ["- [ ] todo", "- [x] todo"])
     }
 
     // MARK: - Helpers
@@ -357,10 +401,25 @@ final class MarkdownRenderControllerTests: XCTestCase {
         let rendered = expectation(description: "render applied for \(markdown)")
         let cancellable = store.$source
             .dropFirst()
-            .sink { _ in rendered.fulfill() }
+            .sink { source in
+                if source != nil { rendered.fulfill() }
+            }
         store.schedule(MarkdownRenderInputs(markdown: markdown, config: config))
         wait(for: [rendered], timeout: 10)
         cancellable.cancel()
+    }
+
+    private func firstTaskChecked(in text: NSAttributedString) -> Bool? {
+        var checked: Bool?
+        text.enumerateAttribute(
+            MarkdownAttribute.taskListItem,
+            in: NSRange(location: 0, length: text.length)
+        ) { value, _, stop in
+            guard let value = value as? NSNumber else { return }
+            checked = value.boolValue
+            stop.pointee = true
+        }
+        return checked
     }
 
     private func range(of word: String, in text: NSAttributedString) throws -> NSRange {
