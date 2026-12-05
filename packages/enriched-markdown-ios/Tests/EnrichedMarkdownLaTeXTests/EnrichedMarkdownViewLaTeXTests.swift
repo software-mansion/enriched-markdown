@@ -293,8 +293,10 @@ final class EnrichedMarkdownViewLaTeXTests: XCTestCase {
         XCTAssertGreaterThan(shownMath(view).count, 10)
     }
 
+    /// Over the first-measurement limit, which an empty view's first
+    /// measurement uses, so the view renders in the background.
     func testLaTeXFixtureOverTheThresholdRendersInTheBackground() {
-        let fixture = Self.latexFixture(bytes: EnrichedMarkdownView.defaultSyncRenderThresholdBytes + 64)
+        let fixture = Self.latexFixture(bytes: EnrichedMarkdownView.defaultFirstMeasureSyncThresholdBytes + 64)
         let view = makeView(fixture)
         view.enableLaTeX()
 
