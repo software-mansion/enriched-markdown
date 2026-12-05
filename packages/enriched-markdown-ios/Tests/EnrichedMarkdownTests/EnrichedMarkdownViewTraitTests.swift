@@ -324,6 +324,10 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         window.layoutIfNeeded()
         spinRunLoop(0.2)
         window.layoutIfNeeded()
+        // Checked while the table is still attached.
+        let rows = host.tableView.visibleCells.compactMap { ($0 as? MarkdownTableHost.Cell)?.markdownView }
+        XCTAssertGreaterThan(rows.count, 4)
+        assertRenderedOnceWithTheirTraits(rows)
 
         let collection = MarkdownCollectionHost(documents: documents)
         collection.collectionView.frame = window.bounds
@@ -333,12 +337,19 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
         spinRunLoop(0.2)
         window.layoutIfNeeded()
 
-        let views = host.tableView.visibleCells.compactMap { ($0 as? MarkdownTableHost.Cell)?.markdownView }
-            + collection.collectionView.visibleCells.compactMap { ($0 as? MarkdownCollectionHost.Cell)?.markdownView }
-        XCTAssertGreaterThan(views.count, 4)
+        let items = collection.collectionView.visibleCells.compactMap { ($0 as? MarkdownCollectionHost.Cell)?.markdownView }
+        XCTAssertGreaterThan(items.count, 4)
+        assertRenderedOnceWithTheirTraits(items)
+    }
+
+    private func assertRenderedOnceWithTheirTraits(
+        _ views: [EnrichedMarkdownView],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         for view in views {
-            XCTAssertEqual(view.renderCount, 1, "row \(view.markdown.prefix(6))")
-            XCTAssertEqual(view.textView.styleConfig, expectedConfig(view))
+            XCTAssertEqual(view.renderCount, 1, "row \(view.markdown.prefix(6))", file: file, line: line)
+            XCTAssertEqual(view.textView.styleConfig, expectedConfig(view), file: file, line: line)
         }
     }
 
@@ -470,6 +481,48 @@ final class EnrichedMarkdownViewTraitTests: XCTestCase {
 
         XCTAssertEqual(view.renderCount, renders + 1)
         XCTAssertEqual(color(of: "link", in: view), UIColor.systemGreen.resolvedColor(with: view.traitCollection))
+    }
+
+    /// A tint change that arrives after a background render finished, with
+    /// its completion already queued on the main thread, drops that render
+    /// at once. Waiting for the flush would let the completion, queued ahead
+    /// of it, show the old tint until the replacement lands (a real app's
+    /// main queue may drain both in one batch, with no layout pass between).
+    func testTintChangeDropsARenderWhoseCompletionIsQueued() {
+        let window = makeWindow()
+        window.overrideUserInterfaceStyle = .light
+        window.tintColor = .systemBlue
+        self.window = window
+        let view = EnrichedMarkdownView()
+        pin(view, in: window)
+        view.markdown = ViewFixtures.overThreshold + "\n\n" + ViewFixtures.overThreshold + "\n\nA [link](https://swmansion.com)."
+        var linkColors: [UIColor?] = []
+        let show = view.controller.onUpdate
+        view.controller.onUpdate = { update in
+            show?(update)
+            if case .rendered = update { linkColors.append(self.color(of: "link", in: view)) }
+        }
+        // One main-queue block, queued before the render starts, holds the
+        // main thread while the render finishes and queues its completion
+        // behind it, then changes the tint. XCTest's run loop lays out
+        // between main-queue blocks, which would drop the stale render
+        // anyway, so the check is that the tint callback drops it itself.
+        var droppedAtOnce = false
+        DispatchQueue.main.async {
+            Thread.sleep(forTimeInterval: 1)
+            window.tintColor = .systemOrange
+            droppedAtOnce = view.inFlightInputs == nil
+        }
+        window.layoutIfNeeded()
+        XCTAssertNotNil(view.inFlightInputs)
+        XCTAssertTrue(spin(until: { linkColors.contains { $0 != nil } }))
+        XCTAssertTrue(droppedAtOnce, "the stale render is dropped before its queued completion runs")
+        view.awaitRenders(in: self)
+        spinRunLoop(0.3)
+
+        let orange = UIColor.systemOrange.resolvedColor(with: view.traitCollection)
+        XCTAssertEqual(linkColors, [orange], "only the render with the new tint lands")
+        XCTAssertEqual(color(of: "link", in: view), orange)
     }
 
     func testDimmedTintDoesNotRender() {

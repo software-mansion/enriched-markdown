@@ -131,12 +131,24 @@ extension EnrichedMarkdownView {
             let resolution = Resolution(inputs)
             let reference = dimmedResolution ?? Resolution(current)
             dimmedResolution = resolution
-            if resolution != reference { setNeedsRender() }
+            if resolution != reference { resolutionDidChange() }
             return
         }
         if inputs != current {
-            setNeedsRender()
+            resolutionDidChange()
         }
+    }
+
+    /// Drops a running render at once, as a markdown change does: its
+    /// completion may already be queued on the main thread, ahead of the
+    /// flush `setNeedsRender()` schedules, and would show the old traits or
+    /// tint until the replacement lands.
+    private func resolutionDidChange() {
+        if inFlightInputs != nil {
+            controller.invalidate()
+            inFlightInputs = nil
+        }
+        setNeedsRender()
     }
 
     /// What traits, tint and direction decide in a render's inputs.
