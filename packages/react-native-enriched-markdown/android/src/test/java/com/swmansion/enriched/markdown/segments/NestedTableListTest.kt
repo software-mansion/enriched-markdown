@@ -23,6 +23,7 @@ import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.render
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleConfig
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.styleMap
 import com.swmansion.enriched.markdown.test.MarkerCanvas
+import com.swmansion.enriched.markdown.test.TestAstFactory.image
 import com.swmansion.enriched.markdown.test.TestAstFactory.listItem
 import com.swmansion.enriched.markdown.test.TestAstFactory.orderedList
 import com.swmansion.enriched.markdown.test.TestAstFactory.paragraph
@@ -155,11 +156,15 @@ class NestedTableListTest {
   fun taskMarkersKeepTheirGlobalIndexAndAccessibilityState() {
     val context = RuntimeEnvironment.getApplication()
     val style = styleConfig()
-    val clicks = mutableListOf<Pair<Int, Boolean>>()
+    val clicks = mutableListOf<Triple<Int, Boolean, String>>()
     val dynamicProps = DynamicBlockProps()
     val config =
-      config(style, dynamicProps) { index, checked, _ -> clicks.add(index to checked) }
-    val node = unorderedList(taskListItem(false, paragraph(text("Deploy")), table()), taskListItem(true, paragraph(text("Check"))))
+      config(style, dynamicProps) { index, checked, text -> clicks.add(Triple(index, checked, text)) }
+    val node =
+      unorderedList(
+        taskListItem(false, paragraph(text("Deploy")), paragraph(text("More detail")), table()),
+        taskListItem(true, paragraph(text("Check"), image())),
+      )
     val segment = RenderedSegment.ListBlock(node, 1L, taskIndexOffset = 4)
     val view = ListContainerView(context, config).apply { applyList(segment) }
     val checkboxes = descendants(view).filter { it.visibility == View.VISIBLE && it.createAccessibilityNodeInfo().isCheckable }.toList()
@@ -168,7 +173,7 @@ class NestedTableListTest {
     assertTrue(checkboxes[1].createAccessibilityNodeInfo().isChecked)
     checkboxes[0].performClick()
     checkboxes[1].performClick()
-    assertEquals(listOf(4 to false, 5 to true), clicks)
+    assertEquals(listOf(Triple(4, false, "Deploy"), Triple(5, true, "Check\uFFFC")), clicks)
     dynamicProps.enableTaskListItemToggle = false
     checkboxes[0].performClick()
     assertEquals(2, clicks.size)

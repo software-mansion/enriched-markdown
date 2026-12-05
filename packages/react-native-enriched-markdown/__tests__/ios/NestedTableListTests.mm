@@ -578,31 +578,44 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
 
 - (void)testNativeTaskUsesGlobalIndexAndLiveToggleGate
 {
-  StyleConfig *config = [StyleConfig new];
-  MarkdownASTNode *item = ENRMTestNode(MarkdownNodeTypeListItem, @[ ENRMTestTable(), ENRMTestParagraph(@"Details") ]);
-  item.attributes[@"isTask"] = @"true";
-  ENRMListSegment *segment = [ENRMListSegment new];
-  segment.node = ENRMTestNode(MarkdownNodeTypeUnorderedList, @[ item ]);
-  segment.taskIndexOffset = 3;
-  ENRMListContainerView *view = [[ENRMListContainerView alloc] initWithConfig:config];
-  __block NSInteger calledIndex = -1;
-  __block BOOL checked = NO;
-  view.onTaskListItemPress = ^BOOL(NSInteger index, BOOL state, NSString *text) {
-    calledIndex = index;
-    checked = state;
-    return YES;
-  };
-  [view applyListSegment:segment];
-  UIView *target = ((ENRMContainerNodeView *)view.segmentViews.firstObject).accessibilityElements.firstObject;
-  view.dynamicProps.enableTaskListItemToggle = NO;
-  XCTAssertTrue((target.accessibilityTraits & UIAccessibilityTraitNotEnabled) != 0);
-  [target accessibilityActivate];
-  XCTAssertEqual(calledIndex, -1);
-  view.dynamicProps.enableTaskListItemToggle = YES;
-  XCTAssertFalse((target.accessibilityTraits & UIAccessibilityTraitNotEnabled) != 0);
-  [target accessibilityActivate];
-  XCTAssertEqual(calledIndex, 3);
-  XCTAssertTrue(checked);
+  for (NSString *label in @[ @"Task", @"Task\uFFFC", @"" ]) {
+    StyleConfig *config = [StyleConfig new];
+    MarkdownASTNode *paragraph = ENRMTestParagraph(@"Task");
+    if ([label containsString:@"\uFFFC"]) {
+      MarkdownASTNode *image = ENRMTestNode(MarkdownNodeTypeImage, @[]);
+      image.attributes[@"url"] = @"file:///task-icon.png";
+      [paragraph.children addObject:image];
+    }
+    NSArray *children = label.length > 0 ? @[ paragraph, ENRMTestParagraph(@"More detail"), ENRMTestTable() ]
+                                         : @[ ENRMTestTable(), ENRMTestParagraph(@"Details") ];
+    MarkdownASTNode *item = ENRMTestNode(MarkdownNodeTypeListItem, children);
+    item.attributes[@"isTask"] = @"true";
+    ENRMListSegment *segment = [ENRMListSegment new];
+    segment.node = ENRMTestNode(MarkdownNodeTypeUnorderedList, @[ item ]);
+    segment.taskIndexOffset = 3;
+    ENRMListContainerView *view = [[ENRMListContainerView alloc] initWithConfig:config];
+    __block NSInteger calledIndex = -1;
+    __block BOOL checked = NO;
+    __block NSString *eventText = nil;
+    view.onTaskListItemPress = ^BOOL(NSInteger index, BOOL state, NSString *text) {
+      calledIndex = index;
+      checked = state;
+      eventText = text;
+      return YES;
+    };
+    [view applyListSegment:segment];
+    UIView *target = ((ENRMContainerNodeView *)view.segmentViews.firstObject).accessibilityElements.firstObject;
+    view.dynamicProps.enableTaskListItemToggle = NO;
+    XCTAssertTrue((target.accessibilityTraits & UIAccessibilityTraitNotEnabled) != 0);
+    [target accessibilityActivate];
+    XCTAssertEqual(calledIndex, -1);
+    view.dynamicProps.enableTaskListItemToggle = YES;
+    XCTAssertFalse((target.accessibilityTraits & UIAccessibilityTraitNotEnabled) != 0);
+    [target accessibilityActivate];
+    XCTAssertEqual(calledIndex, 3);
+    XCTAssertTrue(checked);
+    XCTAssertEqualObjects(eventText, label);
+  }
 }
 
 - (void)testTaskOffsetIncludesEarlierTextSegmentsAndNestedLists

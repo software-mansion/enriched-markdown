@@ -20,6 +20,7 @@
 #import "PasteboardUtils.h"
 #import "SegmentRenderer.h"
 #import "TableContainerView.h"
+#import "TaskListTapUtils.h"
 
 static NSArray<ENRMListMarkerDescriptor *> *ENRMListMarkers(ENRMListSegment *segment, StyleConfig *config)
 {
@@ -404,13 +405,20 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
     item.taskTarget.checked = marker.isChecked;
     item.taskTarget.canActivate = ^BOOL { return weakSelf.dynamicProps.enableTaskListItemToggle; };
     __weak ENRMListTaskTarget *weakTarget = item.taskTarget;
+    __weak ENRMListItemView *weakItem = item;
     item.taskTarget.activate = ^BOOL {
       ENRMListContainerView *strongSelf = weakSelf;
       ENRMListTaskTarget *target = weakTarget;
       if (!target || !strongSelf.dynamicProps.enableTaskListItemToggle || !strongSelf.onTaskListItemPress)
         return NO;
+      RCTUIView *first = weakItem.segmentViews.firstObject;
+      NSString *taskText = @"";
+      if ([first isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+        ENRMPlatformTextView *textView = ((EnrichedMarkdownInternalText *)first).textView;
+        taskText = taskListItemText(textView, NSMakeRange(0, ENRMGetAttributedText(textView).length));
+      }
       BOOL checked = !target.checked;
-      if (!strongSelf.onTaskListItemPress(marker.taskIndex, checked, text))
+      if (!strongSelf.onTaskListItemPress(marker.taskIndex, checked, taskText))
         return NO;
       target.checked = checked;
       return YES;

@@ -148,7 +148,12 @@ class ListContainerView(
           config.onTaskListItemPress?.invoke(
             item.taskIndex,
             item.node.getAttribute("taskChecked") == "true",
-            MarkdownASTSerializer.plainText(item.node),
+            (segmentViews.firstOrNull() as? EnrichedMarkdownInternalText)
+              ?.text
+              ?.toString()
+              ?.substringBefore('\n')
+              ?.trim()
+              .orEmpty(),
           )
         }
       }
