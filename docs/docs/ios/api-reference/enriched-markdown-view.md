@@ -5,6 +5,12 @@ sidebar_position: 2
 
 # EnrichedMarkdownView
 
+<ComingSoonBadge>Coming in the next release</ComingSoonBadge>
+
+:::note
+`EnrichedMarkdownView` is on `main` and not in a release yet: it is not in 0.4.0, which [Installation](/ios/basics/installation) pins. Until the next release, use [`EnrichedMarkdownText` in a hosting controller](/ios/guides/uikit-interop#hosting), or depend on `main`.
+:::
+
 `EnrichedMarkdownView` is the UIKit view of the package: a `UIView` on the same renderer as [`EnrichedMarkdownText`](/ios/api-reference/enriched-markdown-text), with the same features - links, task toggles, spoilers, the selection menu, VoiceOver - configured through properties instead of view modifiers.
 
 ```swift
@@ -35,6 +41,8 @@ A **short** document - up to a few hundred bytes of Markdown - renders on the ma
 
 For a walkthrough - Auto Layout, cells, the SwiftUI-to-UIKit mapping, and how this view differs from `EnrichedMarkdownText` - see [UIKit interop](/ios/guides/uikit-interop#enriched-markdown-view).
 
+The event properties (`onLinkPress`, `onTaskListItemToggle` and the rest) hold their closures strongly, so capture the object that owns the view weakly (`[weak self]`), or the closure keeps it alive.
+
 ## Content
 
 ### `markdown` {#markdown}
@@ -51,8 +59,11 @@ The getter returns the text that started the current document, not the value las
 
 ```swift
 markdownView.markdown = article.body
+```
 
-// Cell reuse: start every row from a clean view.
+In a cell, start every row from a clean view:
+
+```swift
 override func prepareForReuse() {
   super.prepareForReuse()
   markdownView.markdown = ""
@@ -93,9 +104,9 @@ Taps only: a long press goes to [`onLinkLongPress`](#onlinklongpress).
 <PropInfo type="((URL) -> Void)?" default="nil" />
 
 ```swift
-markdownView.onLinkPress = { url in
+markdownView.onLinkPress = { [weak self] url in
   if url.host == "myapp.example" {
-    navigate(to: url)
+    self?.navigate(to: url)
   } else {
     UIApplication.shared.open(url)
   }
@@ -127,8 +138,8 @@ The toggle is kept in [`renderedMarkdown`](#renderedmarkdown), and it survives t
 <PropInfo type="((TaskListItemToggle) -> Void)?" default="nil" />
 
 ```swift
-markdownView.onTaskListItemToggle = { item in
-  store.setDone(item.index, item.isChecked)
+markdownView.onTaskListItemToggle = { [weak self] item in
+  self?.store.setDone(item.index, item.isChecked)
 }
 ```
 
@@ -228,7 +239,7 @@ markdownView.imageRequestHeaders = ["Authorization": "Bearer \(token)"]
 The view is measured the UIKit way, with nothing to configure:
 
 - **`intrinsicContentSize`** has no intrinsic width and the document's height at the view's width. Before its first layout - a cell's first sizing pass - it measures at the nearest sized ancestor's width.
-- **`sizeThatFits(_:)`** returns the height for the proposed width. A zero or unbounded width (`.greatestFiniteMagnitude`) counts as no width: the view measures at its own width, or with none, at the text's natural width.
+- **`sizeThatFits(_:)`** returns the height for the proposed width. A zero or unbounded width (`.greatestFiniteMagnitude`) counts as no width: the view measures at its own width, else the nearest sized ancestor's, else the last width passed to `sizeThatFits(_:)`, and with none of those, at the text's natural width.
 - **An empty view** measures 0, not one empty line.
 - **A view with no width** - none of its own, no sized ancestor, no width passed to `sizeThatFits(_:)` - has no intrinsic height, so `systemLayoutSizeFitting(_:)` on a detached view returns 0. Measure such a view with `sizeThatFits(_:)` at the target width.
 - **Inside a `UITableViewCell` or `UICollectionViewCell`**, a later height change also invalidates the cell, so self-sizing cells resize without host code.
@@ -239,7 +250,7 @@ See [Sizing](/ios/guides/uikit-interop#view-sizing) for each kind of host.
 
 Called with the new size when the view's height changes for a reason the host cannot see: a background render landing, a remote image loading, or the view re-rendering in a window with other traits than it was configured with. At most once per run loop turn, and only for a change of more than half a point.
 
-Changes you make yourself invalidate the intrinsic size as usual, so under Auto Layout or in self-sizing cells you do not need this callback. Use it with manual frames, or to call `performBatchUpdates(nil)` when a table or collection view has `selfSizingInvalidation` turned off.
+Changes you make yourself invalidate the intrinsic size as usual, so under Auto Layout or in self-sizing cells you do not need this callback. Use it with manual frames, or to call `performBatchUpdates(nil)` when a table or collection view has `selfSizingInvalidation` turned off. It compares against the last height you measured, so it also fires after your own change (a new `markdown` or theme) if you have not measured since: a manual-frames host needs only this callback.
 
 <PropInfo type="((CGSize) -> Void)?" default="nil" />
 

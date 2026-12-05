@@ -79,7 +79,7 @@ A link is link text in square brackets followed by a URL in parentheses.
 ```
 
 :::note
-Links in `EnrichedMarkdownText` are interactive, and you decide how to open them. In the React Native package, taps surface through the `onLinkPress` callback; on iOS they go through the SwiftUI [`openURL`](/ios/api-reference/enriched-markdown-text#openurl) environment action; on Android they go to the [`onLinkClick`](/android/api-reference/enriched-markdown-text#onlinkclick) parameter.
+Links in `EnrichedMarkdownText` are interactive, and you decide how to open them. In the React Native package, taps surface through the `onLinkPress` callback; on iOS they go through the SwiftUI [`openURL`](/ios/api-reference/enriched-markdown-text#openurl) environment action (or the UIKit view's [`onLinkPress`](/ios/api-reference/enriched-markdown-view#onlinkpress)); on Android they go to the [`onLinkClick`](/android/api-reference/enriched-markdown-text#onlinkclick) parameter.
 :::
 
 ### Lists

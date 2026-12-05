@@ -270,7 +270,7 @@ The API-reference pages also use a few small MDX components registered in
 compact fixed-width table (`<PropInfo type="boolean" default="true" />`, or
 `required`) instead of a Markdown table. The same module exports
 `ComingSoonBadge`, an iconless amber badge for something documented but not
-released yet (currently unused), and `ExperimentalBadge`, an iconless violet
+released yet (used for `EnrichedMarkdownView` until it ships), and `ExperimentalBadge`, an iconless violet
 badge for a released feature whose API may still break, with an explanatory
 tooltip on hover/focus. Keep `ExperimentalBadge` out of `##`/`###` headings:
 its tooltip text would end up in the table of contents. The matching sidebar

@@ -16,6 +16,12 @@ That gives a UIKit codebase four routes, from the most common to the most specia
 
 ## `EnrichedMarkdownView` {#enriched-markdown-view}
 
+<ComingSoonBadge>Coming in the next release</ComingSoonBadge>
+
+:::note
+`EnrichedMarkdownView` is on `main` and not in a release yet: it is not in 0.4.0, which [Installation](/ios/basics/installation) pins. Until the next release, use [`EnrichedMarkdownText` in a hosting controller](/ios/guides/uikit-interop#hosting), or depend on `main`.
+:::
+
 ### Quick start
 
 ```swift
@@ -65,7 +71,7 @@ final class ArticleViewController: UIViewController {
 
 The view has **no height constraint**: like a multi-line `UILabel`, it reports its height for the width it is given, through its `intrinsicContentSize`. Pin its edges and Auto Layout does the rest - here the scroll view's content size follows the document.
 
-Everything is a property, set in any order. Changes are batched, so the three assignments above cost one render, and a short document renders before the first layout pass reads its height. There is also an initializer that takes the text, `EnrichedMarkdownView(markdown:options:)`, and the view can come from a storyboard or nib.
+Everything is a property, set in any order. Changes are batched, so the assignments above cost one render, and a short document renders before the first layout pass reads its height. There is also an initializer that takes the text, `EnrichedMarkdownView(markdown:options:)`, and the view can come from a storyboard or nib.
 
 `EnrichedMarkdownView` is `@MainActor`, like every `UIView`. For the full list of properties, see [its reference page](/ios/api-reference/enriched-markdown-view).
 
@@ -151,9 +157,9 @@ markdownView.onContentSizeChange = { [weak self] _ in
 }
 ```
 
-`onContentSizeChange` reports what the host cannot see coming: a background render landing, a remote image loading, a view configured off-window resolving again in its window. It fires at most once per run loop turn, and only when the height moved by more than half a point. Changes you cause yourself - a new `markdown`, theme, or width - invalidate the intrinsic size like any `UIView` property would; under Auto Layout you need no callback at all.
+`onContentSizeChange` reports what the host cannot see coming: a background render landing, a remote image loading, a view configured off-window resolving again in its window. It fires at most once per run loop turn, and only when the height moved by more than half a point. Changes you cause yourself - a new `markdown`, theme, or width - invalidate the intrinsic size like any `UIView` property would; under Auto Layout you need no callback at all. The callback compares against the last height you measured, so with manual frames it also covers your own changes if you have not measured since.
 
-`sizeThatFits(_:)` treats a zero or unbounded width (`.greatestFiniteMagnitude`) as "no width given": it measures at the view's current width, and with none, at the text's natural width. Before its first layout - as in a cell's first sizing pass - the view measures at the nearest sized ancestor's width, so a table does not first see every row as empty.
+`sizeThatFits(_:)` treats a zero or unbounded width (`.greatestFiniteMagnitude`) as "no width given": it measures at the view's current width, else the nearest sized ancestor's, else the last width passed to `sizeThatFits(_:)`, and with none of those, at the text's natural width. Before its first layout - as in a cell's first sizing pass - the view measures at the nearest sized ancestor's width, so a table does not first see every row as empty.
 
 ### In table and collection view cells {#view-cells}
 

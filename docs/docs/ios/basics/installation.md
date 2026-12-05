@@ -8,7 +8,7 @@ import TabItem from '@theme/TabItem';
 
 # Installation
 
-`enriched-markdown-ios` is a **standalone Swift package** - a SwiftUI view that renders Markdown as native text. You add it the way you add any other Swift package. The Markdown parser is C and C++ compiled from source into the package; the one prebuilt binary it references is the math engine behind the optional LaTeX product (see [The products](#products)).
+`enriched-markdown-ios` is a **standalone Swift package** - a SwiftUI view (and, from the next release, a UIKit view) that renders Markdown as native text. You add it the way you add any other Swift package. The Markdown parser is C and C++ compiled from source into the package; the one prebuilt binary it references is the math engine behind the optional LaTeX product (see [The products](#products)).
 
 :::caution
 `enriched-markdown-ios` is **pre-1.0**. Until it reaches a stable release the API can still change between versions: modifiers get renamed, defaults get retuned, and elements can move. On a 0.x version a minor bump can break your build, so depend on `.upToNextMinor(from:)` (or pin an exact version with `.package(url:, exact:)`) rather than a plain `from:`, and check [Breaking changes](/misc/breaking-changes) before upgrading.

@@ -96,6 +96,9 @@ See the full example in [`apps/ios-example`](https://github.com/software-mansion
 `UIView` on the same renderer, with the same features, configured through
 properties instead of view modifiers.
 
+> Unreleased: `EnrichedMarkdownView` is on `main` and ships in the next
+> release. It is not in 0.4.0.
+
 ```swift
 import EnrichedMarkdown
 import UIKit
