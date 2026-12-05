@@ -1,6 +1,7 @@
 #import "ParagraphStyleUtils.h"
 #import "ENRMFeatureFlags.h"
 #import "ENRMImageAttachment.h"
+#import "ENRMLinkIconAttachment.h"
 #import "ENRMLinkPillAttachment.h"
 #import "LastElementUtils.h"
 #import <React/RCTI18nUtil.h>
@@ -24,6 +25,11 @@ NSLineBreakStrategy ENRMResolveLineBreakStrategy(NSString *strategy)
     return NSLineBreakStrategyPushOut;
   }
   return NSLineBreakStrategyNone;
+}
+
+ENRMLineHeightMode ENRMResolveLineHeightMode(NSString *mode)
+{
+  return [mode isEqualToString:@"exact"] ? ENRMLineHeightModeExact : ENRMLineHeightModeMinimum;
 }
 
 NSLineBreakMode ENRMResolveEllipsizeLineBreakMode(NSString *mode)
@@ -347,6 +353,68 @@ void applyLineHeight(NSMutableAttributedString *output, NSRange range, CGFloat l
   [output addAttribute:NSParagraphStyleAttributeName value:style range:range];
 }
 
+void applyLineHeightWithMode(NSMutableAttributedString *output, NSRange range, CGFloat lineHeight,
+                             ENRMLineHeightMode mode)
+{
+  applyLineHeight(output, range, lineHeight);
+  if (mode == ENRMLineHeightModeExact && lineHeight > 0) {
+    ENRMCapLineHeights(output, range);
+  }
+}
+
+static BOOL ENRMParagraphHoldsAttachment(NSAttributedString *text, NSRange paragraph)
+{
+  __block BOOL holdsAttachment = NO;
+  [text enumerateAttribute:NSAttachmentAttributeName
+                   inRange:paragraph
+                   options:NSAttributedStringEnumerationLongestEffectiveRangeNotRequired
+                usingBlock:^(id value, __unused NSRange subrange, BOOL *stop) {
+#if !TARGET_OS_OSX
+                  if ([value isKindOfClass:ENRMLinkIconAttachment.class]) {
+                    return;
+                  }
+#endif
+                  if (value) {
+                    holdsAttachment = YES;
+                    *stop = YES;
+                  }
+                }];
+  return holdsAttachment;
+}
+
+void ENRMCapLineHeights(NSMutableAttributedString *output, NSRange range)
+{
+  if (range.length == 0 || NSMaxRange(range) > output.length) {
+    return;
+  }
+  [output.string
+      enumerateSubstringsInRange:range
+                         options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
+                      usingBlock:^(__unused NSString *substring, __unused NSRange substringRange,
+                                   NSRange enclosingRange, __unused BOOL *stop) {
+                        NSRange paragraph = NSIntersectionRange(enclosingRange, range);
+                        if (paragraph.length == 0 ||
+                            ENRMParagraphHoldsAttachment(output, [output.string paragraphRangeForRange:paragraph])) {
+                          return;
+                        }
+                        [output enumerateAttribute:NSParagraphStyleAttributeName
+                                           inRange:paragraph
+                                           options:0
+                                        usingBlock:^(NSParagraphStyle *style, NSRange styleRange,
+                                                     __unused BOOL *innerStop) {
+                                          if (style.minimumLineHeight <= 0 ||
+                                              style.maximumLineHeight == style.minimumLineHeight) {
+                                            return;
+                                          }
+                                          NSMutableParagraphStyle *capped = [style mutableCopy];
+                                          capped.maximumLineHeight = style.minimumLineHeight;
+                                          [output addAttribute:NSParagraphStyleAttributeName
+                                                         value:capped
+                                                         range:styleRange];
+                                        }];
+                      }];
+}
+
 // Calculates the offset needed to center the text within the line height. Returns 0
 // when the range has no minimum line height or its content already fills the line.
 CGFloat calculateBaselineOffset(NSAttributedString *output, NSRange range)
@@ -356,7 +424,8 @@ CGFloat calculateBaselineOffset(NSAttributedString *output, NSRange range)
   }
 
   // applyLineHeight floors lines with minimumLineHeight (maximumLineHeight is 0 for grown lines,
-  // or equal to the minimum for re-clamped code blocks), so the target is the minimum line height.
+  // or equal to the minimum for re-clamped code blocks and exact line heights), so the target is
+  // the minimum line height. Like React Native Text, a line the content overflows gets no offset.
   __block CGFloat targetLineHeight = 0;
   [output enumerateAttribute:NSParagraphStyleAttributeName
                      inRange:range

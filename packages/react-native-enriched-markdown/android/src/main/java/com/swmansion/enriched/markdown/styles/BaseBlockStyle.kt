@@ -8,4 +8,8 @@ interface BaseBlockStyle {
   val marginTop: Float
   val marginBottom: Float
   val lineHeight: Float
+
+  /** Extra space between characters in pixels, scaled like [fontSize]. */
+  val letterSpacing: Float get() = 0f
+  val lineHeightMode: LineHeightMode get() = LineHeightMode.MINIMUM
 }

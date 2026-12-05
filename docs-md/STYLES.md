@@ -279,7 +279,16 @@ function App() {
 | `lineHeight` | `number` | Line height |
 
 > [!NOTE]
-> **`lineHeight` is a minimum**. Lines with taller content (large inline `code`, math, images, emoji) grow to fit instead of being clipped, so a `lineHeight` below the font's natural height won't make lines tighter. This differs from React Native's `<Text>` and `<TextInput>`, which use it as an exact height. On iOS, fenced code block lines stay at exactly `lineHeight`.
+> **`lineHeight` is a minimum by default**. Lines with taller content (large inline `code`, math, images, emoji) grow to fit instead of being clipped, so a `lineHeight` below the font's natural height won't make lines tighter. This differs from React Native's `<Text>` and `<TextInput>`, which use it as an exact height. To lay ordinary text out as `<Text>` does, set [`lineHeightMode: 'exact'`](#letter-spacing-and-line-height-mode-paragraph-h1-h6-blockquote-list). On iOS, fenced code block lines always stay at exactly `lineHeight`, except inside a blockquote.
+
+### Letter Spacing and Line Height Mode (paragraph, h1-h6, blockquote, list)
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `letterSpacing` | `number` | `0` | Space added between characters, in points, scaled like `fontSize`. Negative values tighten the text |
+| `lineHeightMode` | `'minimum' \| 'exact'` | `'minimum'` | Whether `lineHeight` is a minimum that a line can grow past, or the exact height of every line. No effect on web |
+
+See [Style Properties](../docs/docs/react-native/api-reference/style-properties.md#letter-spacing-and-line-height-mode-paragraph-h1-h6-blockquote-list) for which block's values nested text takes, and how `'exact'` differs from `<Text>`.
 
 ### Paragraph and Heading-specific (paragraph, h1-h6)
 

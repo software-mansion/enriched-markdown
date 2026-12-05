@@ -9,7 +9,7 @@ import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCL
 import com.swmansion.enriched.markdown.utils.text.span.applyLinkPillLineHeight
 import com.swmansion.enriched.markdown.utils.text.span.applyMarginBottom
 import com.swmansion.enriched.markdown.utils.text.span.applyMarginTop
-import com.swmansion.enriched.markdown.utils.text.span.createLineHeightSpan
+import com.swmansion.enriched.markdown.utils.text.span.setLineHeightSpans
 
 class HeadingRenderer(
   private val config: RendererConfig,
@@ -54,12 +54,9 @@ class HeadingRenderer(
         SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY,
       )
 
-      builder.setSpan(
-        createLineHeightSpan(headingStyle.lineHeight),
-        start,
-        end,
-        SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
-      )
+      if (headingStyle.setsLineHeightUnder(blockStyleContext.headingLineHeightOwner(config.style))) {
+        setLineHeightSpans(builder, start, end, headingStyle.lineHeight, headingStyle.lineHeightMode)
+      }
       applyLinkPillLineHeight(builder, start, end)
 
       // Only apply AlignmentSpan for non-default alignments (Center/Right).

@@ -83,10 +83,32 @@ class StyleParser(
     return value * baseDensity * fontScale
   }
 
+  /**
+   * An exact line height is converted in React Native Text's order, so that rounding it up to a
+   * whole pixel gives the same line height. The order in [toPixelFromSP] can differ by a float
+   * error, and so by a pixel. Minimum line heights keep that order, and their layout.
+   */
+  fun parseLineHeight(
+    map: ReadableMap,
+    mode: LineHeightMode,
+  ): Float {
+    val value = map.getDouble("lineHeight").toFloat()
+    val pixels = toPixelFromSP(value)
+    if (mode != LineHeightMode.EXACT || !allowFontScaling) return pixels
+
+    val metrics = context.resources.displayMetrics
+    val isCapped = maxFontSizeMultiplier >= 1.0f && metrics.scaledDensity / metrics.density > maxFontSizeMultiplier
+    return if (isCapped) pixels else value * metrics.scaledDensity
+  }
+
   fun toPixelFromDIP(value: Float): Float = PixelUtil.toPixelFromDIP(value)
 
   fun parseTextAlign(
     map: ReadableMap,
     key: String,
   ): TextAlignment = TextAlignment.fromString(parseString(map, key, "left"))
+
+  fun parseLetterSpacing(map: ReadableMap): Float = toPixelFromSP(parseOptionalDouble(map, "letterSpacing").toFloat())
+
+  fun parseLineHeightMode(map: ReadableMap): LineHeightMode = LineHeightMode.fromString(parseString(map, "lineHeightMode"))
 }

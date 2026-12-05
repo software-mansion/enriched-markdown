@@ -22,6 +22,7 @@ data class BlockStyle(
   val fontFamily: String,
   val fontWeight: String,
   val color: Int,
+  val letterSpacing: Float = 0f,
 )
 
 private data class BlockStyleEntry(
@@ -38,6 +39,9 @@ class BlockStyleContext {
   private val blockStyleStack = ArrayDeque<BlockStyleEntry>()
 
   var blockquoteDepth = 0
+
+  /** Inside a github quote, whose own view draws its box. */
+  var isInQuoteContainer = false
   var listDepth = 0
   var listType: ListType? = null
   var listItemNumber = 0
@@ -67,7 +71,7 @@ class BlockStyleContext {
     val entry =
       BlockStyleEntry(
         blockType = type,
-        blockStyle = BlockStyle(style.fontSize, style.fontFamily, style.fontWeight, style.color),
+        blockStyle = BlockStyle(style.fontSize, style.fontFamily, style.fontWeight, style.color, style.letterSpacing),
         headingLevel = headingLevel,
       )
 
@@ -157,6 +161,7 @@ class BlockStyleContext {
     currentBlockType = BlockType.NONE
     currentHeadingLevel = 0
     blockquoteDepth = 0
+    isInQuoteContainer = false
     listDepth = 0
     listType = null
     listItemNumber = 0

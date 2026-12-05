@@ -133,27 +133,31 @@ template <typename StyleStruct> inline size_t computeStyleFingerprint(const Styl
   auto hashTextLayout = [&](const auto &item) {
     hashFields(item.fontFamily, item.fontSize, item.fontWeight, item.marginTop, item.marginBottom, item.lineHeight);
   };
+  auto hashTextBlockLayout = [&](const auto &item) {
+    hashTextLayout(item);
+    hashFields(item.letterSpacing, item.lineHeightMode);
+  };
 
   // Block Elements
-  hashTextLayout(s.paragraph);
+  hashTextBlockLayout(s.paragraph);
   hashFields(s.paragraph.textAlign);
-  hashTextLayout(s.h1);
+  hashTextBlockLayout(s.h1);
   hashFields(s.h1.textAlign);
-  hashTextLayout(s.h2);
+  hashTextBlockLayout(s.h2);
   hashFields(s.h2.textAlign);
-  hashTextLayout(s.h3);
+  hashTextBlockLayout(s.h3);
   hashFields(s.h3.textAlign);
-  hashTextLayout(s.h4);
+  hashTextBlockLayout(s.h4);
   hashFields(s.h4.textAlign);
-  hashTextLayout(s.h5);
+  hashTextBlockLayout(s.h5);
   hashFields(s.h5.textAlign);
-  hashTextLayout(s.h6);
+  hashTextBlockLayout(s.h6);
   hashFields(s.h6.textAlign);
 
-  hashTextLayout(s.blockquote);
+  hashTextBlockLayout(s.blockquote);
   hashFields(s.blockquote.borderWidth, s.blockquote.gapWidth, s.blockquote.padding, s.blockquote.borderRadius);
 
-  hashTextLayout(s.list);
+  hashTextBlockLayout(s.list);
   hashFields(s.list.bulletSize, s.list.markerMinWidth, s.list.markerFontWeight, s.list.gapWidth, s.list.marginLeft,
              s.list.itemSpacing);
 

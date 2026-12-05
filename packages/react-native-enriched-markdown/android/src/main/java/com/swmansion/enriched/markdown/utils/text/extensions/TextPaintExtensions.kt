@@ -18,6 +18,19 @@ fun TextPaint.applyColorPreserving(
   }
 }
 
+/** Paint.letterSpacing is in ems of the text size, so [pixels] holds only until the size changes. */
+fun TextPaint.setLetterSpacingPixels(pixels: Float) {
+  if (pixels != 0f && textSize > 0f) {
+    letterSpacing = pixels / textSize
+  }
+}
+
+fun TextPaint.setTextSizeKeepingLetterSpacing(size: Float) {
+  val letterSpacingPixels = letterSpacing * textSize
+  textSize = size
+  setLetterSpacingPixels(letterSpacingPixels)
+}
+
 private val typefaceCache = mutableMapOf<String, Typeface>()
 private val fontWeightCache = mutableMapOf<String?, Int>()
 

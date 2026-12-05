@@ -35,7 +35,7 @@
   [output appendAttributedString:[[NSAttributedString alloc] initWithString:blanks attributes:attributes]];
 
   NSRange range = NSMakeRange(start, output.length - start);
-  applyLineHeight(output, range, _config.paragraphLineHeight);
+  applyLineHeightWithMode(output, range, _config.paragraphLineHeight, _config.paragraphLineHeightMode);
   applyTextAlignment(output, range, _config.paragraphTextAlign);
 }
 

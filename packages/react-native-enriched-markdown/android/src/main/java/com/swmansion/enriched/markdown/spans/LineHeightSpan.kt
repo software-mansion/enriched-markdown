@@ -7,19 +7,24 @@ import android.text.style.LineHeightSpan as AndroidLineHeightSpan
 
 class LineHeightSpan(
   height: Float,
+  private val exact: Boolean = false,
 ) : AndroidLineHeightSpan {
   private val lineHeight: Int = ceil(height.toDouble()).toInt()
 
   /**
-   * Distributes positive leading evenly above and below the line to reach
+   * Distributes the leading evenly above and below the line to reach
    * lineHeight.
    *
-   * When the line's natural content is already at least as tall as lineHeight
-   * (leading <= 0), we keep the natural metrics and return early. Forcing the
-   * smaller lineHeight by shrinking ascent/descent clips tall glyphs (e.g.
-   * stacked combining marks) and drags the whole line up (issue #643); letting
-   * the line grow to fit its content avoids that. Normally-sized lines have
-   * positive leading and are unaffected.
+   * By default lineHeight is a floor. When the line's natural content is
+   * already at least as tall as lineHeight (leading <= 0), we keep the natural
+   * metrics and return early. Forcing the smaller lineHeight by shrinking
+   * ascent/descent clips tall glyphs (e.g. stacked combining marks) and drags
+   * the whole line up (issue #643); letting the line grow to fit its content
+   * avoids that. Normally-sized lines have positive leading and are unaffected.
+   *
+   * [exact] (`lineHeightMode: 'exact'`) applies negative leading too, as React
+   * Native's CustomLineHeightSpan does, so every line is lineHeight tall and
+   * taller glyphs overflow it. A lineHeight of 0 is unset in both modes.
    */
   override fun chooseHeight(
     text: CharSequence?,
@@ -29,10 +34,10 @@ class LineHeightSpan(
     v: Int,
     fm: Paint.FontMetricsInt?,
   ) {
-    if (fm == null) return
+    if (fm == null || lineHeight <= 0) return
 
     val leading = lineHeight - ((-fm.ascent) + fm.descent)
-    if (leading <= 0) return
+    if (leading <= 0 && !exact) return
     fm.ascent -= ceil(leading / 2.0f).toInt()
     fm.descent += floor(leading / 2.0f).toInt()
   }

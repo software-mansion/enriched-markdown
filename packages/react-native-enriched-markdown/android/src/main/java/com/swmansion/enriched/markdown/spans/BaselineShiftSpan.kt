@@ -2,6 +2,7 @@ package com.swmansion.enriched.markdown.spans
 
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
+import com.swmansion.enriched.markdown.utils.text.extensions.setTextSizeKeepingLetterSpacing
 import kotlin.math.roundToInt
 
 class BaselineShiftSpan(
@@ -21,7 +22,7 @@ class BaselineShiftSpan(
 
   private fun applyShift(tp: TextPaint) {
     val originalTextSize = tp.textSize
-    tp.textSize = originalTextSize * fontScale
+    tp.setTextSizeKeepingLetterSpacing(originalTextSize * fontScale)
     tp.baselineShift -= (originalTextSize * baselineOffsetScale).roundToInt()
   }
 }

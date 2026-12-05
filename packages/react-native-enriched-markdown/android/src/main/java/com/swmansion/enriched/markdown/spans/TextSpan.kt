@@ -5,6 +5,7 @@ import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import com.swmansion.enriched.markdown.renderer.BlockStyle
 import com.swmansion.enriched.markdown.utils.text.extensions.applyBlockStyleFont
+import com.swmansion.enriched.markdown.utils.text.extensions.setLetterSpacingPixels
 
 class TextSpan(
   internal val blockStyle: BlockStyle,
@@ -22,5 +23,6 @@ class TextSpan(
     tp.textSize = blockStyle.fontSize
     tp.color = blockStyle.color
     tp.applyBlockStyleFont(blockStyle, context)
+    tp.setLetterSpacingPixels(blockStyle.letterSpacing)
   }
 }

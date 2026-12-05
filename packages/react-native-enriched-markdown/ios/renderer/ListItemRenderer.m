@@ -124,6 +124,7 @@ NSString *const TaskIndexAttribute = @"TaskIndex";
                        isOrdered:(context.listType == ListTypeOrdered)];
 
   const CGFloat lineHeightConfig = [_config listStyleLineHeight];
+  const ENRMLineHeightMode lineHeightMode = [_config listStyleLineHeightMode];
 
   // Boxing metadata for attributed string storage
   NSMutableDictionary *metadata = [@{
@@ -177,6 +178,9 @@ NSString *const TaskIndexAttribute = @"TaskIndex";
     attributesToApply[NSParagraphStyleAttributeName] = style;
     [output addAttributes:attributesToApply range:range];
     if (lineHeight > 0) {
+      if (lineHeightMode == ENRMLineHeightModeExact) {
+        ENRMCapLineHeights(output, range);
+      }
       applyBaselineOffset(output, range);
     }
   };

@@ -27,7 +27,8 @@ class BlankLineRenderer(
     builder.ensureNewline()
     val start = builder.length
     builder.append("\n".repeat(count))
-    applyLineHeightSkippingImages(builder, start, builder.length, config.style.paragraphStyle.lineHeight)
+    val style = config.style.paragraphStyle
+    applyLineHeightSkippingImages(builder, start, builder.length, style.lineHeight, style.lineHeightMode)
   }
 
   private fun SpannableStringBuilder.ensureNewline() {
