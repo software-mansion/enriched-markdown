@@ -321,4 +321,40 @@ class SpoilerLayerFramesTest {
 
     assertFalse(screen.layerHasDisplayList)
   }
+
+  // A text view shorter than its text scrolls it internally: the slices sit in the text's space,
+  // below the view's height, and the node must not clip them away.
+  @Test
+  fun aSliceScrolledIntoAShortTextViewIsNotClippedByTheNode() {
+    val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    val style = styleConfig(elements = mapOf("spoiler" to mapOf("color" to 0xFF884422.toInt())))
+    val rendered: Spannable =
+      render(style, paragraph(text("plain " + "word ".repeat(1500)), spoiler(text("secret")), text(" words")))
+    val textView = TextView(activity)
+    textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, style.paragraphStyle.fontSize)
+    textView.text = rendered
+    val host = FrameCountingLayout(activity)
+    host.addView(textView, FrameLayout.LayoutParams(WIDTH, 200))
+    activity.setContentView(host)
+    host.measure(
+      View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY),
+      View.MeasureSpec.makeMeasureSpec(SCREEN, View.MeasureSpec.EXACTLY),
+    )
+    host.layout(0, 0, WIDTH, SCREEN)
+    val drawer = requireNotNull(SpoilerOverlayDrawer.setupIfNeeded(textView, rendered, null, SpoilerOverlayMode.PARTICLES))
+    val layout = requireNotNull(textView.layout)
+    val spoilerTop = layout.getLineTop(layout.getLineForOffset(rendered.indexOf("secret")))
+    assertTrue(spoilerTop > textView.height)
+    textView.scrollTo(0, spoilerTop - 50)
+    val screen = Screen(ScrollView(activity), host, textView, rendered, drawer)
+
+    screen.drawHardware()
+
+    assertEquals(1, screen.layeredSliceCount)
+    val rect = ReflectionHelpers.getField<List<Any>>(drawer, "layeredRects").first()
+    assertTrue(ReflectionHelpers.callInstanceMethod<Float>(rect, "getTop") > textView.height)
+    val node = ReflectionHelpers.getField<RenderNode>(ReflectionHelpers.getField<Any>(drawer, "animatedLayer"), "node")
+    assertFalse(node.clipToBounds)
+    assertTrue(screen.animates)
+  }
 }
