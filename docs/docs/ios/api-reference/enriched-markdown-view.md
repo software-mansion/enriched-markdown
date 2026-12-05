@@ -392,8 +392,8 @@ The view follows three things it inherits from `UIView`, where `EnrichedMarkdown
 | Property | What it drives |
 | --- | --- |
 | `traitCollection` | Colour scheme, Dynamic Type size, increased contrast, legibility weight, and the layout direction - everything themes resolve against |
-| `tintColor` | Theme colours given as `.tint` (in `MarkdownTheme.default`: links, checked checkboxes, blockquote bars), and the selection while [`selectionColor`](#selectioncolor) is `nil`. A dimmed tint, while an alert is up, does not re-render |
-| `semanticContentAttribute` | The layout direction: `.forceRightToLeft` mirrors the view |
+| `tintColor` | Theme colours given as `.tint` (in `MarkdownTheme.default`: links, checked checkboxes, blockquote bars), and the selection while [`selectionColor`](#selectioncolor) is `nil`. A dimmed tint, while an alert or sheet is up, does not re-render on its own. A trait change meanwhile renders with the dimmed tint, and undimming brings the real one back |
+| `semanticContentAttribute` | The layout direction, which decides paragraphs without strong text (digits, punctuation) under `.firstStrong`. Under other writing directions it changes nothing in the text |
 
 A view configured before it is in a window resolves against what it has then, and renders again if its window brings different traits or tint. `Color.accentColor` in a theme is the app's accent colour and does not follow `tintColor`.
 
