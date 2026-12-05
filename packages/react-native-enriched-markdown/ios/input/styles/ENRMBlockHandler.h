@@ -36,6 +36,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// than ending it (a heading). Defaults to NO when unimplemented.
 @property (nonatomic, readonly) BOOL continuesOnNewline;
 
+/// Runs after the block's attributes are applied over `range`.
+- (void)applyToTextStorage:(NSTextStorage *)textStorage range:(NSRange)range style:(ENRMInputFormatterStyle *)style;
+
 @end
 
 NS_ASSUME_NONNULL_END

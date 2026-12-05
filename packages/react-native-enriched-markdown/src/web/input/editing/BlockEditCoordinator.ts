@@ -69,6 +69,16 @@ export class BlockEditCoordinator {
     if (type === null) {
       return false;
     }
+    this.toggleBlock(type, level, selection, text);
+    return true;
+  }
+
+  toggleBlock(
+    type: BlockType,
+    level: number,
+    selection: RangeBounds,
+    text: string
+  ): void {
     const startBlock = this.blockStore.blockAt(selection.start, text);
     const turningOff =
       startBlock !== null &&
@@ -80,7 +90,6 @@ export class BlockEditCoordinator {
         turningOff ? null : { type, level }
       )
     );
-    return true;
   }
 
   toggleListType(type: BlockType, selection: RangeBounds, text: string): void {

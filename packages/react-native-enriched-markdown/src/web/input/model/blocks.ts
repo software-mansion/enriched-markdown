@@ -1,17 +1,21 @@
 import type { RangeBounds } from './rangeBounds';
 
-// Line-scoped block types. Every line is a paragraph until a block handler
-// claims it.
-export type BlockType =
-  | 'paragraph'
-  | 'h1'
-  | 'h2'
-  | 'h3'
-  | 'h4'
-  | 'h5'
-  | 'h6'
-  | 'unordered-list-item'
-  | 'ordered-list-item';
+// Line-scoped block types, in the order of the C++ `BlockType` values. Every
+// line is a paragraph until a block handler claims it.
+export const BLOCK_TYPES = [
+  'paragraph',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'unordered-list-item',
+  'ordered-list-item',
+  'blockquote',
+] as const;
+
+export type BlockType = (typeof BLOCK_TYPES)[number];
 
 export const HEADING_BLOCK_TYPES = [
   'h1',
@@ -32,10 +36,22 @@ export const LIST_ITEM_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
 export const ANCHORED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
   ...HEADING_BLOCK_TYPES,
   ...LIST_ITEM_BLOCK_TYPES,
+  'blockquote',
 ]);
 
 export function isListItem(block: BlockRange | null): block is BlockRange {
   return block !== null && LIST_ITEM_BLOCK_TYPES.has(block.type);
+}
+
+export function isBlockquote(block: BlockRange | null): block is BlockRange {
+  return block !== null && block.type === 'blockquote';
+}
+
+// Enter carries these onto the new line; on an empty line it ends them.
+export function continuesOnNewline(
+  block: BlockRange | null
+): block is BlockRange {
+  return isListItem(block) || isBlockquote(block);
 }
 
 const HEADING_BLOCK_TYPES_SET: ReadonlySet<BlockType> = new Set(

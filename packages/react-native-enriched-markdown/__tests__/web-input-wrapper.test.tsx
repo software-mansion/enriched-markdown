@@ -423,6 +423,18 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('1. item');
   });
 
+  it('forwards the quote command to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('quote');
+      handle.toggleBlockquote();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('> quote');
+  });
+
   it('forwards focus and blur to the host', () => {
     const { editor, ref } = mount();
 
@@ -792,6 +804,12 @@ describe('markdownStyle', () => {
         spoiler: { backgroundColor: 'rgb(3, 3, 3)' },
         h1: { fontSize: 60, color: 'rgb(4, 4, 4)' },
         list: { itemSpacing: 6 },
+        blockquote: {
+          borderColor: 'rgb(5, 5, 5)',
+          borderWidth: 4,
+          gapWidth: 10,
+          color: 'rgb(6, 6, 6)',
+        },
       },
     });
 
@@ -805,6 +823,10 @@ describe('markdownStyle', () => {
     expect(read('--enrm-h1-line-height')).toBe('76px');
     expect(read('--enrm-h1-color')).toBe('rgb(4, 4, 4)');
     expect(read('--enrm-list-item-spacing')).toBe('6px');
+    expect(read('--enrm-blockquote-border-color')).toBe('rgb(5, 5, 5)');
+    expect(read('--enrm-blockquote-border-width')).toBe('4px');
+    expect(read('--enrm-blockquote-gap-width')).toBe('10px');
+    expect(read('--enrm-blockquote-color')).toBe('rgb(6, 6, 6)');
     expect(editor.hasAttribute('markdownstyle')).toBe(false);
   });
 

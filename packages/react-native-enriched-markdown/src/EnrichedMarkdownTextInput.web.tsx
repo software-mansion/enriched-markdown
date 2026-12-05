@@ -300,6 +300,7 @@ export const EnrichedMarkdownTextInput = forwardRef<
       toggleHeading: (level) => run(() => live()?.toggleHeading(level)),
       toggleUnorderedList: () => run(() => live()?.toggleUnorderedList()),
       toggleOrderedList: () => run(() => live()?.toggleOrderedList()),
+      toggleBlockquote: () => run(() => live()?.toggleBlockquote()),
       indentList: () => run(() => live()?.indentList()),
       outdentList: () => run(() => live()?.outdentList()),
       undo: () => run(() => live()?.undo()),

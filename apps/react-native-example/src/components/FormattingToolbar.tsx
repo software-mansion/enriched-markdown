@@ -169,6 +169,16 @@ export function FormattingToolbar({
           <Text style={styles.headingButtonText}>1.</Text>
         </TouchableOpacity>
         <TouchableOpacity
+          style={[
+            styles.toolbarButton,
+            state?.blockquote.isActive && styles.toolbarButtonActive,
+          ]}
+          onPress={() => inputRef.current?.toggleBlockquote()}
+          testID="toolbar-blockquote"
+        >
+          <Text style={styles.headingButtonText}>❝</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
           style={styles.toolbarButton}
           onPress={() => inputRef.current?.outdentList()}
           testID="toolbar-outdent"

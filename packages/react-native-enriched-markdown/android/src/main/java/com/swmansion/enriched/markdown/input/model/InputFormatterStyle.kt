@@ -17,6 +17,11 @@ data class InputFormatterStyle(
    * to px with the display density they hold.
    */
   val listItemSpacing: Float = 0f,
+  /** `markdownStyle.blockquote`: bar color, bar and gap widths in dp, text color. */
+  val blockquoteBorderColor: Int = 0,
+  val blockquoteBorderWidth: Float = 0f,
+  val blockquoteGapWidth: Float = 0f,
+  val blockquoteColor: Int? = null,
 ) {
   /**
    * Resolves the heading style for an H-level (1-6), clamping out-of-range levels

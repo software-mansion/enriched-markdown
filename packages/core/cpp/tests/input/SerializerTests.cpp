@@ -200,6 +200,30 @@ TEST_CASE("blocks: an empty item after an item at least as deep, a heading, an e
   CHECK(serialize(u"\nb", {}, {item(0)}) == u"1. \nb");
 }
 
+TEST_CASE("blocks: a quote line is marked, an empty one with a bare \">\"") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 1), block(BlockType::Blockquote, 2, 2),
+                                          block(BlockType::Blockquote, 3, 4)};
+  CHECK(serialize(u"a\n\nb", {}, blocks) == u"> a\n>\n> b");
+  CHECK(serialize(u"# a", {range(Strong, 2, 3)}, {block(BlockType::Blockquote, 0, 3)}) == u"> \\# **a**");
+}
+
+TEST_CASE("blocks: a paragraph below a quote is set off by one more empty line") {
+  const BlockRange quote = block(BlockType::Blockquote, 0, 1);
+  CHECK(serialize(u"a\nb", {}, {quote}) == u"> a\n\nb");
+  CHECK(serialize(u"a\n\nb", {}, {quote}) == u"> a\n\n\nb");
+  CHECK(serialize(u"a\n  \nb", {}, {quote}) == u"> a\n\n  \nb");
+  CHECK(serialize(u"a\n", {}, {quote}) == u"> a\n");
+  CHECK(serialize(u"a\nb", {}, {quote, block(BlockType::H1, 2, 3, 1)}) == u"> a\n# b");
+  CHECK(serialize(u"a\n\nb", {}, {quote, block(BlockType::Blockquote, 3, 4)}) == u"> a\n\n> b");
+  CHECK(serialize(u"a\nb", {}, {block(BlockType::Blockquote, 2, 3)}) == u"a\n> b");
+}
+
+TEST_CASE("blocks: an empty item right below a quote is marked") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 1),
+                                          block(BlockType::UnorderedListItem, 2, 2)};
+  CHECK(serialize(u"a\n", {}, blocks) == u"> a\n- ");
+}
+
 TEST_CASE("blocks: a first child is left bare when its parent has text") {
   // "- a\n  -" makes "a" a setext heading inside the item.
   const std::vector<BlockRange> blocks = {block(BlockType::UnorderedListItem, 0, 1, 0),
@@ -247,6 +271,7 @@ TEST_CASE("markdownLinePrefix: heading, bullet and numbered markers") {
   CHECK(markdownLinePrefix(block(BlockType::UnorderedListItem, 0, 5, 1)) == u"   - ");
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 2, 3)) == u"      3. ");
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 1, 12), 4) == u"    12. ");
+  CHECK(markdownLinePrefix(block(BlockType::Blockquote, 0, 5)) == u"> ");
 }
 
 TEST_CASE("markdownLinePrefix: a heading's level comes from its type") {

@@ -173,6 +173,7 @@ class EnrichedMarkdownTextInputManager :
           heading = value.getBoolean("heading"),
           unorderedList = value.getBoolean("unorderedList"),
           orderedList = value.getBoolean("orderedList"),
+          blockquote = value.getBoolean("blockquote"),
         )
       }
   }
@@ -451,6 +452,10 @@ class EnrichedMarkdownTextInputManager :
 
   override fun toggleOrderedList(view: EnrichedMarkdownTextInputView?) {
     view?.toggleOrderedList()
+  }
+
+  override fun toggleBlockquote(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleBlockquote()
   }
 
   override fun indentList(view: EnrichedMarkdownTextInputView?) {

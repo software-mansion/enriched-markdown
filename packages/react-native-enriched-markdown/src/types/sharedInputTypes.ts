@@ -64,6 +64,8 @@ export interface MarkdownShortcutsConfig {
   unorderedList?: boolean;
   /** `1.` or `1)` + space. @default false */
   orderedList?: boolean;
+  /** `>` + space. @default false */
+  blockquote?: boolean;
 }
 
 export interface OnKeyPressEvent {

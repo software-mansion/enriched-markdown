@@ -1,4 +1,5 @@
 #import "ENRMInputLayoutManager.h"
+#import "ENRMInputBlockquoteDrawer.h"
 #import "ENRMInputListMarkerDrawer.h"
 
 @implementation ENRMInputLayoutManager
@@ -7,7 +8,8 @@
 {
   if (self = [super init]) {
     _listMarkerDrawer = [[ENRMInputListMarkerDrawer alloc] init];
-    _decorationDrawers = @[ _listMarkerDrawer ];
+    _blockquoteDrawer = [[ENRMInputBlockquoteDrawer alloc] init];
+    _decorationDrawers = @[ _blockquoteDrawer, _listMarkerDrawer ];
   }
   return self;
 }

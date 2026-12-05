@@ -63,7 +63,7 @@ struct Model {
 };
 
 struct Line {
-  enum Kind { Empty, Paragraph, Heading, Unordered, Ordered } kind = Paragraph;
+  enum Kind { Empty, Paragraph, Heading, Unordered, Ordered, Quote } kind = Paragraph;
   int headingLevel = 1;
   uint8_t level = 0;
   uint32_t ordinal = 1;
@@ -132,7 +132,9 @@ Model makeModel(uint32_t seed, bool rough) {
       continue;
     }
     Line::Kind kind = Line::Paragraph;
-    if (roll >= 0.45 && roll < 0.65) {
+    if (roll >= 0.35 && roll < 0.5) {
+      kind = Line::Quote;
+    } else if (roll >= 0.5 && roll < 0.65) {
       kind = Line::Heading;
     } else if (roll >= 0.65 && roll < 0.85) {
       kind = Line::Unordered;
@@ -163,6 +165,8 @@ Model makeModel(uint32_t seed, bool rough) {
         block.type = line.kind == Line::Unordered ? BlockType::UnorderedListItem : BlockType::OrderedListItem;
         block.level = line.level;
         block.ordinal = line.ordinal;
+      } else if (line.kind == Line::Quote) {
+        block.type = BlockType::Blockquote;
       } else {
         model.text += line.text;
         continue;
@@ -183,7 +187,7 @@ Model makeModel(uint32_t seed, bool rough) {
         line.level = model.blocks[next].level;
         line.ordinal = model.blocks[next].ordinal;
         next++;
-      } else if (line.kind == Line::Heading) {
+      } else if (line.kind == Line::Heading || line.kind == Line::Quote) {
         next++;
       }
     }
@@ -208,8 +212,12 @@ Model makeModel(uint32_t seed, bool rough) {
       line.text.clear();
       line.words.clear();
     }
+    if (line.kind == Line::Quote && rng.chance(0.2)) {
+      line.text.clear();
+      line.words.clear();
+    }
     previousWasItem = item;
-    previousDepth = item ? line.level : line.kind == Line::Heading ? INT_MAX : -1;
+    previousDepth = item ? line.level : line.kind == Line::Heading || line.kind == Line::Quote ? INT_MAX : -1;
   }
   compose(model);
   normalizeListMetadata(model.blocks);

@@ -85,7 +85,7 @@ Any other DOM attribute (`id`, `aria-*`, `data-*`, DOM event handlers) is forwar
 | `setSelection(start, end)` | |
 | `getCaretRect()` | Rejects with `Error('Component unmounted')` after unmount. |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()` | |
-| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `indentList()`, `outdentList()` | |
+| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`, `indentList()`, `outdentList()` | |
 | `undo()`, `redo()` | See [Undo and redo](#undo-and-redo). |
 | `measure()`, `measureInWindow()`, `measureLayout()` | Same contract as the React Native host-component methods. |
 

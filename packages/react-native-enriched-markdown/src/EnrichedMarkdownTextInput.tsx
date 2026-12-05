@@ -100,8 +100,8 @@ export interface EnrichedMarkdownTextInputProps
    * Converts markdown block prefixes typed at the start of a paragraph into
    * blocks, the way Notion, Bear and Obsidian do: `#`–`######` + space becomes
    * a heading, `-`/`*`/`+` + space a bullet item, `1.` (or `1)`) + space a
-   * numbered item. The prefix and its space are removed from the text.
-   * `true` enables all three; pass a {@link MarkdownShortcutsConfig} to enable
+   * numbered item, `>` + space a quote. The prefix and its space are removed
+   * from the text. `true` enables all four; pass a {@link MarkdownShortcutsConfig} to enable
    * a subset. Off by default so apps that treat `#` or `-` as literal text
    * (tags, dashes) see no change.
    * @default false
@@ -396,6 +396,7 @@ export const EnrichedMarkdownTextInput = ({
         heading,
         unorderedList,
         orderedList,
+        blockquote,
       } = e.nativeEvent;
       onChangeState?.({
         bold,
@@ -407,6 +408,7 @@ export const EnrichedMarkdownTextInput = ({
         heading: { ...heading, level: toHeadingLevel(heading.level) },
         unorderedList,
         orderedList,
+        blockquote,
       });
     },
     [onChangeState]
@@ -576,6 +578,7 @@ export const EnrichedMarkdownTextInput = ({
       toggleHeading: (level) => Commands.toggleHeading(commandRef, level),
       toggleUnorderedList: () => Commands.toggleUnorderedList(commandRef),
       toggleOrderedList: () => Commands.toggleOrderedList(commandRef),
+      toggleBlockquote: () => Commands.toggleBlockquote(commandRef),
       indentList: () => Commands.indentList(commandRef),
       outdentList: () => Commands.outdentList(commandRef),
       setLink: (url) => Commands.setLink(commandRef, url),

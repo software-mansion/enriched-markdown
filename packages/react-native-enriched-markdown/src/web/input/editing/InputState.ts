@@ -15,6 +15,7 @@ export interface InputState {
   heading: { isActive: boolean; level: number };
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
+  blockquote: { isActive: boolean };
 }
 
 // The link the state describes: the one covering the selection's first
@@ -87,11 +88,13 @@ export function buildInputState(
   const headingLevel = isHeading(block) ? block.level : 0;
   const unordered = block?.type === 'unordered-list-item';
   const ordered = block?.type === 'ordered-list-item';
+  const blockquote = block?.type === 'blockquote';
   return {
     ...inlineStates(formattingStore, typing, selection, text),
     heading: { isActive: headingLevel > 0, level: headingLevel },
     unorderedList: { isActive: unordered, depth: unordered ? block.level : 0 },
     orderedList: { isActive: ordered, depth: ordered ? block.level : 0 },
+    blockquote: { isActive: blockquote },
   };
 }
 
@@ -107,6 +110,7 @@ const INPUT_STATE_KEYS = Object.keys({
   heading: true,
   unorderedList: true,
   orderedList: true,
+  blockquote: true,
 } satisfies Record<keyof InputState, true>) as (keyof InputState)[];
 
 export function sameInputState(a: InputState, b: InputState): boolean {

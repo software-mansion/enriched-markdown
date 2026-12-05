@@ -66,9 +66,12 @@ bool isHeading(BlockType type) {
 // item holding a heading), so the list's numbering and nesting survive.
 int blockPriority(BlockType type) {
   if (isListItem(type)) {
+    return 3;
+  }
+  if (isHeading(type)) {
     return 2;
   }
-  return isHeading(type) ? 1 : 0;
+  return type == BlockType::Blockquote ? 1 : 0;
 }
 
 } // namespace

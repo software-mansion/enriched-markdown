@@ -116,8 +116,8 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 - (void)deleteBackward
 {
   // Backspace at the very start of the document doesn't fire the text-change
-  // delegate (nothing precedes the caret), so removing/outdenting the first
-  // line's list marker has to be handled here.
+  // delegate (nothing precedes the caret), so leaving the first line's list
+  // item or quote has to be handled here.
   if (self.markdownTextInput != nil && [self.markdownTextInput handleBackspaceAtDocumentStart]) {
     return;
   }
@@ -126,7 +126,7 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 
 /// Hardware-keyboard Tab / Shift+Tab indent and outdent the current list item.
 /// UIKeyCommand only fires for an attached keyboard; on-screen Tab/Backspace go
-/// through the text-change delegate (see handleListKeyForReplacementRange:).
+/// through the text-change delegate (see handleBlockKeyForReplacementRange:).
 - (NSArray<UIKeyCommand *> *)keyCommands
 {
   return @[

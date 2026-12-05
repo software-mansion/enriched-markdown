@@ -14,6 +14,7 @@ static EnrichedMarkdownTextInputEventEmitter::OnChangeState ENRMFabricChangeStat
       .heading = {.isActive = s.headingLevel > 0, .level = static_cast<int>(s.headingLevel)},
       .unorderedList = {.isActive = s.unorderedList, .depth = static_cast<int>(s.unorderedList ? s.listDepth : 0)},
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
+      .blockquote = {.isActive = s.blockquote},
   };
 }
 
@@ -30,6 +31,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       .heading = {.isActive = s.headingLevel > 0, .level = static_cast<int>(s.headingLevel)},
       .unorderedList = {.isActive = s.unorderedList, .depth = static_cast<int>(s.unorderedList ? s.listDepth : 0)},
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
+      .blockquote = {.isActive = s.blockquote},
   };
 }
 
@@ -50,6 +52,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
     NSInteger unorderedListDepth;
     BOOL orderedList;
     NSInteger orderedListDepth;
+    BOOL blockquote;
   } _prevState;
 
   std::optional<CGRect> _prevCaretRect;
@@ -182,7 +185,8 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       _prevState.spoiler == snapshot.spoiler && _prevState.link == snapshot.link &&
       _prevState.linkDestination == snapshot.linkDestination && _prevState.headingLevel == snapshot.headingLevel &&
       _prevState.unorderedList == snapshot.unorderedList && _prevState.unorderedListDepth == snapshot.listDepth &&
-      _prevState.orderedList == snapshot.orderedList && _prevState.orderedListDepth == snapshot.listDepth) {
+      _prevState.orderedList == snapshot.orderedList && _prevState.orderedListDepth == snapshot.listDepth &&
+      _prevState.blockquote == snapshot.blockquote) {
     return;
   }
 
@@ -198,6 +202,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
   _prevState.unorderedListDepth = snapshot.listDepth;
   _prevState.orderedList = snapshot.orderedList;
   _prevState.orderedListDepth = snapshot.listDepth;
+  _prevState.blockquote = snapshot.blockquote;
   _prevState.initialized = YES;
 
   emitter->onChangeState(ENRMFabricChangeState(snapshot));
