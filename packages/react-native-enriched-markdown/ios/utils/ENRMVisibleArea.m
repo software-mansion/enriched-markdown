@@ -3,7 +3,79 @@
 const CGFloat ENRMVisibleAreaMargin = 600;
 
 #if !TARGET_OS_OSX
+#import <objc/runtime.h>
+
 static void *kENRMVisibleAreaContext = &kENRMVisibleAreaContext;
+static const void *kENRMBoundsObserversKey = &kENRMBoundsObserversKey;
+static const void *kENRMTransformObserversKey = &kENRMTransformObserversKey;
+
+@interface ENRMVisibleArea ()
+- (void)observedLayerDidChange;
+@end
+
+// The areas following one key path of one layer, under a single KVO registration. Many texts in one
+// scroll view (a feed of short messages) each follow its layer: registering each of them with KVO
+// would cost time growing with the observers already there, at every mount and unmount.
+@interface ENRMLayerObservers : NSObject
+@end
+
+// Main thread only, as the views it follows: the table is not locked.
+@implementation ENRMLayerObservers {
+  NSString *_keyPath;
+  // Not retained, and not weak: an area leaves in its dealloc (observeAncestorsOfView:nil), which a
+  // weak table could no longer find it for.
+  NSHashTable<ENRMVisibleArea *> *_areas;
+}
+
++ (void)addArea:(ENRMVisibleArea *)area toLayer:(CALayer *)layer keyPath:(NSString *)keyPath key:(const void *)key
+{
+  NSCAssert(NSThread.isMainThread, @"ENRMVisibleArea follows views on the main thread");
+  ENRMLayerObservers *observers = objc_getAssociatedObject(layer, key);
+  if (observers == nil) {
+    observers = [[ENRMLayerObservers alloc] init];
+    observers->_keyPath = [keyPath copy];
+    observers->_areas =
+        [NSHashTable hashTableWithOptions:NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality];
+    objc_setAssociatedObject(layer, key, observers, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [layer addObserver:observers forKeyPath:keyPath options:0 context:kENRMVisibleAreaContext];
+  }
+  [observers->_areas addObject:area];
+}
+
++ (void)removeArea:(ENRMVisibleArea *)area fromLayer:(CALayer *)layer key:(const void *)key
+{
+  NSCAssert(NSThread.isMainThread, @"ENRMVisibleArea follows views on the main thread");
+  ENRMLayerObservers *observers = objc_getAssociatedObject(layer, key);
+  if (observers == nil) {
+    return;
+  }
+  [observers->_areas removeObject:area];
+  if (observers->_areas.count == 0) {
+    [layer removeObserver:observers forKeyPath:observers->_keyPath context:kENRMVisibleAreaContext];
+    objc_setAssociatedObject(layer, key, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey, id> *)change
+                       context:(void *)context
+{
+  if (context != kENRMVisibleAreaContext) {
+    [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+    return;
+  }
+  // Kept alive through the loop: the last area leaving during it drops this from its layer.
+  ENRMLayerObservers *strongSelf = self;
+  // A copy, retaining them: an area's change can make areas leave or join (a text leaving its window).
+  // One that leaves during the loop still gets this change, and reads that it left.
+  NSArray<ENRMVisibleArea *> *areas = strongSelf->_areas.allObjects;
+  for (ENRMVisibleArea *area in areas) {
+    [area observedLayerDidChange];
+  }
+}
+
+@end
 #endif
 
 @implementation ENRMVisibleArea {
@@ -83,10 +155,10 @@ static void *kENRMVisibleAreaContext = &kENRMVisibleAreaContext;
 - (void)observeAncestorsOfView:(nullable UIView *)view
 {
   for (UIScrollView *scrollView in _scrollViews) {
-    [scrollView.layer removeObserver:self forKeyPath:@"bounds" context:kENRMVisibleAreaContext];
+    [ENRMLayerObservers removeArea:self fromLayer:scrollView.layer key:kENRMBoundsObserversKey];
   }
   for (CALayer *layer in _movingLayers) {
-    [layer removeObserver:self forKeyPath:@"transform" context:kENRMVisibleAreaContext];
+    [ENRMLayerObservers removeArea:self fromLayer:layer key:kENRMTransformObserversKey];
   }
   NSMutableArray<UIScrollView *> *scrollViews = [NSMutableArray array];
   NSMutableArray<CALayer *> *movingLayers = [NSMutableArray array];
@@ -102,22 +174,15 @@ static void *kENRMVisibleAreaContext = &kENRMVisibleAreaContext;
   _scrollViews = scrollViews;
   _movingLayers = movingLayers;
   for (UIScrollView *scrollView in _scrollViews) {
-    [scrollView.layer addObserver:self forKeyPath:@"bounds" options:0 context:kENRMVisibleAreaContext];
+    [ENRMLayerObservers addArea:self toLayer:scrollView.layer keyPath:@"bounds" key:kENRMBoundsObserversKey];
   }
   for (CALayer *layer in _movingLayers) {
-    [layer addObserver:self forKeyPath:@"transform" options:0 context:kENRMVisibleAreaContext];
+    [ENRMLayerObservers addArea:self toLayer:layer keyPath:@"transform" key:kENRMTransformObserversKey];
   }
 }
 
-- (void)observeValueForKeyPath:(NSString *)keyPath
-                      ofObject:(id)object
-                        change:(NSDictionary<NSKeyValueChangeKey, id> *)change
-                       context:(void *)context
+- (void)observedLayerDidChange
 {
-  if (context != kENRMVisibleAreaContext) {
-    [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
-    return;
-  }
   _onChange();
 }
 #else

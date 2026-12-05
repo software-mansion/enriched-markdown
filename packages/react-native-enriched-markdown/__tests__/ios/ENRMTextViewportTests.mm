@@ -5,6 +5,7 @@
 #import "../../ios/utils/ENRMSpoilerOverlayView.h"
 #import "../../ios/utils/ENRMSpoilerTapUtils.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
+#import "../../ios/utils/ENRMVisibleArea.h"
 #import "../../ios/views/ENRMMarkdownTextView.h"
 #import "../../ios/views/EnrichedMarkdownInternalText.h"
 #import <XCTest/XCTest.h>
@@ -173,6 +174,121 @@ static NSString *ENRMParagraphs(NSUInteger count)
     [scrollView removeFromSuperview];
   }
   XCTAssertNil(weakScrollView);
+}
+
+// Texts in one scroll view share one observation of it: each follows the scroll, and one leaving the
+// window leaves the others following.
+- (void)testTextsInOneScrollViewEachFollowItsScroll
+{
+  void *observedBefore = _scrollView.layer.observationInfo;
+  EnrichedMarkdownInternalText *top = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  EnrichedMarkdownInternalText *below = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  CGFloat height = top.bounds.size.height;
+  below.frame = CGRectOffset(below.frame, 0, height);
+  _scrollView.contentSize = CGSizeMake(kWidth, height * 2);
+  [_scrollView addSubview:top];
+  [top layoutIfNeeded];
+  // The second text joins the first one's observation of the scroll view rather than adding its own.
+  void *observedByOne = _scrollView.layer.observationInfo;
+  XCTAssertTrue(observedByOne != observedBefore);
+  [_scrollView addSubview:below];
+  [below layoutIfNeeded];
+  XCTAssertTrue(_scrollView.layer.observationInfo == observedByOne);
+  XCTAssertFalse(CGRectIsEmpty(ENRMDrawnRect(top.textView)));
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(below.textView)));
+
+  // Into the middle of the lower text: it draws there, and the upper one draws nothing.
+  CGFloat middle = round(height / 2);
+  _scrollView.contentOffset = CGPointMake(0, height + middle);
+  CGRect drawn = ENRMDrawnRect(below.textView);
+  XCTAssertLessThanOrEqual(CGRectGetMinY(drawn), middle);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(drawn), middle + kWindowHeight);
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(top.textView)));
+
+  // The upper text leaves: the lower one still follows the scroll.
+  [top removeFromSuperview];
+  _scrollView.contentOffset = CGPointMake(0, height);
+  XCTAssertEqual(CGRectGetMinY(ENRMDrawnRect(below.textView)), 0);
+
+  // The last one leaves: nothing observes the scroll view any more.
+  [below removeFromSuperview];
+  XCTAssertTrue(_scrollView.layer.observationInfo == observedBefore);
+}
+
+// A text going away (deallocated, not only out of the window) leaves the others following.
+- (void)testATextDeallocatedLeavesTheOthersFollowingTheScroll
+{
+  EnrichedMarkdownInternalText *below = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  CGFloat height = below.bounds.size.height;
+  __weak EnrichedMarkdownInternalText *weakTop;
+  @autoreleasepool {
+    EnrichedMarkdownInternalText *top = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+    weakTop = top;
+    below.frame = CGRectOffset(below.frame, 0, height);
+    _scrollView.contentSize = CGSizeMake(kWidth, height * 2);
+    [_scrollView addSubview:top];
+    [_scrollView addSubview:below];
+    [top layoutIfNeeded];
+    [below layoutIfNeeded];
+    [top removeFromSuperview];
+  }
+  XCTAssertNil(weakTop);
+
+  CGFloat middle = round(height / 2);
+  _scrollView.contentOffset = CGPointMake(0, height + middle);
+  CGRect drawn = ENRMDrawnRect(below.textView);
+  XCTAssertLessThanOrEqual(CGRectGetMinY(drawn), middle);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(drawn), middle + kWindowHeight);
+}
+
+// In a scroll view inside another, a text follows both of them.
+- (void)testATextInNestedScrollViewsFollowsBoth
+{
+  UIScrollView *inner = [[UIScrollView alloc] initWithFrame:_scrollView.bounds];
+  [_scrollView addSubview:inner];
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  EnrichedMarkdownInternalText *other = [self segmentWithMarkdown:ENRMParagraphs(20) onScreen:NO];
+  CGFloat height = segment.bounds.size.height;
+  inner.contentSize = segment.bounds.size;
+  [inner addSubview:segment];
+  [inner addSubview:other];
+  [segment layoutIfNeeded];
+  [other layoutIfNeeded];
+
+  CGFloat offset = round(height / 3);
+  inner.contentOffset = CGPointMake(0, offset);
+  XCTAssertLessThanOrEqual(CGRectGetMinY(ENRMDrawnRect(segment.textView)), offset);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(ENRMDrawnRect(segment.textView)), offset + kWindowHeight);
+
+  // The outer one moves the inner one half off the top: less of the text above shows, and the drawn
+  // part starts further down.
+  CGFloat drawnTop = CGRectGetMinY(ENRMDrawnRect(segment.textView));
+  _scrollView.contentSize = CGSizeMake(kWidth, kWindowHeight * 4);
+  _scrollView.contentOffset = CGPointMake(0, kWindowHeight / 2);
+  XCTAssertGreaterThan(CGRectGetMinY(ENRMDrawnRect(segment.textView)), drawnTop);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(ENRMDrawnRect(segment.textView)), offset + kWindowHeight);
+}
+
+// Texts under one view that Animated's native driver moves each follow its transform.
+- (void)testTextsUnderOneMovingViewEachFollowItsTransform
+{
+  UIView *moving = [[UIView alloc] initWithFrame:_scrollView.bounds];
+  [_scrollView addSubview:moving];
+  EnrichedMarkdownInternalText *first = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  EnrichedMarkdownInternalText *second = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  // A gap wider than the margin drawn beyond the screen between them.
+  CGFloat secondTop = first.bounds.size.height + ENRMVisibleAreaMargin * 3;
+  second.frame = CGRectOffset(second.frame, 0, secondTop);
+  _scrollView.contentSize = CGSizeMake(kWidth, secondTop + second.bounds.size.height);
+  [moving addSubview:first];
+  [moving addSubview:second];
+  [first layoutIfNeeded];
+  [second layoutIfNeeded];
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(second.textView)));
+
+  moving.layer.transform = CATransform3DMakeTranslation(0, -secondTop, 0);
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(first.textView)));
+  XCTAssertEqual(CGRectGetMinY(ENRMDrawnRect(second.textView)), 0);
 }
 
 // Animated's native driver moves a view by its transform, with no scroll and no layout.
