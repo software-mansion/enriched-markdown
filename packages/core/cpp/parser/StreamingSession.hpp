@@ -10,13 +10,14 @@ namespace Markdown {
 struct RepairOptions; // MarkdownRepair.hpp
 
 // What a streamed document is prepared with: the block modes the filter takes
-// and the parser's flags, which decide how repair reads `$`, `^`, `~` and `==`.
+// and the parser's flavor and flags, which decide how repair reads inline syntax.
 struct StreamingOptions {
   StreamingFilterOptions blocks;
   Md4cFlags flags;
+  bool isGFM = true;
 
   bool operator==(const StreamingOptions &other) const {
-    return blocks == other.blocks && flags == other.flags;
+    return blocks == other.blocks && flags == other.flags && isGFM == other.isGFM;
   }
 };
 
@@ -38,8 +39,8 @@ struct StreamingSnapshot {
 // then repair, both only on what follows finishedBlocksEnd().
 StreamingSnapshot streamingSnapshot(const std::string &source, const StreamingOptions &options);
 
-// Repair options for a stream parsed with `flags`.
-RepairOptions streamingRepairOptions(const Md4cFlags &flags);
+// Repair options for the stream's parser configuration.
+RepairOptions streamingRepairOptions(const StreamingOptions &streaming);
 
 // finishedListItems() of a snapshot, as offsets into its markdown. Both are finishedBytes when
 // there is none, or when the snapshot does not show the items as the source wrote them.

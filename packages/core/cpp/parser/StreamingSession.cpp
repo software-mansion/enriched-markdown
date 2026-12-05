@@ -4,13 +4,15 @@
 
 namespace Markdown {
 
-RepairOptions streamingRepairOptions(const Md4cFlags &flags) {
+RepairOptions streamingRepairOptions(const StreamingOptions &streaming) {
+  const Md4cFlags &flags = streaming.flags;
   RepairOptions options;
   options.linkMode = LinkMode::TextOnly;
   options.withholdIncomplete = true;
   options.inlineMath = flags.latexMath;
   options.displayMath = flags.latexMath;
   options.withholdMath = flags.latexMath;
+  options.strikethrough = flags.usesStrikethrough(streaming.isGFM);
   options.superscript = flags.superscript;
   options.subscript = flags.subscript;
   options.highlight = flags.highlight;
@@ -32,14 +34,15 @@ StreamingSnapshot streamingSnapshot(const std::string &source, const StreamingOp
   std::string added = tail.markdown.substr(tail.markdown.size() - tail.addedBytes);
   tail.markdown.resize(tail.markdown.size() - tail.addedBytes);
   std::string arrived = tail.markdown;
-  repairInlineMarkdownInPlace(tail.markdown, streamingRepairOptions(options.flags));
+  const RepairOptions repairOptions = streamingRepairOptions(options);
+  repairInlineMarkdownInPlace(tail.markdown, repairOptions);
   if (!added.empty()) {
     if (tail.markdown == arrived) {
       tail.markdown.append(added);
     } else {
       size_t header = arrived.size() >= 2 ? arrived.rfind('\n', arrived.size() - 2) : std::string::npos;
       tail.markdown = arrived.substr(0, header == std::string::npos ? 0 : header + 1);
-      repairInlineMarkdownInPlace(tail.markdown, streamingRepairOptions(options.flags));
+      repairInlineMarkdownInPlace(tail.markdown, repairOptions);
     }
   }
   snapshot.endsInsideOpenCodeFence = tail.endsInsideOpenCodeFence;
