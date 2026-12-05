@@ -116,6 +116,40 @@ final class EnrichedMarkdownViewPluginUpdateTests: XCTestCase {
         XCTAssertEqual(firstLabel(view), "A x_{1}")
     }
 
+    /// Changed back while the new label's render runs: the render is dropped
+    /// at once, not at the next flush, since its completion may already be
+    /// queued ahead of that flush and would show the new label.
+    func testLabelChangedBackDropsItsRenderAtOnce() {
+        let view = shown(largeMath, labelled: "A {latex}")
+
+        view.enableLaTeX(accessibilityLabel: "B {latex}")
+        view.renderPendingChange(.runLoop)
+        XCTAssertNotNil(view.inFlightInputs)
+        view.enableLaTeX(accessibilityLabel: "A {latex}")
+
+        XCTAssertTrue(view.inFlightInputs == nil, "the stale render is dropped before its completion can run")
+        settle(view)
+        XCTAssertEqual(firstLabel(view), "A x_{1}")
+    }
+
+    /// Disabling LaTeX while a render with it runs drops that render at once:
+    /// math must not appear after the plugin is gone. (The plugin types in
+    /// the inputs differ here, so the input comparison alone catches it.)
+    func testDisablingLaTeXDropsARunningRenderAtOnce() {
+        let view = makeView(largeMath)
+        measure(view)
+        settle(view)
+
+        view.enableLaTeX()
+        view.renderPendingChange(.runLoop)
+        XCTAssertNotNil(view.inFlightInputs)
+        view.disableLaTeX()
+
+        XCTAssertTrue(view.inFlightInputs == nil, "the stale render is dropped before its completion can run")
+        settle(view)
+        XCTAssertTrue(mathAttachments(in: view.controller.attributedText).isEmpty)
+    }
+
     // MARK: - Background renders
 
     func testLabelChangeDuringABackgroundRenderShowsTheNewLabel() {

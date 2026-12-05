@@ -2,7 +2,8 @@ import UIKit
 
 /// The enabled plugins as values: each plugin's type and settings, in order.
 /// Two equal identities render the same document, so a change and its undo
-/// within one run loop turn render nothing.
+/// within one run loop turn render nothing (while a render runs, they
+/// restart it: see `dropRunningRenderIfStale()`).
 struct RenderPluginIdentity: Equatable {
     struct Entry: Equatable {
         let type: ObjectIdentifier

@@ -113,7 +113,9 @@ extension EnrichedMarkdownView {
     func runningRenderIsStale(_ running: MarkdownRenderInputs) -> Bool {
         // Traits not yet delivered reach the trait handlers, which compare
         // again: resolving here must not deliver them.
-        resolvedInputs(updatingTraits: false) != running
+        // Plugin settings (a LaTeX label, say) live in the identity, not in
+        // the inputs, which compare plugins by type only.
+        renderPluginIdentity != inFlightPluginIdentity || resolvedInputs(updatingTraits: false) != running
     }
 
     /// A size check that ran while the render was in flight waited for it to
