@@ -251,7 +251,14 @@ public final class EnrichedMarkdownView: UIView {
     override public func layoutSubviews() {
         super.layoutSubviews()
         renderPendingChange(.layout)
-        textView.frame = bounds
+        if textView.frame != bounds {
+            textView.frame = bounds
+            // The text view reconciles its spoiler overlays and decoration
+            // tiles in its own layout pass. A frame change inside an animated
+            // layout, as in a rotation, doesn't always schedule that pass, so
+            // the overlays would stay where the old width put them.
+            textView.setNeedsLayout()
+        }
         if bounds.width != lastLayoutWidth {
             let previousWidth = lastLayoutWidth
             lastLayoutWidth = bounds.width
