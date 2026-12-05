@@ -58,6 +58,23 @@ final class EnrichedMarkdownViewRenderIfNeededTests: XCTestCase {
         XCTAssertEqual(landed, 1, "the background render never lands")
     }
 
+    /// After a flush started a background render, it renders once on the
+    /// main thread, and a later measurement renders nothing more.
+    func testTakesOverAFlushStartedRenderOnce() {
+        let view = EnrichedMarkdownView()
+        view.markdown = ViewFixtures.large
+        view.renderPendingChange(.runLoop)
+        XCTAssertNotNil(view.inFlightInputs)
+
+        view.renderIfNeeded()
+        let renders = view.renderCount
+        _ = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+
+        XCTAssertEqual(view.syncRenderCount, 1)
+        XCTAssertEqual(view.renderCount, renders)
+        XCTAssertNil(view.inFlightInputs)
+    }
+
     func testDoesNothingWhenNothingIsPending() {
         let view = EnrichedMarkdownView(markdown: ViewFixtures.short)
         _ = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))

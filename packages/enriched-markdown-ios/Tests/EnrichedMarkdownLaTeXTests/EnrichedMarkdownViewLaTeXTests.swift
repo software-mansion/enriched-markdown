@@ -189,6 +189,26 @@ final class EnrichedMarkdownViewLaTeXTests: XCTestCase {
         XCTAssertEqual(plain.syncRenderCount, 1, "without LaTeX the normal first-measurement limit applies")
     }
 
+    /// The first measurement takes over a background render a flush started
+    /// only within LaTeX's lower limit; above it the render stays in the
+    /// background and the measurement reports the empty height.
+    func testFirstMeasurementTakeoverHonoursTheLaTeXLimit() {
+        let under = makeView(Self.latexFixture(bytes: 500))
+        under.enableLaTeX()
+        under.renderPendingChange(.runLoop)
+        XCTAssertEqual(under.asyncRenderCount, 1, "precondition: over 384 B, so the flush renders in the background")
+        XCTAssertGreaterThan(measure(under), 0)
+        XCTAssertEqual(under.syncRenderCount, 1)
+
+        let over = makeView(Self.latexFixture(bytes: 1000))
+        over.enableLaTeX()
+        over.renderPendingChange(.runLoop)
+        XCTAssertEqual(measure(over), 0)
+        XCTAssertEqual(over.syncRenderCount, 0)
+        settle(over)
+        XCTAssertGreaterThan(shownMath(over).count, 10)
+    }
+
     /// A label change moves LaTeX after the other plugins, as SwiftUI does
     /// when the modifier is applied again.
     func testLabelChangeMovesLaTeXLast() {
