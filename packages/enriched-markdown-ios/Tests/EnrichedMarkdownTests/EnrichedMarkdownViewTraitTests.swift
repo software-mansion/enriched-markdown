@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 import XCTest
-@_spi(UIKit) @testable import EnrichedMarkdown
+@testable import EnrichedMarkdown
 
 /// Trait, tint and direction changes after the first render.
 @MainActor

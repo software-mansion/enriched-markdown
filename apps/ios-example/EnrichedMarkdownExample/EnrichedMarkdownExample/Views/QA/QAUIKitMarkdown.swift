@@ -1,4 +1,6 @@
-@_spi(UIKit) import EnrichedMarkdown
+import EnrichedMarkdown
+import EnrichedMarkdownLaTeX
+import EnrichedMarkdownSyntaxHighlighting
 import SwiftUI
 
 /// Renders a QA document through the UIKit `EnrichedMarkdownView`, so the
@@ -14,6 +16,9 @@ struct QAUIKitMarkdown: UIViewRepresentable {
     let theme: MarkdownTheme
     let options: MarkdownParsingOptions
     let writingDirection: MarkdownWritingDirection
+    /// LaTeX and syntax highlighting, as `-QAPlugins` sets them for the
+    /// SwiftUI view.
+    let pluginsEnabled: Bool
 
     final class Coordinator {
         var markdown: String?
@@ -36,6 +41,17 @@ struct QAUIKitMarkdown: UIViewRepresentable {
         view.theme = theme
         view.parsingOptions = options
         view.writingDirection = writingDirection
+        // Called on every update, as a bridge would: a repeat call renders
+        // nothing. In the order SwiftUI's `.markdownLaTeX()
+        // .markdownSyntaxHighlighting()` gives: the environment flows inward,
+        // so the outer modifier's plugin is appended first.
+        if pluginsEnabled {
+            view.enableSyntaxHighlighting()
+            view.enableLaTeX()
+        } else {
+            view.disableLaTeX()
+            view.disableSyntaxHighlighting()
+        }
         view.codeBlockLayout = environment.markdownCodeBlockLayout
         view.isTaskListItemToggleEnabled = environment.markdownTaskListItemToggleEnabled
         let openURL = environment.openURL

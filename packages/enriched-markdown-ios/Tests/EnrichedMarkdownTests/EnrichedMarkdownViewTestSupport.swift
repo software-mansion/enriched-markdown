@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@_spi(UIKit) @testable import EnrichedMarkdown
+@testable import EnrichedMarkdown
 
 enum ViewFixtures {
     /// Well under the sync-render threshold.
