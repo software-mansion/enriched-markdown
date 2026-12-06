@@ -663,8 +663,11 @@ static const uint64_t kENRMUnknownSignature = UINT64_MAX;
     if (!host || !host->_enableTaskListItemToggle || host->_taskListMarkdown == nil ||
         ![host->_cachedMarkdown hasPrefix:host->_taskListMarkdown])
       return NO;
-    host->_cachedMarkdown =
+    NSString *updated =
         toggleTaskListItemAtIndexWithFlags(host->_cachedMarkdown, index, checked, host->_md4cFlags, host->_isGFM);
+    if ([updated isEqualToString:host->_cachedMarkdown])
+      return NO;
+    host->_cachedMarkdown = updated;
     host->_taskListMarkdown = host->_cachedMarkdown;
     [host->_renderCoordinator invalidate];
     [host renderMarkdownContent:host->_cachedMarkdown];
@@ -2651,8 +2654,8 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
   BOOL hadSelection = textView.selectedRange.length > 0;
 
   if (_enableTaskListItemToggle && _taskListMarkdown != nil && [_cachedMarkdown hasPrefix:_taskListMarkdown] &&
-      handleTaskListTapWithSharedLogic(
-          textView, recognizer, &self->_cachedMarkdown, self->_config,
+      handleTaskListTapWithSharedLogicWithFlags(
+          textView, recognizer, &self->_cachedMarkdown, self->_config, self->_md4cFlags, self->_isGFM,
           ^(NSInteger index, BOOL checked, NSString *itemText) {
             [self emitTaskListItemPress:index checked:checked text:itemText];
           },

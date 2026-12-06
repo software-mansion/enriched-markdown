@@ -1304,8 +1304,8 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownTextCls(void)
   BOOL hadSelection = textView.selectedRange.length > 0;
 
   if (_enableTaskListItemToggle &&
-      handleTaskListTapWithSharedLogic(
-          textView, recognizer, &self->_cachedMarkdown, self->_config,
+      handleTaskListTapWithSharedLogicWithFlags(
+          textView, recognizer, &self->_cachedMarkdown, self->_config, self->_md4cFlags, self->_isGFM,
           ^(NSInteger index, BOOL checked, NSString *itemText) {
             [self emitTaskListItemPress:index checked:checked text:itemText];
           },

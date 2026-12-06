@@ -230,17 +230,28 @@ BOOL handleTaskListTapWithSharedLogic(ENRMPlatformTextView *textView, ENRMTapRec
                                       void (^eventEmitterBlock)(NSInteger index, BOOL checked, NSString *itemText),
                                       void (^renderBlock)(NSString *updatedMarkdown))
 {
-  return handleTaskListTap(textView, recognizer, ^(NSInteger index, BOOL checked, NSString *itemText) {
-    BOOL newChecked = !checked;
+  return handleTaskListTapWithSharedLogicWithFlags(textView, recognizer, cachedMarkdown, config,
+                                                   [ENRMMd4cFlags defaultFlags], YES, eventEmitterBlock, renderBlock);
+}
 
-    NSString *updatedMarkdown = toggleTaskListItemAtIndex(*cachedMarkdown, index, newChecked);
-    *cachedMarkdown = updatedMarkdown;
-
-    if (updateTaskListItemCheckedState(textView, index, newChecked, config)) {
-      eventEmitterBlock(index, newChecked, itemText);
-    } else {
-      renderBlock(updatedMarkdown);
-      eventEmitterBlock(index, newChecked, itemText);
-    }
-  });
+BOOL handleTaskListTapWithSharedLogicWithFlags(ENRMPlatformTextView *textView, ENRMTapRecognizer *recognizer,
+                                               NSString *__strong *cachedMarkdown, StyleConfig *config,
+                                               ENRMMd4cFlags *flags, BOOL isGFM,
+                                               void (^eventEmitterBlock)(NSInteger index, BOOL checked,
+                                                                         NSString *itemText),
+                                               void (^renderBlock)(NSString *updatedMarkdown))
+{
+  TaskListHitTestResult hit = taskListHitTest(textView, recognizer);
+  if (!hit.found)
+    return NO;
+  BOOL newChecked = !hit.checked;
+  NSString *updatedMarkdown = toggleTaskListItemAtIndexWithFlags(*cachedMarkdown, hit.index, newChecked, flags, isGFM);
+  if ([updatedMarkdown isEqualToString:*cachedMarkdown])
+    return NO;
+  NSString *itemText = taskListItemText(textView, hit.itemRange);
+  *cachedMarkdown = updatedMarkdown;
+  if (!updateTaskListItemCheckedState(textView, hit.index, newChecked, config))
+    renderBlock(updatedMarkdown);
+  eventEmitterBlock(hit.index, newChecked, itemText);
+  return YES;
 }

@@ -174,4 +174,13 @@ static NSArray<NSNumber *> *ENRMTaskIndices(NSArray<ENRMRenderedSegment *> *segm
   XCTAssertEqual([parser taskMarkerOffsetInMarkdown:source index:0 flags:flags isGFM:NO], NSNotFound);
 }
 
+- (void)testPromotedVideoTasksDoNotConsumeRenderedTaskIndices
+{
+  NSString *source = @"- [ ]\n  <video src=\"https://example.com/clip.mp4\"></video>\n\n- [ ] actual\n";
+  XCTAssertEqualObjects(ENRMTaskIndices(ENRMRender(source)), (@[ @0 ]));
+  XCTAssertEqualObjects(toggleTaskListItemAtIndex(source, 0, YES),
+                        [source stringByReplacingOccurrencesOfString:@"[ ] actual" withString:@"[x] actual"]);
+  XCTAssertEqualObjects(toggleTaskListItemAtIndex(source, 1, YES), source);
+}
+
 @end

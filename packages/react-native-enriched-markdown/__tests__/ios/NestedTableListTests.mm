@@ -1,4 +1,5 @@
 #import "../../ios/EnrichedMarkdown.h"
+#import "../../ios/EnrichedMarkdownText.h"
 #import "../../ios/segments/ENRMCodeBlockContainerView.h"
 #import "../../ios/segments/ENRMDroppableContent.h"
 #import "../../ios/utils/ENRMAccessibilityLabels.h"
@@ -126,6 +127,20 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
   return tap;
 }
 
+@interface EnrichedMarkdownText (ENRMTaskFlagTesting)
+- (void)textTapped:(UITapGestureRecognizer *)recognizer;
+@end
+
+@interface ENRMTaskEventsTextDocument : EnrichedMarkdownText
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *taskStates;
+@end
+@implementation ENRMTaskEventsTextDocument
+- (void)emitTaskListItemPress:(NSInteger)index checked:(BOOL)checked text:(NSString *)text
+{
+  [self.taskStates addObject:@(checked)];
+}
+@end
+
 @interface ENRMNestedTableListTests : XCTestCase
 @end
 
@@ -190,6 +205,72 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
   XCTAssertFalse((target.accessibilityTraits & UIAccessibilityTraitSelected) != 0);
   XCTAssertEqualObjects([_taskDocument valueForKey:@"cachedMarkdown"], pending);
   XCTAssertEqual(_taskDocument.taskStates.count, 0u);
+}
+
+- (void)testTaskActivationRejectsAnUnchangedSourceAfterParserFlagsChange
+{
+  NSString *markdown = @"- [ ] A\n\n  | value |\n  |---|\n  | 1 |\n";
+  UIView *target = [self taskTargetWithMarkdown:markdown];
+  [_taskDocument setValue:@NO forKey:@"isGFM"];
+  XCTAssertFalse([target accessibilityActivate]);
+  XCTAssertEqualObjects([_taskDocument valueForKey:@"cachedMarkdown"], markdown);
+  XCTAssertEqual(_taskDocument.taskStates.count, 0u);
+  XCTAssertFalse((target.accessibilityTraits & UIAccessibilityTraitSelected) != 0);
+}
+
+- (void)testTextViewTaskTapUsesItsRenderingFlagsAndRejectsAnUnchangedSource
+{
+  NSString *markdown = @"$$\n- [ ] first\n$$\n\n- [ ] second";
+  ENRMTaskEventsTextDocument *document = [[ENRMTaskEventsTextDocument alloc] initWithFrame:CGRectMake(0, 0, 320, 240)];
+  document.config = [StyleConfig new];
+  document.taskStates = [NSMutableArray array];
+  ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
+  flags.latexMath = NO;
+  [document setValue:flags forKey:@"md4cFlags"];
+  [document setValue:@YES forKey:@"isGFM"];
+  [document setValue:@YES forKey:@"enableTaskListItemToggle"];
+  [document renderMarkdownSynchronously:markdown];
+  UITextView *text = [document valueForKey:@"textView"];
+  text.frame = CGRectMake(0, 0, 320, 240);
+  text.textContainer.size = text.bounds.size;
+  NSUInteger index = [text.attributedText.string rangeOfString:@"first"].location;
+  XCTAssertNotEqual(index, NSNotFound);
+  ENRMListReviewTap *tap = ENRMListReviewTapAtCharacter(text, index);
+  tap.point = CGPointMake(1, tap.point.y);
+  XCTAssertTrue(taskListHitTest(text, tap).found);
+  [document textTapped:tap];
+  NSString *expected = [markdown stringByReplacingOccurrencesOfString:@"[ ] first" withString:@"[x] first"];
+  XCTAssertEqualObjects([document valueForKey:@"cachedMarkdown"], expected);
+  XCTAssertEqualObjects(document.taskStates, (@[ @YES ]));
+  [document setValue:@NO forKey:@"isGFM"];
+  [document textTapped:tap];
+  XCTAssertEqualObjects([document valueForKey:@"cachedMarkdown"], expected);
+  XCTAssertEqualObjects(document.taskStates, (@[ @YES ]));
+}
+
+- (void)testTextViewTaskLookupPreservesItsBlankLineFlagAfterVideoPromotion
+{
+  NSString *markdown = @"- [ ]\n  <video src=\"https://example.com/clip.mp4\"></video>\n\n- [ ] actual";
+  ENRMTaskEventsTextDocument *document = [[ENRMTaskEventsTextDocument alloc] initWithFrame:CGRectMake(0, 0, 320, 240)];
+  document.config = [StyleConfig new];
+  document.taskStates = [NSMutableArray array];
+  ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
+  flags.preserveBlankLines = YES;
+  [document setValue:flags forKey:@"md4cFlags"];
+  [document setValue:@YES forKey:@"isGFM"];
+  [document setValue:@YES forKey:@"enableTaskListItemToggle"];
+  [document renderMarkdownSynchronously:markdown];
+  UITextView *text = [document valueForKey:@"textView"];
+  text.frame = CGRectMake(0, 0, 320, 240);
+  text.textContainer.size = text.bounds.size;
+  NSUInteger character = [text.attributedText.string rangeOfString:@"actual"].location;
+  ENRMListReviewTap *tap = ENRMListReviewTapAtCharacter(text, character);
+  tap.point = CGPointMake(1, tap.point.y);
+  XCTAssertEqual(taskListHitTest(text, tap).index, 1);
+  [document textTapped:tap];
+  XCTAssertEqualObjects([document valueForKey:@"cachedMarkdown"],
+                        [markdown stringByReplacingOccurrencesOfString:@"[ ] actual" withString:@"[x] actual"]);
+  XCTAssertEqualObjects(document.taskStates, (@[ @YES ]));
 }
 
 - (void)testTwoTaskActivationsBeforeRenderingRestoreTheUncheckedState

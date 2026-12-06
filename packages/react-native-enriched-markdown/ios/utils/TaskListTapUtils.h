@@ -39,6 +39,13 @@ BOOL handleTaskListTapWithSharedLogic(ENRMPlatformTextView *textView, ENRMTapRec
                                       void (^eventEmitterBlock)(NSInteger index, BOOL checked, NSString *itemText),
                                       void (^renderBlock)(NSString *updatedMarkdown));
 
+BOOL handleTaskListTapWithSharedLogicWithFlags(ENRMPlatformTextView *textView, ENRMTapRecognizer *recognizer,
+                                               NSString *__strong *cachedMarkdown, StyleConfig *config,
+                                               ENRMMd4cFlags *flags, BOOL isGFM,
+                                               void (^eventEmitterBlock)(NSInteger index, BOOL checked,
+                                                                         NSString *itemText),
+                                               void (^renderBlock)(NSString *updatedMarkdown));
+
 #ifdef __cplusplus
 }
 #endif
