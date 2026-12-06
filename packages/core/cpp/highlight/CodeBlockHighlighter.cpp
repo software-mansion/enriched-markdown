@@ -43,12 +43,6 @@ namespace Markdown {
 
 namespace {
 
-// Bounds the synchronous main-thread parse against pathological inputs. Typical
-// blocks parse in sub-millisecond to low-millisecond time; anything past these
-// caps falls back to plain rendering instead of risking a frame hang.
-constexpr size_t kMaxBytes = 50u * 1024u;
-constexpr size_t kMaxLines = 2000u;
-
 // tree-sitter highlight capture names, flattened to their leading dotted
 // prefix. The longest matching prefix wins, so "variable.member" resolves to
 // Property while a bare "variable" resolves to Variable. Names with no entry
@@ -265,12 +259,12 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       return {};
     }
 
-    if (code.size() > kMaxBytes) {
+    if (code.size() > kMaxHighlightBytes) {
       return {};
     }
     size_t lines = 1;
     for (char c : code) {
-      if (c == '\n' && ++lines > kMaxLines) {
+      if (c == '\n' && ++lines > kMaxHighlightLines) {
         return {};
       }
     }

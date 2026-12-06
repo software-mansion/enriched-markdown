@@ -308,7 +308,7 @@ To learn more about how code highlighting works, see the [Code highlighting](/ri
 | `embedded`    | Base `color` | Embedded content such as interpolations. Inherits the base `color` when omitted            |
 
 :::note
-On iOS and Android, syntax colors only take visible effect when the optional syntax-highlighting module is compiled in, otherwise code blocks render uncolored. The web build always highlights the [default languages](/rich-text-formatting/code-highlighting#web).
+On iOS and Android, syntax colors only take visible effect when the optional syntax-highlighting module is compiled in, otherwise code blocks render uncolored. The web build needs no module: it colors the [default languages](/rich-text-formatting/code-highlighting#web) once their grammar has loaded, and a block whose grammar fails to download stays uncolored.
 :::
 
 :::caution

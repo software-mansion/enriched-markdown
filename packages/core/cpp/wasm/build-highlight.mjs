@@ -103,7 +103,7 @@ function buildMain(work, libcImports) {
     '-c', path.join(runtime, 'src/lib.c'), '-o', runtimeObject,
   ]);
   const out = path.join(work, 'highlighter.js');
-  const exported = ['_registerGrammar', '_highlight', '_malloc', '_free',
+  const exported = ['_registerGrammar', '_highlight', '_maxHighlightBytes', '_malloc', '_free',
     ...libcImports.map((name) => `_${name}`)];
   run('em++', [
     path.join(here, 'highlight_wasm.cpp'),

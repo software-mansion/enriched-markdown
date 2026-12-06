@@ -115,8 +115,10 @@ The web build highlights with the same `CodeBlockHighlighter`, tree-sitter runti
 compiled to WebAssembly by `packages/core/cpp/wasm/build-highlight.mjs`: the highlighter is one
 emscripten main module and each default grammar a side module, committed under
 `packages/react-native-enriched-markdown/web-highlight/`. `src/` and `lib/` both import them by
-package name (`react-native-enriched-markdown/web-highlight/<id>.js`), so the package ships one copy,
-and bundlers split each into its own chunk, loaded the first time a block needs it. Only the default
+package name (`react-native-enriched-markdown/web-highlight/<id>.js`), so the package ships one copy.
+A bundler that splits dynamic `import()` (Vite, webpack, Rollup, Metro, esbuild with `--splitting`)
+puts each in its own chunk, loaded the first time a block needs it, one that inlines them adds about
+11 MB to the bundle. If a chunk fails to download, its blocks stay plain. Only the default
 languages are built; `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
 streaming in stays plain until its closing fence arrives, as natively with `flavor="github"`.
 
@@ -150,6 +152,7 @@ by editing `vendor/grammar-versions.json` (for a runtime bump, also update `runt
 the script; for native there is nothing generated to commit. Web's compiled highlighter is
 committed, so a re-pin or a change under `packages/core/cpp/highlight` also needs
 `node packages/core/cpp/wasm/build-highlight.mjs` (emscripten required) and a commit of
-`packages/react-native-enriched-markdown/web-highlight/` and `src/web/codeHighlightGrammars.ts`. To vendor the runtime from a local tree-sitter
-checkout instead of the network, pass `--runtime-src <path to tree-sitter/lib>` (or set
+`packages/react-native-enriched-markdown/web-highlight/` and
+`packages/react-native-enriched-markdown/src/web/codeHighlightGrammars.ts`. To vendor the runtime
+from a local tree-sitter checkout instead of the network, pass `--runtime-src <path to tree-sitter/lib>` (or set
 `TREE_SITTER_SRC`).
