@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -33,6 +34,13 @@
 // content range through the platform adapters.
 
 namespace Markdown {
+
+// Bounds the synchronous main-thread parse against pathological inputs. Typical
+// blocks parse in sub-millisecond to low-millisecond time, code past these caps
+// (UTF-8 bytes, lines) gets no tokens and renders plain instead of risking a
+// frame hang.
+constexpr size_t kMaxHighlightBytes = 50u * 1024u;
+constexpr size_t kMaxHighlightLines = 2000u;
 
 enum class HighlightTokenType : uint8_t {
   Keyword = 0,

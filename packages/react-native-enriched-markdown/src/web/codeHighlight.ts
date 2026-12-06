@@ -167,6 +167,9 @@ function stopHighlighting() {
 function highlight(code: string, language: string): HighlightTokens | null {
   const module = loadedModule;
   if (!module) return null;
+  // A UTF-16 unit is at least one UTF-8 byte, so this code is past the cap and
+  // would only grow the module's memory to be copied in.
+  if (code.length > module._maxHighlightBytes()) return new Uint32Array(0);
   try {
     return withStrings(module, [code, language], ([codePtr, langPtr]) => {
       const at = module._highlight(codePtr!, langPtr!) / 4;

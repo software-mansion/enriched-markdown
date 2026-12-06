@@ -61,6 +61,10 @@ EMSCRIPTEN_KEEPALIVE int registerGrammar(const char *id, const char *path) {
   return 1;
 }
 
+EMSCRIPTEN_KEEPALIVE uint32_t maxHighlightBytes() {
+  return static_cast<uint32_t>(Markdown::kMaxHighlightBytes);
+}
+
 // Highlights `code` and returns the token count followed by (start, end, type)
 // triplets in UTF-16 units, valid until the next call.
 EMSCRIPTEN_KEEPALIVE const uint32_t *highlight(const char *code, const char *language) {

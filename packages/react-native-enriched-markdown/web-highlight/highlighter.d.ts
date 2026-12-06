@@ -7,6 +7,8 @@ export interface HighlighterModule {
   _registerGrammar(id: number, path: number): number;
   // Token count, then (start, end, type) triplets.
   _highlight(code: number, language: number): number;
+  // Longest code _highlight colors, in UTF-8 bytes.
+  _maxHighlightBytes(): number;
   // Re-created when the heap grows: read it after every call into the module.
   HEAPU32: Uint32Array;
   FS: {
