@@ -590,6 +590,9 @@ static const uint64_t kENRMUnknownSignature = UINT64_MAX;
   view.accessibilityLabels = _accessibilityLabels;
   view.spoilerOverlay = _spoilerOverlay;
   view.onSelectionCopy = [self selectionCopyHandler];
+#if !TARGET_OS_OSX
+  view.selectionMenuDelegate = self;
+#endif
 
   __weak EnrichedMarkdown *weakSelf = self;
   view.createLeafView = ^RCTUIView *(ENRMRenderedSegment *segment, CGFloat width) {

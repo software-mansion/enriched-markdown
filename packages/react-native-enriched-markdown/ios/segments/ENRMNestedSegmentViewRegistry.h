@@ -13,6 +13,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @protocol ENRMNestedSegmentHost <ENRMWritingDirectionTarget>
 @property (nonatomic, copy, nullable) ENRMSelectionCopyHandler onSelectionCopy;
+#if !TARGET_OS_OSX
+@property (nonatomic, weak, nullable) id<UITextViewDelegate> selectionMenuDelegate;
+#endif
+
 @property (nonatomic, strong) StyleConfig *config;
 @property (nonatomic, assign) BOOL allowFontScaling;
 @property (nonatomic, assign) NSLineBreakStrategy lineBreakStrategy;

@@ -124,6 +124,10 @@ typedef void (^ENRMBlockquoteLinkBlock)(NSString *url);
 @property (nonatomic, copy, nullable) ENRMCodeBlockCopyBlock onCopyPress;
 /// Handed to every text view in this quote, nested quotes included, for the Copy key command.
 @property (nonatomic, copy, nullable) ENRMSelectionCopyHandler onSelectionCopy;
+#if !TARGET_OS_OSX
+@property (nonatomic, weak, nullable) id<UITextViewDelegate> selectionMenuDelegate;
+#endif
+
 @property (nonatomic, copy, nullable) ENRMCodeBlockPressBlock onCodeBlockPress;
 
 // Shared, runtime-mutable block props (context-menu gate, code-block tap gate,

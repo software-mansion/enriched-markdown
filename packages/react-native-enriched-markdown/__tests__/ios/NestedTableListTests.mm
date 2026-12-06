@@ -944,4 +944,72 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
   }
 }
 
+- (void)testNestedTaskMarkerCanvasContainsItsWholeCheckbox
+{
+  for (NSNumber *rtl in @[ @NO, @YES ]) {
+    NSString *markdown = @"- [ ] Parent\n\n  | value |\n  |---|\n  | 1 |\n\n  - [ ] Child\n";
+    StyleConfig *config = [StyleConfig new];
+    [config setListStyleMarginLeft:24];
+    [config setListStyleGapWidth:12];
+    [config setTaskListCheckboxSize:14];
+    MarkdownASTNode *ast = [[ENRMMarkdownParser new] parseMarkdown:markdown
+                                                             flags:[ENRMMd4cFlags defaultFlags]
+                                                             isGFM:YES];
+    NSArray *segments = ENRMRenderSegmentsFromAST(ast, config, NO, YES, 0, NSLineBreakStrategyNone, NO, 0);
+    ENRMApplySegmentWritingDirection(segments,
+                                     rtl.boolValue ? ENRMWritingDirectionModeRTL : ENRMWritingDirectionModeLTR,
+                                     NSWritingDirectionLeftToRight);
+    ENRMListContainerView *view = [[ENRMListContainerView alloc] initWithConfig:config];
+    [view applyListSegment:((ENRMRenderedSegment *)segments.firstObject).listSegment];
+    view.frame = CGRectMake(0, 0, 320, [view measureHeight:320]);
+    [view layoutIfNeeded];
+    NSMutableArray<UIView *> *targets = [NSMutableArray array];
+    ENRMCollectViews(view, NSClassFromString(@"ENRMListTaskTarget"), targets);
+    XCTAssertEqual(targets.count, 2u);
+    for (UIView *target in targets) {
+      UIView *marker = [target.superview valueForKey:@"markerView"];
+      CGRect checkbox = CGRectMake(target.frame.origin.x, CGRectGetMidY(target.frame) - 7, 14, 14);
+      XCTAssertTrue(CGRectContainsRect(marker.frame, checkbox), @"marker %@ checkbox %@ RTL %@",
+                    NSStringFromCGRect(marker.frame), NSStringFromCGRect(checkbox), rtl);
+      XCTAssertLessThan(marker.bounds.size.height, 128);
+    }
+  }
+}
+
+- (void)testNestedListKeepsTheRootSelectionCopyMenu
+{
+  NSString *source = @"- Intro **bold** text\n\n  | Header |\n  |---|\n  | Cell |\n";
+  EnrichedMarkdown *document = [[EnrichedMarkdown alloc] initWithFrame:CGRectMake(0, 0, 320, 240)];
+  document.config = [StyleConfig new];
+  [document renderMarkdownSynchronously:source];
+  NSMutableArray<EnrichedMarkdownInternalText *> *leaves = [NSMutableArray array];
+  ENRMCollectViews(document, EnrichedMarkdownInternalText.class, leaves);
+  UITextView *text = leaves.firstObject.textView;
+  BOOL supported = [text.delegate respondsToSelector:@selector(textView:editMenuForTextInRange:suggestedActions:)];
+  XCTAssertTrue(supported);
+  if (!supported)
+    return;
+  UIMenu *menu = [text.delegate textView:text
+                  editMenuForTextInRange:[text.text rangeOfString:@"bold"]
+                        suggestedActions:@[]];
+  UIAction *copy = nil;
+  NSMutableArray<UIMenuElement *> *elements = [NSMutableArray arrayWithArray:menu.children];
+  while (elements.count) {
+    UIMenuElement *element = elements.lastObject;
+    [elements removeLastObject];
+    if ([element isKindOfClass:UIMenu.class])
+      [elements addObjectsFromArray:((UIMenu *)element).children];
+    else if ([element isKindOfClass:UIAction.class] &&
+             [((UIAction *)element).identifier isEqualToString:@"com.swmansion.enriched.markdown.copyMarkdown"])
+      copy = (UIAction *)element;
+  }
+  XCTAssertNotNil(copy);
+  if (copy) {
+    UIPasteboard.generalPasteboard.string = @"before selected copy";
+    UIActionHandler handler = [copy valueForKey:@"handler"];
+    handler(copy);
+    XCTAssertEqualObjects(UIPasteboard.generalPasteboard.string, @"- **bold**");
+  }
+}
+
 @end

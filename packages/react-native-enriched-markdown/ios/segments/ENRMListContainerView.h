@@ -28,6 +28,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) NSWritingDirection resolvedLayoutDirection;
 @property (nonatomic, assign) NSWritingDirection outerDirection;
 @property (nonatomic, copy, nullable) ENRMSelectionCopyHandler onSelectionCopy;
+#if !TARGET_OS_OSX
+@property (nonatomic, weak, nullable) id<UITextViewDelegate> selectionMenuDelegate;
+#endif
+
 @property (nonatomic, assign) BOOL allowFontScaling;
 @property (nonatomic, assign) NSLineBreakStrategy lineBreakStrategy;
 @property (nonatomic, strong) ENRMDynamicBlockProps *dynamicProps;

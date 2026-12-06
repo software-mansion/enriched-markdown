@@ -18,6 +18,9 @@ void ENRMConfigureNestedHost(id<ENRMNestedSegmentHost> child, id<ENRMNestedSegme
 {
   ENRMSetWritingDirection(child, parent.writingDirectionMode, parent.resolvedLayoutDirection);
   child.onSelectionCopy = parent.onSelectionCopy;
+#if !TARGET_OS_OSX
+  child.selectionMenuDelegate = parent.selectionMenuDelegate;
+#endif
   child.allowFontScaling = parent.allowFontScaling;
   child.lineBreakStrategy = parent.lineBreakStrategy;
   child.dynamicProps = parent.dynamicProps;

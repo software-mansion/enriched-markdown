@@ -236,7 +236,9 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
   CGFloat horizontalExtent = ceil(width + extent);
   CGRect frame =
       CGRectIntegral(CGRectMake(boundary - horizontalExtent, baseline - extent, horizontalExtent * 2, extent * 2));
-  frame = CGRectIntersection(frame, self.bounds);
+  // Clamp vertically for bitmap visibility; nested marker gutters can extend horizontally.
+  CGRect verticalBounds = CGRectMake(frame.origin.x, 0, frame.size.width, self.bounds.size.height);
+  frame = CGRectIntersection(frame, verticalBounds);
   self.markerView.frame = CGRectIsNull(frame) ? CGRectZero : frame;
 #if !TARGET_OS_OSX
   [self.markerView setNeedsDisplay];
@@ -475,6 +477,18 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
   view.textView.delegate = self;
 #endif
 }
+#if !TARGET_OS_OSX
+- (UIMenu *)textView:(UITextView *)textView
+    editMenuForTextInRange:(NSRange)range
+          suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions API_AVAILABLE(ios(16.0))
+{
+  id<UITextViewDelegate> delegate = self.selectionMenuDelegate;
+  if ([delegate respondsToSelector:_cmd])
+    return [delegate textView:textView editMenuForTextInRange:range suggestedActions:suggestedActions];
+  return nil;
+}
+#endif
+
 - (void)textTapped:(ENRMTapRecognizer *)tap
 {
   ENRMPlatformTextView *textView = (ENRMPlatformTextView *)tap.view;

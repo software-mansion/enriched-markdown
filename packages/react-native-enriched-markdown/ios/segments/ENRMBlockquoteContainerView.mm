@@ -352,6 +352,18 @@ static BOOL ENRMBlockquoteIsRTL(MarkdownASTNode *node, ENRMWritingDirectionMode 
 #endif
 }
 
+#if !TARGET_OS_OSX
+- (UIMenu *)textView:(UITextView *)textView
+    editMenuForTextInRange:(NSRange)range
+          suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions API_AVAILABLE(ios(16.0))
+{
+  id<UITextViewDelegate> delegate = self.selectionMenuDelegate;
+  if ([delegate respondsToSelector:_cmd])
+    return [delegate textView:textView editMenuForTextInRange:range suggestedActions:suggestedActions];
+  return nil;
+}
+#endif
+
 - (void)handleTextTap:(ENRMTapRecognizer *)recognizer
 {
   ENRMPlatformTextView *textView = (ENRMPlatformTextView *)recognizer.view;
