@@ -3,6 +3,7 @@
 #import "ENRMUIKit.h"
 
 @class StyleConfig;
+@class ENRMMd4cFlags;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -27,6 +28,8 @@ BOOL handleTaskListTap(ENRMPlatformTextView *textView, ENRMTapRecognizer *recogn
                        void (^handler)(NSInteger index, BOOL checked, NSString *itemText));
 
 NSString *toggleTaskListItemAtIndex(NSString *markdown, NSInteger index, BOOL checked);
+NSString *toggleTaskListItemAtIndexWithFlags(NSString *markdown, NSInteger index, BOOL checked, ENRMMd4cFlags *flags,
+                                             BOOL isGFM);
 
 BOOL updateTaskListItemCheckedState(ENRMPlatformTextView *textView, NSInteger targetIndex, BOOL newChecked,
                                     StyleConfig *config);

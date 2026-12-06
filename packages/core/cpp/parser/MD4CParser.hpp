@@ -3,6 +3,7 @@
 #include "MarkdownASTNode.hpp"
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace Markdown {
 
@@ -31,9 +32,9 @@ public:
   MD4CParser();
   ~MD4CParser();
 
-  // Parse markdown string and return AST root node
+  // Parse markdown string and return AST root node. Requested task offsets are UTF-8 byte positions.
   std::shared_ptr<MarkdownASTNode> parse(const std::string &markdown, const Md4cFlags &flags = Md4cFlags{},
-                                         bool isGFM = true);
+                                         bool isGFM = true, std::vector<size_t> *taskMarkerOffsets = nullptr);
 
 private:
   class Impl;

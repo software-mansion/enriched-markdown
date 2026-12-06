@@ -663,7 +663,8 @@ static const uint64_t kENRMUnknownSignature = UINT64_MAX;
     if (!host || !host->_enableTaskListItemToggle || host->_taskListMarkdown == nil ||
         ![host->_cachedMarkdown hasPrefix:host->_taskListMarkdown])
       return NO;
-    host->_cachedMarkdown = toggleTaskListItemAtIndex(host->_cachedMarkdown, index, checked);
+    host->_cachedMarkdown =
+        toggleTaskListItemAtIndexWithFlags(host->_cachedMarkdown, index, checked, host->_md4cFlags, host->_isGFM);
     host->_taskListMarkdown = host->_cachedMarkdown;
     [host->_renderCoordinator invalidate];
     [host renderMarkdownContent:host->_cachedMarkdown];

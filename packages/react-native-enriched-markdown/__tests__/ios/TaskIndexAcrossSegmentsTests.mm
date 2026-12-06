@@ -157,4 +157,21 @@ static NSArray<NSNumber *> *ENRMTaskIndices(NSArray<ENRMRenderedSegment *> *segm
   XCTAssertEqualObjects(ENRMTaskIndices(after), (@[ @0, @1, @2, @3 ]));
 }
 
+- (void)testParsedTaskMarkersIgnoreCodeAndPreserveUnicodeOffsets
+{
+  NSString *source =
+      @"🙂\n\n- [ ] earlier\n\n```md\n- [ ] example\n```\n\n~~~md\n1. [ ] sample\n~~~\n\n> - [ ] actual\n>\n>   | "
+      @"Header |\n>   | --- |\n>   | Cell |\n";
+  ENRMMarkdownParser *parser = [ENRMMarkdownParser new];
+  ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
+  NSUInteger expected = [source rangeOfString:@"[ ] actual"].location + 1;
+  XCTAssertEqual([parser taskMarkerOffsetInMarkdown:source index:1 flags:flags isGFM:YES], expected);
+  XCTAssertEqualObjects(toggleTaskListItemAtIndex(source, 1, YES),
+                        [source stringByReplacingOccurrencesOfString:@"[ ] actual" withString:@"[x] actual"]);
+  XCTAssertEqualObjects(toggleTaskListItemAtIndex(source, 0, YES),
+                        [source stringByReplacingOccurrencesOfString:@"[ ] earlier" withString:@"[x] earlier"]);
+  XCTAssertEqualObjects(toggleTaskListItemAtIndex(source, 2, YES), source);
+  XCTAssertEqual([parser taskMarkerOffsetInMarkdown:source index:0 flags:flags isGFM:NO], NSNotFound);
+}
+
 @end
