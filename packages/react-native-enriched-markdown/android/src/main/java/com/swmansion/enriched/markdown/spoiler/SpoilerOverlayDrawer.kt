@@ -322,21 +322,21 @@ class SpoilerOverlayDrawer(
     // Ahead of the draw, so the text is drawn at the alpha the overlays fade by this frame.
     advanceReveals(now)
     val parent = textView.parent
-    // The slices drawn in place (no layered ones since the last full draw, or a reveal), or a hidden
-    // view or window: invalidate. A hidden one draws nothing until it shows again, which stops the
-    // loop, and its next draw starts it over.
+    // The slices drawn in place (no layered ones since the last full draw, or a reveal), a hidden
+    // view or window, or a dirty one: invalidate. A hidden one draws nothing until it shows again,
+    // which stops the loop, and its next draw starts it over. A dirty one may only have moved, which
+    // keeps its display list and draws nothing; invalidating it redraws it whole, and that draw
+    // records the slices and asks for the next frame. One already invalidated ignores this.
     if (layeredSlices.isEmpty() ||
       reveals.isNotEmpty() ||
       parent == null ||
       !textView.isShown ||
-      textView.windowVisibility != View.VISIBLE
+      textView.windowVisibility != View.VISIBLE ||
+      textView.isDirty
     ) {
       textView.invalidate()
       return
     }
-    // Already redrawing whole this frame (new text, a reflow): that draw records the slices and asks
-    // for the next frame.
-    if (textView.isDirty) return
     // Only the animated slices change: record their node again and have the window draw a frame,
     // as a change to a view's drawing property does. The text view keeps its display list.
     if (!showsAnimatedSlice()) return waitToBeShown()

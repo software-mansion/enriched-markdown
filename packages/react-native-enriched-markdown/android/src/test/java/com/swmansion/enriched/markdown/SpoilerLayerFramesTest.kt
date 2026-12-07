@@ -288,6 +288,22 @@ class SpoilerLayerFramesTest {
   }
 
   @Test
+  fun aFrameAfterALayoutThatOnlyMovedTheTextViewKeepsAnimating() {
+    val screen = screen()
+    screen.drawHardware()
+    val textView = screen.textView
+    // Moved, not resized: the view is dirty but keeps its display list, so nothing draws it unless
+    // the frame invalidates it.
+    textView.layout(textView.left, textView.top + 40, textView.right, textView.bottom + 40)
+    assertTrue(textView.isDirty)
+    screen.clearInvalidated()
+
+    screen.frame()
+
+    assertTrue(screen.textViewInvalidated)
+  }
+
+  @Test
   fun aFrameWhileTheWindowIsHiddenStopsTheLoop() {
     val screen = screen()
     screen.drawHardware()
