@@ -63,7 +63,7 @@ class StyleConfig(
     value: T,
   ): StyleConfig = copy(extensions = extensions + (key to value))
 
-  fun withParagraphStyle(style: ParagraphStyle): StyleConfig = copy(paragraphStyle = style)
+  internal fun withParagraphStyle(style: ParagraphStyle): StyleConfig = copy(paragraphStyle = style)
 
   private fun copy(
     paragraphStyle: ParagraphStyle = this.paragraphStyle,

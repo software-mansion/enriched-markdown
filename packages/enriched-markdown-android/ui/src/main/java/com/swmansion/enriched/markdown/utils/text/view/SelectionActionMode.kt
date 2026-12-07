@@ -11,6 +11,7 @@ import android.view.MenuItem
 import android.view.ViewParent
 import android.widget.TextView
 import com.swmansion.enriched.markdown.EnrichedMarkdown
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import com.swmansion.enriched.markdown.plugin.readableText
 import com.swmansion.enriched.markdown.spans.ImageSpan
 import com.swmansion.enriched.markdown.styles.StyleConfig
@@ -36,6 +37,7 @@ data class SelectionMenuConfig(
  * A segment view with a copy menu of its own. [EnrichedMarkdown.setSelectionMenuConfig] hands a new
  * config to every segment view implementing this, a plugin's included, without rebuilding them.
  */
+@InternalPluginApi
 interface SelectionMenuConfigurable {
   var selectionMenuConfig: SelectionMenuConfig
 }

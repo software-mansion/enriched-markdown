@@ -1,3 +1,5 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.segments
 
 import android.content.ClipData
@@ -12,9 +14,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
-import androidx.annotation.VisibleForTesting
 import androidx.core.view.ViewCompat
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import com.swmansion.enriched.markdown.plugin.PluginEventSink
 import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.spans.registerWithSpans
@@ -82,8 +84,7 @@ class TableContainerView(
   }
 
   /** Renders [tableNode] on the calling thread, then applies it. Core renders on the render thread instead. */
-  @VisibleForTesting
-  internal fun applyTableNode(
+  fun applyTableNode(
     tableNode: MarkdownASTNode,
     imageRequestHeaders: Map<String, String> = emptyMap(),
     plugins: PluginSnapshot,

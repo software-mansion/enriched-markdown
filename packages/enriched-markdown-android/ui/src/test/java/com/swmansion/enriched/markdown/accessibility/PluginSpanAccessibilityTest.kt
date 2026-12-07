@@ -87,6 +87,17 @@ class PluginSpanAccessibilityTest {
     assertEquals("Sum ", text.spokenText(0, 5))
   }
 
+  /** Only the cut span's own characters go: another placeholder in the range, an image's say, stays. */
+  @Test
+  fun cuttingAPluginSpanKeepsOtherPlaceholders() {
+    val text =
+      SpannableString("\uFFFC \uFFFC\uFFFC").apply {
+        setSpan(FakeInlineSpan("x+y"), 2, 4, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+      }
+
+    assertEquals("\uFFFC ", text.spokenText(0, 3))
+  }
+
   /** Puts a plugin span reading [plainText] over the text's object-replacement character. */
   private fun Spannable.withSymbolSpan(plainText: String): Spannable =
     apply {

@@ -32,37 +32,35 @@ internal fun Spanned.readableText(
 
 /**
  * [readableText] for a screen reader: a span's [PluginInlineSpan.toAccessibilityLabel] wins over its
- * plain text. A span the range cuts through, at an ellipsis say, is dropped rather than read out as
- * its object-replacement character.
+ * plain text. A span the range cuts through, at an ellipsis say, has its characters in the range
+ * dropped rather than read out as object-replacement characters.
  */
 @OptIn(InternalPluginApi::class)
 internal fun Spanned.spokenText(
   start: Int = 0,
   end: Int = length,
-): String {
-  val text = replacePluginSpans(start, end) { it.toAccessibilityLabel() ?: it.toPlainText() }
-  val cutsPluginSpan =
-    getSpans(start, end, PluginInlineSpan::class.java).any { getSpanStart(it) < start || getSpanEnd(it) > end }
-  return if (cutsPluginSpan) text.replace(OBJECT_REPLACEMENT_CHARACTER, "") else text
-}
-
-private const val OBJECT_REPLACEMENT_CHARACTER = "\uFFFC"
+): String = replacePluginSpans(start, end, dropCutSpans = true) { it.toAccessibilityLabel() ?: it.toPlainText() }
 
 @OptIn(InternalPluginApi::class)
 private inline fun Spanned.replacePluginSpans(
   start: Int,
   end: Int,
+  dropCutSpans: Boolean = false,
   replacement: (PluginInlineSpan) -> String?,
 ): String {
   val pluginSpans =
     getSpans(start, end, PluginInlineSpan::class.java)
-      .filter { getSpanStart(it) >= start && getSpanEnd(it) <= end }
+      .filter { dropCutSpans || (getSpanStart(it) >= start && getSpanEnd(it) <= end) }
   if (pluginSpans.isEmpty()) return substring(start, end)
 
   val result = StringBuilder(subSequence(start, end))
   // Back to front, so replacing one span doesn't shift the offsets of those still to come.
   pluginSpans.sortedByDescending { getSpanStart(it) }.forEach { span ->
-    result.replace(getSpanStart(span) - start, getSpanEnd(span) - start, replacement(span).orEmpty())
+    val spanStart = getSpanStart(span)
+    val spanEnd = getSpanEnd(span)
+    val isContained = spanStart >= start && spanEnd <= end
+    val text = if (isContained) replacement(span).orEmpty() else ""
+    result.replace(maxOf(spanStart, start) - start, minOf(spanEnd, end) - start, text)
   }
   return result.toString()
 }
