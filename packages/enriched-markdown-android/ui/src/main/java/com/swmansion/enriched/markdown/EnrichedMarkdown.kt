@@ -20,6 +20,7 @@ import com.swmansion.enriched.markdown.segments.CodeBlockContainerView
 import com.swmansion.enriched.markdown.segments.ContainerNodeView
 import com.swmansion.enriched.markdown.segments.MarkdownSegmentRenderer
 import com.swmansion.enriched.markdown.segments.RenderedSegment
+import com.swmansion.enriched.markdown.segments.RenderedTableCache
 import com.swmansion.enriched.markdown.segments.SegmentViewConfig
 import com.swmansion.enriched.markdown.segments.SegmentViewCreators
 import com.swmansion.enriched.markdown.segments.SegmentViewFactory
@@ -106,6 +107,7 @@ class EnrichedMarkdown(
   private val pluginEventSink = PluginEventSink { event -> onMainThread { deliverPluginEvent(event) } }
 
   private var pendingSegments: List<RenderedSegment>? = null
+  private val tableCache = RenderedTableCache()
   private var needsSegmentReset = false
 
   init {
@@ -364,6 +366,7 @@ class EnrichedMarkdown(
     // without this the reconciler would reuse the children and drop the re-render
     // along with the width-dependent state (image bounds) it carries.
     needsSegmentReset = true
+    tableCache.clear()
     scheduleRenderIfNeeded()
   }
 
@@ -385,15 +388,20 @@ class EnrichedMarkdown(
     val imageRequestHeaders = imageRequestHeaders
     val admonitionTitles = admonitionTitles
     val onPluginEvent = renderPluginEventSink()
+    val pluginEventGeneration = pluginEventGeneration
     return { ast ->
       MarkdownSegmentRenderer.render(
         splitASTIntoSegments(ast, plugins, codeBlockLayout),
         style,
         context,
         imageRequestHeaders,
+        onLinkPress = null,
+        onLinkLongPress = null,
         onPluginEvent = onPluginEvent,
         plugins = plugins,
         admonitionTitles = admonitionTitles,
+        tableCache = tableCache,
+        pluginEventGeneration = pluginEventGeneration,
       )
     }
   }

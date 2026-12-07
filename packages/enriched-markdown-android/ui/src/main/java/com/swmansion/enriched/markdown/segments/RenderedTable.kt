@@ -14,6 +14,7 @@ import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
 import com.swmansion.enriched.markdown.plugin.PluginEventSink
 import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.renderer.Renderer
+import com.swmansion.enriched.markdown.spans.ImageSpan
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
@@ -36,9 +37,15 @@ class RenderedTable internal constructor(
   internal val markdown: String,
   internal val links: TableLinkRelay,
 ) {
+  internal val hasImages: Boolean
+    get() = rows.any { row -> row.any { it.attributedText.getSpans(0, it.attributedText.length, ImageSpan::class.java).isNotEmpty() } }
+
   companion object {
+    private const val MIN_COLUMN_WIDTH_DP = 60f
+    private const val MAX_COLUMN_WIDTH_DP = 300f
+
     /** Render thread. */
-    fun render(
+    internal fun render(
       tableNode: MarkdownASTNode,
       style: StyleConfig,
       context: Context,
@@ -129,7 +136,7 @@ class RenderedTable internal constructor(
     ): Pair<List<Float>, List<Float>> {
       val style = config.tableStyle
       val density = context.resources.displayMetrics.density
-      val (minColumnWidth, maxColumnWidth) = 60f * density to 300f * density
+      val (minColumnWidth, maxColumnWidth) = MIN_COLUMN_WIDTH_DP * density to MAX_COLUMN_WIDTH_DP * density
       val (horizontalPadding, verticalPadding) = style.cellPaddingHorizontal * 2 to style.cellPaddingVertical * 2
       val paint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -191,6 +198,71 @@ class RenderedTable internal constructor(
     override fun updateMeasureState(paint: TextPaint) {
       paint.typeface = typeface
     }
+  }
+}
+
+/**
+ * A view's recently rendered tables by segment signature. Streaming re-renders the whole document on
+ * every token, and without this each table above the tail would be rendered and measured again only
+ * for the reconciler to keep the view it already has. Shared by the view's render threads.
+ */
+internal class RenderedTableCache {
+  /** What a table's cells and dimensions depend on besides its own node; a change empties the cache. */
+  class Inputs(
+    val style: StyleConfig,
+    val plugins: PluginSnapshot,
+    val imageRequestHeaders: Map<String, String>,
+    /** Bumped when a new document starts, so its plugin events are reported again from a fresh render. */
+    val pluginEventGeneration: Int,
+    context: Context,
+  ) {
+    private val configuration = context.resources.configuration.let { Triple(it.densityDpi, it.fontScale, it.layoutDirection) }
+
+    fun sameAs(other: Inputs?): Boolean =
+      other != null &&
+        style === other.style &&
+        plugins === other.plugins &&
+        imageRequestHeaders == other.imageRequestHeaders &&
+        pluginEventGeneration == other.pluginEventGeneration &&
+        configuration == other.configuration
+  }
+
+  private var inputs: Inputs? = null
+  private val tables =
+    object : LinkedHashMap<Long, RenderedTable>(16, 0.75f, true) {
+      override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, RenderedTable>?): Boolean = size > MAX_ENTRIES
+    }
+
+  /** Render thread. Renders outside the lock, so a view's renders don't wait on each other's tables. */
+  fun getOrRender(
+    signature: Long,
+    inputs: Inputs,
+    render: () -> RenderedTable,
+  ): RenderedTable {
+    synchronized(this) {
+      if (inputs.sameAs(this.inputs)) tables[signature]?.let { return it }
+    }
+    val table = render()
+    // An image's size is unknown until it loads, so a table holding one is measured afresh each time.
+    if (table.hasImages) return table
+    synchronized(this) {
+      if (!inputs.sameAs(this.inputs)) {
+        tables.clear()
+        this.inputs = inputs
+      }
+      tables[signature] = table
+    }
+    return table
+  }
+
+  @Synchronized
+  fun clear() {
+    tables.clear()
+    inputs = null
+  }
+
+  private companion object {
+    const val MAX_ENTRIES = 32
   }
 }
 

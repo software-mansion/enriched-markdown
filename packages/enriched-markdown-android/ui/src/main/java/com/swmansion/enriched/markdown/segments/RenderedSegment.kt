@@ -79,7 +79,24 @@ object MarkdownSegmentRenderer {
     onPluginEvent: PluginEventSink? = null,
     plugins: PluginSnapshot,
     admonitionTitles: AdmonitionTitles = AdmonitionTitles.Default,
+  ): List<RenderedSegment> =
+    render(segments, style, context, imageRequestHeaders, onLinkPress, onLinkLongPress, onPluginEvent, plugins, admonitionTitles, null, 0)
+
+  /** [render], taking tables [tableCache] already holds for these inputs instead of rendering them again. */
+  internal fun render(
+    segments: List<MarkdownSegment>,
+    style: StyleConfig,
+    context: Context,
+    imageRequestHeaders: Map<String, String>,
+    onLinkPress: ((String) -> Unit)?,
+    onLinkLongPress: ((String) -> Unit)?,
+    onPluginEvent: PluginEventSink?,
+    plugins: PluginSnapshot,
+    admonitionTitles: AdmonitionTitles,
+    tableCache: RenderedTableCache?,
+    pluginEventGeneration: Int,
   ): List<RenderedSegment> {
+    val tableInputs = tableCache?.let { RenderedTableCache.Inputs(style, plugins, imageRequestHeaders, pluginEventGeneration, context) }
     // Task indices must stay document-global: each Text segment gets a fresh Renderer,
     // so the running count is threaded through explicitly rather than reset per segment.
     var taskIndexOffset = 0
@@ -110,10 +127,9 @@ object MarkdownSegmentRenderer {
 
         is MarkdownSegment.Table -> {
           val signature = SegmentSignature.signatureForNode(segment.node) xor SegmentSignature.TABLE_KIND_SALT
-          RenderedSegment.Table(
-            RenderedTable.render(segment.node, style, context, imageRequestHeaders, plugins, onPluginEvent),
-            signature,
-          )
+          val render = { RenderedTable.render(segment.node, style, context, imageRequestHeaders, plugins, onPluginEvent) }
+          val table = if (tableCache != null && tableInputs != null) tableCache.getOrRender(signature, tableInputs, render) else render()
+          RenderedSegment.Table(table, signature)
         }
 
         is MarkdownSegment.CodeBlock -> {
