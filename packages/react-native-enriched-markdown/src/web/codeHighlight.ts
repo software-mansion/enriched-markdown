@@ -25,9 +25,9 @@ export const SYNTAX_TOKEN_KEYS = [
 ] as const;
 
 // A chunk that fails to download is fetched again after each of these delays,
-// then by the next block that needs it. Safari remembers a failed import of an
-// ES module, so a chunk from Vite, Rollup or esbuild stays failed there until
-// the page reloads.
+// then when a block that needs it mounts or its code changes. Safari remembers
+// a failed import of an ES module, so a chunk from Vite, Rollup or esbuild
+// stays failed there until the page reloads.
 const RETRY_DELAYS_MS = [500, 2000, 8000];
 
 let modulePromise: Promise<HighlighterModule> | null = null;
@@ -208,7 +208,7 @@ export function useHighlightTokens(
   );
   useEffect(() => {
     if (id !== undefined) loadGrammar(id);
-  }, [id]);
+  }, [id, code]);
   return useMemo(
     () => (ready && !open ? highlight(code, language!) : null),
     [ready, open, code, language]

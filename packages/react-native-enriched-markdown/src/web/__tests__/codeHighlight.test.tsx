@@ -16,8 +16,8 @@ jest.mock('react-native', () => ({
   processColor: (color: unknown) => color,
 }));
 
-// Grammars named here fail their next download, or download a broken module.
-const mockFailingGrammars = new Set<string>();
+// Grammars named here fail their next downloads, or download a broken module.
+const mockFailingGrammars = new Map<string, number>();
 const mockBrokenGrammars = new Set<string>();
 const mockDownloads = new Map<string, number>();
 jest.mock('../codeHighlightGrammars', () => {
@@ -30,7 +30,9 @@ jest.mock('../codeHighlightGrammars', () => {
         id,
         () => {
           mockDownloads.set(id, (mockDownloads.get(id) ?? 0) + 1);
-          if (mockFailingGrammars.delete(id)) {
+          const failures = mockFailingGrammars.get(id) ?? 0;
+          if (failures > 0) {
+            mockFailingGrammars.set(id, failures - 1);
             return Promise.reject(new Error('chunk failed'));
           }
           if (mockBrokenGrammars.has(id)) {
@@ -281,11 +283,26 @@ it('loads no grammar for a fence language still streaming in', async () => {
 });
 
 it('downloads a failed grammar chunk again for the block waiting on it', async () => {
-  mockFailingGrammars.add('go');
+  mockFailingGrammars.set('go', 1);
   render({ markdown: '```go\nfunc main() {}\n```\n' });
 
   await waitFor(() => spanCounts()[0]! > 0);
   expect(mockDownloads.get('go')).toBe(2);
+});
+
+it('downloads a chunk that failed every retry again when its block changes', async () => {
+  await loaded('python');
+  mockFailingGrammars.set('yaml', 4);
+  jest.useFakeTimers();
+  render({ markdown: '```yaml\na: 1\n```\n' });
+  await act(() => jest.advanceTimersByTimeAsync(11_000));
+  jest.useRealTimers();
+  expect(mockDownloads.get('yaml')).toBe(4);
+
+  render({ markdown: '```yaml\na: 2\n```\n' });
+
+  await waitFor(() => spanCounts()[0]! > 0);
+  expect(mockDownloads.get('yaml')).toBe(5);
 });
 
 it('keeps a grammar that downloaded but does not load plain for good', async () => {
