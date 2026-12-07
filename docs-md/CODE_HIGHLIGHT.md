@@ -46,7 +46,8 @@ block's `color`.
 
 With `flavor="github"`, each code block's header shows a copy button (and a long-press context
 menu with **Copy** / **Copy as Markdown**). The CommonMark flavor renders code blocks inline with
-no header, so it has no copy button. To observe when a user copies code, pass
+no header, so it has no copy button. The web build has no header or copy button either, in either
+flavor, so `onCopyPress` never fires there. To observe when a user copies code, pass
 [`onCopyPress`](./API_REFERENCE.md#oncopypress) — it fires with the copied `code` and its
 `language` for the header button, the context-menu **Copy** action, and the VoiceOver copy action.
 The copy label shown to assistive technologies is configurable via
@@ -122,8 +123,9 @@ puts each in its own chunk, loaded the first time a block needs it, one that inl
 it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
 modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Only the
 default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
-streaming in stays plain until its closing fence arrives or the stream ends, as natively with
-`flavor="github"`.
+streaming in through `stream` stays plain until its closing fence arrives or the stream ends, as
+natively with `flavor="github"`. Web ignores the `streaming` prop, so with a growing `markdown` an
+unclosed block is colored while it grows and highlighted again on every update.
 
 ## How it works
 
