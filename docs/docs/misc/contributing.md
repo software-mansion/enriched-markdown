@@ -273,15 +273,15 @@ So a one-line change in the shared C++ core has to pass every platform's checks,
 | React Native | `rn-lint` | `yarn lint`, `yarn typecheck`, `yarn test` |
 | React Native | `rn-build-library` | `yarn prepare` |
 | React Native | `rn-build-android` | Builds the React Native example app for Android. |
-| React Native | `rn-build-ios` | Builds the React Native example app for iOS. |
 | React Native | `rn-android-unit-tests` | Robolectric JVM unit tests for the package's Android sources. |
-| React Native | `rn-ios-unit-tests` | App-hosted XCTest unit tests for the package's iOS sources, on a headless simulator. |
+| React Native | `rn-ios-build-and-tests` | Builds the React Native example app for iOS and runs the app-hosted XCTest unit tests for the package's iOS sources, on a headless simulator. |
 | Android | `android-build` | Builds `apps/android-example/` against the package's Gradle modules. |
 | Android | `android-unit-tests` | `./gradlew testDebugUnitTest` |
 | Android | `android-kotlin-lint` | `./gradlew ktlintCheck lintDebug` (ktlint and Android Lint) |
-| iOS | `ios-build` | Builds `apps/ios-example/` against the local Swift package. |
-| iOS | `ios-unit-tests` | `xcodebuild test` against a simulator. |
+| iOS | `ios-build-and-tests` | Builds `apps/ios-example/` against the local Swift package and runs `xcodebuild test` against a simulator. |
 | iOS | `ios-swift-lint` | `swiftlint lint --strict` |
+
+The two iOS checks run on macOS runners, which are scarce. Before each of them, a Linux job (`rn-ios-cache`, `ios-cache`) asks turbo whether the check's inputs changed since a cached run; if not, the check is skipped and counts as passed.
 
 A final `ci-success` check is the one merging depends on: it fails if any check required for your platforms did not succeed, and passes immediately when your change touched none of them.
 
@@ -332,5 +332,7 @@ Keep a pull request small and focused on a single change - it is far easier to r
 Opening a pull request fills the description from our [pull request template](https://github.com/software-mansion/enriched-markdown/blob/main/.github/PULL_REQUEST_TEMPLATE.md), which asks for three things: **what** the change does and **why** it is needed, **how** to test it, and a checklist to confirm before requesting a review. Screenshots are welcome for anything visual - the template has commented-out markup for side-by-side iOS/Android and before/after tables.
 
 The checklist is where most review rounds are saved. It asks you to confirm that the code compiles and runs on **both** iOS and Android, that you ran the example app to see the change, that the documentation is updated if the change is user-facing, and that the E2E tests pass and cover the new behavior. Those last two items matter more than they look: nothing in CI runs the E2E suites for you (see [What CI will run](#what-ci-will-run)), so an unticked box there is the only signal a reviewer gets.
+
+Every pull request that is not a draft is also reviewed by [CodeRabbit](https://www.coderabbit.ai), configured in [`.coderabbit.yaml`](https://github.com/software-mansion/enriched-markdown/blob/main/.coderabbit.yaml). Its comments are suggestions, not a merge requirement - reply to them or resolve them as you would a human review. Comment `@coderabbitai review` to ask for a review again.
 
 [`CONTRIBUTING.md`](https://github.com/software-mansion/enriched-markdown/blob/main/CONTRIBUTING.md) in the repository covers two things this page does not: **publishing to npm**, and the complete script list. This page is the only written description of the CI model, so the two are complements rather than one being a subset of the other.

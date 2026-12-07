@@ -1,21 +1,44 @@
 {
   "name": "react-native-enriched-markdown",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Markdown-based Rich Text solution for React Native",
-  "main": "./lib/module/index",
-  "module": "./lib/module/index",
+  "main": "./lib/module/index.web.js",
+  "module": "./lib/module/index.web.js",
   "react-native": "./lib/module/index",
   "browser": "./lib/module/index.web.js",
   "source": "./src/index.tsx",
   "types": "./lib/typescript/src/index.d.ts",
+  "exports": {
+    ".": {
+      "browser": {
+        "source": "./src/index.web.tsx",
+        "types": "./lib/typescript/src/index.web.d.ts",
+        "node": "./lib/module/index.web.js",
+        "default": "./entry/index.js"
+      },
+      "react-native": {
+        "source": "./src/index.tsx",
+        "types": "./lib/typescript/src/index.d.ts",
+        "default": "./lib/module/index.js"
+      },
+      "source": "./src/index.web.tsx",
+      "types": "./lib/typescript/src/index.web.d.ts",
+      "default": "./lib/module/index.web.js"
+    },
+    "./jest": "./jest.js",
+    "./package.json": "./package.json"
+  },
   "files": [
     "src",
     "lib",
+    "entry",
     "android",
     "ios",
     "cpp",
     "common",
     "*.podspec",
+    "Package.swift",
+    "spm-plugin.js",
     "jest.js",
     "jest.d.ts",
     "react-native.config.js",
@@ -24,13 +47,16 @@
     "vendor-ratex.mjs",
     "ratex-version.json",
     "!ios/build",
+    "!ios/generated",
     "!ios/vendor",
     "!android/build",
+    "!android/generated",
     "!android/gradle",
     "!android/gradlew",
     "!android/gradlew.bat",
     "!android/local.properties",
     "!android/src/test",
+    "!android/src/mathTest",
     "!**/__tests__",
     "!**/__fixtures__",
     "!**/__mocks__",
@@ -54,7 +80,7 @@
     "vendor-ratex": "node ../../vendor/vendor-ratex.mjs",
     "prepack": "bash ../../scripts/prepare-npm-publish.sh prepack",
     "postpack": "bash ../../scripts/prepare-npm-publish.sh postpack",
-    "prepare": "yarn vendor-grammars && yarn vendor-ratex && bob build"
+    "prepare": "yarn vendor-grammars && yarn vendor-ratex && bob build && node ../../scripts/add-dts-extensions.mjs lib/typescript/src src"
   },
   "keywords": [
     "react-native",
@@ -87,6 +113,9 @@
   },
   "peerDependenciesMeta": {
     "katex": {
+      "optional": true
+    },
+    "react-native": {
       "optional": true
     }
   },
@@ -132,7 +161,6 @@
     "source": "src",
     "output": "lib",
     "targets": [
-      "codegen",
       [
         "module",
         {
@@ -147,14 +175,13 @@
       ]
     ]
   },
+  "swiftpmConfig": {
+    "autolinkingPlugin": "./spm-plugin.js"
+  },
   "codegenConfig": {
     "name": "EnrichedMarkdownTextSpec",
     "type": "all",
     "jsSrcsDir": "src",
-    "outputDir": {
-      "ios": "ios/generated",
-      "android": "android/generated"
-    },
     "android": {
       "javaPackageName": "com.swmansion.enriched.markdown"
     },
@@ -176,8 +203,7 @@
       "modulesProvider": {
         "EnrichedMarkdownParser": "EnrichedMarkdownParserProvider"
       }
-    },
-    "includesGeneratedCode": true
+    }
   },
   "create-react-native-library": {
     "type": "fabric-view",

@@ -1,0 +1,26 @@
+{
+  "name": "react-native-enriched-markdown-vite-example",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:lib": "tsc --noEmit -p tsconfig.lib.json && ENRICHED_MARKDOWN_FROM_LIB=1 vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "katex": "^0.16.44",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native-enriched-markdown": "*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.1",
+    "typescript": "^5.9.2",
+    "vite": "^7.2.4"
+  }
+}

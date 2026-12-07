@@ -35,6 +35,8 @@ ENRMSpoilerOverlay ENRMSpoilerOverlayFromString(NSString *string)
 
 - (CGColorRef)resolveBackgroundCGColor
 {
+  if (_underlyingBackgroundColor && CGColorGetAlpha(_underlyingBackgroundColor.CGColor) > 0)
+    return _underlyingBackgroundColor.CGColor;
 #if !TARGET_OS_OSX
   for (UIView *view = self.superview; view; view = view.superview) {
     CGColorRef color = view.backgroundColor.CGColor;
@@ -62,6 +64,15 @@ ENRMSpoilerOverlay ENRMSpoilerOverlayFromString(NSString *string)
     [self didAttachToSuperview];
 }
 
+// Ancestors joined after the overlay (its text rendered before the view was
+// in a window) can change the resolved background.
+- (void)didMoveToWindow
+{
+  [super didMoveToWindow];
+  if (self.window)
+    [self didAttachToSuperview];
+}
+
 - (void)layoutSubviews
 {
   [super layoutSubviews];
@@ -72,6 +83,13 @@ ENRMSpoilerOverlay ENRMSpoilerOverlayFromString(NSString *string)
 {
   [super viewDidMoveToSuperview];
   if (self.superview)
+    [self didAttachToSuperview];
+}
+
+- (void)viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  if (self.window)
     [self didAttachToSuperview];
 }
 
@@ -94,6 +112,18 @@ ENRMSpoilerOverlay ENRMSpoilerOverlayFromString(NSString *string)
 
 - (void)prepareRevealAnimation
 {
+}
+
+- (void)didChangePaused
+{
+}
+
+- (void)setPaused:(BOOL)paused
+{
+  if (_paused == paused)
+    return;
+  _paused = paused;
+  [self didChangePaused];
 }
 
 #pragma mark - Reveal animation

@@ -1,12 +1,81 @@
+#import "ENRMImageDownloader.h"
 #import "ENRMMathFallback.h"
 #import "ENRMMathInlineAttachmentShared.h"
 
 #if ENRICHED_MARKDOWN_MATH
 
-#if __has_include("ReactNativeEnrichedMarkdown-Swift.h")
+#if SWIFT_PACKAGE
+@import ReactNativeEnrichedMarkdownMath;
+#elif __has_include("ReactNativeEnrichedMarkdown-Swift.h")
 #import "ReactNativeEnrichedMarkdown-Swift.h"
 #elif __has_include(<ReactNativeEnrichedMarkdown/ReactNativeEnrichedMarkdown-Swift.h>)
 #import <ReactNativeEnrichedMarkdown/ReactNativeEnrichedMarkdown-Swift.h>
+#endif
+
+#if !TARGET_OS_OSX
+
+// An image of a parsed formula at a screen scale. Parsed formulas are shared (ENRMRaTeXBridge), so one
+// is the same object in every text showing it, and is compared as such.
+@interface ENRMMathImageKey : NSObject <NSCopying>
+@end
+
+@implementation ENRMMathImageKey {
+  ENRMRaTeXRenderResult *_result;
+  CGFloat _scale;
+}
+
+- (instancetype)initWithResult:(ENRMRaTeXRenderResult *)result scale:(CGFloat)scale
+{
+  if ((self = [super init])) {
+    _result = result;
+    _scale = scale;
+  }
+  return self;
+}
+
+- (id)copyWithZone:(NSZone *)zone
+{
+  return self;
+}
+
+- (BOOL)isEqual:(id)object
+{
+  if (![object isKindOfClass:[ENRMMathImageKey class]])
+    return NO;
+  ENRMMathImageKey *other = object;
+  return other->_result == _result && other->_scale == _scale;
+}
+
+- (NSUInteger)hash
+{
+  return ((NSUInteger)(__bridge void *)_result) ^ (NSUInteger)(_scale * 31);
+}
+
+@end
+
+// Inline formulas drawn into images, shared by the attachments showing the same formula. TextKit asks an
+// attachment for its image whenever the text around it is drawn: on every mount, every streamed chunk,
+// and each time a long text's tiles are drawn again as it scrolls. Each time it drew the formula anew,
+// glyph by glyph, on the main thread. An image is never changed once drawn. Bounded by the bytes of
+// pixels, and emptied when the app is asked to free memory (the parsed formulas empty themselves).
+static NSCache<ENRMMathImageKey *, UIImage *> *ENRMMathImages(void)
+{
+  static NSCache *cache;
+  static id observer;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    cache = [[NSCache alloc] init];
+    // An inline formula at 3x is about 150 KB (250 by 20 points): this holds about a hundred.
+    cache.totalCostLimit = 16 * 1024 * 1024;
+    observer =
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidReceiveMemoryWarningNotification
+                                                          object:nil
+                                                           queue:nil
+                                                      usingBlock:^(NSNotification *note) { [cache removeAllObjects]; }];
+  });
+  return cache;
+}
+
 #endif
 
 @implementation ENRMMathInlineAttachment
@@ -82,9 +151,17 @@
   UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
   format.opaque = NO;
 
+  ENRMMathImageKey *key = nil;
+  if (_renderResult) {
+    key = [[ENRMMathImageKey alloc] initWithResult:_renderResult scale:format.scale];
+    UIImage *drawn = [ENRMMathImages() objectForKey:key];
+    if (drawn)
+      return drawn;
+  }
+
   UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:_cachedSize format:format];
 
-  return [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
+  UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *rendererContext) {
     if (_renderResult) {
       CGContextRef ctx = rendererContext.CGContext;
       CGContextSaveGState(ctx);
@@ -96,6 +173,16 @@
                             context:nil];
     }
   }];
+  if (key) {
+    [ENRMMathImages() setObject:image forKey:key cost:ENRMImageByteCost(image)];
+  }
+  return image;
+}
+
++ (void)clearMathCachesForTesting
+{
+  [ENRMMathImages() removeAllObjects];
+  [ENRMRaTeXBridge clearCache];
 }
 
 #endif

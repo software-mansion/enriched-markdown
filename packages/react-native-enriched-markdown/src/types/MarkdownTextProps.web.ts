@@ -1,3 +1,6 @@
+import type { MarkdownStream } from '../markdownStream';
+import type { AdmonitionTitles } from './admonitionTitles';
+import type { LinkPillContent } from './linkPill';
 import type { LinkRecognition } from './linkRecognition';
 import type {
   MarkdownImageOccurrence,
@@ -25,10 +28,16 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   testID?: string;
   /**
-   * Markdown content to render.
+   * Markdown content to render. Ignored while `stream` is set.
    * @platform ios, android, web
    */
-  markdown: string;
+  markdown?: string;
+  /**
+   * Markdown arriving in pieces, from `createMarkdownStream()`. Shown instead of
+   * `markdown` and updated about every other frame without re-rendering your component.
+   * @platform ios, android, web
+   */
+  stream?: MarkdownStream;
   /**
    * Style configuration for markdown elements.
    * @platform ios, android, web
@@ -51,6 +60,12 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform ios, android, web
    */
   linkRecognition?: LinkRecognition;
+  /**
+   * Label and icon for individual link pills, keyed by the exact link URL.
+   * Applies only to links whose `markdownStyle.linkVariants` entry enables `pill`.
+   * @platform ios, android, web
+   */
+  linkPillContent?: Record<string, LinkPillContent>;
   /**
    * Callback fired when a link is pressed.
    * Receives the link URL directly.
@@ -131,6 +146,14 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   selectionColor?: string;
   /**
+   * Controls how spoiler text is displayed before being revealed.
+   * - `'particles'` (default): animated particle overlay.
+   * - `'solid'`: opaque rectangle covering the text.
+   * @default 'particles'
+   * @platform ios, android, web
+   */
+  spoilerOverlay?: 'particles' | 'solid';
+  /**
    * When false (default), removes trailing margin from the last element to
    * eliminate bottom spacing.
    * When true, keeps the trailing margin from the last element's marginBottom style.
@@ -147,10 +170,16 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   dir?: 'ltr' | 'rtl' | 'auto';
   /**
+   * Admonition header titles by type. Omitted types keep the English title;
+   * an empty string shows the icon only.
+   * @platform ios, android, macos, web
+   */
+  admonitionTitles?: AdmonitionTitles;
+  /**
    * React replacements for blocks, keyed by kind: a paragraph whose only
-   * content is an image or a link, and `<video>` blocks, directly in the
-   * document, a blockquote or an admonition, outside any list. Return nothing
-   * (`undefined`) to keep the default rendering for a block.
+   * content is an image or a link, `<video>` blocks and code blocks, directly
+   * in the document, a blockquote or an admonition, outside any list. Return
+   * nothing (`undefined`) to keep the default rendering for a block.
    * @platform ios, android, web
    */
   renderers?: MarkdownRenderers;

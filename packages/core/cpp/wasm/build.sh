@@ -59,18 +59,21 @@ em++ \
   "$SCRIPT_DIR/md4c_wasm.cpp" \
   "$SCRIPT_DIR/ASTSerializer.cpp" \
   "$CPP_ROOT/parser/MD4CParser.cpp" \
+  "$CPP_ROOT"/input/*.cpp \
   "$WORK/enrmrkd.o" \
   "$WORK/enrmrkd-entity.o" \
   -I "$CPP_ROOT" \
   -I "$CPP_ROOT/enrmrkd" \
+  -I "$CPP_ROOT/parser" \
+  -I "$CPP_ROOT/input" \
   -I "$SCRIPT_DIR" \
   -O2 \
   -std=c++17 \
   -Wswitch \
   -s WASM=1 \
   -s SINGLE_FILE=1 \
-  -s EXPORTED_FUNCTIONS='["_parseMarkdown"]' \
-  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString"]' \
+  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_parseInput","_serializeInput","_malloc","_free"]' \
+  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAP16","HEAPU16","HEAP32"]' \
   -s ENVIRONMENT='web' \
   -s MODULARIZE=1 \
   -s EXPORT_NAME='createMd4cModule' \
@@ -80,5 +83,22 @@ em++ \
   -s ALLOW_MEMORY_GROWTH=1 \
   -s GROWABLE_ARRAYBUFFERS=0 \
   -o "$OUT_DIR/md4c.js"
+
+# Ship the glue as an ES module. The package's `lib/module` is `"type": "module"`,
+# where strict-ESM bundlers (Vite, webpack) do not run the UMD footer emscripten
+# writes, so the factory never gets exported. `-s EXPORT_ES6` would fix that too
+# but reads `import.meta.url`, which Metro does not transform; with SINGLE_FILE
+# the script URL is unused anyway, so swap only the footer.
+node -e '
+  const fs = require("fs");
+  const file = process.argv[1];
+  const umd = ";if(typeof exports===\"object\"&&typeof module===\"object\"){module.exports=createMd4cModule;module.exports.default=createMd4cModule}else if(typeof define===\"function\"&&define[\"amd\"])define([],()=>createMd4cModule);";
+  const src = fs.readFileSync(file, "utf8");
+  if (src.split(umd).length !== 2) {
+    console.error("md4c.js: emscripten UMD footer not found; update build.sh for this emscripten version.");
+    process.exit(1);
+  }
+  fs.writeFileSync(file, src.replace(umd, ";export default createMd4cModule;"));
+' "$OUT_DIR/md4c.js"
 
 echo "Done → $OUT_DIR/md4c.js"

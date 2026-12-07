@@ -193,9 +193,9 @@ For custom families, `.bold()` and `.italic()` pick the matching face from the s
 
 Element-specific modifiers include:
 
-- **Link:** `.underline(_:)`, `.background` / `.backgroundStyle`. `Link(matching: "^user:")` styles only links whose URL matches the pattern, such as mentions. The pattern is a regular expression. Anything left unset comes from `Link()`, and the longest matching pattern wins
+- **Link:** `.underline(_:)`, `.background` / `.backgroundStyle`, `.cornerRadius`, `.border(_:width:)`. `Link(matching: "^user:")` styles only links whose URL matches the pattern, such as mentions. The pattern is a regular expression. Anything left unset comes from `Link()`, and the longest matching pattern wins. Inside a `==highlight==`, a link with a fill of its own keeps it
 - **Code / CodeBlock / Blockquote / Highlight:** `.background` / `.backgroundStyle`
-- **CodeBlock / Blockquote / Table:** `.border(_:width:)` — color and width together, as SwiftUI's modifier; leave `width` out to recolor a border a lower layer sized, or use `.border(width:)` to resize one a lower layer colored
+- **CodeBlock / Blockquote / Table / Link:** `.border(_:width:)` — color and width together, as SwiftUI's modifier; leave `width` out to recolor a border a lower layer sized, or use `.border(width:)` to resize one a lower layer colored
 - **CodeBlock / Blockquote:** `.padding` / `.gapWidth`, `.cornerRadius` (CodeBlock), `.headerForegroundStyle` (CodeBlock: the scrollable panel's language label and copy button, see [Code blocks](#code-blocks))
 - **Admonition:** `.foregroundStyle` (the accent bar, icon, and title tint) and `.background` / `.backgroundStyle` — the only modifiers; font, spacing, and geometry follow `Blockquote`. Types: `.note`, `.tip`, `.important`, `.warning`, `.caution`; the defaults are GitHub's palette with no fill
 - **List:** `.bulletColor`, `.markerColor`, `.bulletSize`, `.markerMinWidth`, `.gapWidth`, `.marginLeading`
@@ -341,7 +341,7 @@ extension View {
 .solid(cornerRadius: 6)
 ```
 
-`||spoiler||` text renders transparent under an overlay and shows on tap, one spoiler at a time. A link inside a concealed spoiler is not a link until the spoiler is revealed: no tap, long press, menu, or VoiceOver link element. Revealed spoilers stay revealed across theme changes and conceal again when the `markdown` string changes; Copy as Markdown emits the `||` markers either way. Colors and sizing of the built-in overlays come from the `Spoiler()` theme element; spoiler text reads as ordinary text to VoiceOver, matching the React Native renderer.
+`||spoiler||` text renders transparent under an overlay and shows on tap, one spoiler at a time, table cells included. A link inside a concealed spoiler is not a link until the spoiler is revealed: no tap, long press, menu, or VoiceOver link element. Revealed spoilers stay revealed across theme changes and conceal again when the `markdown` string changes; Copy as Markdown emits the `||` markers either way. Colors and sizing of the built-in overlays come from the `Spoiler()` theme element; spoiler text reads as ordinary text to VoiceOver, matching the React Native renderer.
 
 #### Custom overlays
 
@@ -389,7 +389,7 @@ EnrichedMarkdownText(content)
   .markdownSpoilerOverlay(BlurOverlayProvider())
 ```
 
-A spoiler gets one view per line segment. When a re-layout only moves a segment (an image above it finishes loading, the text view's insets change, a streamed chunk arrives), its view moves with it and keeps its state; when the segment's text, size or baseline changes (a rewrap, a font change), the view is replaced, so keep construction cheap. Overlays are rebuilt when the provider value or the `Spoiler()` style changes, so a provider with parameters should keep them in stored properties and let `Equatable` synthesis compare them.
+A spoiler gets one view per line segment. When a re-layout only moves a segment (an image above it finishes loading, the text view's insets change, a streamed chunk arrives), its view moves with it and keeps its state; when the segment's text, size or baseline changes (a rewrap, a font change), the view is replaced, so keep construction cheap. Overlays are rebuilt when the provider value or the `Spoiler()` style changes, so a provider with parameters should keep them in stored properties and let `Equatable` synthesis compare them. In table cells the views do not keep their state: every re-render of the document (a streamed chunk, a theme change, revealing another spoiler) and every return of the table into view builds them anew, and the built-in particles take the row's background, blended over `Spoiler().background`, as their backdrop.
 
 **Showing the text through.** An effect that reveals the words gradually (blur, pixelation, scrambled characters) draws `concealedTextImage()`, which lays the slice out as the text view does, so the glyphs and the inline code and highlight boxes sit exactly where the revealed text has them and nothing jumps when the view is removed at the end of the reveal. Pass an attributed string to draw a variation of the slice with the same metrics, such as `concealedText` with some characters replaced. Drawing `concealedText` yourself with `draw(at: .zero)` boxes inline code and highlights where NSStringDrawing puts them, not where the text view does; `baseline` is there for effects that need the number.
 
@@ -465,6 +465,31 @@ EnrichedMarkdownText(markdown)
 ```
 
 `{n}` is a 1-based index and `{content}` the comma-joined cell text of a table row; translations must keep the placeholder names. Defaults use the cardinal form ("List item 2") so one template works in every language without plural rules. The math label lives in the LaTeX module: `.markdownLaTeX(accessibilityLabel: "Formel: {speech}")`, or `.markdownLaTeX { latex in … }` for a custom converter.
+
+### `.markdownAdmonitionTitles`
+
+```swift
+public struct MarkdownAdmonitionTitles: Equatable, Sendable {
+  public var note: String       // "Note"
+  public var tip: String        // "Tip"
+  public var important: String  // "Important"
+  public var warning: String    // "Warning"
+  public var caution: String    // "Caution"
+
+  public static let `default`: MarkdownAdmonitionTitles
+}
+
+extension View {
+  func markdownAdmonitionTitles(_ titles: MarkdownAdmonitionTitles) -> some View
+}
+```
+
+Renames or translates the GitHub alert titles. A type you leave out keeps its English title, and an empty string shows the icon alone. The header is one line high, so a title too wide for the callout ends in an ellipsis. `MarkdownRenderer.render`, `renderLaTeX`, and `renderSyntaxHighlighted` take the same value as `admonitionTitles:`.
+
+```swift
+EnrichedMarkdownText(markdown, options: MarkdownParsingOptions(admonitions: true))
+    .markdownAdmonitionTitles(MarkdownAdmonitionTitles(note: "Uwaga", warning: "Ostrzeżenie"))
+```
 
 ### `.markdownImageRequestHeaders`
 
@@ -601,7 +626,7 @@ Three things worth knowing:
 - `.cornerRadius` rounds the drawn image, not the box, so with `.fit`, `.scaleDown` or `.original` the corners follow the image.
 - `.scaleDown` and `.original` draw the decoded image, and decoding is capped at the screen's pixel width, so a very large image is not drawn at its full pixel size.
 
-Inline images ignore all four modifiers. They are always a square of `InlineImage().size`.
+Inline images ignore the sizing and content mode modifiers. They always take a square of `InlineImage().size`, and the image is scaled up or down to fit inside it, keeping its proportions, as with `.fit`. `.cornerRadius` still rounds them, at most into a circle.
 
 ## Accessibility
 

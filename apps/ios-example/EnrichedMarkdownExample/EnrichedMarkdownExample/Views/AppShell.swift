@@ -42,6 +42,10 @@ struct AppShell: View {
             MathScreen()
         case .code:
             CodeScreen()
+        case .links:
+            LinksScreen()
+        case .qaFixtures:
+            QAFixtureListScreen()
         case .home, .input, .stream, .storybook:
             EmptyView()
         }
@@ -51,7 +55,7 @@ struct AppShell: View {
 
     private func handleNavigate(_ target: ExampleRoute) {
         switch target {
-        case .playground, .text, .math, .code:
+        case .playground, .text, .math, .code, .links, .qaFixtures:
             path.append(target)
         case .input, .stream, .storybook:
             unavailableRouteName = target.title

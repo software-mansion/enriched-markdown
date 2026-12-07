@@ -123,9 +123,22 @@ export interface LinkStyle {
 }
 
 export type LinkVariantStyle = LinkStyle & {
-  /** Native atomic presentation. True uses defaults; an object enables overrides. */
+  /** Atomic pill presentation. True uses defaults; an object enables overrides. */
   pill?: boolean | LinkPillStyle;
+  /**
+   * An icon drawn before the link's own text, which stays ordinary link text and
+   * wraps across lines. Ignored when `pill` is set.
+   * @platform ios, android
+   */
+  inlineIcon?: LinkInlineIconStyle;
 };
+
+export interface LinkInlineIconStyle {
+  /** Local file, bundled asset or `http(s)` URL. A source that fails shows no icon. */
+  iconUri: string;
+  /** Tints the icon, keeping its alpha. Omit to keep the image's own colors. */
+  iconTintColor?: string;
+}
 
 export interface LinkPillStyle {
   /** Visible text, also included in the accessible name alongside original link text. */
@@ -388,6 +401,7 @@ export interface MarkdownStyle {
    * `backgroundColor` defaults to `transparent`.
    * `fontFamily` inherits the base `link` family and can be overridden per variant.
    * `pill: true` enables atomic native presentation with optional label, icon, and geometry.
+   * `inlineIcon` puts an icon before the link text and lets that text wrap.
    *
    * @example
    * linkVariants: {
@@ -440,10 +454,19 @@ export interface Md4cFlags {
   /**
    * Enable subscript span parsing (~text~).
    * When enabled, single tildes are treated as subscript markers.
-   * When disabled, single and double tildes are treated as strikethrough markers.
+   * When disabled, single tildes are strikethrough markers if the github flavor
+   * or strikethrough flag is enabled, and plain text otherwise.
+   * Double tildes are strikethrough under the same conditions either way.
    * @default false
    */
   subscript?: boolean;
+  /**
+   * Enable strikethrough parsing in CommonMark, for both ~~text~~ and ~text~.
+   * Single tildes are subscript markers instead when subscript is enabled.
+   * GitHub flavor always enables strikethrough, so this flag is ignored there.
+   * @default false
+   */
+  strikethrough?: boolean;
   /**
    * Enable LaTeX math span parsing ($..$ and $$..$$).
    * When enabled, the parser recognizes LaTeX math delimiters.

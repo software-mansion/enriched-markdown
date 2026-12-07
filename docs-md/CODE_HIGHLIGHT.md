@@ -110,7 +110,7 @@ so it can't be changed in **Expo Go**; use a dev client or `expo prebuild`). See
 ## How it works
 
 Grammars are **vendored** into `packages/core/cpp/highlight/vendor/` (only each grammar's
-`parser.c`/`scanner.c` + `highlights.scm`, never whole npm packages), so the native build itself is
+`parser.c`/`scanner.c` + `highlights.scm`/`locals.scm`, never whole npm packages), so the native build itself is
 fully offline and deterministic. The stable tree-sitter runtime is vendored the same way and compiled
 with WebAssembly support left out. A build-time codegen emits a registry for exactly the selected
 languages, so the binary and link step only ever reference compiled grammars.

@@ -60,7 +60,7 @@ Override any of these through the `markdownStyle` prop. The web build has its ow
 `react-native-enriched-markdown` uses a base block style architecture where all block elements (paragraphs, headings, lists, blockquotes, code blocks) share a common set of typography properties. This base block style includes:
 
 - `fontSize` - font size in points
-- `fontFamily` - font family name
+- `fontFamily` - font family name. On iOS, this and every other `fontFamily` key also take the generic families React Native's `Text` accepts: `system-ui`, `ui-sans-serif`, `ui-serif`, `ui-rounded` and `ui-monospace`
 - `fontWeight` - font weight
 - `color` - text color
 - `marginTop` - top margin
@@ -206,8 +206,8 @@ Each heading level (`h1`-`h6`) and `paragraph` is styled by its own key. Give ea
 
 | Property          | Type     | Default   | Description                              |
 | ----------------- | -------- | --------- | ---------------------------------------- |
-| `borderColor`     | `string` | `#D1D5DB` | Left border color                        |
-| `borderWidth`     | `number` | `3`       | Left border width                        |
+| `borderColor`     | `string` | `#D1D5DB` | Accent bar color                         |
+| `borderWidth`     | `number` | `3`       | Accent bar width                         |
 | `gapWidth`        | `number` | `16`      | Gap between border and text              |
 | `backgroundColor` | `string` | `#F9FAFB` | Background color                         |
 | `borderRadius`    | `number` | `0`       | Corner radius of the blockquote box      |
@@ -217,7 +217,7 @@ Each heading level (`h1`-`h6`) and `paragraph` is styled by its own key. Give ea
 
 ### Admonitions {#admonitions}
 
-A blockquote opening with `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, or `> [!CAUTION]` renders as a themed callout with an icon and title header. Admonitions nest under `blockquote` because they **inherit its geometry** - `borderWidth`, `gapWidth`, `padding`, `borderRadius`, font, and spacing all come from the blockquote style above - and override only the colors below.
+A blockquote opening with `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, or `> [!CAUTION]` renders as a themed callout with an icon and title header. Admonitions nest under `blockquote` because they **inherit its geometry** - `borderWidth`, `gapWidth`, `padding`, `borderRadius`, font, and spacing all come from the blockquote style above - and override only the colors below. The title text is not a style: set it with the [`admonitionTitles`](/react-native/api-reference/enriched-markdown-text#admonitiontitles) prop.
 
 | Property                                             | Type               | Default                       | Description              |
 | ---------------------------------------------------- | ------------------ | ----------------------------- | ------------------------ |
@@ -262,7 +262,7 @@ Requires [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#
 | `itemSpacing`      | `number` | `0`       | Vertical spacing added between consecutive list items (including nested ones). Adds no space above the first item or below the last |
 
 :::note
-On web, lists render with the browser's native bullets and numbers, so the marker styling props - `bulletColor`, `bulletSize`, `markerColor`, `markerFontWeight`, `markerMinWidth`, and `gapWidth` - have no effect there. `marginLeft` and `itemSpacing` still apply on all platforms.
+On web, task items keep the checkbox in the text, so `markerMinWidth` and `gapWidth` do not apply to them.
 :::
 
 <LivePreview src={ListSrc} />
@@ -360,8 +360,17 @@ A variant can also present its links as **pills** - rounded chips with an option
 Nonfinite dimensions fall back to their defaults and negative dimensions clamp to zero. Per-link labels, icons and tints are not style: they live in the [`linkPillContent`](/react-native/api-reference/enriched-markdown-text#linkpillcontent) prop and win over the three content fields above.
 
 :::note
-Pills are drawn by the native text stack, so `pill` applies on **iOS and Android only**. The web build and macOS render those links as ordinary links with the variant's colors and font. The [Link pills](/react-native/guides/link-pills) guide covers the rest: per-link content, line height, icon sources and behavior.
+`pill` applies on **iOS, Android and web**. macOS renders those links as ordinary links with the variant's colors and font. The [Link pills](/react-native/guides/link-pills) guide covers the rest: per-link content, line height, icon sources and behavior.
 :::
+
+#### Inline link icons {#inline-icon}
+
+A variant's `inlineIcon` draws an icon before the link's own text, which stays ordinary link text and wraps across lines. It is ignored when the variant sets `pill`, and [`linkPillContent`](/react-native/api-reference/enriched-markdown-text#linkpillcontent) does not apply to it. iOS and Android only; see [Inline icons](/react-native/guides/link-pills#inline-icons) for the platform limits.
+
+| Property        | Type     | Default | Description                                                                                       |
+| --------------- | -------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `iconUri`       | `string` | -       | Icon drawn at the text's font size. See [Icon sources](/react-native/guides/link-pills#icon-sources) |
+| `iconTintColor` | `string` | No tint | Tints the icon and keeps its alpha                                                                |
 
 ### Strong-specific
 
@@ -385,7 +394,7 @@ Pills are drawn by the native text stack, so `pill` applies on **iOS and Android
 
 ### Strikethrough-specific
 
-Strikethrough (`~~text~~`) is a GitHub Flavored Markdown extension, so these styles only apply under [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#flavor).
+Strikethrough (`~~text~~`, or `~text~` unless subscript is on) is a GitHub Flavored Markdown extension, enabled by [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#flavor) or [`md4cFlags={{ strikethrough: true }}`](/react-native/api-reference/enriched-markdown-text#strikethrough).
 
 | Property | Type     | Default   | Description                                                                       |
 | -------- | -------- | --------- | --------------------------------------------------------------------------------- |
@@ -452,9 +461,9 @@ On native, requires [`flavor="github"`](/react-native/api-reference/enriched-mar
 
 ### Inline image-specific
 
-| Property | Type     | Default | Description         |
-| -------- | -------- | ------- | ------------------- |
-| `size`   | `number` | `20`    | Image size (square) |
+| Property | Type     | Default | Description                                                                                                               |
+| -------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `size`   | `number` | `20`    | Side length of the square the image is drawn in. The image is scaled up or down to fit inside it, keeping its proportions |
 
 <LivePreview src={InlineImageSrc} />
 
@@ -485,8 +494,12 @@ Table styles only apply when [`flavor="github"`](/react-native/api-reference/enr
 | `borderRadius`           | `number`                        | `6`                   | Corner radius of the table container                                                                                                                                         |
 | `cellPaddingHorizontal`  | `number`                        | `12`                  | Horizontal padding inside cells                                                                                                                                              |
 | `cellPaddingVertical`    | `number`                        | `8`                   | Vertical padding inside cells                                                                                                                                                |
-| `horizontalOverflow`     | `number`                        | `0`                   | Extra width (points) a table may extend beyond the container edges, letting a wide table bleed into the surrounding padding as it scrolls. No effect on web                  |
+| `horizontalOverflow`     | `number`                        | `0`                   | Extra width (points) a table may extend beyond the container edges, letting a wide table bleed into the surrounding padding as it scrolls.                                   |
 | `align`                  | `'left' \| 'center' \| 'right'` | unset                 | Horizontal alignment of the whole table within the container. Only applies when the table is narrower than the container; overflowing tables always start at their beginning |
+
+:::note
+On web, keep `horizontalOverflow` at or below the space around the text, such as the parent's horizontal padding. A larger value makes the table's scroll area stick out past the page edge, so the page scrolls sideways, even when the table fits.
+:::
 
 <LivePreview src={TableSrc} />
 
@@ -497,16 +510,12 @@ Task list styles only apply when [`flavor="github"`](/react-native/api-reference
 | Property               | Type      | Default                           | Description                                                      |
 | ---------------------- | --------- | --------------------------------- | ---------------------------------------------------------------- |
 | `checkedColor`         | `string`  | `#007AFF` iOS / `#2196F3` Android | Background color of checked checkbox                             |
-| `borderColor`          | `string`  | `#9E9E9E`                         | Border color of unchecked checkbox. No effect on web             |
-| `checkmarkColor`       | `string`  | `#FFFFFF`                         | Color of the checkmark inside checked checkbox. No effect on web |
+| `borderColor`          | `string`  | `#9E9E9E`                         | Border color of unchecked checkbox                               |
+| `checkmarkColor`       | `string`  | `#FFFFFF`                         | Color of the checkmark inside checked checkbox                   |
 | `checkboxSize`         | `number`  | 90% of list font size             | Size of the checkbox                                             |
 | `checkboxBorderRadius` | `number`  | `3`                               | Corner radius of the checkbox                                    |
 | `checkedTextColor`     | `string`  | `#000000`                         | Text color for checked items                                     |
 | `checkedStrikethrough` | `boolean` | `false`                           | Whether to apply strikethrough to checked items                  |
-
-:::note
-On web, the checkbox is the browser's native `<input type="checkbox">` tinted via `accentColor` (`checkedColor`). Its `borderColor` and `checkmarkColor` are drawn by the browser and cannot be overridden.
-:::
 
 <LivePreview src={TaskListSrc} />
 
@@ -542,10 +551,6 @@ Styles for spoiler text (`||hidden text||`). The text is concealed behind an ove
 
 Which overlay preset is used - `'particles'` or `'solid'` - is not a style property; it is chosen with the [`spoilerOverlay`](/react-native/api-reference/enriched-markdown-text#spoileroverlay) prop on the component. The keys below only tune appearance: `color` applies to both presets, while `particles.*` and `solid.*` each affect only their matching preset.
 
-:::note
-The spoiler overlay is iOS and Android only - the web build does not render it, so none of the spoiler style properties below have any effect on web.
-:::
-
 | Property             | Type     | Default   | Description                                             |
 | -------------------- | -------- | --------- | ------------------------------------------------------- |
 | `color`              | `string` | `#374151` | Color used by all presets for the spoiler overlay       |
@@ -553,7 +558,7 @@ The spoiler overlay is iOS and Android only - the web build does not render it, 
 | `particles.speed`    | `number` | `20`      | Speed of particle movement                              |
 | `solid.borderRadius` | `number` | `4`       | Corner radius of the solid spoiler overlay rectangles   |
 
-<LivePreview src={SpoilerSrc} unavailable unavailableReason={<>iOS and Android only - the web build does not render the spoiler overlay, so these properties have no visible effect here. The source is shown for reference.</>} />
+<LivePreview src={SpoilerSrc} />
 
 ### Superscript-specific
 
@@ -568,7 +573,7 @@ Styles for superscript text (`^text^`). Requires [`md4cFlags={{ superscript: tru
 
 ### Subscript-specific
 
-Styles for subscript text (`~text~`). Requires [`md4cFlags={{ subscript: true }}`](/react-native/api-reference/enriched-markdown-text#subscript) to enable the parser. Note that single tildes mean nothing by default: `~text~` is literal text until this flag turns it into subscript. Double tildes (`~~text~~`) are strikethrough, and only under [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#flavor).
+Styles for subscript text (`~text~`). Requires [`md4cFlags={{ subscript: true }}`](/react-native/api-reference/enriched-markdown-text#subscript) to enable the parser. Note that single tildes mean nothing by default: `~text~` is literal text until this flag turns it into subscript. Single and double tildes are strikethrough under [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#flavor) or with [`md4cFlags={{ strikethrough: true }}`](/react-native/api-reference/enriched-markdown-text#strikethrough); this flag then claims the single form, leaving `~~text~~` struck.
 
 | Property              | Type     | Default                                  | Description                                                        |
 | --------------------- | -------- | ---------------------------------------- | ------------------------------------------------------------------ |

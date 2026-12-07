@@ -178,6 +178,15 @@
   return 0;
 }
 
+- (CGFloat)preparedContentWidth
+{
+  CGFloat outerWidth = self.bounds.size.width > 0 ? self.bounds.size.width : _preparedOuterWidth;
+  if (outerWidth <= 0) {
+    return 0;
+  }
+  return MAX(outerWidth - _contentInsets.left - _contentInsets.right, 0);
+}
+
 // Mirrors the root's computeSegmentLayoutForWidth: (text via measureSize:,
 // block kinds via measureHeight: plus their config margins), but confined to the
 // inner content rect defined by contentInsets so a subclass can pad its children.
@@ -211,6 +220,16 @@
 
   yOffset += _contentInsets.bottom;
   return CGSizeMake(outerWidth, yOffset);
+}
+
+- (void)frameChildren
+{
+  [self layoutChildrenForOuterWidth:self.bounds.size.width applyFrames:YES];
+  for (RCTUIView *view in _segmentViews) {
+    if ([view isKindOfClass:[ENRMContainerNodeView class]]) {
+      [(ENRMContainerNodeView *)view frameChildren];
+    }
+  }
 }
 
 - (CGFloat)computeContentHeightForWidth:(CGFloat)contentWidth

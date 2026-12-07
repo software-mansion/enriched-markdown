@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
 import { InputEditor } from './InputEditor';
+import { LinkPillsExample } from './LinkPillsExample';
 import type {
   LinkPressEvent,
   LinkLongPressEvent,
@@ -144,7 +145,8 @@ export default function App() {
 
   const onLinkPress = useCallback(({ url }: LinkPressEvent) => {
     setLastEvent({ kind: 'link', label: 'onLinkPress', detail: url });
-    Linking.openURL(url);
+    // Citation links carry the page behind a `cite:` prefix.
+    Linking.openURL(url.replace(/^cite:/, ''));
   }, []);
 
   const onLinkLongPress = useCallback(({ url }: LinkLongPressEvent) => {
@@ -205,6 +207,11 @@ export default function App() {
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
         >
+          <SectionLabel>LINK PILLS</SectionLabel>
+          <LinkPillsExample onLinkPress={onLinkPress} />
+
+          <View style={styles.divider} />
+
           <SectionLabel>LaTeX</SectionLabel>
           <EnrichedMarkdownText markdown={latexMarkdown} />
 

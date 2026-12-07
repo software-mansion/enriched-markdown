@@ -38,6 +38,13 @@ private let menuItems: [HomeMenuItem] = [
         accessibilityId: "home-block-code"
     ),
     HomeMenuItem(
+        route: .links,
+        label: "Links",
+        subtext: "mention chips and link styling",
+        color: .tileTeal,
+        accessibilityId: "home-block-links"
+    ),
+    HomeMenuItem(
         route: .input,
         label: "Input",
         subtext: "chat-style rich text input",
@@ -57,6 +64,13 @@ private let menuItems: [HomeMenuItem] = [
         subtext: "component stories",
         color: .tilePink,
         accessibilityId: "home-block-storybook"
+    ),
+    HomeMenuItem(
+        route: .qaFixtures,
+        label: "QA Fixtures",
+        subtext: "fixed documents for screenshot diffs",
+        color: .tileGreen,
+        accessibilityId: "home-block-qa-fixtures"
     ),
 ]
 

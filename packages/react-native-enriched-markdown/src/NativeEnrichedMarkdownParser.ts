@@ -6,6 +6,7 @@ export interface NativeMd4cFlags {
   latexMath: boolean;
   superscript: boolean;
   subscript: boolean;
+  strikethrough: boolean;
   highlight: boolean;
   hardSoftBreaks: boolean;
   preserveBlankLines: boolean;
@@ -14,17 +15,24 @@ export interface NativeMd4cFlags {
 
 export interface NativeBlockSlot {
   id: string;
-  /** 'image' | 'video' | 'link' */
+  /** 'image' | 'video' | 'link' | 'code' */
   kind: string;
+  /** `""` for code blocks. */
   url: string;
-  /** `""` for videos. */
+  /** The image's alt text or the link's label, `""` for other kinds. */
   altText: string;
-  /** `""` for videos. */
+  /** `""` for videos and code blocks. */
   title: string;
   /** 'root' | 'blockquote' | 'admonition' */
   placement: string;
   /** The image occurrence of an image block, `""` for other kinds. */
   occurrenceId: string;
+  /** The code block's fence language, `""` when it has none or for other kinds. */
+  language: string;
+  /** The code block's text without trailing newlines, `""` for other kinds. */
+  code: string;
+  /** False only for the code block whose closing fence has not streamed in yet. */
+  isComplete: boolean;
 }
 
 export interface NativeImageOccurrence {
@@ -69,6 +77,21 @@ export interface Spec extends TurboModule {
     isGFM: boolean,
     streaming: NativeStreamingOptions
   ): NativeCollectedBlocks;
+  /** `collect` over the first `length` bytes of a stream. */
+  collectStream(
+    streamId: number,
+    length: number,
+    flags: NativeMd4cFlags,
+    isGFM: boolean,
+    streaming: NativeStreamingOptions
+  ): NativeCollectedBlocks;
+  /** A new stream holding `text`; returns its id. */
+  createStream(text: string): number;
+  /** Appends `chunk` to the stream; returns its length in bytes (0 once disposed). */
+  appendToStream(streamId: number, chunk: string): number;
+  /** The stream's text; empty once disposed. */
+  readStream(streamId: number): string;
+  disposeStream(streamId: number): void;
 }
 
 export default TurboModuleRegistry.get<Spec>('EnrichedMarkdownParser');

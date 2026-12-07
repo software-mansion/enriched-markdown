@@ -123,6 +123,13 @@ Multiple spoilers in one paragraph: The password is ||swordfish|| and the code i
 
 ||The entire Amazon rainforest produces about **20% of the world's oxygen**, but recent studies suggest that the true figure may be closer to *6-9%* because the forest also consumes a significant amount of oxygen through decomposition. Nevertheless, the Amazon remains the single largest tropical rainforest on Earth, spanning **5.5 million square kilometers** across nine countries.||
 
+Spoilers work in table cells too, a link inside one opens only once it is revealed:
+
+| Tree | Age | Where |
+|------|-----|-------|
+| Methuselah | ||4,850+ years|| | ||White Mountains, California|| |
+| Old Tjikko | ||9,550+ years|| (its roots) | ||[Fulufjället, Sweden](https://en.wikipedia.org/wiki/Old_Tjikko)|| |
+
 ---
 
 ## Superscript and Subscript Examples
@@ -150,7 +157,7 @@ Use ==double equals== to highlight text, and ==**combine it** with other styles=
 
 ## Mentions
 
-A mention is a link with its own URL scheme, so it can be styled apart from ordinary links. Ask [@Alice](user://alice) or [@Bob](user://bob) in [#forest-watch](channel://forest-watch), or read the [field guide](https://example.com/forests/guide).
+A mention is a link with its own URL scheme, so it can be styled apart from ordinary links. Ask [@Alice](user://alice) or [@Bob](user://bob) in [#forest-watch](channel://forest-watch), or read the [field guide](https://example.com/forests/guide). ==A highlight around [@Alice](user://alice) leaves her fill in place.==
 
 ## Admonitions
 

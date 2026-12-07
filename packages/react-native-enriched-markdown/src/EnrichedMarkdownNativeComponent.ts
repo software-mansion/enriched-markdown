@@ -105,6 +105,11 @@ interface LinkPillInternal {
   maxWidth: CodegenTypes.Float;
 }
 
+interface LinkInlineIconInternal {
+  iconUri: string;
+  iconTintColor?: ColorValue;
+}
+
 // Mirrors EnrichedMarkdownTextNativeComponent.ts — kept in sync manually (codegen spec files must be self-contained).
 interface LinkVariantEntryInternal {
   pattern: string;
@@ -113,6 +118,7 @@ interface LinkVariantEntryInternal {
   backgroundColor: ColorValue;
   fontFamily: string;
   pill: LinkPillInternal;
+  inlineIcon: LinkInlineIconInternal;
 }
 
 interface StrongStyleInternal {
@@ -355,6 +361,15 @@ export interface OnContextMenuItemPressEvent {
   selectionEnd: CodegenTypes.Int32;
 }
 
+export interface SelectionCopyEvent {
+  text: string;
+  // 'plain' | 'markdown' | 'imageUrls'
+  format: string;
+  selectionStart: CodegenTypes.Int32;
+  selectionEnd: CodegenTypes.Int32;
+  markdown: string;
+}
+
 export interface AccessibilityLabelsListProps {
   bulletPoint: string;
   nestedBulletPoint: string;
@@ -389,6 +404,14 @@ export interface AccessibilityLabelsProps {
   rotor: Readonly<AccessibilityLabelsRotorProps>;
 }
 
+export interface AdmonitionTitlesProps {
+  note: string;
+  tip: string;
+  important: string;
+  warning: string;
+  caution: string;
+}
+
 /**
  * MD4C parser flags configuration.
  * Controls how the markdown parser interprets certain syntax.
@@ -411,6 +434,12 @@ export interface Md4cFlagsInternal {
    * @default false
    */
   subscript: boolean;
+  /**
+   * Enable strikethrough parsing (~~text~~ and ~text~) in CommonMark.
+   * GitHub flavor always enables it, so this is forced off there.
+   * @default false
+   */
+  strikethrough: boolean;
   /**
    * Enable LaTeX math span parsing ($..$ and $$..$$).
    * When disabled, dollar signs are treated as plain text.
@@ -444,6 +473,13 @@ interface StreamingConfigInternal {
   tableMode: string;
   codeBlockMode: string;
   mediaMode?: string;
+  animation: string;
+  // The options of `animation`: duration in ms, length in characters.
+  animationDuration?: CodegenTypes.Float;
+  animationLength?: CodegenTypes.Int32;
+  animationStartColor?: ColorValue;
+  animationEndColor?: ColorValue;
+  smooth?: boolean;
 }
 
 interface LinkContextMenuItemConfig {
@@ -477,6 +513,12 @@ export interface NativeProps extends ViewProps {
    * Markdown content to render.
    */
   markdown: string;
+  /**
+   * A stream (createMarkdownStream) whose first `streamLength` bytes replace
+   * `markdown`; the component descriptor fills them in. 0 for none.
+   */
+  streamId?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
+  streamLength?: CodegenTypes.WithDefault<CodegenTypes.Int32, 0>;
   /**
    * Internal style configuration for markdown elements.
    * Always provided with complete defaults via normalizeMarkdownStyle.
@@ -637,15 +679,16 @@ export interface NativeProps extends ViewProps {
    */
   allowTrailingMargin?: CodegenTypes.WithDefault<boolean, false>;
   /**
-   * When true, newly appended content fades in during streaming updates.
-   * Only the tail (new characters beyond the previous content) is animated.
+   * While true, incomplete syntax at the end of `markdown` is held back or
+   * repaired, and new content animates in per `streamingConfig.animation`.
    * @default false
    */
-  streamingAnimation?: CodegenTypes.WithDefault<boolean, false>;
+  streaming?: CodegenTypes.WithDefault<boolean, false>;
   /**
-   * Fine-grained control over streaming behavior for block-level elements.
+   * Fine-grained control over streaming behavior.
    */
   streamingConfig?: StreamingConfigInternal;
+  onStreamingEnd?: CodegenTypes.DirectEventHandler<null>;
   /**
    * Controls how spoiler text is displayed before being revealed.
    * - 'particles' (default): animated particle overlay.
@@ -653,6 +696,13 @@ export interface NativeProps extends ViewProps {
    * @default 'particles'
    */
   spoilerOverlay?: CodegenTypes.WithDefault<string, 'particles'>;
+  /**
+   * How links appear in the plain text of a copied selection:
+   * - 'label' (default): the link's text.
+   * - 'markdown': `[label](url)`.
+   * @default 'label'
+   */
+  copyLinksAs?: CodegenTypes.WithDefault<string, 'label'>;
 
   /**
    * Custom items to show in the text selection context menu.
@@ -683,11 +733,18 @@ export interface NativeProps extends ViewProps {
    */
   selectionMenuConfig: Readonly<SelectionMenuConfig>;
   accessibilityLabels: Readonly<AccessibilityLabelsProps>;
+  admonitionTitles: Readonly<AdmonitionTitlesProps>;
   /**
    * Fired when a custom context menu item is pressed.
    * Receives the item label, the currently selected text, and the selection range.
    */
   onContextMenuItemPress?: CodegenTypes.BubblingEventHandler<OnContextMenuItemPressEvent>;
+  /**
+   * Fired after a text selection is copied from the selection menu, with the
+   * keyboard shortcut, or through TalkBack. Receives the copied text, its
+   * format, and the range.
+   */
+  onSelectionCopy?: CodegenTypes.BubblingEventHandler<SelectionCopyEvent>;
   /**
    * Sets the text break strategy on Android (API 23+).
    * @default 'highQuality'

@@ -34,7 +34,7 @@ On iOS, a [`Link(matching:)`](/ios/api-reference/style-properties#link-matching)
 - **Interaction** is through the usual link callbacks - a mention tap is a link tap, delivered with the mention's URL.
 
 :::caution
-**Pills are React Native only, for now.** In the React Native package a `linkVariants` entry can present its mentions as [link pills](/react-native/guides/link-pills) on iOS and Android - a rounded chip with the user's avatar and name, while the Markdown stays an ordinary link. The web build renders those mentions as ordinary links.
+**Pills are React Native only, for now.** In the React Native package a `linkVariants` entry can present its mentions as [link pills](/react-native/guides/link-pills) on iOS, Android and web - a rounded chip with the user's avatar and name, while the Markdown stays an ordinary link.
 :::
 
 ## Displaying mentions
@@ -57,10 +57,12 @@ EnrichedMarkdownText(content)
     Link(matching: "^user:")
       .foregroundStyle(.blue)
       .background(Color.blue.opacity(0.12))
+      .cornerRadius(4)
       .underline(false)
     Link(matching: "^channel:")
       .foregroundStyle(.green)
       .background(Color.green.opacity(0.12))
+      .cornerRadius(4)
       .underline(false)
   }
   .environment(\.openURL, OpenURLAction { url in
@@ -74,7 +76,7 @@ EnrichedMarkdownText(content)
   })
 ```
 
-When several patterns match, the longest one wins. So `^user://alice` can sit next to `^user:`.
+When several patterns match, the longest one wins. So `^user://alice` can sit next to `^user:`. `.cornerRadius(_:)` rounds the fill and `.border(_:width:)` outlines it; there is no label, icon or padding.
 
 </Tab>
 <Tab label="Android">
