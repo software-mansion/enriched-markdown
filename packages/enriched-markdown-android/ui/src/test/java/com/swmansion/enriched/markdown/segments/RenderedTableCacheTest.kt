@@ -9,6 +9,7 @@ import com.swmansion.enriched.markdown.AdmonitionTitles
 import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.defaultStyle
+import com.swmansion.enriched.markdown.test.TestAstFactory.image
 import com.swmansion.enriched.markdown.test.TestAstFactory.table
 import com.swmansion.enriched.markdown.test.TestAstFactory.tableBody
 import com.swmansion.enriched.markdown.test.TestAstFactory.tableCell
@@ -114,7 +115,36 @@ class RenderedTableCacheTest {
     assertSame(first, firstAgain)
   }
 
+  /** The cache keeps the most recently used tables; the oldest is rendered again once enough newer ones pass. */
+  @Test
+  fun theLeastRecentlyUsedTableIsEvicted() {
+    val cache = RenderedTableCache()
+    (0L..CACHE_CAPACITY).forEach { signature -> cache.getOrRender(signature, inputs()) { render() } }
+    val rendersBefore = renders
+
+    cache.getOrRender(CACHE_CAPACITY, inputs()) { render() }
+    assertEquals(rendersBefore, renders)
+    cache.getOrRender(0L, inputs()) { render() }
+    assertEquals(rendersBefore + 1, renders)
+  }
+
+  /** A table's image has no size until it loads, so a table holding one is measured afresh every time. */
+  @Test
+  fun aTableWithAnImageIsNotCached() {
+    val cache = RenderedTableCache()
+    val imageTable = table(body = tableBody(tableRow(tableCell("default", image("file:///missing.png", "pic")))))
+    val renderImageTable = { RenderedTable.render(imageTable, style, context, emptyMap(), PluginSnapshot.EMPTY, null) }
+
+    val first = cache.getOrRender(SIGNATURE, inputs(), renderImageTable)
+    val second = cache.getOrRender(SIGNATURE, inputs(), renderImageTable)
+
+    assertNotSame(first, second)
+  }
+
   private companion object {
     const val SIGNATURE = 42L
+
+    /** RenderedTableCache.MAX_ENTRIES. */
+    const val CACHE_CAPACITY = 32L
   }
 }

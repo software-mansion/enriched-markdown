@@ -5,6 +5,7 @@ package com.swmansion.enriched.markdown.segments
 import android.view.View
 import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 
+@InternalPluginApi
 data class ReconciliationResult(
   val views: List<View>,
   val signatures: List<Long>,

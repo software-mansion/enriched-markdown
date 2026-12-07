@@ -15,6 +15,7 @@ import com.swmansion.enriched.markdown.utils.text.interaction.TaskListHitTestRes
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
 
+@InternalPluginApi
 data class SegmentViewConfig(
   val context: Context,
   val style: StyleConfig,

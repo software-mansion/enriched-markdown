@@ -98,6 +98,18 @@ class PluginSpanAccessibilityTest {
     assertEquals("\uFFFC ", text.spokenText(0, 3))
   }
 
+  /** A span nested in another is replaced once; the outer one is skipped rather than cutting into the new text. */
+  @Test
+  fun aNestedPluginSpanIsReplacedWithoutCorruptingTheText() {
+    val text =
+      SpannableString("\uFFFC\uFFFC\uFFFC").apply {
+        setSpan(FakeInlineSpan("outer"), 0, 3, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+        setSpan(FakeInlineSpan("y"), 1, 2, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+      }
+
+    assertEquals("\uFFFCplain:y\uFFFC", text.spokenText())
+  }
+
   /** Puts a plugin span reading [plainText] over the text's object-replacement character. */
   private fun Spannable.withSymbolSpan(plainText: String): Spannable =
     apply {

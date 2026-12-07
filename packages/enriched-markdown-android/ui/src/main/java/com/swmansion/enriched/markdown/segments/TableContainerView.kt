@@ -83,7 +83,11 @@ class TableContainerView(
     renderGrid(renderedTable)
   }
 
-  /** Renders [tableNode] on the calling thread, then applies it. Core renders on the render thread instead. */
+  /**
+   * Renders [tableNode] on the calling thread, then applies it. Core renders on the render thread
+   * instead: cell rendering runs every node renderer, a plugin's included, and those must not run on
+   * the main thread, so call this off the main thread when [plugins] holds any.
+   */
   fun applyTableNode(
     tableNode: MarkdownASTNode,
     imageRequestHeaders: Map<String, String> = emptyMap(),

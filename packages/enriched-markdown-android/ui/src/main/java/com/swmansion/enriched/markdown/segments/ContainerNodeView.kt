@@ -18,7 +18,10 @@ import kotlin.math.max
 open class ContainerNodeView(
   context: Context,
 ) : FrameLayout(context) {
+  @InternalPluginApi
   protected val segmentViews = mutableListOf<View>()
+
+  @InternalPluginApi
   protected val segmentSignatures = mutableListOf<Long>()
 
   @InternalPluginApi

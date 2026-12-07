@@ -54,13 +54,17 @@ private inline fun Spanned.replacePluginSpans(
   if (pluginSpans.isEmpty()) return substring(start, end)
 
   val result = StringBuilder(subSequence(start, end))
-  // Back to front, so replacing one span doesn't shift the offsets of those still to come.
+  // Back to front, so replacing one span doesn't shift the offsets of those still to come. A span
+  // overlapping one already replaced is skipped, as its offsets no longer match the text.
+  var replacedFrom = end
   pluginSpans.sortedByDescending { getSpanStart(it) }.forEach { span ->
     val spanStart = getSpanStart(span)
     val spanEnd = getSpanEnd(span)
+    if (minOf(spanEnd, end) > replacedFrom) return@forEach
     val isContained = spanStart >= start && spanEnd <= end
     val text = if (isContained) replacement(span).orEmpty() else ""
     result.replace(maxOf(spanStart, start) - start, minOf(spanEnd, end) - start, text)
+    replacedFrom = maxOf(spanStart, start)
   }
   return result.toString()
 }

@@ -132,6 +132,7 @@ object MarkdownSegmentRenderer {
           val signature = SegmentSignature.signatureForNode(segment.node) xor SegmentSignature.TABLE_KIND_SALT
           val render = { RenderedTable.render(segment.node, style, context, imageRequestHeaders, plugins, onPluginEvent) }
           // Each view needs its own table: a twin sharing one would share its link relay and view-bound spans.
+          // A twin therefore skips the cache and is rendered on every update; equal tables are rare.
           val isFirstOfItsKind = tableSignatures.add(signature)
           val table =
             if (tableCache != null && tableInputs != null &&
