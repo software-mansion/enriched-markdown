@@ -25,7 +25,9 @@ export const SYNTAX_TOKEN_KEYS = [
 ] as const;
 
 // A chunk that fails to download is fetched again after each of these delays,
-// then by the next block that needs it.
+// then by the next block that needs it. Safari remembers a failed import of an
+// ES module, so a chunk from Vite, Rollup or esbuild stays failed there until
+// the page reloads.
 const RETRY_DELAYS_MS = [500, 2000, 8000];
 
 let modulePromise: Promise<HighlighterModule> | null = null;

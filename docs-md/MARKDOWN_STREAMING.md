@@ -81,7 +81,7 @@ While a block's closing fence (```` ``` ````) has not arrived, its content is st
 | `'progressive'` (default) | The code streams in line-by-line; with `flavor="github"` its header (language label + copy button) is visible but non-interactive — copying is disabled until the block completes. Syntax highlighting is deferred so it applies once when the closing fence arrives instead of flickering per token. |
 | `'hidden'` | The entire code block is hidden until its closing fence arrives, then it appears complete (the same all-or-nothing behavior block math uses). |
 
-Web has no `streamingConfig`; a code block streaming in through `stream` there shows its text as it grows and is highlighted once its closing fence arrives.
+Web has no `streamingConfig`; a code block streaming in through `stream` there shows its text as it grows and is highlighted once its closing fence arrives or the stream ends.
 
 ### Images, Videos and Links (`mediaMode`)
 

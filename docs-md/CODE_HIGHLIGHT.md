@@ -118,9 +118,12 @@ emscripten main module and each default grammar a side module, committed under
 package name (`react-native-enriched-markdown/web-highlight/<id>.js`), so the package ships one copy.
 A bundler that splits dynamic `import()` (Vite, webpack, Rollup, Metro, esbuild with `--splitting`)
 puts each in its own chunk, loaded the first time a block needs it, one that inlines them adds about
-11 MB to the bundle. If a chunk fails to download, its blocks stay plain. Only the default
-languages are built; `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
-streaming in stays plain until its closing fence arrives, as natively with `flavor="github"`.
+11 MB to the bundle. A chunk that fails to download is fetched again, and its blocks stay plain until
+it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
+modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Only the
+default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
+streaming in stays plain until its closing fence arrives or the stream ends, as natively with
+`flavor="github"`.
 
 ## How it works
 
@@ -154,5 +157,7 @@ committed, so a re-pin or a change under `packages/core/cpp/highlight` also need
 `node packages/core/cpp/wasm/build-highlight.mjs` (emscripten required) and a commit of
 `packages/react-native-enriched-markdown/web-highlight/` and
 `packages/react-native-enriched-markdown/src/web/codeHighlightGrammars.ts`. To vendor the runtime
-from a local tree-sitter checkout instead of the network, pass `--runtime-src <path to tree-sitter/lib>` (or set
-`TREE_SITTER_SRC`).
+from a local tree-sitter checkout instead of the network, set `TREE_SITTER_SRC` to its `lib/` directory,
+or pass `--runtime-src <path to tree-sitter/lib>` to `vendor-grammars.mjs`. `build-highlight.mjs`
+re-runs the vendoring without flags, so for a web rebuild use `TREE_SITTER_SRC`: after
+`--runtime-src` alone, it replaces the local runtime with the downloaded one.
