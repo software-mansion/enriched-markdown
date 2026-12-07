@@ -13,6 +13,7 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 
 @implementation ENRMInputTextView {
   CGFloat _lastLayoutWidth;
+  CGSize _lastDrawnSize;
 }
 
 - (void)copy:(id)sender
@@ -106,7 +107,12 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 - (void)layoutSubviews
 {
   [super layoutSubviews];
-  CGFloat currentWidth = self.bounds.size.width;
+  CGSize size = self.bounds.size;
+  if (!CGSizeEqualToSize(size, _lastDrawnSize)) {
+    _lastDrawnSize = size;
+    [self setNeedsDisplay];
+  }
+  CGFloat currentWidth = size.width;
   if (self.markdownTextInput != nil && fabs(currentWidth - _lastLayoutWidth) > 0.5) {
     _lastLayoutWidth = currentWidth;
     [self.markdownTextInput scheduleRelayoutIfNeeded];
