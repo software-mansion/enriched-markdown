@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.segments
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.swmansion.enriched.markdown.AdmonitionTitles
 import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.defaultStyle
 import com.swmansion.enriched.markdown.test.TestAstFactory.table
@@ -80,6 +81,34 @@ class RenderedTableCacheTest {
     cache.getOrRender(SIGNATURE, inputs()) { render() }
 
     assertEquals(2, renders)
+  }
+
+  /** Twins each get their own table, so one view moving on can't take the other's links or spans with it. */
+  @Test
+  fun twoEqualTablesInOneDocumentAreRenderedSeparately() {
+    val cache = RenderedTableCache()
+
+    fun renderTwins() =
+      MarkdownSegmentRenderer
+        .render(
+          listOf(MarkdownSegment.Table(node), MarkdownSegment.Table(node)),
+          style,
+          context,
+          emptyMap(),
+          onLinkPress = null,
+          onLinkLongPress = null,
+          onPluginEvent = null,
+          plugins = PluginSnapshot.EMPTY,
+          admonitionTitles = AdmonitionTitles.Default,
+          tableCache = cache,
+          pluginEventGeneration = 0,
+        ).map { (it as RenderedSegment.Table).table }
+
+    val (first, twin) = renderTwins()
+    val (firstAgain, _) = renderTwins()
+
+    assertNotSame(first, twin)
+    assertSame(first, firstAgain)
   }
 
   private companion object {

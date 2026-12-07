@@ -96,6 +96,7 @@ object MarkdownSegmentRenderer {
     tableCache: RenderedTableCache?,
     pluginEventGeneration: Int,
   ): List<RenderedSegment> {
+    val tableSignatures = HashSet<Long>()
     val tableInputs = tableCache?.let { RenderedTableCache.Inputs(style, plugins, imageRequestHeaders, pluginEventGeneration, context) }
     // Task indices must stay document-global: each Text segment gets a fresh Renderer,
     // so the running count is threaded through explicitly rather than reset per segment.
@@ -128,7 +129,16 @@ object MarkdownSegmentRenderer {
         is MarkdownSegment.Table -> {
           val signature = SegmentSignature.signatureForNode(segment.node) xor SegmentSignature.TABLE_KIND_SALT
           val render = { RenderedTable.render(segment.node, style, context, imageRequestHeaders, plugins, onPluginEvent) }
-          val table = if (tableCache != null && tableInputs != null) tableCache.getOrRender(signature, tableInputs, render) else render()
+          // Each view needs its own table: a twin sharing one would share its link relay and view-bound spans.
+          val isFirstOfItsKind = tableSignatures.add(signature)
+          val table =
+            if (tableCache != null && tableInputs != null &&
+              isFirstOfItsKind
+            ) {
+              tableCache.getOrRender(signature, tableInputs, render)
+            } else {
+              render()
+            }
           RenderedSegment.Table(table, signature)
         }
 
