@@ -6,6 +6,7 @@ import android.view.View.MeasureSpec
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
+import com.swmansion.enriched.markdown.plugin.spokenText
 import com.swmansion.enriched.markdown.test.FakeInlineSpan
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.render
 import com.swmansion.enriched.markdown.test.TestAstFactory.document
@@ -73,6 +74,17 @@ class PluginSpanAccessibilityTest {
     val text = render(document(paragraph(text("("), link("https://example.com", text("docs")), text(")."))))
 
     assertEquals(listOf("docs"), accessibilityTextsOf(text))
+  }
+
+  /** A range that cuts a plugin span, as an ellipsis does, leaves its object-replacement character out. */
+  @Test
+  fun aPluginSpanCutByTheRangeIsNotReadAsItsPlaceholder() {
+    val text =
+      SpannableString("Sum ￼￼ end").apply {
+        setSpan(FakeInlineSpan("x+y"), 4, 6, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+      }
+
+    assertEquals("Sum ", text.spokenText(0, 5))
   }
 
   /** Puts a plugin span reading [plainText] over the text's object-replacement character. */

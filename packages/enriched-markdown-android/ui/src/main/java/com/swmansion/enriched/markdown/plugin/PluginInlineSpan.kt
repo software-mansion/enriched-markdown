@@ -30,12 +30,23 @@ internal fun Spanned.readableText(
   end: Int = length,
 ): String = replacePluginSpans(start, end) { it.toPlainText() }
 
-/** [readableText] for a screen reader: a span's [PluginInlineSpan.toAccessibilityLabel] wins over its plain text. */
+/**
+ * [readableText] for a screen reader: a span's [PluginInlineSpan.toAccessibilityLabel] wins over its
+ * plain text. A span the range cuts through, at an ellipsis say, is dropped rather than read out as
+ * its object-replacement character.
+ */
 @OptIn(InternalPluginApi::class)
 internal fun Spanned.spokenText(
   start: Int = 0,
   end: Int = length,
-): String = replacePluginSpans(start, end) { it.toAccessibilityLabel() ?: it.toPlainText() }
+): String {
+  val text = replacePluginSpans(start, end) { it.toAccessibilityLabel() ?: it.toPlainText() }
+  val cutsPluginSpan =
+    getSpans(start, end, PluginInlineSpan::class.java).any { getSpanStart(it) < start || getSpanEnd(it) > end }
+  return if (cutsPluginSpan) text.replace(OBJECT_REPLACEMENT_CHARACTER, "") else text
+}
+
+private const val OBJECT_REPLACEMENT_CHARACTER = "\uFFFC"
 
 @OptIn(InternalPluginApi::class)
 private inline fun Spanned.replacePluginSpans(

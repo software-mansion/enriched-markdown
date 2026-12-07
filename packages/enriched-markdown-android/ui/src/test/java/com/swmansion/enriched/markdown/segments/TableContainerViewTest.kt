@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.spans.LinkSpan
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.defaultStyle
+import com.swmansion.enriched.markdown.test.TestAstFactory.lineBreak
 import com.swmansion.enriched.markdown.test.TestAstFactory.link
 import com.swmansion.enriched.markdown.test.TestAstFactory.table
 import com.swmansion.enriched.markdown.test.TestAstFactory.tableBody
@@ -250,6 +251,44 @@ class TableContainerViewTest {
     linkSpan.onClick(cellText)
 
     assertEquals(listOf("https://example.com"), pressed)
+  }
+
+  /** One rendered table can reach a second view; the first view moving on must not unhook the second's links. */
+  @Test
+  fun aViewMovingToAnotherTableLeavesTheLinksOfTheViewNowShowingItsOldOne() {
+    val linkTable =
+      table(
+        head = tableHead(tableRow(tableHeaderCell("default", text("Site")))),
+        body = tableBody(tableRow(tableCell("default", link("https://example.com", text("example"))))),
+      )
+    val rendered = RenderedTable.render(linkTable, defaultStyle, context, emptyMap(), PluginSnapshot.EMPTY, null)
+    val first = newTableView().apply { applyRenderedTable(rendered) }
+    val second = newTableView().apply { applyRenderedTable(rendered) }
+    val pressed = mutableListOf<String>()
+    second.onLinkPress = { pressed += it }
+
+    first.applyTableNode(threeByThreeTable, plugins = PluginSnapshot.EMPTY)
+    val cellText = textViewWithText(second, "example")
+    (cellText.text as Spanned).getSpans(0, cellText.text.length, LinkSpan::class.java).single().onClick(cellText)
+
+    assertEquals(listOf("https://example.com"), pressed)
+  }
+
+  /** A line break inside a cell lays it out on two lines, so its row is taller than a row of one-line cells. */
+  @Test
+  fun aCellWithALineBreakMakesItsRowTaller() {
+    val node =
+      table(
+        body =
+          tableBody(
+            tableRow(tableCell("default", text("short"))),
+            tableRow(tableCell("default", text("first"), lineBreak(), text("second"))),
+          ),
+      )
+
+    val rendered = RenderedTable.render(node, defaultStyle, context, emptyMap(), PluginSnapshot.EMPTY, null)
+
+    assertTrue(rendered.rowHeights[1] > rendered.rowHeights[0])
   }
 
   private companion object {
