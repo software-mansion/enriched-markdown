@@ -1,3 +1,5 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.segments
 
 import android.content.Context
@@ -11,6 +13,7 @@ import android.text.style.AlignmentSpan
 import android.text.style.MetricAffectingSpan
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import com.swmansion.enriched.markdown.plugin.PluginEventSink
 import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.renderer.Renderer
@@ -28,6 +31,7 @@ import kotlin.math.min
  * spannable, so the view is left to build the grid. Rendering a cell runs every node renderer in
  * it, a plugin's included, and those must not run on the main thread.
  */
+@InternalPluginApi
 class RenderedTable internal constructor(
   internal val rows: List<List<TableCellData>>,
   internal val columnCount: Int,

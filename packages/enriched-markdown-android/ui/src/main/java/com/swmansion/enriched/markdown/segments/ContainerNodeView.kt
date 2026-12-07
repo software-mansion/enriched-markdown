@@ -1,8 +1,11 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.segments
 
 import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -18,6 +21,7 @@ open class ContainerNodeView(
   protected val segmentViews = mutableListOf<View>()
   protected val segmentSignatures = mutableListOf<Long>()
 
+  @InternalPluginApi
   protected lateinit var segmentViewFactory: SegmentViewFactory
 
   protected var trailingMarginEnabled: Boolean = false
@@ -27,6 +31,7 @@ open class ContainerNodeView(
    * removing views as needed and updating segmentViews/segmentSignatures.
    * Returns whether the topology changed (any view attached or removed).
    */
+  @InternalPluginApi
   protected fun applySegments(
     renderedSegments: List<RenderedSegment>,
     reset: Boolean,

@@ -1,9 +1,12 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.segments
 
 import android.content.Context
 import android.util.TypedValue
 import com.swmansion.enriched.markdown.CodeBlockCopy
 import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import com.swmansion.enriched.markdown.plugin.PluginEventSink
 import com.swmansion.enriched.markdown.spans.registerWithSpans
 import com.swmansion.enriched.markdown.spoiler.SpoilerOverlay
@@ -28,6 +31,7 @@ data class SegmentViewConfig(
   val onCodeBlockCopy: ((CodeBlockCopy) -> Unit)? = null,
 )
 
+@InternalPluginApi
 object SegmentViewCreators {
   fun createTextView(
     segment: RenderedSegment.Text,

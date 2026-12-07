@@ -1,6 +1,9 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.segments
 
 import android.view.View
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 
 data class ReconciliationResult(
   val views: List<View>,
@@ -9,6 +12,7 @@ data class ReconciliationResult(
   val viewsToAttach: List<View>,
 )
 
+@InternalPluginApi
 object SegmentReconciler {
   fun reconcile(
     currentViews: List<View>,

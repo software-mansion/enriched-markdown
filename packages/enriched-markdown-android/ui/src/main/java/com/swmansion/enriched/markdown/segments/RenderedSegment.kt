@@ -15,6 +15,7 @@ import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.styles.StyleConfig
 
+@InternalPluginApi
 sealed interface RenderedSegment {
   val signature: Long
 
@@ -67,6 +68,7 @@ sealed interface RenderedSegment {
   }
 }
 
+@InternalPluginApi
 object MarkdownSegmentRenderer {
   /** [plugins] must be the snapshot [segments] were split with. */
   fun render(
