@@ -17,6 +17,7 @@ import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
 import com.swmansion.enriched.markdown.utils.common.serialization.MarkdownASTSerializer
+import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -95,8 +96,9 @@ class RenderedTable internal constructor(
         .renderContent(listOf(paragraph), links::onLinkPress, links::onLinkLongPress)
         .apply {
           if (isNotEmpty()) {
-            if (isHeader) setSpan(HeaderTypefaceSpan(style.tableHeaderTypeface ?: Typeface.DEFAULT_BOLD), 0, length, 33)
-            if (alignment != Layout.Alignment.ALIGN_NORMAL) setSpan(AlignmentSpan.Standard(alignment), 0, length, 33)
+            val flags = SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
+            if (isHeader) setSpan(HeaderTypefaceSpan(style.tableHeaderTypeface ?: Typeface.DEFAULT_BOLD), 0, length, flags)
+            if (alignment != Layout.Alignment.ALIGN_NORMAL) setSpan(AlignmentSpan.Standard(alignment), 0, length, flags)
           }
         }
     }

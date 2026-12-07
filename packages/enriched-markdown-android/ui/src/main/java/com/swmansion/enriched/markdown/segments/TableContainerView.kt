@@ -71,7 +71,7 @@ class TableContainerView(
 
   /** Main thread: builds the grid for a table the render thread already rendered and measured. */
   fun applyRenderedTable(renderedTable: RenderedTable) {
-    table?.links?.view = null
+    table?.links?.takeIf { it.view === this }?.view = null
     table = renderedTable
     renderedTable.links.view = this
     totalTableWidth = renderedTable.columnWidths.sum() + tableStyle.borderWidth
