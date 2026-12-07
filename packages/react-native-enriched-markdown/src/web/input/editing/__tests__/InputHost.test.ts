@@ -553,6 +553,19 @@ describe('InputHost', () => {
       expect(host.value).toBe('ab');
     });
 
+    it('clears an empty last quote line when everything is selected', () => {
+      const { root, host } = mount();
+      typeText(root, 'a');
+      host.toggleBlockquote();
+      sendInput(root, 'insertParagraph');
+      expect(host.getMarkdown()).toBe('> a\n>');
+      selectRangeFocused(root, 0, 2);
+
+      host.toggleBlockquote();
+
+      expect(host.getMarkdown()).toBe('a\n');
+    });
+
     it('takes the line of a list item', () => {
       const { root, host, states } = mount();
       typeText(root, 'a');
