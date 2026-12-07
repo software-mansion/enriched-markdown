@@ -119,8 +119,8 @@ emscripten main module and each default grammar a side module, committed under
 package name (`react-native-enriched-markdown/web-highlight/<id>.js`), so the package ships one copy.
 A bundler that splits dynamic `import()` (Vite, webpack, Rollup, Metro, esbuild with `--splitting`)
 puts each in its own chunk, loaded the first time a block needs it, one that inlines them adds about
-11 MB to the bundle. A chunk that fails to download is fetched again, and its blocks stay plain until
-it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
+11 MB to the bundle. A chunk that fails to download is fetched again three times within about 10 s,
+and after that only when another block needs it, its blocks stay plain until it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
 modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Only the
 default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
 streaming in through `stream` stays plain until its closing fence arrives or the stream ends, as

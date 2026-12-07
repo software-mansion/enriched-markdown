@@ -9,6 +9,7 @@
 // Output, committed like md4c.js:
 //   web-highlight/highlighter.js         main module, wasm inlined
 //   web-highlight/<grammar>.js           one side module each, base64
+//   web-highlight/package.json           marks the chunks as ES modules
 //   src/web/codeHighlightGrammars.ts     lazy loaders, one import() each
 //
 // The chunks sit outside src/ and lib/, which both ship, so the package carries
@@ -187,6 +188,7 @@ async function main() {
       }
     }
     fs.writeFileSync(path.join(outDir, 'highlighter.js'), highlighter);
+    fs.writeFileSync(path.join(outDir, 'package.json'), '{ "type": "module" }\n');
     for (const { id, wasm } of grammars) {
       const base64 = fs.readFileSync(wasm).toString('base64');
       fs.writeFileSync(
