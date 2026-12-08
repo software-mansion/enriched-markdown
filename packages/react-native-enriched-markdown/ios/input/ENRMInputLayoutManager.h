@@ -6,16 +6,19 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @class ENRMInputBlockquoteDrawer;
+@class ENRMInputCodeBlockDrawer;
 @class ENRMInputListMarkerDrawer;
 
 /// Thin orchestrator that iterates registered decoration drawers during the draw pass.
-@interface ENRMInputLayoutManager : NSLayoutManager
+@interface ENRMInputLayoutManager : NSLayoutManager <NSLayoutManagerDelegate>
 
 @property (nonatomic, strong, readonly) ENRMInputListMarkerDrawer *listMarkerDrawer;
 @property (nonatomic, strong, readonly) ENRMInputBlockquoteDrawer *blockquoteDrawer;
+@property (nonatomic, strong, readonly) ENRMInputCodeBlockDrawer *codeBlockDrawer;
 @property (nonatomic, copy) NSArray<id<ENRMInputDecorationDrawer>> *decorationDrawers;
 
 - (void)drawEmptyEditorDecorationsWithInset:(UIEdgeInsets)inset;
+- (UIEdgeInsets)codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)index;
 
 @end
 

@@ -100,8 +100,11 @@
   ENRMInputBlockType blockType = block != nil ? block.type : ENRMInputBlockTypeParagraph;
   NSInteger headingLevel = ENRMHeadingLevelForBlockType(blockType);
 
+  BOOL code = blockType == ENRMInputBlockTypeCodeBlock;
   UIFont *font;
-  if (headingLevel >= 1 && headingLevel <= 6) {
+  if (code) {
+    font = _formatterStyle.codeBlockFont;
+  } else if (headingLevel >= 1 && headingLevel <= 6) {
     UIFont *headingFont = [_formatterStyle headingFontForLevel:headingLevel];
     UIFontDescriptorSymbolicTraits merged = headingFont.fontDescriptor.symbolicTraits | traits;
     UIFontDescriptor *descriptor = [headingFont.fontDescriptor fontDescriptorWithSymbolicTraits:merged];
@@ -116,12 +119,18 @@
   BOOL quote = blockType == ENRMInputBlockTypeBlockquote;
   RCTUIColor *headingColor = headingLevel >= 1 ? [_formatterStyle headingColorForLevel:headingLevel] : nil;
   RCTUIColor *quoteColor = quote ? _formatterStyle.blockquoteColor : nil;
-  attrs[NSForegroundColorAttributeName] = headingColor ?: quoteColor ?: _formatterStyle.baseTextColor;
+  RCTUIColor *codeColor = code ? _formatterStyle.codeBlockColor : nil;
+  attrs[NSForegroundColorAttributeName] = headingColor ?: quoteColor ?: codeColor ?: _formatterStyle.baseTextColor;
 
-  if (listItem || quote) {
+  if (listItem || quote || code) {
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-    CGFloat indent = listItem ? (block.level + 1) * kENRMListIndentPerDepth
-                              : _formatterStyle.blockquoteBorderWidth + _formatterStyle.blockquoteGapWidth;
+    CGFloat indent = _formatterStyle.blockquoteBorderWidth + _formatterStyle.blockquoteGapWidth;
+    if (listItem) {
+      indent = (block.level + 1) * kENRMListIndentPerDepth;
+    } else if (code) {
+      indent = _formatterStyle.codeBlockInset;
+      paragraph.tailIndent = -indent;
+    }
     paragraph.firstLineHeadIndent = indent;
     paragraph.headIndent = indent;
     paragraph.paragraphSpacingBefore = listItem ? _formatterStyle.listItemSpacing : 0;

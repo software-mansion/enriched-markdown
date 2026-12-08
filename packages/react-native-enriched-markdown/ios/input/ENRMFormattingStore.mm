@@ -126,19 +126,30 @@
               inRange:(NSRange)range
     conflictingStyles:(NSSet<NSNumber *> *)conflictingStyles
 {
-  BOOL wasActive;
   if (range.length > 0) {
-    wasActive = [self isStyleFullyActive:type inRange:range];
+    return [self toggleStyle:type inRanges:@[ [NSValue valueWithRange:range] ] conflictingStyles:conflictingStyles];
+  }
+  return [self isStyleActive:type atPosition:range.location];
+}
+
+- (BOOL)toggleStyle:(ENRMInputStyleType)type
+             inRanges:(NSArray<NSValue *> *)ranges
+    conflictingStyles:(NSSet<NSNumber *> *)conflictingStyles
+{
+  BOOL wasActive = YES;
+  for (NSValue *value in ranges) {
+    wasActive = wasActive && [self isStyleFullyActive:type inRange:value.rangeValue];
+  }
+  for (NSValue *value in ranges) {
+    NSRange range = value.rangeValue;
     if (wasActive) {
       [self removeType:type inRange:range];
-    } else {
-      for (NSNumber *conflict in conflictingStyles) {
-        [self removeType:(ENRMInputStyleType)conflict.integerValue inRange:range];
-      }
-      [self addRange:[ENRMFormattingRange rangeWithType:type range:range]];
+      continue;
     }
-  } else {
-    wasActive = [self isStyleActive:type atPosition:range.location];
+    for (NSNumber *conflict in conflictingStyles) {
+      [self removeType:(ENRMInputStyleType)conflict.integerValue inRange:range];
+    }
+    [self addRange:[ENRMFormattingRange rangeWithType:type range:range]];
   }
   return wasActive;
 }
@@ -201,6 +212,18 @@
 
 - (void)removeType:(ENRMInputStyleType)type inRange:(NSRange)removeRange
 {
+  [self removeRangesInRange:removeRange
+                   matching:^BOOL(ENRMFormattingRange *existing) { return existing.type == type; }];
+}
+
+- (void)removeInlineStylesInRange:(NSRange)removeRange
+{
+  [self removeRangesInRange:removeRange
+                   matching:^BOOL(ENRMFormattingRange *existing) { return existing.type != ENRMInputStyleTypeImage; }];
+}
+
+- (void)removeRangesInRange:(NSRange)removeRange matching:(BOOL (^)(ENRMFormattingRange *existing))matches
+{
   NSMutableArray<ENRMFormattingRange *> *remainders = [NSMutableArray array];
   NSMutableIndexSet *indexesToRemove = [NSMutableIndexSet indexSet];
 
@@ -209,7 +232,7 @@
 
   for (NSUInteger idx = 0; idx < _ranges.count; idx++) {
     ENRMFormattingRange *existing = _ranges[idx];
-    if (existing.type != type)
+    if (!matches(existing))
       continue;
 
     NSUInteger existingStart = existing.range.location;
@@ -222,12 +245,12 @@
     [indexesToRemove addIndex:idx];
 
     if (existingStart < removeStart) {
-      [remainders addObject:[ENRMFormattingRange rangeWithType:type
+      [remainders addObject:[ENRMFormattingRange rangeWithType:existing.type
                                                          range:NSMakeRange(existingStart, removeStart - existingStart)
                                                            url:existing.url]];
     }
     if (existingEnd > removeEnd) {
-      [remainders addObject:[ENRMFormattingRange rangeWithType:type
+      [remainders addObject:[ENRMFormattingRange rangeWithType:existing.type
                                                          range:NSMakeRange(removeEnd, existingEnd - removeEnd)
                                                            url:existing.url]];
     }

@@ -125,8 +125,13 @@
       continue;
     }
     NSUInteger anchor = MIN(block.range.location, text.length);
-    BOOL atLineStart = [text paragraphRangeForRange:NSMakeRange(anchor, 0)].location == anchor;
-    if (!atLineStart) {
+    NSUInteger lineStart = [text paragraphRangeForRange:NSMakeRange(anchor, 0)].location;
+    if (lineStart == anchor) {
+      continue;
+    }
+    if ([_blockStore blockStartingAtLocation:lineStart].type == ENRMInputBlockTypeCodeBlock) {
+      [_blockStore removeBlock:block];
+    } else {
       [_blockStore removeBlockInParagraphRange:NSMakeRange(anchor, 0) inText:text];
     }
   }
@@ -201,7 +206,12 @@
   NSRange originalParagraph = [text paragraphRangeForRange:NSMakeRange(newlineLocation, 0)];
   NSRange newParagraph = [text paragraphRangeForRange:NSMakeRange(newLineLocation, 0)];
 
-  if (previousWasEmpty) {
+  BOOL isCode = blockType == ENRMInputBlockTypeCodeBlock;
+  NSUInteger newParagraphEnd = NSMaxRange(newParagraph);
+  BOOL codeLineBelow = isCode && newParagraph.length > 0 && [text characterAtIndex:newParagraphEnd - 1] == '\n' &&
+                       [_blockStore blockStartingAtLocation:newParagraphEnd].type == ENRMInputBlockTypeCodeBlock;
+
+  if (previousWasEmpty && !codeLineBelow) {
     // Exit: drop the block from both lines and strip their list paragraph style.
     // Empty lines carry no stamped block-marker attribute for applyFormatting to
     // key off, so the manual strip is the only thing that clears the leftover indent.
@@ -222,8 +232,18 @@
     return;
   }
 
-  [_blockStore setBlockType:blockType level:blockLevel forParagraphRange:originalParagraph inText:text];
-  [_blockStore setBlockType:blockType level:blockLevel forParagraphRange:newParagraph inText:text];
+  NSString *language = nil;
+  if (isCode) {
+    ENRMBlockRange *source = [_blockStore blockStartingAtLocation:originalParagraph.location]
+                                 ?: [_blockStore blockStartingAtLocation:newParagraph.location];
+    language = source.type == ENRMInputBlockTypeCodeBlock ? source.language : nil;
+  }
+  [_blockStore setBlockType:blockType
+                      level:blockLevel
+                   language:language
+          forParagraphRange:originalParagraph
+                     inText:text];
+  [_blockStore setBlockType:blockType level:blockLevel language:language forParagraphRange:newParagraph inText:text];
 }
 
 @end

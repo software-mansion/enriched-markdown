@@ -51,7 +51,8 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     markdown = [[NSString alloc] initWithData:markdownValue encoding:NSUTF8StringEncoding];
   }
 
-  if (markdown.length > 0 && self.markdownTextInput != nil) {
+  BOOL pastesIntoCode = [self.markdownTextInput selectionStartsOnCodeLine] && pasteboard.string.length > 0;
+  if (markdown.length > 0 && self.markdownTextInput != nil && !pastesIntoCode) {
     [self.markdownTextInput pasteMarkdown:markdown];
     return;
   }
@@ -117,6 +118,24 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     _lastLayoutWidth = currentWidth;
     [self.markdownTextInput scheduleRelayoutIfNeeded];
   }
+}
+
+- (CGRect)caretRectForPosition:(UITextPosition *)position
+{
+  CGRect rect = [super caretRectForPosition:position];
+  NSLayoutManager *layoutManager = self.layoutManager;
+  if (![layoutManager isKindOfClass:[ENRMInputLayoutManager class]]) {
+    return rect;
+  }
+  NSInteger offset = [self offsetFromPosition:self.beginningOfDocument toPosition:position];
+  UIEdgeInsets insets =
+      [(ENRMInputLayoutManager *)layoutManager codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)MAX(offset, 0)];
+  if (rect.size.height <= insets.top + insets.bottom) {
+    return rect;
+  }
+  rect.origin.y += insets.top;
+  rect.size.height -= insets.top + insets.bottom;
+  return rect;
 }
 
 - (void)deleteBackward
@@ -201,7 +220,9 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
   NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
 
   NSString *markdown = [pasteboard stringForType:kENRMMarkdownPasteboardType];
-  if (markdown.length > 0 && self.markdownTextInput != nil) {
+  BOOL pastesIntoCode = [self.markdownTextInput selectionStartsOnCodeLine] &&
+                        [pasteboard stringForType:NSPasteboardTypeString].length > 0;
+  if (markdown.length > 0 && self.markdownTextInput != nil && !pastesIntoCode) {
     [self.markdownTextInput pasteMarkdown:markdown];
     return;
   }
