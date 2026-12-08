@@ -1,4 +1,8 @@
-import { BlockStore, lineAtPosition } from '../formatting/BlockStore';
+import {
+  BlockStore,
+  lineAtPosition,
+  linesTouching,
+} from '../formatting/BlockStore';
 import { FormattingStore } from '../formatting/FormattingStore';
 import {
   parseToPlainTextAndRanges,
@@ -18,6 +22,7 @@ import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
 import {
   continuesOnNewline,
   isBlockquote,
+  isCodeBlock,
   isListItem,
   type BlockType,
 } from '../model/blocks';
@@ -529,6 +534,10 @@ export class InputHost {
 
   toggleBlockquote(): void {
     this.command(() => this.toggleBlock('blockquote', 0));
+  }
+
+  toggleCodeBlock(): void {
+    this.command(() => this.toggleBlock('code-block', 0));
   }
 
   toggleBold(): void {
@@ -1197,7 +1206,11 @@ export class InputHost {
   // "- item" or "**bold**" arrives formatted.
   private pasteFrom(data: DataTransfer | null): void {
     const pasted =
-      data?.getData(MARKDOWN_MIME_TYPE) || data?.getData('text/plain') || '';
+      (this.isCodeLineAt(this.selection.start)
+        ? ''
+        : data?.getData(MARKDOWN_MIME_TYPE)) ||
+      data?.getData('text/plain') ||
+      '';
     if (pasted.length > 0) {
       this.insertText(pasted).catch(reportPasteError);
     }
@@ -1349,10 +1362,19 @@ export class InputHost {
 
   private isEmptyContinuedBlockAt(caret: number): boolean {
     const line = lineAtPosition(caret, this.text);
+    const block = this.blockStore.blockAt(caret, this.text);
+    if (line.start !== line.end || !continuesOnNewline(block)) {
+      return false;
+    }
     return (
-      line.start === line.end &&
-      continuesOnNewline(this.blockStore.blockAt(caret, this.text))
+      !isCodeBlock(block) ||
+      line.end === this.text.length ||
+      !this.isCodeLineAt(line.end + 1)
     );
+  }
+
+  private isCodeLineAt(position: number): boolean {
+    return isCodeBlock(this.blockStore.blockAt(position, this.text));
   }
 
   private exitEmptyBlockAt(caret: number): boolean {
@@ -1379,6 +1401,10 @@ export class InputHost {
     }
     if (isBlockquote(block)) {
       this.toggleBlock('blockquote', 0);
+      return true;
+    }
+    if (isCodeBlock(block) && (caret === 0 || !this.isCodeLineAt(caret - 1))) {
+      this.toggleBlock('code-block', 0);
       return true;
     }
     return false;
@@ -1409,9 +1435,15 @@ export class InputHost {
 
   private toggleBlock(type: BlockType, level: number): void {
     this.recordFormatting();
-    this.session.scoped('processing', () =>
-      this.blockCoordinator.toggleBlock(type, level, this.selection, this.text)
-    );
+    const { start, end } = this.selection;
+    const hasCodeLine = this.session.scoped('processing', () => {
+      this.blockCoordinator.toggleBlock(type, level, this.selection, this.text);
+      return this.pipeline.clearStylesOnCodeLines(this.text, start, end);
+    });
+    if (hasCodeLine) {
+      this.projector.stylesChanged(start, end);
+      this.typing.resetForSelectionChange(this.selection);
+    }
     this.render();
     this.emitFormattingChanged();
   }
@@ -1419,6 +1451,11 @@ export class InputHost {
   private toggleInlineStyle(type: PendingStyleType): void {
     this.command(() => {
       const { start, end } = this.selection;
+      const lines = linesTouching(this.selection, this.text);
+      const styled = lines.filter((line) => !this.isCodeLineAt(line.start));
+      if (styled.length === 0) {
+        return;
+      }
       // A caret toggle changes no store, so there is nothing to undo; what
       // is typed with it is a step of its own, though.
       if (start !== end) {
@@ -1427,9 +1464,13 @@ export class InputHost {
         this.history.breakGroup();
       }
       if (start !== end) {
-        this.session.scoped('processing', () =>
-          this.formattingStore.toggleStyle(type, start, end, this.text)
-        );
+        this.session.scoped('processing', () => {
+          if (styled.length === lines.length) {
+            this.formattingStore.toggleStyle(type, start, end, this.text);
+          } else {
+            this.toggleStyleOnLines(type, styled);
+          }
+        });
         this.projector.stylesChanged(start, end);
       }
       if (start === end) {
@@ -1447,6 +1488,29 @@ export class InputHost {
     });
   }
 
+  private toggleStyleOnLines(
+    type: PendingStyleType,
+    lines: readonly RangeBounds[]
+  ): void {
+    const { start, end } = this.selection;
+    const ranges = lines
+      .map((line) => ({
+        start: Math.max(line.start, start),
+        end: Math.min(line.end, end),
+      }))
+      .filter((range) => range.start < range.end);
+    const wasActive = ranges.every((range) =>
+      this.formattingStore.isStyleFullyActive(type, range.start, range.end)
+    );
+    for (const range of ranges) {
+      if (wasActive) {
+        this.formattingStore.removeType(type, range.start, range.end);
+      } else {
+        this.formattingStore.addRange({ type, ...range });
+      }
+    }
+  }
+
   // The argument is markdown, as the API documents and both natives do
   // (`pasteMarkdown`): it is parsed and inserted at the selection with its
   // styles and blocks, as one undo step, and takes no style pending at the
@@ -1460,6 +1524,10 @@ export class InputHost {
     const source = normalizeLineEndings(markdown);
     if (source === '\n') {
       this.command(() => this.insertNewline());
+      return;
+    }
+    if (this.isCodeLineAt(this.selection.start)) {
+      this.command(() => this.insertCode(source));
       return;
     }
     const parsed = await this.parseInert(source);
@@ -1477,6 +1545,30 @@ export class InputHost {
         blockRanges: [],
       })
     );
+  }
+
+  private insertCode(code: string): void {
+    const { start, end } = this.selection;
+    const language = this.blockStore.blockAt(start, this.text)?.language;
+    this.applyModelEdit(
+      {
+        editStart: start,
+        deletedText: this.text.slice(start, end),
+        insertedText: code,
+      },
+      'other',
+      undefined,
+      false
+    );
+    const inserted = { start, end: start + code.length };
+    this.session.scoped('processing', () =>
+      this.blockStore.edit(this.text, (writer) => {
+        for (const line of linesTouching(inserted, this.text)) {
+          writer.setBlock('code-block', 0, line.start, line.start, language);
+        }
+      })
+    );
+    this.renderEdit();
   }
 
   private insertParsed({
@@ -1519,11 +1611,17 @@ export class InputHost {
               block.type,
               block.level,
               block.start + start,
-              block.start + start
+              block.start + start,
+              block.language
             );
           }
         });
       }
+      this.pipeline.clearStylesOnCodeLines(
+        this.text,
+        start,
+        start + plainText.length
+      );
     });
     this.projector.invalidate();
     this.renderEdit();

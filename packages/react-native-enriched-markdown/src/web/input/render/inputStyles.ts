@@ -4,6 +4,13 @@ import {
   DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
   DEFAULT_BLOCKQUOTE_COLOR,
   DEFAULT_BLOCKQUOTE_GAP_WIDTH,
+  DEFAULT_CODE_BLOCK_BG_COLOR,
+  DEFAULT_CODE_BLOCK_BORDER_COLOR,
+  DEFAULT_CODE_BLOCK_BORDER_RADIUS,
+  DEFAULT_CODE_BLOCK_BORDER_WIDTH,
+  DEFAULT_CODE_BLOCK_COLOR,
+  DEFAULT_CODE_BLOCK_FONT_SIZE,
+  DEFAULT_CODE_BLOCK_PADDING,
   DEFAULT_INLINE_IMAGE_SIZE,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
@@ -47,6 +54,11 @@ function bulletShape(depth: number): string {
 }
 
 const IMAGE_SIZE = `var(${inputStyleVar.inlineImageSize}, ${DEFAULT_INLINE_IMAGE_SIZE}px)`;
+
+const CODE_LINE = `.${ENRM_INPUT_CLASS} > [data-block="code-block"]`;
+const CODE_BORDER_WIDTH = `var(${inputStyleVar.codeBlockBorderWidth}, ${DEFAULT_CODE_BLOCK_BORDER_WIDTH}px)`;
+const CODE_BORDER_RADIUS = `var(${inputStyleVar.codeBlockBorderRadius}, ${DEFAULT_CODE_BLOCK_BORDER_RADIUS}px)`;
+const CODE_PADDING = `var(${inputStyleVar.codeBlockPadding}, ${DEFAULT_CODE_BLOCK_PADDING}px)`;
 
 // Space between an ordered marker's "." and the item's text.
 const ORDERED_MARKER_GAP = 4;
@@ -132,6 +144,27 @@ const INPUT_CSS = `
   inset-inline-start: 0;
   width: var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px);
   background: var(${inputStyleVar.blockquoteBorderColor}, ${DEFAULT_BLOCKQUOTE_BORDER_COLOR});
+}
+${CODE_LINE} {
+  font-family: var(${inputStyleVar.codeBlockFontFamily}, ${defaults.codeBlock.fontFamily});
+  font-size: var(${inputStyleVar.codeBlockFontSize}, ${DEFAULT_CODE_BLOCK_FONT_SIZE}px);
+  color: var(${inputStyleVar.codeBlockColor}, ${DEFAULT_CODE_BLOCK_COLOR});
+  background: var(${inputStyleVar.codeBlockBackground}, ${DEFAULT_CODE_BLOCK_BG_COLOR});
+  border: 0 solid var(${inputStyleVar.codeBlockBorderColor}, ${DEFAULT_CODE_BLOCK_BORDER_COLOR});
+  border-inline-width: ${CODE_BORDER_WIDTH};
+  padding-inline: ${CODE_PADDING};
+}
+${CODE_LINE}:first-child, .${ENRM_INPUT_CLASS} > :not([data-block="code-block"]) + [data-block="code-block"] {
+  border-top-width: ${CODE_BORDER_WIDTH};
+  border-start-start-radius: ${CODE_BORDER_RADIUS};
+  border-start-end-radius: ${CODE_BORDER_RADIUS};
+  padding-top: ${CODE_PADDING};
+}
+${CODE_LINE}:not(:has(+ [data-block="code-block"])) {
+  border-bottom-width: ${CODE_BORDER_WIDTH};
+  border-end-start-radius: ${CODE_BORDER_RADIUS};
+  border-end-end-radius: ${CODE_BORDER_RADIUS};
+  padding-bottom: ${CODE_PADDING};
 }
 ${headingRules()}
 ${listRules()}

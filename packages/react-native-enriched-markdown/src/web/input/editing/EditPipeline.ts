@@ -1,12 +1,14 @@
 import {
   lineAtPosition,
+  linesTouching,
   type BlockStore,
   type BlockWriter,
 } from '../formatting/BlockStore';
 import type { FormattingStore } from '../formatting/FormattingStore';
-import { continuesOnNewline } from '../model/blocks';
+import { continuesOnNewline, isCodeBlock } from '../model/blocks';
 import {
   createFormattingRange,
+  INPUT_STYLE_TYPES,
   type PendingStyleType,
 } from '../model/inlineStyles';
 import type { TextEdit } from '../model/textEdit';
@@ -65,9 +67,30 @@ export class EditPipeline {
     if (insertedText.length > 0) {
       this.applyPendingStyles(context);
     }
+    this.clearStylesOnCodeLines(
+      text,
+      editStart,
+      editStart + insertedText.length
+    );
   }
 
-  // Only list items and quotes continue onto the new line.
+  clearStylesOnCodeLines(text: string, start: number, end: number): boolean {
+    let found = false;
+    for (const line of linesTouching({ start, end }, text)) {
+      if (!isCodeBlock(this.blockStore.blockStartingAt(line.start))) {
+        continue;
+      }
+      found = true;
+      for (const type of INPUT_STYLE_TYPES) {
+        if (type !== 'image') {
+          this.formattingStore.removeType(type, line.start, line.end);
+        }
+      }
+    }
+    return found;
+  }
+
+  // Only list items, quotes and code blocks continue onto the new line.
   private continueBlockOnNewline(
     blocks: BlockWriter,
     text: string,
@@ -88,17 +111,18 @@ export class EditPipeline {
             moved.type,
             moved.level,
             closedLine.start,
-            closedLine.start
+            closedLine.start,
+            moved.language
           );
         }
       }
       return;
     }
-    const { type, level } = closedBlock;
+    const { type, level, language } = closedBlock;
     const lineStart = closedLine.start;
     const freshLineStart = newlinePosition + 1;
-    blocks.setBlock(type, level, lineStart, lineStart);
-    blocks.setBlock(type, level, freshLineStart, freshLineStart);
+    blocks.setBlock(type, level, lineStart, lineStart, language);
+    blocks.setBlock(type, level, freshLineStart, freshLineStart, language);
   }
 
   private applyPendingStyles(context: EditContext): void {

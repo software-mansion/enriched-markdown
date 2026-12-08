@@ -578,6 +578,217 @@ describe('InputHost', () => {
     });
   });
 
+  describe('code blocks', () => {
+    function codeLines(...lines: string[]) {
+      const mounted = mount();
+      typeText(mounted.root, lines[0]!);
+      mounted.host.toggleCodeBlock();
+      for (const line of lines.slice(1)) {
+        sendInput(mounted.root, 'insertParagraph');
+        typeText(mounted.root, line);
+      }
+      return mounted;
+    }
+
+    it('toggles a code block and reports it', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+
+      host.toggleCodeBlock();
+      expect(lastState(states).codeBlock).toEqual({ isActive: true });
+      expect(host.getMarkdown()).toBe('```\na\n```');
+      expect(root.firstElementChild!.getAttribute('data-block')).toBe(
+        'code-block'
+      );
+
+      host.toggleCodeBlock();
+      expect(lastState(states).codeBlock).toEqual({ isActive: false });
+      expect(host.getMarkdown()).toBe('a');
+    });
+
+    it('continues a code block onto the new line', () => {
+      const { host, states } = codeLines('a', 'b');
+
+      expect(host.value).toBe('a\nb');
+      expect(lastState(states).codeBlock.isActive).toBe(true);
+      expect(host.getMarkdown()).toBe('```\na\nb\n```');
+    });
+
+    it('ends the block on Enter on its empty last line', () => {
+      const { root, host, states } = codeLines('a', '');
+
+      sendInput(root, 'insertParagraph');
+
+      expect(host.value).toBe('a\n');
+      expect(lastState(states).codeBlock.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('```\na\n```\n');
+    });
+
+    it('keeps an empty line that has code below it', async () => {
+      const { root, host, states } = mount();
+      await host.setValue('```\na\n\nb\n```');
+      selectRangeFocused(root, 2, 2);
+
+      sendInput(root, 'insertParagraph');
+
+      expect(host.value).toBe('a\n\n\nb');
+      expect(lastState(states).codeBlock.isActive).toBe(true);
+      expect(host.getMarkdown()).toBe('```\na\n\n\nb\n```');
+    });
+
+    it('turns the first line into a paragraph on Backspace at its start', () => {
+      const { root, host, states } = codeLines('a', 'b');
+      caretAt(root, 0);
+
+      sendInput(root, 'deleteContentBackward');
+
+      expect(host.value).toBe('a\nb');
+      expect(lastState(states).codeBlock.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('a\n```\nb\n```');
+    });
+
+    it('joins any other line with the one above on Backspace', () => {
+      const { root, host, states } = codeLines('a', 'b');
+      caretAt(root, 2);
+
+      sendInput(root, 'deleteContentBackward');
+
+      expect(host.value).toBe('ab');
+      expect(lastState(states).codeBlock.isActive).toBe(true);
+    });
+
+    it('takes the line of a list item', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleUnorderedList();
+
+      host.toggleCodeBlock();
+
+      expect(lastState(states).unorderedList.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('```\na\n```');
+    });
+
+    it('drops the styles of the lines it takes', () => {
+      const { root, host } = mount();
+      typeText(root, 'abcd');
+      selectRangeFocused(root, 1, 3);
+      host.toggleBold();
+
+      host.toggleCodeBlock();
+
+      expect(styledText(root, 'strong')).toEqual([]);
+      host.toggleCodeBlock();
+      expect(host.getMarkdown()).toBe('abcd');
+    });
+
+    it('takes no inline style', () => {
+      const { root, host, states } = codeLines('ab');
+
+      host.toggleBold();
+      typeText(root, 'c');
+      selectRangeFocused(root, 0, 2);
+      host.toggleItalic();
+
+      expect(lastState(states).bold.isActive).toBe(false);
+      expect(styledText(root, 'strong')).toEqual([]);
+      expect(styledText(root, 'em')).toEqual([]);
+    });
+
+    it('styles only the other lines of a selection', () => {
+      const { root, host } = codeLines('ab');
+      sendInput(root, 'insertParagraph');
+      sendInput(root, 'insertParagraph');
+      typeText(root, 'cd');
+      selectRangeFocused(root, 0, 5);
+
+      host.toggleBold();
+      expect(styledText(root, 'strong')).toEqual(['cd']);
+
+      host.toggleBold();
+      expect(styledText(root, 'strong')).toEqual([]);
+    });
+
+    it('drops the styles of a line joined to a code line', () => {
+      const { root, host } = codeLines('a');
+      sendInput(root, 'insertParagraph');
+      sendInput(root, 'insertParagraph');
+      host.toggleBold();
+      typeText(root, 'b');
+      expect(styledText(root, 'strong')).toEqual(['b']);
+      caretAt(root, 2);
+
+      sendInput(root, 'deleteContentBackward');
+
+      expect(host.value).toBe('ab');
+      expect(styledText(root, 'strong')).toEqual([]);
+    });
+
+    it('keeps the language of a loaded block on new lines', async () => {
+      const { root, host } = mount();
+      await host.setValue('```swift\nlet a = 1\n```');
+      selectRangeFocused(root, host.value.length, host.value.length);
+
+      sendInput(root, 'insertParagraph');
+      typeText(root, 'let b = 2');
+
+      expect(host.getMarkdown()).toBe('```swift\nlet a = 1\nlet b = 2\n```');
+    });
+
+    it('keeps the language through an undo', async () => {
+      const { root, host } = mount();
+      await host.setValue('```swift\nlet a = 1\n```');
+      selectRangeFocused(root, 0, 0);
+
+      host.toggleCodeBlock();
+      expect(host.getMarkdown()).toBe('let a = 1');
+      host.undo();
+
+      expect(host.getMarkdown()).toBe('```swift\nlet a = 1\n```');
+    });
+
+    it('pastes text as it is', async () => {
+      const { root, host } = codeLines('a');
+
+      await pasteText(root, '**b**\n# c\n- d');
+
+      expect(host.value).toBe('a**b**\n# c\n- d');
+      expect(host.getMarkdown()).toBe('```\na**b**\n# c\n- d\n```');
+    });
+
+    it('pastes the plain text of a copy, not its markdown', async () => {
+      const { root, host } = codeLines('a');
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          getData: (type: string) => (type === 'text/markdown' ? '**b**' : 'b'),
+          setData: () => {},
+        },
+      });
+
+      root.dispatchEvent(event);
+
+      expect(host.value).toBe('ab');
+    });
+
+    it('loads a pasted code block with its language', async () => {
+      const { root, host } = mount();
+
+      await pasteText(root, '```js\na\n```');
+
+      expect(host.value).toBe('a');
+      expect(host.getMarkdown()).toBe('```js\na\n```');
+    });
+
+    it('inserts a tab on Tab', () => {
+      const { root, host } = codeLines('a');
+
+      pressTab(root);
+
+      expect(host.value).toBe('a\t');
+      expect(host.getMarkdown()).toBe('```\na\t\n```');
+    });
+  });
+
   describe('inline style commands', () => {
     it('styles the characters typed after a caret toggle', () => {
       const { root, host } = mount();
