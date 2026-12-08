@@ -1,6 +1,7 @@
 #import "ENRMBlockEditCoordinator.h"
 #import "ENRMBlockRange.h"
 #import "ENRMBlockStore.h"
+#import "ENRMRangeStoreUtils.h"
 
 static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
 {
@@ -42,6 +43,99 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
 {
   ENRMBlockRange *block = [self blockAtPosition:position inText:text];
   return block != nil ? ENRMHeadingLevelForBlockType(block.type) : 0;
+}
+
+- (BOOL)isCodeLineAtPosition:(NSUInteger)position inText:(NSString *)text
+{
+  ENRMBlockRange *block = [self blockAtPosition:position inText:text];
+  return block != nil && block.type == ENRMInputBlockTypeCodeBlock;
+}
+
+- (BOOL)isCodeLineAboveLineAtPosition:(NSUInteger)position inText:(NSString *)text
+{
+  if (position > text.length) {
+    return NO;
+  }
+  NSUInteger lineStart = [text paragraphRangeForRange:NSMakeRange(position, 0)].location;
+  return lineStart > 0 && [self isCodeLineAtPosition:lineStart - 1 inText:text];
+}
+
+- (BOOL)isCodeLineBelowLineAtPosition:(NSUInteger)position inText:(NSString *)text
+{
+  if (position > text.length) {
+    return NO;
+  }
+  NSRange line = [text paragraphRangeForRange:NSMakeRange(position, 0)];
+  NSUInteger lineEnd = NSMaxRange(line);
+  BOOL hasLineBelow = line.length > 0 && [text characterAtIndex:lineEnd - 1] == '\n';
+  return hasLineBelow && [self isCodeLineAtPosition:lineEnd inText:text];
+}
+
+- (NSArray<NSValue *> *)rangesOutsideCodeLinesInRange:(NSRange)range inText:(NSString *)text
+{
+  NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
+  NSUInteger end = NSMaxRange(range);
+  if (end > text.length) {
+    return ranges;
+  }
+  NSUInteger position = range.location;
+  NSUInteger pieceStart = NSNotFound;
+  while (position < end) {
+    BOOL code = [self isCodeLineAtPosition:position inText:text];
+    if (!code && pieceStart == NSNotFound) {
+      pieceStart = position;
+    } else if (code && pieceStart != NSNotFound) {
+      NSRange piece = ENRMTrimLineTerminators(NSMakeRange(pieceStart, position - pieceStart), text);
+      if (piece.length > 0) {
+        [ranges addObject:[NSValue valueWithRange:piece]];
+      }
+      pieceStart = NSNotFound;
+    }
+    NSUInteger lineEnd = NSMaxRange([text paragraphRangeForRange:NSMakeRange(position, 0)]);
+    if (lineEnd <= position) {
+      break;
+    }
+    position = lineEnd;
+  }
+  if (pieceStart != NSNotFound && end > pieceStart) {
+    [ranges addObject:[NSValue valueWithRange:NSMakeRange(pieceStart, end - pieceStart)]];
+  }
+  return ranges;
+}
+
+- (NSUInteger)codeRunCount
+{
+  NSUInteger count = 0;
+  ENRMBlockRange *previous = nil;
+  for (ENRMBlockRange *block in _blockStore.allRanges) {
+    BOOL continuesRun = previous != nil && previous.type == ENRMInputBlockTypeCodeBlock &&
+                        NSMaxRange(previous.range) + 1 == block.range.location;
+    if (block.type == ENRMInputBlockTypeCodeBlock && !continuesRun) {
+      count++;
+    }
+    previous = block;
+  }
+  return count;
+}
+
+- (BOOL)isEveryLineCodeInRange:(NSRange)range inText:(NSString *)text
+{
+  if (NSMaxRange(range) > text.length) {
+    return NO;
+  }
+  NSUInteger position = range.location;
+  NSUInteger end = NSMaxRange(range);
+  do {
+    if (![self isCodeLineAtPosition:position inText:text]) {
+      return NO;
+    }
+    NSUInteger next = NSMaxRange([text paragraphRangeForRange:NSMakeRange(position, 0)]);
+    if (next <= position) {
+      break;
+    }
+    position = next;
+  } while (position < end);
+  return YES;
 }
 
 - (BOOL)listStateOfType:(ENRMInputBlockType)type

@@ -1,6 +1,7 @@
 #import "ENRMAutoLinkDetector.h"
 
 #import "ENRMFormattingRange.h"
+#import "ENRMInputBlockType.h"
 #import "InputStylePropsUtils.h"
 
 static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutomaticLink";
@@ -120,6 +121,15 @@ static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutoma
   }
 
   if (NSMaxRange(wordRange) > textStorage.length) {
+    return nil;
+  }
+
+  NSNumber *blockType = wordRange.length > 0 ? [textStorage attribute:ENRMBlockTypeAttributeName
+                                                              atIndex:wordRange.location
+                                                       effectiveRange:NULL]
+                                             : nil;
+  if (blockType != nil && blockType.integerValue == ENRMInputBlockTypeCodeBlock) {
+    [self clearAutoLinkInRange:wordRange];
     return nil;
   }
 

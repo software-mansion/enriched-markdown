@@ -50,6 +50,17 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) CGFloat blockquoteGapWidth;
 @property (nonatomic, strong, nullable) RCTUIColor *blockquoteColor;
 
+@property (nonatomic, strong, nullable) RCTUIColor *codeBlockColor;
+@property (nonatomic, strong, nullable) RCTUIColor *codeBlockBackgroundColor;
+@property (nonatomic, strong, nullable) RCTUIColor *codeBlockBorderColor;
+@property (nonatomic, assign) CGFloat codeBlockBorderWidth;
+@property (nonatomic, assign) CGFloat codeBlockBorderRadius;
+@property (nonatomic, assign) CGFloat codeBlockPadding;
+@property (nonatomic, copy, nullable) NSString *codeBlockFontFamily;
+@property (nonatomic, assign) CGFloat codeBlockFontSize;
+@property (nonatomic, readonly) UIFont *codeBlockFont;
+@property (nonatomic, readonly) CGFloat codeBlockInset;
+
 @property (nonatomic, assign) CGFloat inlineImageSize;
 
 /// Per-level heading config, indexed by level 1-6. A nil/0 entry means the level

@@ -38,6 +38,13 @@ typedef NS_ENUM(NSInteger, ENRMDepthChangeResult) {
 /// Heading level (1-6) at `position`, or 0 for non-heading paragraphs.
 - (NSInteger)headingLevelAtPosition:(NSUInteger)position inText:(NSString *)text;
 
+- (BOOL)isCodeLineAtPosition:(NSUInteger)position inText:(NSString *)text;
+- (BOOL)isCodeLineAboveLineAtPosition:(NSUInteger)position inText:(NSString *)text;
+- (BOOL)isCodeLineBelowLineAtPosition:(NSUInteger)position inText:(NSString *)text;
+- (BOOL)isEveryLineCodeInRange:(NSRange)range inText:(NSString *)text;
+- (NSArray<NSValue *> *)rangesOutsideCodeLinesInRange:(NSRange)range inText:(NSString *)text;
+- (NSUInteger)codeRunCount;
+
 /// Whether the paragraph at `position` is a list item of `type`, and its depth.
 - (BOOL)listStateOfType:(ENRMInputBlockType)type
              atPosition:(NSUInteger)position

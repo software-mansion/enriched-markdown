@@ -22,6 +22,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)plainTextForSelectedRange;
 - (void)copyToClipboard;
 - (void)pasteMarkdown:(NSString *)markdown;
+- (BOOL)selectionStartsOnCodeLine;
 - (void)replaceSelectedTextWith:(NSString *)text formattingRanges:(NSArray *)ranges;
 - (void)scheduleRelayoutIfNeeded;
 @end
