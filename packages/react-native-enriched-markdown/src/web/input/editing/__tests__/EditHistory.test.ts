@@ -333,6 +333,8 @@ describe('EditHistory', () => {
         createBlockRange('ordered-list-item', 4, 5),
         createBlockRange('blockquote', 6, 7),
         createBlockRange('blockquote', 8, 8),
+        createBlockRange('code-block', 9, 10, 0, 'swift'),
+        createBlockRange('code-block', 11, 11),
       ];
       const { history } = setup();
       history.record(insert(0, 'a'), 'typing', () => ({

@@ -85,6 +85,39 @@ describe('input stylesheet', () => {
     expect(bar!.style.getPropertyValue('left')).toBe('');
   });
 
+  it('draws adjacent code lines as one box', () => {
+    const line = `.${ENRM_INPUT_CLASS} > [data-block="code-block"]`;
+    const [every] = rulesFor(line);
+    expect(every!.style.getPropertyValue('background')).toContain(
+      '--enrm-code-block-bg'
+    );
+    expect(every!.style.getPropertyValue('font-family')).toContain(
+      '--enrm-code-block-font-family'
+    );
+    expect(every!.style.getPropertyValue('padding-inline')).toContain(
+      '--enrm-code-block-padding'
+    );
+    expect(every!.style.getPropertyValue('padding-top')).toBe('');
+
+    const [first] = rulesFor(
+      `${line}:first-child, .${ENRM_INPUT_CLASS} > :not([data-block="code-block"]) + [data-block="code-block"]`
+    );
+    expect(first!.style.getPropertyValue('padding-top')).toContain(
+      '--enrm-code-block-padding'
+    );
+    expect(first!.style.getPropertyValue('border-top-width')).toContain(
+      '--enrm-code-block-border-width'
+    );
+
+    const [last] = rulesFor(`${line}:not(:has(+ [data-block="code-block"]))`);
+    expect(last!.style.getPropertyValue('padding-bottom')).toContain(
+      '--enrm-code-block-padding'
+    );
+    expect(last!.style.getPropertyValue('border-end-end-radius')).toContain(
+      '--enrm-code-block-border-radius'
+    );
+  });
+
   it('indents and marks list lines with logical properties for RTL', () => {
     const [indent] = rulesFor(`.${ENRM_INPUT_CLASS} [data-depth="0"]`);
     expect(indent!.style.getPropertyValue('padding-inline-start')).not.toBe('');

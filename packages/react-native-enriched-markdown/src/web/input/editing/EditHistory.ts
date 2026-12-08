@@ -32,6 +32,7 @@ interface PackedSnapshot {
   // [type, start, end, level] per range. `ordinal` is left out: the store
   // recomputes it on the way back in.
   blocks: Int32Array;
+  languages: Map<number, string> | null;
   selection: RangeBounds;
   backward: boolean;
 }
@@ -86,17 +87,23 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
     }
   });
   const packedBlocks = new Int32Array(blocks.length * 4);
+  let languages: Map<number, string> | null = null;
   blocks.forEach((range, i) => {
     packedBlocks[i * 4] = BLOCK_TYPES.indexOf(range.type);
     packedBlocks[i * 4 + 1] = range.start;
     packedBlocks[i * 4 + 2] = range.end;
     packedBlocks[i * 4 + 3] = range.level;
+    if (range.language !== undefined) {
+      languages ??= new Map();
+      languages.set(i, range.language);
+    }
   });
   return {
     formatting: packedFormatting,
     urls,
     alts,
     blocks: packedBlocks,
+    languages,
     selection: { ...snapshot.selection },
     backward: snapshot.backward,
   };
@@ -122,7 +129,8 @@ function unpack(packed: PackedSnapshot): ModelSnapshot {
         BLOCK_TYPES[packed.blocks[i * 4]!]!,
         packed.blocks[i * 4 + 1]!,
         packed.blocks[i * 4 + 2]!,
-        packed.blocks[i * 4 + 3]!
+        packed.blocks[i * 4 + 3]!,
+        packed.languages?.get(i)
       )
     );
   }

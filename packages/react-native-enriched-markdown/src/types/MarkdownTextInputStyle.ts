@@ -54,6 +54,25 @@ export interface MarkdownTextInputStyle {
     /** @default '#4B5563' */
     color?: string;
   };
+  /** Code blocks: the box behind their lines and their text. */
+  codeBlock?: {
+    /** @default '#F3F4F6' */
+    color?: string;
+    /** @default '#1F2937' */
+    backgroundColor?: string;
+    /** @default '#374151' */
+    borderColor?: string;
+    /** @default 1 */
+    borderWidth?: number;
+    /** @default 8 */
+    borderRadius?: number;
+    /** Space between the edge of the box and the text. @default 16 */
+    padding?: number;
+    /** Defaults to the platform's monospace font. */
+    fontFamily?: string;
+    /** @default 14 */
+    fontSize?: number;
+  };
   /** Images, drawn in the line of text. */
   inlineImage?: {
     /** Width and height of the box an image is fitted into. @default 20 */

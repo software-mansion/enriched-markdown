@@ -106,7 +106,14 @@ export class BlockEditCoordinator {
       : linesTouching(selection, text);
 
     this.blockStore.edit(text, (blocks) =>
-      blocks.rewriteLines(lines, () => (turningOff ? null : { type, level }))
+      blocks.rewriteLines(lines, (_line, existing) => {
+        if (turningOff) {
+          return null;
+        }
+        return existing?.type === type && existing.level === level
+          ? existing
+          : { type, level };
+      })
     );
   }
 
