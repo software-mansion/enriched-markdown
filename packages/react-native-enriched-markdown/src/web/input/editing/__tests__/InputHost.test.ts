@@ -755,6 +755,29 @@ describe('InputHost', () => {
       expect(host.getMarkdown()).toBe('```\na**b**\n# c\n- d\n```');
     });
 
+    it('keeps the rest of the line in the block after a pasted line break', async () => {
+      const { root, host } = mount();
+      await host.setValue('```\nab\n```');
+      selectRangeFocused(root, 1, 1);
+
+      await pasteText(root, 'x\n');
+
+      expect(host.value).toBe('ax\nb');
+      expect(host.getMarkdown()).toBe('```\nax\nb\n```');
+    });
+
+    it('drops the styles a paste joins onto a code line', async () => {
+      const { root, host } = mount();
+      await host.setValue('```\ncode\n```\n**bold**');
+      selectRangeFocused(root, 2, 7);
+
+      await pasteText(root, 'x\n');
+
+      expect(host.value).toBe('cox\nld');
+      expect(styledText(root, 'strong')).toEqual([]);
+      expect(host.getMarkdown()).toBe('```\ncox\nld\n```');
+    });
+
     it('pastes the plain text of a copy, not its markdown', async () => {
       const { root, host } = codeLines('a');
       const event = new Event('paste', { bubbles: true, cancelable: true });

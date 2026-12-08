@@ -21,9 +21,11 @@ import {
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
 import {
   continuesOnNewline,
+  createBlockRange,
   isBlockquote,
   isCodeBlock,
   isListItem,
+  type BlockRange,
   type BlockType,
 } from '../model/blocks';
 import {
@@ -1548,27 +1550,19 @@ export class InputHost {
   }
 
   private insertCode(code: string): void {
-    const { start, end } = this.selection;
-    const language = this.blockStore.blockAt(start, this.text)?.language;
-    this.applyModelEdit(
-      {
-        editStart: start,
-        deletedText: this.text.slice(start, end),
-        insertedText: code,
-      },
-      'other',
-      undefined,
-      false
-    );
-    const inserted = { start, end: start + code.length };
-    this.session.scoped('processing', () =>
-      this.blockStore.edit(this.text, (writer) => {
-        for (const line of linesTouching(inserted, this.text)) {
-          writer.setBlock('code-block', 0, line.start, line.start, language);
-        }
-      })
-    );
-    this.renderEdit();
+    const language = this.blockStore.blockAt(
+      this.selection.start,
+      this.text
+    )?.language;
+    const blockRanges: BlockRange[] = [];
+    let lineStart = 0;
+    for (const line of code.split('\n')) {
+      blockRanges.push(
+        createBlockRange('code-block', lineStart, lineStart, 0, language)
+      );
+      lineStart += line.length + 1;
+    }
+    this.insertParsed({ plainText: code, formattingRanges: [], blockRanges });
   }
 
   private insertParsed({
@@ -1620,7 +1614,7 @@ export class InputHost {
       this.pipeline.clearStylesOnCodeLines(
         this.text,
         start,
-        start + plainText.length
+        lineAtPosition(start + plainText.length, this.text).end
       );
     });
     this.projector.invalidate();
