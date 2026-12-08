@@ -348,6 +348,22 @@ export default function InputScreen() {
             </Text>
           </Pressable>
           <Pressable
+            style={[
+              styles.toolbarButton,
+              state?.codeBlock.isActive && styles.toolbarButtonActive,
+            ]}
+            onPress={() => inputRef.current?.toggleCodeBlock()}
+          >
+            <Text
+              style={[
+                styles.toolbarButtonText,
+                state?.codeBlock.isActive && styles.toolbarButtonTextActive,
+              ]}
+            >
+              {'</>'}
+            </Text>
+          </Pressable>
+          <Pressable
             style={styles.toolbarButton}
             onPress={() => inputRef.current?.outdentList()}
           >
