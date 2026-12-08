@@ -168,8 +168,9 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * "Copy as Markdown".
    *
    * Only fires when `flavor="github"` (the copy button is part of the GitHub
-   * flavor's container-based code block renderer).
-   * @platform ios, android, macos
+   * flavor's container-based code block renderer). On web every fenced code
+   * block has the copy button.
+   * @platform ios, android, macos, web
    */
   onCopyPress?: (event: CopyPressEvent) => void;
   /**
@@ -208,9 +209,10 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * inside blockquotes and admonitions get the toggle too. The toggle's spoken
    * labels come from `accessibilityLabels.codeBlock`.
    *
-   * Only applies when `flavor="github"`.
+   * Only applies when `flavor="github"`. On web every fenced code block has
+   * the toggle.
    * @default true
-   * @platform ios, android
+   * @platform ios, android, web
    */
   enableCodeBlockWrapToggle?: boolean;
   /**
@@ -431,8 +433,8 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * rows, math, and the iOS rotor). All keys are optional and fall back to
    * the English defaults from `accessibilityLabelDefaults.ts` — see
    * `AccessibilityLabels` for the placeholder syntax and the no-plural
-   * rationale.
-   * @platform ios, android
+   * rationale. On web only the `codeBlock` group applies.
+   * @platform ios, android, web
    */
   accessibilityLabels?: AccessibilityLabels;
   /**

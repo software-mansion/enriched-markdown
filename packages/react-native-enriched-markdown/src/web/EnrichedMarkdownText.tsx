@@ -38,6 +38,7 @@ import { ENRM_TEXT_CLASS, ENRM_SELECTION_BG_VAR } from './globalStyles';
 import { filterNativeOnlyProps } from './nativeProps';
 import { isDev } from '../utils/isDev';
 import { trailingCodeBlock } from './codeHighlight';
+import { useCodeBlockWrap } from './codeBlockWrap';
 
 const EMPTY: CollectedBlocks = { blocks: [], images: [], links: [] };
 
@@ -65,10 +66,13 @@ export const EnrichedMarkdownText = ({
   onTaskListItemPress,
   onCodeBlockPress,
   onLatexError,
+  onCopyPress,
   renderers,
   resolveImageSource,
   onLinksChange,
   enableTaskListItemToggle = true,
+  enableCodeBlockWrapToggle = true,
+  accessibilityLabels,
   allowTrailingMargin = false,
   containerStyle,
   selectable = true,
@@ -212,6 +216,7 @@ export const EnrichedMarkdownText = ({
       onTaskListItemPress,
       onCodeBlockPress,
       onLatexError: reportLatexError,
+      onCopyPress,
     }),
     [
       onLinkPress,
@@ -220,6 +225,7 @@ export const EnrichedMarkdownText = ({
       onTaskListItemPress,
       onCodeBlockPress,
       reportLatexError,
+      onCopyPress,
     ]
   );
 
@@ -246,6 +252,13 @@ export const EnrichedMarkdownText = ({
     [ast, streaming, markdown, latexMath]
   );
 
+  const codeBlockWrap = useCodeBlockWrap(
+    ast,
+    markdown,
+    enableCodeBlockWrapToggle,
+    accessibilityLabels
+  );
+
   const blockDir = dir === 'ltr' || dir === 'rtl' ? undefined : 'auto';
   const capabilities = useMemo<RenderCapabilities>(
     () => ({
@@ -258,6 +271,7 @@ export const EnrichedMarkdownText = ({
       admonitionTitles: resolvedAdmonitionTitles,
       spoilerOverlay,
       openCodeBlock,
+      codeBlockWrap,
     }),
     [
       katex,
@@ -269,6 +283,7 @@ export const EnrichedMarkdownText = ({
       resolvedAdmonitionTitles,
       spoilerOverlay,
       openCodeBlock,
+      codeBlockWrap,
     ]
   );
 

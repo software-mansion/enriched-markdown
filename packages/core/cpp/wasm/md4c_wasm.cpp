@@ -1,3 +1,4 @@
+#include "../highlight/CodeBlockLanguages.hpp"
 #include "../input/MarkdownInput.hpp"
 #include "../parser/MD4CParser.hpp"
 #include "../parser/StreamingFilter.hpp"
@@ -185,6 +186,12 @@ int endsInsideOpenCodeFence(const char *markdown, int latexMath) {
     return 0;
   }
   return Markdown::renderableMarkdownForStreaming(markdown, {}, latexMath != 0).endsInsideOpenCodeFence ? 1 : 0;
+}
+
+const char *displayLanguageName(const char *language) {
+  static std::string name;
+  name = language ? Markdown::displayNameForLanguage(language) : "";
+  return name.c_str();
 }
 
 } // extern "C"

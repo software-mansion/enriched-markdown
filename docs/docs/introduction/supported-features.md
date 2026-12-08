@@ -147,8 +147,8 @@ Each has its own page - under **Rich text formatting**, or under the React Nativ
 
 LaTeX math on web needs the optional `katex` peer dependency, passed to
 `registerKaTeX` with bundlers other than Metro; without it the formula falls back to
-its raw `$...$` source. Code blocks on web are highlighted but have no header bar
-or copy button. `streaming` and `streamingConfig` are
+its raw `$...$` source. Code blocks on web have the header bar, the copy button
+and the line wrap toggle, but no long-press menu. `streaming` and `streamingConfig` are
 stripped on web; a `stream` still shows its text as it grows. Link pills render
 on web, where plain-text copy gets the pill's label and a tinted icon needs a
 same-origin, `data:` or CORS-enabled source; custom link menus are an
