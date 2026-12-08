@@ -117,6 +117,16 @@ export function endsInsideOpenCodeFence(
   return openFenceCheck(markdown, latexMath ? 1 : 0) === 1;
 }
 
+let languageName: ((language: string) => string) | null = null;
+
+export function displayLanguageName(language: string): string {
+  if (!loadedParser || !loadedModule) return '';
+  languageName ??= loadedModule.cwrap('displayLanguageName', 'string', [
+    'string',
+  ]) as (language: string) => string;
+  return languageName(language);
+}
+
 /** Calls `listener` once the WASM load finishes. */
 export function subscribeParserReady(listener: () => void): () => void {
   parserReadyListeners.add(listener);

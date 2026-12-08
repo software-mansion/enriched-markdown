@@ -66,6 +66,7 @@ em++ \
   "$CPP_ROOT/parser/StreamingFilter.cpp" \
   "$CPP_ROOT/parser/BlockKinds.cpp" \
   "$CPP_ROOT/parser/BlockSlots.cpp" \
+  "$CPP_ROOT/highlight/CodeBlockLanguages.cpp" \
   "$CPP_ROOT"/input/*.cpp \
   "$WORK/enrmrkd.o" \
   "$WORK/enrmrkd-entity.o" \
@@ -80,7 +81,7 @@ em++ \
   -Wswitch \
   -s WASM=1 \
   -s SINGLE_FILE=1 \
-  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_endsInsideOpenCodeFence","_parseInput","_serializeInput","_malloc","_free"]' \
+  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_endsInsideOpenCodeFence","_displayLanguageName","_parseInput","_serializeInput","_malloc","_free"]' \
   -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAP16","HEAPU16","HEAP32"]' \
   -s ENVIRONMENT='web' \
   -s MODULARIZE=1 \

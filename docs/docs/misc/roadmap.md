@@ -105,13 +105,14 @@ editor. Still to come:
 - **Editor parity.** The [web editor](/react-native/guides/web-editor) is still
   missing Markdown shortcuts, link and mention commands, auto-link detection,
   custom menus and `markdownStyle.linkVariants`.
-- **Code-block header and copy button.** Code blocks are highlighted, but have
-  no header bar or copy button.
+- **Code-block menu.** Code blocks have the header bar, the copy button and
+  the line wrap toggle, but not the **Copy** / **Copy as Markdown** menu.
 - **[Streaming](/rich-text-formatting/markdown-streaming)** and
   **[smart copy](/user-experience/copy-options)**, neither of which has a web
   implementation.
-- **Localizable accessibility strings.** Everything the web renderer speaks is
-  hard-coded English today, and `accessibilityLabels` is stripped.
+- **Localizable accessibility strings.** `accessibilityLabels` only translates
+  the code-block wrap toggle on web. Everything else the web renderer speaks is
+  hard-coded English today.
 
 ### Shared core
 

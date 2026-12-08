@@ -280,7 +280,7 @@ Controls the long-press context menu on block views - fenced code blocks, tables
 
 ### `enableCodeBlockWrapToggle`
 
-Shows a line wrap toggle next to the copy button in each fenced code block header; set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally; tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the Markdown is replaced rather than appended to. Needs [`flavor="github"`](#flavor); the toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). iOS and Android only; macOS accepts the prop but shows no toggle.
+Shows a line wrap toggle next to the copy button in each fenced code block header. Set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally. Tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the Markdown is replaced rather than appended to. The toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). On iOS and Android it needs [`flavor="github"`](#flavor). On web every fenced code block has the toggle. macOS accepts the prop but shows no toggle.
 
 <PropInfo type="boolean" default="true" />
 
@@ -656,7 +656,7 @@ With `flavor="github"`, `selection.start` / `selection.end` in menu callbacks ar
 
 ### `accessibilityLabels`
 
-Translations for every string spoken by VoiceOver (iOS) and TalkBack (Android): list items, table rows, math, and the iOS rotor. All fields are optional; omitted fields fall back to the English defaults. Placeholders (`{n}`, `{content}`, `{speech}`, `{latex}`) are substituted natively at speak time and must be preserved in translations; `{speech}` is the formula read in English. See the [Accessibility guide](/user-experience/accessibility) for the full defaults table.
+Translations for every string spoken by VoiceOver (iOS) and TalkBack (Android): list items, table rows, math, and the iOS rotor. All fields are optional. Omitted fields fall back to the English defaults. Placeholders (`{n}`, `{content}`, `{speech}`, `{latex}`) are substituted natively at speak time and must be preserved in translations. `{speech}` is the formula read in English. On web only the `codeBlock` group applies, where it labels the [line wrap toggle](#enablecodeblockwraptoggle). See the [Accessibility guide](/user-experience/accessibility) for the full defaults table.
 
 <PropInfo type="AccessibilityLabels" />
 
@@ -679,7 +679,7 @@ interface AccessibilityLabels {
     equation?: string; // {speech} reads the formula in English, {latex} is its source
   };
   codeBlock?: {
-    // the enableCodeBlockWrapToggle header button
+    // the enableCodeBlockWrapToggle header button, also on web
     wrap?: string;
     unwrap?: string;
   };
@@ -694,7 +694,7 @@ interface AccessibilityLabels {
 
 The package also exports the defaults themselves: `DEFAULT_ACCESSIBILITY_LABELS` (the full English object, the natural thing to seed a translation table from) and `resolveAccessibilityLabels(labels)`, which merges a partial override onto them and returns a `ResolvedAccessibilityLabels`.
 
-<LivePreview src={AccessibilityLabelsSrc} unavailable unavailableReason={<>iOS and Android only - it translates VoiceOver / TalkBack announcements.</>} />
+<LivePreview src={AccessibilityLabelsSrc} unavailable unavailableReason={<>iOS and Android only - it translates VoiceOver / TalkBack announcements. On web it only labels the code-block wrap toggle.</>} />
 
 ### `numberOfLines`
 
@@ -868,7 +868,9 @@ interface TaskListItemPressEvent {
 
 ### `onCopyPress`
 
-Callback fired when code is copied from a fenced code block - via the header copy button, the long-press **Copy** action, or the VoiceOver copy action. Does not fire for **Copy as Markdown**. Only fires when `flavor="github"`.
+Callback fired when code is copied from a fenced code block - via the header copy button, the long-press **Copy** action, or the VoiceOver copy action. Does not fire for **Copy as Markdown**. On iOS, Android and macOS it only fires when `flavor="github"`.
+
+On web every code block has the header copy button, and that button is the only thing that fires the callback. It copies through `navigator.clipboard`, which needs a secure context (HTTPS or `localhost`). The callback fires either way, so you can copy the `code` yourself where the browser refuses.
 
 <PropInfo type="(event: CopyPressEvent) => void" />
 
@@ -879,7 +881,7 @@ interface CopyPressEvent {
 }
 ```
 
-<LivePreview src={OnCopyPressSrc} unavailable unavailableReason={<>iOS, Android, and macOS only - copying from a code block is a native interaction, and the web build renders code blocks without a copy affordance.</>} />
+<LivePreview src={OnCopyPressSrc} />
 
 ### `copyLinksAs`
 

@@ -8,6 +8,7 @@ import {
   ENRM_CHECKMARK_COLOR_VAR,
   ENRM_CHECKMARK_SHAPE_VAR,
 } from './globalStyles';
+import { SYSTEM_FONT } from '../normalizeMarkdownStyle.web';
 
 const normalizeFontFamily = (value: string): string | undefined =>
   value || undefined;
@@ -162,21 +163,157 @@ function listStyle(style: MarkdownStyleInternal): CSSProperties {
   };
 }
 
+const CODE_BLOCK_HEADER_FONT_SCALE = 0.85;
+const CODE_BLOCK_HEADER_FONT_WEIGHT = 500;
+const CODE_BLOCK_HEADER_OPACITY = 0.6;
+const CODE_BLOCK_HEADER_ICON_SCALE = 1.08;
+const CODE_BLOCK_HEADER_DISABLED_OPACITY = 0.5;
+const CODE_BLOCK_HEADER_PRESSED_OPACITY = 0.2;
+const CODE_BLOCK_HEADER_RELEASE_TRANSITION = 'opacity 0.4s ease-out';
+const SYSTEM_FONT_LINE_HEIGHT = 1.2;
+const CODE_BLOCK_DIVIDER_OPACITY = 0.2;
+
+type CodeBlockMetrics = MarkdownStyleInternal['codeBlock'];
+
+function codeBlockLabelLineHeight(codeBlock: CodeBlockMetrics): number {
+  return Math.ceil(
+    codeBlock.fontSize * CODE_BLOCK_HEADER_FONT_SCALE * SYSTEM_FONT_LINE_HEIGHT
+  );
+}
+
+function codeBlockHeaderHeight(codeBlock: CodeBlockMetrics): number {
+  return (
+    codeBlock.padding +
+    codeBlockLabelLineHeight(codeBlock) +
+    codeBlockCodeGap(codeBlock)
+  );
+}
+
+function codeBlockCodeGap(codeBlock: CodeBlockMetrics): number {
+  return (codeBlock.padding + codeBlock.borderWidth) / 2;
+}
+
 function codeBlockStyle(style: MarkdownStyleInternal): CSSProperties {
   const codeBlock = style.codeBlock;
+  return {
+    backgroundColor: codeBlock.backgroundColor,
+    border: `${codeBlock.borderWidth}px solid ${codeBlock.borderColor}`,
+    borderRadius: codeBlock.borderRadius,
+    marginTop: codeBlock.marginTop,
+    marginBottom: codeBlock.marginBottom,
+  };
+}
+
+function codeBlockHeaderStyle(style: MarkdownStyleInternal): CSSProperties {
+  const codeBlock = style.codeBlock;
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    boxSizing: 'border-box',
+    height: codeBlockHeaderHeight(codeBlock),
+    paddingLeft: codeBlock.padding,
+    paddingRight: codeBlock.padding,
+    paddingBottom: codeBlock.borderWidth,
+    direction: 'ltr',
+  };
+}
+
+function codeBlockHeaderIconSize(codeBlock: CodeBlockMetrics): number {
+  return Math.ceil(codeBlock.fontSize * CODE_BLOCK_HEADER_ICON_SCALE);
+}
+
+function codeBlockHeaderButtonSize(codeBlock: CodeBlockMetrics): number {
+  return (
+    codeBlock.borderWidth +
+    codeBlock.padding +
+    codeBlockLabelLineHeight(codeBlock)
+  );
+}
+
+function codeBlockHeaderButtonsStyle(
+  style: MarkdownStyleInternal
+): CSSProperties {
+  const codeBlock = style.codeBlock;
+  return {
+    display: 'flex',
+    flex: 'none',
+    marginLeft: 'auto',
+    marginRight:
+      (codeBlockHeaderIconSize(codeBlock) -
+        codeBlockHeaderButtonSize(codeBlock)) /
+      2,
+  };
+}
+
+function codeBlockHeaderButtonStyle(
+  style: MarkdownStyleInternal
+): CSSProperties {
+  const codeBlock = style.codeBlock;
+  const size = codeBlockHeaderButtonSize(codeBlock);
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 'none',
+    width: size,
+    height: size,
+    padding: 0,
+    border: 'none',
+    background: 'none',
+    color: codeBlock.color,
+    cursor: 'pointer',
+    transition: CODE_BLOCK_HEADER_RELEASE_TRANSITION,
+  };
+}
+
+function codeBlockHeaderIconStyle(style: MarkdownStyleInternal): CSSProperties {
+  const size = codeBlockHeaderIconSize(style.codeBlock);
+  return { width: size, height: size };
+}
+
+function codeBlockLanguageStyle(style: MarkdownStyleInternal): CSSProperties {
+  const codeBlock = style.codeBlock;
+  return {
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontFamily: SYSTEM_FONT,
+    fontSize: codeBlock.fontSize * CODE_BLOCK_HEADER_FONT_SCALE,
+    fontWeight: CODE_BLOCK_HEADER_FONT_WEIGHT,
+    lineHeight: `${codeBlockLabelLineHeight(codeBlock)}px`,
+    color: codeBlock.color,
+    opacity: CODE_BLOCK_HEADER_OPACITY,
+    userSelect: 'none',
+  };
+}
+
+function codeBlockDividerStyle(style: MarkdownStyleInternal): CSSProperties {
+  return {
+    height: 1,
+    marginBottom: -1,
+    backgroundColor: style.codeBlock.color,
+    opacity: CODE_BLOCK_DIVIDER_OPACITY,
+  };
+}
+
+function codeBlockPreStyle(style: MarkdownStyleInternal): CSSProperties {
+  const codeBlock = style.codeBlock;
+  const innerRadius = Math.max(
+    0,
+    codeBlock.borderRadius - codeBlock.borderWidth
+  );
   return {
     fontSize: codeBlock.fontSize,
     fontFamily: normalizeFontFamily(codeBlock.fontFamily),
     fontWeight: normalizeFontWeight(codeBlock.fontWeight),
     color: codeBlock.color,
     lineHeight: `${codeBlock.lineHeight}px`,
-    backgroundColor: codeBlock.backgroundColor,
-    border: `${codeBlock.borderWidth}px solid ${codeBlock.borderColor}`,
-    borderRadius: codeBlock.borderRadius,
+    borderBottomLeftRadius: innerRadius,
+    borderBottomRightRadius: innerRadius,
     padding: codeBlock.padding,
+    paddingTop: codeBlockCodeGap(codeBlock),
     margin: 0,
-    marginTop: codeBlock.marginTop,
-    marginBottom: codeBlock.marginBottom,
     overflowX: 'auto',
     direction: 'ltr',
   };
@@ -580,8 +717,12 @@ export function listMarkerStyle(
 export function leadingCodeBlockMarkerTop(
   style: MarkdownStyleInternal
 ): number {
-  const { borderWidth, padding, lineHeight } = style.codeBlock;
-  return borderWidth + padding + (lineHeight - style.list.lineHeight) / 2;
+  const codeBlock = style.codeBlock;
+  const codeTop =
+    codeBlock.borderWidth +
+    codeBlockHeaderHeight(codeBlock) +
+    codeBlockCodeGap(codeBlock);
+  return codeTop + (codeBlock.lineHeight - style.list.lineHeight) / 2;
 }
 
 export function leadingHeadingMarkerTop(
@@ -827,6 +968,17 @@ export interface Styles {
   list: CSSProperties;
   listNested: CSSProperties;
   codeBlock: CSSProperties;
+  codeBlockHeader: CSSProperties;
+  codeBlockLanguage: CSSProperties;
+  codeBlockHeaderButtons: CSSProperties;
+  codeBlockHeaderButton: CSSProperties;
+  codeBlockHeaderButtonDisabled: CSSProperties;
+  codeBlockHeaderButtonPressed: CSSProperties;
+  codeBlockHeaderIcon: CSSProperties;
+  codeBlockHeaderIconActive: CSSProperties;
+  codeBlockDivider: CSSProperties;
+  codeBlockPre: CSSProperties;
+  codeBlockPreWrapped: CSSProperties;
   codeBlockFont: CSSProperties;
   thematicBreak: CSSProperties;
   image: CSSProperties;
@@ -862,7 +1014,9 @@ export function buildStyles(style: MarkdownStyleInternal): Styles {
   const cached = stylesStore.get(style);
   if (cached) return cached;
 
-  const codeBlock = codeBlockStyle(style);
+  const codeBlockPre = codeBlockPreStyle(style);
+  const codeBlockHeaderButton = codeBlockHeaderButtonStyle(style);
+  const codeBlockHeaderIconActive = codeBlockHeaderIconStyle(style);
   const result: Styles = {
     paragraph: paragraphStyle(style),
     paragraphInBlockquote: paragraphInBlockquoteStyle(style),
@@ -881,8 +1035,34 @@ export function buildStyles(style: MarkdownStyleInternal): Styles {
       marginTop: Math.max(0, style.list.itemSpacing),
       marginBottom: 0,
     },
-    codeBlock,
-    codeBlockFont: { fontFamily: codeBlock.fontFamily },
+    codeBlock: codeBlockStyle(style),
+    codeBlockHeader: codeBlockHeaderStyle(style),
+    codeBlockLanguage: codeBlockLanguageStyle(style),
+    codeBlockHeaderButtons: codeBlockHeaderButtonsStyle(style),
+    codeBlockHeaderButton,
+    codeBlockHeaderButtonDisabled: {
+      ...codeBlockHeaderButton,
+      cursor: 'default',
+      opacity: CODE_BLOCK_HEADER_DISABLED_OPACITY,
+    },
+    codeBlockHeaderButtonPressed: {
+      ...codeBlockHeaderButton,
+      opacity: CODE_BLOCK_HEADER_PRESSED_OPACITY,
+      transition: 'none',
+    },
+    codeBlockHeaderIcon: {
+      ...codeBlockHeaderIconActive,
+      opacity: CODE_BLOCK_HEADER_OPACITY,
+    },
+    codeBlockHeaderIconActive,
+    codeBlockDivider: codeBlockDividerStyle(style),
+    codeBlockPre,
+    codeBlockPreWrapped: {
+      ...codeBlockPre,
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+    },
+    codeBlockFont: { fontFamily: codeBlockPre.fontFamily },
     thematicBreak: thematicBreakStyle(style),
     image: imageStyle(style),
     inlineImage: inlineImageStyle(style),

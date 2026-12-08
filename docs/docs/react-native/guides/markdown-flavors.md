@@ -70,7 +70,7 @@ The flavor does more than toggle syntax - it also decides how the document is la
 As a rule of thumb, reach for `commonmark` when the content is mostly prose and seamless selection matters most, and `github` when you need tables, rich code blocks, or block-level interactions.
 
 :::note
-The prop has no effect on the web build, which always parses the GFM extensions - its renderer builds a DOM tree, so it has none of the single-text-run constraints that make the flavor meaningful on iOS and Android. See [Web support](/react-native/guides/web-support).
+The prop has no effect on the web build, which always parses the GFM extensions and always gives code blocks the header bar and copy button - its renderer builds a DOM tree, so it has none of the single-text-run constraints that make the flavor meaningful on iOS and Android. See [Web support](/react-native/guides/web-support).
 :::
 
 ## Beyond flavors: individual parser extensions

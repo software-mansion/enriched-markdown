@@ -1,4 +1,5 @@
 import type { MarkdownStream } from '../markdownStream';
+import type { AccessibilityLabels } from './AccessibilityLabels';
 import type { AdmonitionTitles } from './admonitionTitles';
 import type { LinkPillContent } from './linkPill';
 import type { LinkRecognition } from './linkRecognition';
@@ -17,6 +18,7 @@ import type {
   TaskListItemPressEvent,
   CodeBlockPressEvent,
   LatexErrorEvent,
+  CopyPressEvent,
 } from './events';
 
 export interface EnrichedMarkdownTextProps extends Omit<
@@ -125,6 +127,29 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform ios, android, web
    */
   onLatexError?: (event: LatexErrorEvent) => void;
+  /**
+   * Callback fired when the header copy button of a fenced code block is
+   * clicked. Receives the copied `code` and its `language`.
+   * @platform ios, android, macos, web
+   */
+  onCopyPress?: (event: CopyPressEvent) => void;
+  /**
+   * Shows a line wrap toggle next to the copy button in each fenced code block
+   * header. Set `false` to hide it. Every block starts unwrapped (horizontal
+   * scroll) and toggles on its own. The state belongs to the block's position
+   * in the document. It survives streaming appends and resets when the
+   * markdown is replaced.
+   * @default true
+   * @platform ios, android, web
+   */
+  enableCodeBlockWrapToggle?: boolean;
+  /**
+   * Translations for screen reader announcements. On web only the
+   * `codeBlock` group applies. It labels the line wrap toggle. The other
+   * groups are ignored.
+   * @platform ios, android, web
+   */
+  accessibilityLabels?: AccessibilityLabels;
   /**
    * Controls whether tapping a task list checkbox toggles its checked state.
    *
