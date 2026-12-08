@@ -127,6 +127,27 @@ Whether the cursor's paragraph is a quote line is reported through the [`onChang
 
 Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle) to change the bar, the gap before the text and the text color.
 
+## Code Blocks
+
+Code blocks are saved as fenced blocks (```` ``` ````) and drawn in a box with a monospaced font. Like a quote, a code block applies to whole paragraphs, and code lines next to each other form one block. Toggle it through the component ref:
+
+- [`toggleCodeBlock()`](API_REFERENCE.md#togglecodeblock) — turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. A heading, list item or quote line on those lines becomes a code line.
+
+Behavior notes:
+
+- **Return continues the code block.** Pressing Return on an empty last line ends the block.
+- **Backspace at the start of the first line** turns that line back into a regular paragraph.
+- Code is plain text. Bold, italic, links and the other inline styles are removed from lines that become code, and the style commands do nothing there. Characters such as `*` and `#` are saved as typed.
+- **Pasting into a code block** inserts the text as it is. It is not read as markdown.
+- The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. There is no command to set it.
+- A code block inside a quote or list item loads as a code block and loses the quote or list.
+- Two code blocks in a row load with an empty line between them, so they stay two blocks.
+- An image in a code line is saved as its markdown text.
+
+Whether the cursor's paragraph is a code line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `codeBlock` (`{ isActive }`).
+
+Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle) to change the colors, the border, the padding and the font.
+
 ## Links
 
 Links are a piece of text with a URL attributed to it. They can be managed by calling methods on the input ref:
@@ -207,6 +228,7 @@ With `markdownShortcuts` enabled, typing a markdown block prefix at the start of
 | `- `, `* `, `+ ` | Bullet list item |
 | `1. `, `1) ` (any number) | Numbered list item |
 | `> ` | Quote |
+| ```` ``` ```` + space | Code block |
 
 ```tsx
 <EnrichedMarkdownTextInput markdownShortcuts />
@@ -335,7 +357,7 @@ No setup is required. Both platforms autodetect direction per paragraph out of t
 
 - **Placeholder** follows the host view's layout direction, not the prop. If you need an RTL placeholder, wrap the input in `<View style={{ direction: 'rtl' }}>` or set `I18nManager.forceRTL(true)`.
 - **Mixed paragraphs while typing** — newly inserted characters in an empty paragraph briefly inherit the previous paragraph's direction; the first-strong pass corrects this on the next input event.
-- **Code blocks and tables** are not supported in the input. Headings, bullet and numbered lists, and quotes are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
+- **Tables** are not supported in the input. Headings, bullet and numbered lists, quotes and code blocks are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
 
 See [RTL Support](RTL.md) for the full per-element behavior on the rendered output side.
 
@@ -370,3 +392,7 @@ Available style properties:
 - `blockquote.gapWidth` — space between the bar and the text (defaults to `16`).
 - `blockquote.color` — text color in quotes (defaults to `#4B5563`). Text that has its own color, like a link, keeps it.
 - `inlineImage.size` — width and height of the box an image is drawn in (defaults to `20`).
+- `codeBlock.color`, `codeBlock.backgroundColor` — text and background color of code blocks (defaults to `#F3F4F6` and `#1F2937`).
+- `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box (defaults to `#374151`, `1` and `8`).
+- `codeBlock.padding` — space between the box and the code (defaults to `16`).
+- `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code (defaults to the platform's monospaced font and `14`).
