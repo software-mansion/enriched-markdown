@@ -45,9 +45,15 @@ jest.mock('../codeHighlightGrammars', () => {
   };
 });
 
-// The real highlighter, kept for inspection, whose calls are counted and can be
-// made to abort.
-const mockHighlighter = { module: null as any, aborts: false, calls: 0 };
+// The real highlighter, kept for inspection, whose calls and overlapping grammar
+// links are counted and which can be made to abort.
+const mockHighlighter = {
+  module: null as any,
+  aborts: false,
+  calls: 0,
+  linking: 0,
+  mostLinking: 0,
+};
 jest.mock('react-native-enriched-markdown/web-highlight/highlighter.js', () => {
   const actual = jest.requireActual(
     'react-native-enriched-markdown/web-highlight/highlighter.js'
@@ -63,6 +69,18 @@ jest.mock('react-native-enriched-markdown/web-highlight/highlighter.js', () => {
           throw new WebAssembly.RuntimeError('Aborted()');
         }
         return highlight(...args);
+      };
+      const link = module.loadDynamicLibrary;
+      module.loadDynamicLibrary = async (...args: unknown[]) => {
+        mockHighlighter.mostLinking = Math.max(
+          mockHighlighter.mostLinking,
+          ++mockHighlighter.linking
+        );
+        try {
+          return await link(...args);
+        } finally {
+          mockHighlighter.linking--;
+        }
       };
       mockHighlighter.module = module;
       return module;
@@ -232,6 +250,17 @@ it('starts the grammar load from the mounted block', async () => {
   await waitFor(() => spanCounts()[0]! > 0);
 });
 
+it('links grammars one at a time, as Firefox and Safari need', async () => {
+  mockHighlighter.mostLinking = 0;
+  render({
+    markdown:
+      '```json\n{ "a": 1 }\n```\n\n```html\n<p>hi</p>\n```\n\n```c\nint a = 1;\n```\n',
+  });
+
+  await waitFor(() => spanCounts().every((count) => count > 0));
+  expect(mockHighlighter.mostLinking).toBe(1);
+});
+
 it('highlights a block again only when its code changes', async () => {
   render({ markdown: `${PYTHON}\n\`\`\`python\nb = 2\n\`\`\`\n` });
   await loaded('python');
@@ -313,6 +342,14 @@ it('keeps a grammar that downloaded but does not load plain for good', async () 
 
   expect(coloredRuns()).toEqual([]);
   expect(mockDownloads.get('rust')).toBe(1);
+});
+
+it('links the next grammar after one fails to link', async () => {
+  mockBrokenGrammars.add('markdown');
+  render({ markdown: '```markdown\n# a\n```\n\n```ts\nconst a = 1;\n```\n' });
+
+  await waitFor(() => spanCounts()[1]! > 0);
+  expect(spanCounts()[0]).toBe(0);
 });
 
 // Last: once the highlighter aborts, it stays off for the rest of the file.

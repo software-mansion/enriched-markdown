@@ -131,6 +131,18 @@ async function registerGrammar(
   listeners.forEach((listener) => listener());
 }
 
+let linking: Promise<unknown> = Promise.resolve();
+
+function registerInTurn(
+  module: HighlighterModule,
+  id: string,
+  base64: string
+): Promise<void> {
+  const registered = linking.then(() => registerGrammar(module, id, base64));
+  linking = registered.catch(() => {});
+  return registered;
+}
+
 function loadGrammar(id: string): Promise<void> {
   return (
     loadModule()
@@ -139,7 +151,7 @@ function loadGrammar(id: string): Promise<void> {
         if (!load) {
           load = install(
             GRAMMAR_LOADERS[id]!,
-            ({ default: base64 }) => registerGrammar(module, id, base64),
+            ({ default: base64 }) => registerInTurn(module, id, base64),
             () => grammarLoads.delete(id)
           );
           grammarLoads.set(id, load);
