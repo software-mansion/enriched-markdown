@@ -63,7 +63,8 @@ class StyleConfig(
     value: T,
   ): StyleConfig = copy(extensions = extensions + (key to value))
 
-  internal fun withParagraphStyle(style: ParagraphStyle): StyleConfig = copy(paragraphStyle = style)
+  /** A copy using [style] for paragraphs; replaces `withParagraphOverride`, which changed the shared config in place. */
+  fun withParagraphStyle(style: ParagraphStyle): StyleConfig = copy(paragraphStyle = style)
 
   private fun copy(
     paragraphStyle: ParagraphStyle = this.paragraphStyle,
