@@ -731,22 +731,7 @@ class EnrichedMarkdownTextInputView(
 
   fun blockquoteAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.BLOCKQUOTE
 
-  fun toggleCodeBlock() {
-    val editable = text ?: return
-    val selStart = selectionStart.coerceIn(0, editable.length)
-    val selEnd = selectionEnd.coerceIn(selStart, editable.length)
-    val turnedOff = blockCoordinator.toggleBlock(editable, BlockType.CODE_BLOCK, 0, selStart, selEnd)
-    if (turnedOff) {
-      val start = blockCoordinator.lineStartOf(editable, selStart)
-      val end = blockCoordinator.lineEndOf(editable, selEnd)
-      detectorPipeline.processTextChange(editable, editable.toString(), start, end - start)
-    } else {
-      clearPendingStyles()
-    }
-    syncEmptyListAnchor(restamp = false)
-    syncCursorSizeWithBlock()
-    applyFormattingAndEmit()
-  }
+  fun toggleCodeBlock() = toggleBlockType(BlockType.CODE_BLOCK, 0)
 
   fun codeBlockAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.CODE_BLOCK
 
@@ -925,10 +910,13 @@ class EnrichedMarkdownTextInputView(
   // and block ranges survive the round trip — mirrors iOS's copy:/cut:/paste:
   // overrides. External clips keep default handling.
   override fun onTextContextMenuItem(id: Int): Boolean {
-    if (id == android.R.id.paste || (id == android.R.id.pasteAsPlainText && codeBlockAtCursor())) {
-      MarkdownClipboard.markdownFromClipboard(context)?.takeUnless { codeBlockAtCursor() }?.let { markdown ->
-        pasteMarkdown(markdown)
-        return true
+    val inCode = codeBlockAtCursor()
+    if (id == android.R.id.paste || (id == android.R.id.pasteAsPlainText && inCode)) {
+      if (!inCode) {
+        MarkdownClipboard.markdownFromClipboard(context)?.let { markdown ->
+          pasteMarkdown(markdown)
+          return true
+        }
       }
       // External plain text is treated as markdown so pasted syntax ("- ", "#",
       // "**") formats instead of landing literal; syntax-free text is unchanged.
@@ -1041,7 +1029,16 @@ class EnrichedMarkdownTextInputView(
     val editable = text ?: return
     val selStart = selectionStart.coerceIn(0, editable.length)
     val selEnd = selectionEnd.coerceIn(selStart, editable.length)
-    blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
+    val turnedOff = blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
+    if (type == BlockType.CODE_BLOCK) {
+      if (turnedOff) {
+        val start = blockCoordinator.lineStartOf(editable, selStart)
+        val end = blockCoordinator.lineEndOf(editable, selEnd)
+        detectorPipeline.processTextChange(editable, editable.toString(), start, end - start)
+      } else {
+        clearPendingStyles()
+      }
+    }
     if (type in BlockType.LINE_ANCHORED) syncEmptyListAnchor(restamp = false)
     // Resize the caret first: on an empty heading line the measured height comes
     // from the paint's text size.

@@ -124,11 +124,7 @@ static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutoma
     return nil;
   }
 
-  NSNumber *blockType = wordRange.length > 0 ? [textStorage attribute:ENRMBlockTypeAttributeName
-                                                              atIndex:wordRange.location
-                                                       effectiveRange:NULL]
-                                             : nil;
-  if (blockType != nil && blockType.integerValue == ENRMInputBlockTypeCodeBlock) {
+  if (wordRange.length > 0 && ENRMIsCodeLineAtIndex(textStorage, wordRange.location)) {
     [self clearAutoLinkInRange:wordRange];
     return nil;
   }

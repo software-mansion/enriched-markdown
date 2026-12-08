@@ -1,11 +1,11 @@
 #import "ENRMInputCodeBlockDrawer.h"
 #import "ENRMInputBlockType.h"
 
-@interface ENRMInputCodeBlockDrawer ()
-- (void)drawTrailingCodeInRect:(CGRect)bounds;
-@end
-
 #if !TARGET_OS_OSX
+
+@interface ENRMInputCodeBlockDrawer ()
+- (void)drawTrailingCode;
+@end
 
 @interface ENRMTrailingCodeBoxView : UIView
 @property (nonatomic, weak) ENRMInputCodeBlockDrawer *drawer;
@@ -15,21 +15,12 @@
 
 - (void)drawRect:(CGRect)rect
 {
-  [_drawer drawTrailingCodeInRect:self.bounds];
+  [_drawer drawTrailingCode];
 }
 
 @end
 
 #endif
-
-static BOOL ENRMIsCodeLineStartingAt(NSTextStorage *storage, NSUInteger lineStart)
-{
-  if (lineStart >= storage.length) {
-    return NO;
-  }
-  NSNumber *type = [storage attribute:ENRMBlockTypeAttributeName atIndex:lineStart effectiveRange:NULL];
-  return type != nil && type.integerValue == ENRMInputBlockTypeCodeBlock;
-}
 
 @implementation ENRMInputCodeBlockDrawer {
 #if !TARGET_OS_OSX
@@ -93,13 +84,13 @@ static BOOL ENRMIsCodeLineStartingAt(NSTextStorage *storage, NSUInteger lineStar
   NSUInteger start = lineStart;
   while (start > 0) {
     NSUInteger previous = [string paragraphRangeForRange:NSMakeRange(start - 1, 0)].location;
-    if (!ENRMIsCodeLineStartingAt(storage, previous)) {
+    if (!ENRMIsCodeLineAtIndex(storage, previous)) {
       break;
     }
     start = previous;
   }
   NSUInteger end = NSMaxRange([string paragraphRangeForRange:NSMakeRange(lineStart, 0)]);
-  while (end < string.length && ENRMIsCodeLineStartingAt(storage, end)) {
+  while (end < string.length && ENRMIsCodeLineAtIndex(storage, end)) {
     end = NSMaxRange([string paragraphRangeForRange:NSMakeRange(end, 0)]);
   }
   return NSMakeRange(start, end - start);
@@ -127,7 +118,7 @@ static BOOL ENRMIsCodeLineStartingAt(NSTextStorage *storage, NSUInteger lineStar
   NSUInteger end = MIN(NSMaxRange(characters), length);
   while (position < end) {
     NSRange line = [string paragraphRangeForRange:NSMakeRange(position, 0)];
-    if (!ENRMIsCodeLineStartingAt(storage, line.location)) {
+    if (!ENRMIsCodeLineAtIndex(storage, line.location)) {
       position = NSMaxRange(line);
       continue;
     }
@@ -181,7 +172,7 @@ static BOOL ENRMIsCodeLineStartingAt(NSTextStorage *storage, NSUInteger lineStar
 
 #if !TARGET_OS_OSX
 
-- (void)drawTrailingCodeInRect:(CGRect)bounds
+- (void)drawTrailingCode
 {
   if (!_trailingCode || !_trailingContainer) {
     return;

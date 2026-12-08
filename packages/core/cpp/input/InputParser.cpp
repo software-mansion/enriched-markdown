@@ -475,7 +475,7 @@ size_t fenceRunLength(const std::u16string &text, size_t at, size_t lineEnd) {
 }
 
 bool isIndentOfUpToThreeSpaces(const std::u16string &text, size_t from, size_t to) {
-  return to - from <= 3 && text.find(u'\t', from) >= to;
+  return to - from <= 3 && std::u16string_view(text).substr(from, to - from).find(u'\t') == std::u16string_view::npos;
 }
 
 size_t openingFenceLength(const std::u16string &text, size_t contentStart, size_t textStart, size_t lineEnd) {
@@ -483,24 +483,32 @@ size_t openingFenceLength(const std::u16string &text, size_t contentStart, size_
   if (length == 0 || !isIndentOfUpToThreeSpaces(text, contentStart, textStart)) {
     return 0;
   }
-  const bool backtickInInfo = text[textStart] == u'`' && text.find(u'`', textStart + length) < lineEnd;
+  const std::u16string_view info = std::u16string_view(text).substr(textStart + length, lineEnd - textStart - length);
+  const bool backtickInInfo = text[textStart] == u'`' && info.find(u'`') != std::u16string_view::npos;
   return backtickInInfo ? 0 : length;
+}
+
+bool skipQuoteMarker(const std::u16string &text, size_t &i, size_t lineEnd) {
+  while (i < lineEnd && isBlank(text[i])) {
+    i++;
+  }
+  if (i >= lineEnd || text[i] != u'>') {
+    return false;
+  }
+  i++;
+  if (i < lineEnd && isBlank(text[i])) {
+    i++;
+  }
+  return true;
 }
 
 bool continuesFence(std::u16string &text, size_t lineStart, size_t lineEnd, OpenFence &fence,
                     WhitespaceStandIns standIns) {
   size_t i = lineStart;
   for (size_t depth = 0; depth < fence.quoteDepth; depth++) {
-    while (i < lineEnd && isBlank(text[i])) {
-      i++;
-    }
-    if (i >= lineEnd || text[i] != u'>') {
+    if (!skipQuoteMarker(text, i, lineEnd)) {
       fence = OpenFence();
       return false;
-    }
-    i++;
-    if (i < lineEnd && isBlank(text[i])) {
-      i++;
     }
   }
   size_t textStart = i;
@@ -573,14 +581,7 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
       size_t quoteDepth = 0;
       char16_t marker = 0;
       for (size_t i = lineStart;;) {
-        while (i < lineEnd && isBlank(text[i])) {
-          i++;
-        }
-        if (i < lineEnd && text[i] == u'>') {
-          i++;
-          if (i < lineEnd && isBlank(text[i])) {
-            i++;
-          }
+        if (skipQuoteMarker(text, i, lineEnd)) {
           contentStart = i;
           quoteEnd = i;
           quoteDepth++;

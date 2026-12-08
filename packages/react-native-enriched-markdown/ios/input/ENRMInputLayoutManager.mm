@@ -4,7 +4,9 @@
 #import "ENRMInputCodeBlockDrawer.h"
 #import "ENRMInputListMarkerDrawer.h"
 
-@implementation ENRMInputLayoutManager
+@implementation ENRMInputLayoutManager {
+  NSRange _insetsParagraph;
+}
 
 - (instancetype)init
 {
@@ -19,6 +21,20 @@
 }
 
 #pragma mark - NSLayoutManager Overrides
+
+- (void)processEditingForTextStorage:(NSTextStorage *)textStorage
+                              edited:(NSTextStorageEditActions)editMask
+                               range:(NSRange)newCharRange
+                      changeInLength:(NSInteger)delta
+                    invalidatedRange:(NSRange)invalidatedCharRange
+{
+  _insetsParagraph = NSMakeRange(0, 0);
+  [super processEditingForTextStorage:textStorage
+                               edited:editMask
+                                range:newCharRange
+                       changeInLength:delta
+                     invalidatedRange:invalidatedCharRange];
+}
 
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
 {
@@ -49,16 +65,6 @@
 
 #pragma mark - NSLayoutManagerDelegate
 
-- (BOOL)isCodeLineStartingAt:(NSUInteger)lineStart
-{
-  NSTextStorage *storage = self.textStorage;
-  if (lineStart >= storage.length) {
-    return NO;
-  }
-  NSNumber *type = [storage attribute:ENRMBlockTypeAttributeName atIndex:lineStart effectiveRange:NULL];
-  return type != nil && type.integerValue == ENRMInputBlockTypeCodeBlock;
-}
-
 - (UIEdgeInsets)codeBlockInsetsForLineWithCharacterRange:(NSRange)characters
 {
   CGFloat inset = _codeBlockDrawer.style.codeBlockInset;
@@ -66,20 +72,23 @@
   if (inset <= 0 || characters.location >= string.length) {
     return UIEdgeInsetsZero;
   }
-  NSRange paragraph = [string paragraphRangeForRange:NSMakeRange(characters.location, 0)];
-  if (![self isCodeLineStartingAt:paragraph.location]) {
+  if (!NSLocationInRange(characters.location, _insetsParagraph)) {
+    _insetsParagraph = [string paragraphRangeForRange:NSMakeRange(characters.location, 0)];
+  }
+  NSRange paragraph = _insetsParagraph;
+  if (!ENRMIsCodeLineAtIndex(self.textStorage, paragraph.location)) {
     return UIEdgeInsetsZero;
   }
 
   BOOL startsRun = characters.location == paragraph.location;
   if (startsRun && paragraph.location > 0) {
     NSUInteger previous = [string paragraphRangeForRange:NSMakeRange(paragraph.location - 1, 0)].location;
-    startsRun = ![self isCodeLineStartingAt:previous];
+    startsRun = !ENRMIsCodeLineAtIndex(self.textStorage, previous);
   }
   NSUInteger paragraphEnd = NSMaxRange(paragraph);
   BOOL endsRun = NSMaxRange(characters) >= paragraphEnd;
   if (endsRun && paragraphEnd < string.length) {
-    endsRun = ![self isCodeLineStartingAt:paragraphEnd];
+    endsRun = !ENRMIsCodeLineAtIndex(self.textStorage, paragraphEnd);
   } else if (endsRun && [string characterAtIndex:paragraphEnd - 1] == '\n') {
     endsRun = !_codeBlockDrawer.trailingCode;
   }

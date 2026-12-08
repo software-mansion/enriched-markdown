@@ -232,12 +232,9 @@
     return;
   }
 
-  NSString *language = nil;
-  if (isCode) {
-    ENRMBlockRange *source = [_blockStore blockStartingAtLocation:originalParagraph.location]
-                                 ?: [_blockStore blockStartingAtLocation:newParagraph.location];
-    language = source.type == ENRMInputBlockTypeCodeBlock ? source.language : nil;
-  }
+  ENRMBlockRange *source = [_blockStore blockStartingAtLocation:originalParagraph.location]
+                               ?: [_blockStore blockStartingAtLocation:newParagraph.location];
+  NSString *language = source.type == blockType ? source.language : nil;
   [_blockStore setBlockType:blockType
                       level:blockLevel
                    language:language

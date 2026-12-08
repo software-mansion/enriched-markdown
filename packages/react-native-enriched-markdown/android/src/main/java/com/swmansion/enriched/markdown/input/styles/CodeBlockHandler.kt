@@ -13,8 +13,6 @@ class CodeBlockHandler(
 
   override val continuesOnNewline: Boolean = true
 
-  override val exitsOnlyAtRunEnd: Boolean = true
-
   override val spanPriority: Int = 1
 
   override fun createSpans(

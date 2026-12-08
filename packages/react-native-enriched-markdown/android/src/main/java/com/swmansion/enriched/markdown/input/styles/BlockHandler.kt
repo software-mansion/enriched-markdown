@@ -33,9 +33,6 @@ interface BlockHandler {
   val continuesOnNewline: Boolean
     get() = false
 
-  val exitsOnlyAtRunEnd: Boolean
-    get() = false
-
   /** Span priority for this block's spans; a higher one lets inline spans override them. */
   val spanPriority: Int
     get() = 0

@@ -63,18 +63,11 @@ class FormattingStore {
   }
 
   /**
-   * Toggles [type] on the range `[start, end)`. For a selection (`start < end`),
-   * removes the style when active at `start`, otherwise strips [conflictingStyles]
-   * and adds it. For a caret (`start == end`), reports the current state without
-   * mutating — the caller manages pending-style bookkeeping.
+   * Toggles [type] on each `[start, end)` of [selections]. Removes the style when
+   * active at the first start, otherwise strips [conflictingStyles] and adds it.
+   * For a caret (`start == end`), reports the current state without mutating —
+   * the caller manages pending-style bookkeeping.
    */
-  fun toggleStyle(
-    type: StyleType,
-    start: Int,
-    end: Int,
-    conflictingStyles: Set<StyleType>,
-  ): ToggleResult = toggleStyle(type, listOf(start to end), conflictingStyles)
-
   fun toggleStyle(
     type: StyleType,
     selections: List<Pair<Int, Int>>,
