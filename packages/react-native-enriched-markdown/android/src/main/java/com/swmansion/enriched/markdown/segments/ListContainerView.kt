@@ -148,12 +148,7 @@ class ListContainerView(
           config.onTaskListItemPress?.invoke(
             item.taskIndex,
             item.node.getAttribute("taskChecked") == "true",
-            (segmentViews.firstOrNull() as? EnrichedMarkdownInternalText)
-              ?.text
-              ?.toString()
-              ?.substringBefore('\n')
-              ?.trim()
-              .orEmpty(),
+            taskLabel(),
           )
         }
       }
@@ -174,12 +169,20 @@ class ListContainerView(
         setPadding(item.indent, 0, 0, 0)
       }
       checkbox.visibility = if (item.node.getAttribute("isTask") == "true") VISIBLE else GONE
-      checkbox.contentDescription = MarkdownASTSerializer.plainText(item.node)
       val rendered = renderBody(item, config.style, context, config.onLinkPress, config.onLinkLongPress, config.onLatexError)
       applySegments(rendered, reset = false)
+      checkbox.contentDescription = taskLabel()
       requestLayout()
       invalidate()
     }
+
+    private fun taskLabel() =
+      (segmentViews.firstOrNull() as? EnrichedMarkdownInternalText)
+        ?.text
+        ?.toString()
+        ?.substringBefore('\n')
+        ?.trim()
+        .orEmpty()
 
     override fun onMeasure(
       widthSpec: Int,
