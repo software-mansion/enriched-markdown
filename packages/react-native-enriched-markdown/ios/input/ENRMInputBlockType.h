@@ -96,4 +96,14 @@ extern NSAttributedStringKey const ENRMBlockLevelAttributeName;
 /// stripped alongside ENRMBlockTypeAttributeName.
 extern NSAttributedStringKey const ENRMBlockOrdinalAttributeName;
 
+/// Whether the character at `index` sits on a code line.
+static inline BOOL ENRMIsCodeLineAtIndex(NSAttributedString *text, NSUInteger index)
+{
+  if (index >= text.length) {
+    return NO;
+  }
+  NSNumber *type = [text attribute:ENRMBlockTypeAttributeName atIndex:index effectiveRange:NULL];
+  return type != nil && type.integerValue == ENRMInputBlockTypeCodeBlock;
+}
+
 NS_ASSUME_NONNULL_END

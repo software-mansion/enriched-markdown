@@ -60,20 +60,15 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
   return lineStart > 0 && [self isCodeLineAtPosition:lineStart - 1 inText:text];
 }
 
-- (BOOL)isCodeLineBelowLineAtPosition:(NSUInteger)position inText:(NSString *)text
-{
-  if (position > text.length) {
-    return NO;
-  }
-  NSRange line = [text paragraphRangeForRange:NSMakeRange(position, 0)];
-  NSUInteger lineEnd = NSMaxRange(line);
-  BOOL hasLineBelow = line.length > 0 && [text characterAtIndex:lineEnd - 1] == '\n';
-  return hasLineBelow && [self isCodeLineAtPosition:lineEnd inText:text];
-}
-
 - (NSArray<NSValue *> *)rangesOutsideCodeLinesInRange:(NSRange)range inText:(NSString *)text
 {
   NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
+  if (range.length == 0) {
+    if (![self isCodeLineAtPosition:range.location inText:text]) {
+      [ranges addObject:[NSValue valueWithRange:range]];
+    }
+    return ranges;
+  }
   NSUInteger end = NSMaxRange(range);
   if (end > text.length) {
     return ranges;

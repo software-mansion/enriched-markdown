@@ -887,24 +887,17 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   NSString *lines = [[text stringByReplacingOccurrencesOfString:@"\r\n"
                                                      withString:@"\n"] stringByReplacingOccurrencesOfString:@"\r"
                                                                                                  withString:@"\n"];
-  NSRange selection = _textView.selectedRange;
-  NSString *language =
-      [_blockCoordinator blockAtPosition:selection.location inText:ENRMGetPlainText(_textView)].language;
+  NSString *language = [self blockForCursorParagraph].language;
   NSMutableArray<ENRMBlockRange *> *blockRanges = [NSMutableArray array];
   NSUInteger lineStart = 0;
-  while (lineStart <= lines.length) {
-    NSRange lineBreak = [lines rangeOfString:@"\n" options:0 range:NSMakeRange(lineStart, lines.length - lineStart)];
-    NSUInteger lineEnd = lineBreak.location == NSNotFound ? lines.length : lineBreak.location;
+  for (NSString *line in [lines componentsSeparatedByString:@"\n"]) {
     ENRMBlockRange *block = [ENRMBlockRange rangeWithType:ENRMInputBlockTypeCodeBlock
-                                                    range:NSMakeRange(lineStart, lineEnd - lineStart)];
+                                                    range:NSMakeRange(lineStart, line.length)];
     block.language = language;
     [blockRanges addObject:block];
-    if (lineBreak.location == NSNotFound) {
-      break;
-    }
-    lineStart = lineEnd + 1;
+    lineStart += line.length + 1;
   }
-  [self replaceTextInRange:selection withText:lines formattingRanges:@[] blockRanges:blockRanges];
+  [self replaceTextInRange:_textView.selectedRange withText:lines formattingRanges:@[] blockRanges:blockRanges];
   [_typingController syncWithCursorBlock];
 }
 
@@ -1013,6 +1006,8 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 - (void)removeInlineStylesFromCodeLinesInRange:(NSRange)scope
 {
+  NSTextStorage *storage = _textView.textStorage;
+  [storage beginEditing];
   for (ENRMBlockRange *block in _blockStore.allRanges) {
     if (block.type != ENRMInputBlockTypeCodeBlock || block.range.length == 0 ||
         NSIntersectionRange(block.range, scope).length == 0) {
@@ -1021,6 +1016,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [_formattingStore removeInlineStylesInRange:block.range];
     [_autoLinkDetector clearAutoLinkInRange:block.range];
   }
+  [storage endEditing];
 }
 
 - (void)applyWritingDirection
@@ -1101,15 +1097,12 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
   NSRange selection = _textView.selectedRange;
 
-  NSString *text = ENRMGetPlainText(_textView);
-  if ([_blockCoordinator isEveryLineCodeInRange:selection inText:text]) {
+  NSArray<NSValue *> *styledRanges = [_blockCoordinator rangesOutsideCodeLinesInRange:selection
+                                                                               inText:ENRMGetPlainText(_textView)];
+  if (styledRanges.count == 0) {
     return;
   }
-  NSArray<NSValue *> *styledRanges = [_blockCoordinator rangesOutsideCodeLinesInRange:selection inText:text];
-  if (selection.length > 0 && styledRanges.count == 0) {
-    return;
-  }
-  NSUInteger firstPosition = styledRanges.count > 0 ? styledRanges.firstObject.rangeValue.location : selection.location;
+  NSUInteger firstPosition = styledRanges.firstObject.rangeValue.location;
 
   if ([_formattingStore isToggleBlocked:styleType
                              atPosition:firstPosition

@@ -185,7 +185,7 @@ class EditPipeline(
     val prevContentLength = (prevLineStart until prevLineEnd).count { editable[it] != ZWSP }
     val newContentLength = (newLineStart until newLineEnd).count { editable[it] != ZWSP }
     val runContinues =
-      handler.exitsOnlyAtRunEnd &&
+      prevBlock.type == BlockType.CODE_BLOCK &&
         newLineEnd < editable.length &&
         blockStore.blockStartingAt(newLineEnd + 1)?.type == prevBlock.type
     if (prevContentLength == 0 && newContentLength == 0 && !runContinues) {
