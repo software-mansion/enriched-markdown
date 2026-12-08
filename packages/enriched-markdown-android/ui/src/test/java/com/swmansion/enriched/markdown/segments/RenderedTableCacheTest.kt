@@ -76,6 +76,20 @@ class RenderedTableCacheTest {
     assertEquals(2, renders)
   }
 
+  /** A configuration change clears the cache mid-render; that render's table may hold the old configuration. */
+  @Test
+  fun aRenderThatOutlivesAClearIsNotCached() {
+    val cache = RenderedTableCache()
+
+    cache.getOrRender(SIGNATURE, inputs()) {
+      cache.clear()
+      render()
+    }
+    cache.getOrRender(SIGNATURE, inputs()) { render() }
+
+    assertEquals(2, renders)
+  }
+
   @Test
   fun aClearedCacheRendersTheTableAgain() {
     val cache = RenderedTableCache()

@@ -83,6 +83,18 @@ class TableContainerView(
     renderGrid(renderedTable)
   }
 
+  // A cached table outlives this view; while detached, its links must not keep the view reachable.
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    table?.links?.takeIf { it.view === this }?.view = null
+  }
+
+  // Reclaims the links only when no newer view showing the same table took them meanwhile.
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    table?.links?.takeIf { it.view == null }?.view = this
+  }
+
   /**
    * Renders [tableNode] on the calling thread, then applies it. Core renders on the render thread
    * instead: cell rendering runs every node renderer, a plugin's included, and those must not run on

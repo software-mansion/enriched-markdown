@@ -232,6 +232,9 @@ internal class RenderedTableCache {
   }
 
   private var inputs: Inputs? = null
+
+  /** Bumped by [clear]; a render that started before a clear must not store what it rendered. */
+  private var epoch = 0
   private val tables =
     object : LinkedHashMap<Long, RenderedTable>(16, 0.75f, true) {
       override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, RenderedTable>?): Boolean = size > MAX_ENTRIES
@@ -243,13 +246,17 @@ internal class RenderedTableCache {
     inputs: Inputs,
     render: () -> RenderedTable,
   ): RenderedTable {
-    synchronized(this) {
-      if (inputs.sameAs(this.inputs)) tables[signature]?.let { return it }
-    }
+    val startEpoch =
+      synchronized(this) {
+        if (inputs.sameAs(this.inputs)) tables[signature]?.let { return it }
+        epoch
+      }
     val table = render()
     // An image's size is unknown until it loads, so a table holding one is measured afresh each time.
     if (table.hasImages) return table
     synchronized(this) {
+      // A configuration change cleared the cache mid-render; the table may hold the old configuration.
+      if (epoch != startEpoch) return table
       if (!inputs.sameAs(this.inputs)) {
         tables.clear()
         this.inputs = inputs
@@ -263,6 +270,7 @@ internal class RenderedTableCache {
   fun clear() {
     tables.clear()
     inputs = null
+    epoch++
   }
 
   private companion object {

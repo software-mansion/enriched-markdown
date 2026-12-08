@@ -2,6 +2,7 @@
 
 package com.swmansion.enriched.markdown.segments
 
+import android.app.Activity
 import android.content.Context
 import android.text.Spanned
 import android.view.Gravity
@@ -29,9 +30,12 @@ import com.swmansion.enriched.markdown.test.TestAstFactory.text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -275,6 +279,31 @@ class TableContainerViewTest {
     (cellText.text as Spanned).getSpans(0, cellText.text.length, LinkSpan::class.java).single().onClick(cellText)
 
     assertEquals(listOf("https://example.com"), pressed)
+  }
+
+  /** A cached table outlives the view that showed it; a detached view lets the table's links go. */
+  @Test
+  fun aDetachedViewReleasesItsTablesLinksAndTakesThemBackOnReattach() {
+    val linkTable =
+      table(
+        head = tableHead(tableRow(tableHeaderCell("default", text("Site")))),
+        body = tableBody(tableRow(tableCell("default", link("https://example.com", text("example"))))),
+      )
+    val rendered = RenderedTable.render(linkTable, defaultStyle, context, emptyMap(), PluginSnapshot.EMPTY, null)
+    val view = newTableView().apply { applyRenderedTable(rendered) }
+    val root =
+      Robolectric
+        .buildActivity(Activity::class.java)
+        .setup()
+        .get()
+        .findViewById<ViewGroup>(android.R.id.content)
+
+    root.addView(view)
+    root.removeView(view)
+    assertNull(rendered.links.view)
+
+    root.addView(view)
+    assertSame(view, rendered.links.view)
   }
 
   /** A line break inside a cell lays it out on two lines, so its row is taller than a row of one-line cells. */
