@@ -33,6 +33,9 @@ interface BlockHandler {
   val continuesOnNewline: Boolean
     get() = false
 
+  val exitsOnlyAtRunEnd: Boolean
+    get() = false
+
   /** Span priority for this block's spans; a higher one lets inline spans override them. */
   val spanPriority: Int
     get() = 0
@@ -48,6 +51,14 @@ interface BlockHandler {
     style: InputFormatterStyle,
     bodyTextAttributes: TextAttributes,
   ): List<Any>
+
+  fun createSpans(
+    blockRange: BlockRange,
+    style: InputFormatterStyle,
+    bodyTextAttributes: TextAttributes,
+    startsRun: Boolean,
+    endsRun: Boolean,
+  ): List<Any> = createSpans(blockRange, style, bodyTextAttributes)
 
   /** Span classes this handler produces, for cleanup/identity (mirrors [StyleHandler.spanClasses]). */
   fun spanClasses(): List<Class<*>>

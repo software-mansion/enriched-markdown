@@ -65,6 +65,7 @@ class BlockStore {
     paragraphStart: Int,
     paragraphEnd: Int,
     text: CharSequence,
+    language: String = "",
   ) {
     val (start, end) = paragraphBounds(paragraphStart, paragraphEnd, text)
     removeBlocksOverlapping(start, end)
@@ -72,7 +73,7 @@ class BlockStore {
     // anchor (see adjustForEdit); other blocks need real content.
     if (end < start || (end == start && type !in BlockType.ANCHORED)) return
 
-    val block = BlockRange(type, start, end, level)
+    val block = BlockRange(type, start, end, level, language = language)
     ranges.add(sortedInsertionIndex(ranges, start), block)
   }
 
@@ -87,6 +88,10 @@ class BlockStore {
   ) {
     val (start, end) = paragraphBounds(paragraphStart, paragraphEnd, text)
     removeBlocksOverlapping(start, end)
+  }
+
+  fun removeRange(range: BlockRange) {
+    ranges.remove(range)
   }
 
   /**
@@ -144,7 +149,7 @@ class BlockStore {
     if (collapsed != null && collapsed !in ranges) {
       ranges.add(
         sortedInsertionIndex(ranges, editLocation),
-        BlockRange(collapsed.type, editLocation, editLocation, collapsed.level),
+        BlockRange(collapsed.type, editLocation, editLocation, collapsed.level, language = collapsed.language),
       )
     }
   }

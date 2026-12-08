@@ -14,6 +14,7 @@ import com.swmansion.enriched.markdown.input.spans.InputListItemSpacingSpan
 import com.swmansion.enriched.markdown.input.styles.BlockHandler
 import com.swmansion.enriched.markdown.input.styles.BlockquoteBlockHandler
 import com.swmansion.enriched.markdown.input.styles.BoldStyleHandler
+import com.swmansion.enriched.markdown.input.styles.CodeBlockHandler
 import com.swmansion.enriched.markdown.input.styles.HeadingBlockHandler
 import com.swmansion.enriched.markdown.input.styles.ImageStyleHandler
 import com.swmansion.enriched.markdown.input.styles.ItalicStyleHandler
@@ -67,6 +68,7 @@ class InputFormatter(
       put(BlockType.UNORDERED_LIST_ITEM, UnorderedListBlockHandler(displayDensity))
       put(BlockType.ORDERED_LIST_ITEM, OrderedListBlockHandler(displayDensity))
       put(BlockType.BLOCKQUOTE, BlockquoteBlockHandler(displayDensity))
+      put(BlockType.CODE_BLOCK, CodeBlockHandler(displayDensity))
     }
 
   fun handlerForBlock(type: BlockType): BlockHandler? = blockHandlers[type]
@@ -179,7 +181,7 @@ class InputFormatter(
       spannable.removeSpan(span)
     }
 
-    for (range in blockRanges) {
+    for ((index, range) in blockRanges.withIndex()) {
       val isAnchor = range.length == 0 && range.type in BlockType.ANCHORED
       if (!isAnchor && (range.start >= range.end || range.start < 0 || range.end > spannable.length)) continue
       if (isAnchor && (range.start < 0 || range.start > spannable.length)) continue
@@ -198,7 +200,9 @@ class InputFormatter(
       val flags =
         (if (isAnchor) Spannable.SPAN_INCLUSIVE_INCLUSIVE else Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) or
           (handler.spanPriority shl Spanned.SPAN_PRIORITY_SHIFT)
-      for (span in handler.createSpans(range, currentStyle, bodyTextAttributes)) {
+      val startsRun = blockRanges.getOrNull(index - 1)?.let { it.type == range.type && it.end + 1 == range.start } != true
+      val endsRun = blockRanges.getOrNull(index + 1)?.let { it.type == range.type && range.end + 1 == it.start } != true
+      for (span in handler.createSpans(range, currentStyle, bodyTextAttributes, startsRun, endsRun)) {
         // A LineHeightSpan (list-item spacing) must cover only the item's first
         // character so it spaces just the first visual line, not wrapped lines.
         val spanEnd =

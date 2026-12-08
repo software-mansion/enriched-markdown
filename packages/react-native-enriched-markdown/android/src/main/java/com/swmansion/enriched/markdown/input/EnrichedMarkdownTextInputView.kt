@@ -47,6 +47,7 @@ import com.swmansion.enriched.markdown.input.formatting.BlockStore
 import com.swmansion.enriched.markdown.input.formatting.FormattingStore
 import com.swmansion.enriched.markdown.input.formatting.InputFormatter
 import com.swmansion.enriched.markdown.input.formatting.InputParser
+import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
 import com.swmansion.enriched.markdown.input.layout.InputEventEmitter
 import com.swmansion.enriched.markdown.input.layout.InputLayoutManager
 import com.swmansion.enriched.markdown.input.layout.InputMeasurementStore
@@ -186,6 +187,7 @@ class EnrichedMarkdownTextInputView(
     autoLinkDetector.onLinkDetected = { text, url, start, end ->
       eventEmitter.emitLinkDetected(text, url, start, end)
     }
+    autoLinkDetector.isPlainTextAt = { blockOnParagraphAt(it)?.type == BlockType.CODE_BLOCK }
     detectorPipeline.addDetector(autoLinkDetector)
   }
 
@@ -295,6 +297,7 @@ class EnrichedMarkdownTextInputView(
       KeyEvent.KEYCODE_DEL -> {
         if (caretAtLineStart()) {
           when {
+            block.type == BlockType.CODE_BLOCK -> return deleteAtCodeLineStart(block)
             !isListItem -> toggleBlockquote()
             block.level > 0 -> outdentList()
             else -> toggleListType(block.type)
@@ -304,6 +307,17 @@ class EnrichedMarkdownTextInputView(
       }
     }
     return false
+  }
+
+  private fun deleteAtCodeLineStart(block: BlockRange): Boolean {
+    val editable = text ?: return false
+    if (blockCoordinator.startsCodeRun(editable, block)) {
+      toggleCodeBlock()
+      return true
+    }
+    if (selectionStart == block.start) return false
+    editable.delete(block.start - 1, selectionStart)
+    return true
   }
 
   /** Whether the caret is collapsed at its line's start, or right after an empty line's ZWSP anchor. */
@@ -448,6 +462,7 @@ class EnrichedMarkdownTextInputView(
       layoutManager.invalidateLayout()
       editSession.isTextChanging = false
       editSession.didTextChangeRecently = true
+      if (codeBlockAtCursor()) clearPendingStyles()
       lastProcessedText = text?.toString() ?: currentText
     }
     emitSelectionIfChanged()
@@ -511,9 +526,13 @@ class EnrichedMarkdownTextInputView(
     selStart: Int,
     selEnd: Int,
   ) {
+    clearPendingStyles()
+    seedPendingStylesFromSelection(selStart, selEnd)
+  }
+
+  private fun clearPendingStyles() {
     pendingStyles.clear()
     pendingStyleRemovals.clear()
-    seedPendingStylesFromSelection(selStart, selEnd)
   }
 
   /**
@@ -626,10 +645,19 @@ class EnrichedMarkdownTextInputView(
   }
 
   private fun applyFormattingAndEmit() {
+    keepCodeLinesPlain()
     applyFormatting()
     forceScrollToSelection()
     if (emitMarkdown) eventEmitter.emitChangeMarkdown()
     eventEmitter.emitState()
+  }
+
+  private fun keepCodeLinesPlain() {
+    val editable = text ?: return
+    editPipeline.removeInlineStylesFromCodeLines()
+    for (block in blockStore.allRanges) {
+      if (block.type == BlockType.CODE_BLOCK) autoLinkDetector.clearAutoLinkInRange(editable, block.start, block.end)
+    }
   }
 
   private fun forceScrollToSelection() {
@@ -664,9 +692,12 @@ class EnrichedMarkdownTextInputView(
     val selStart = selectionStart
     val selEnd = selectionEnd
 
-    if (formattingStore.isToggleBlocked(styleType, selStart, mergingConfig.blockingStyles)) return
+    val editable = text ?: return
+    val selections = blockCoordinator.rangesOutsideCodeLines(editable, selStart, selEnd)
+    val toggleStart = selections.firstOrNull()?.first ?: return
+    if (formattingStore.isToggleBlocked(styleType, toggleStart, mergingConfig.blockingStyles)) return
 
-    val result = formattingStore.toggleStyle(styleType, selStart, selEnd, mergingConfig.conflictingStyles)
+    val result = formattingStore.toggleStyle(styleType, selections, mergingConfig.conflictingStyles)
 
     if (selStart == selEnd) {
       if (pendingStyleRemovals.contains(styleType)) {
@@ -699,6 +730,25 @@ class EnrichedMarkdownTextInputView(
   fun toggleBlockquote() = toggleBlockType(BlockType.BLOCKQUOTE, 0)
 
   fun blockquoteAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.BLOCKQUOTE
+
+  fun toggleCodeBlock() {
+    val editable = text ?: return
+    val selStart = selectionStart.coerceIn(0, editable.length)
+    val selEnd = selectionEnd.coerceIn(selStart, editable.length)
+    val turnedOff = blockCoordinator.toggleBlock(editable, BlockType.CODE_BLOCK, 0, selStart, selEnd)
+    if (turnedOff) {
+      val start = blockCoordinator.lineStartOf(editable, selStart)
+      val end = blockCoordinator.lineEndOf(editable, selEnd)
+      detectorPipeline.processTextChange(editable, editable.toString(), start, end - start)
+    } else {
+      clearPendingStyles()
+    }
+    syncEmptyListAnchor(restamp = false)
+    syncCursorSizeWithBlock()
+    applyFormattingAndEmit()
+  }
+
+  fun codeBlockAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.CODE_BLOCK
 
   private fun toggleListType(type: BlockType) {
     val editable = text ?: return
@@ -875,8 +925,8 @@ class EnrichedMarkdownTextInputView(
   // and block ranges survive the round trip — mirrors iOS's copy:/cut:/paste:
   // overrides. External clips keep default handling.
   override fun onTextContextMenuItem(id: Int): Boolean {
-    if (id == android.R.id.paste) {
-      MarkdownClipboard.markdownFromClipboard(context)?.let { markdown ->
+    if (id == android.R.id.paste || (id == android.R.id.pasteAsPlainText && codeBlockAtCursor())) {
+      MarkdownClipboard.markdownFromClipboard(context)?.takeUnless { codeBlockAtCursor() }?.let { markdown ->
         pasteMarkdown(markdown)
         return true
       }
@@ -928,6 +978,10 @@ class EnrichedMarkdownTextInputView(
    */
   fun pasteMarkdown(markdown: String) {
     val editable = text ?: return
+    blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.CODE_BLOCK }?.let { codeLine ->
+      insertIntoCodeBlock(markdown, codeLine.language)
+      return
+    }
     val prefix = markdown.takeWhile { it == '\n' }
     val suffix = if (markdown.length > prefix.length) markdown.takeLastWhile { it == '\n' } else ""
     val core = markdown.substring(prefix.length, markdown.length - suffix.length)
@@ -944,7 +998,7 @@ class EnrichedMarkdownTextInputView(
         formattingStore.addRange(range.withBounds(range.start + contentStart, range.end + contentStart))
       }
       for (block in parsed.blockRanges) {
-        blockStore.setBlock(block.type, block.level, block.start + contentStart, block.end + contentStart, editable)
+        blockStore.setBlock(block.type, block.level, block.start + contentStart, block.end + contentStart, editable, block.language)
       }
       // Empty list items arrive with their ZWSP anchor already seeded.
       zwspAnchorCount += parsed.plainText.count { it == ZWSP }
@@ -954,6 +1008,23 @@ class EnrichedMarkdownTextInputView(
     // An empty item pasted into a line with text brings an anchor that line must not
     // keep. The paste ran with the text watcher and the anchor pass suppressed, so
     // strip it here, after the detectors saw the pasted lengths.
+    syncEmptyListAnchor()
+  }
+
+  private fun insertIntoCodeBlock(
+    plainText: String,
+    language: String,
+  ) {
+    val editable = text ?: return
+    val selStart = selectionStart.coerceIn(0, editable.length)
+    val selEnd = selectionEnd.coerceIn(selStart, editable.length)
+    val inserted = MarkdownSerializer.stripZwsp(plainText).replace("\r\n", "\n").replace('\r', '\n')
+    val insertedEnd = selStart + inserted.length
+
+    replaceTextInRange(selStart, selEnd, inserted) {
+      blockCoordinator.setCodeLines(it, selStart, insertedEnd, language)
+      setSelection(insertedEnd)
+    }
     syncEmptyListAnchor()
   }
 
@@ -1318,12 +1389,16 @@ class EnrichedMarkdownTextInputView(
   ) {
     if (start >= end) return
     val handler = formatter.handlers[styleType] ?: return
-    formattingStore.toggleStyle(styleType, start, end, handler.mergingConfig.conflictingStyles)
+    val editable = text ?: return
+    val selections = blockCoordinator.rangesOutsideCodeLines(editable, start, end)
+    if (selections.isEmpty()) return
+    formattingStore.toggleStyle(styleType, selections, handler.mergingConfig.conflictingStyles)
     applyFormattingAndEmit()
   }
 
   private fun dispatchMentionUpdate() {
-    dispatchMentionEvents(mentionCoordinator.update(text?.toString(), selectionStart, selectionEnd))
+    val plainText = if (codeBlockAtCursor()) null else text?.toString()
+    dispatchMentionEvents(mentionCoordinator.update(plainText, selectionStart, selectionEnd))
   }
 
   private fun dispatchMentionEvents(events: List<MentionEvent>) {

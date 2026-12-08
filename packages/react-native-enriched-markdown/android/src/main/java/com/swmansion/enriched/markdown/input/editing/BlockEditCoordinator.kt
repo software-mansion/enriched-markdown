@@ -75,12 +75,51 @@ class BlockEditCoordinator(
       blockStore.removeBlock(selStart, selEnd, text)
     } else {
       forEachLine(text, selStart, selEnd) { ls, le ->
-        blockStore.setBlock(type, level, ls, le, text)
+        val sameType = blockStore.blockStartingAt(ls)?.takeIf { it.type == type }
+        blockStore.setBlock(type, level, ls, le, text, sameType?.language.orEmpty())
       }
     }
     blockStore.normalizeToLineBounds(text)
     return wasActive
   }
+
+  fun setCodeLines(
+    text: Editable,
+    start: Int,
+    end: Int,
+    language: String,
+  ) {
+    forEachLine(text, start, end) { ls, le ->
+      blockStore.setBlock(BlockType.CODE_BLOCK, 0, ls, le, text, language)
+    }
+    blockStore.normalizeToLineBounds(text)
+  }
+
+  fun rangesOutsideCodeLines(
+    text: CharSequence,
+    selStart: Int,
+    selEnd: Int,
+  ): List<Pair<Int, Int>> {
+    val ranges = mutableListOf<Pair<Int, Int>>()
+    var runStart = -1
+    var runEnd = -1
+    forEachLine(text, selStart, selEnd) { ls, le ->
+      if (blockStore.blockStartingAt(ls)?.type == BlockType.CODE_BLOCK) {
+        if (runStart >= 0) ranges.add(runStart to runEnd)
+        runStart = -1
+      } else {
+        if (runStart < 0) runStart = maxOf(ls, selStart)
+        runEnd = minOf(le, selEnd)
+      }
+    }
+    if (runStart >= 0) ranges.add(runStart to runEnd)
+    return if (selStart == selEnd) ranges else ranges.filter { it.first < it.second }
+  }
+
+  fun startsCodeRun(
+    text: CharSequence,
+    block: BlockRange,
+  ): Boolean = block.start == 0 || blockAtPosition(text, block.start - 1)?.type != BlockType.CODE_BLOCK
 
   /**
    * Toggles a list of [type] on the selection: turns lines into depth-0

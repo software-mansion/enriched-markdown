@@ -34,9 +34,10 @@ object InputParser {
 
   /**
    * Returns `{ String text, IntArray formatting, IntArray blocks, Array<String?> urls,
-   * Array<String?> alts }`, where `formatting` is `(type, start, end)` per range, `blocks`
-   * is `(type, start, end, level, ordinal)` per range and `urls` and `alts` run parallel
-   * to `formatting`; null on any failure.
+   * Array<String?> alts, Array<String?> languages }`, where `formatting` is
+   * `(type, start, end)` per range, `blocks` is `(type, start, end, level, ordinal)` per
+   * range, `urls` and `alts` run parallel to `formatting` and `languages` runs parallel to
+   * `blocks`; null on any failure.
    */
   private external fun nativeParse(markdown: String): Array<Any?>?
 
@@ -67,6 +68,9 @@ object InputParser {
     @Suppress("UNCHECKED_CAST")
     val alts = packed[4] as Array<String?>
 
+    @Suppress("UNCHECKED_CAST")
+    val languages = packed[5] as Array<String?>
+
     val styleTypes = StyleType.entries
     val blockTypes = BlockType.entries
 
@@ -83,7 +87,9 @@ object InputParser {
     for (i in 0 until blocks.size / BLOCK_STRIDE) {
       val base = i * BLOCK_STRIDE
       val type = blockTypes.getOrNull(blocks[base]) ?: continue
-      blockRanges.add(BlockRange(type, blocks[base + 1], blocks[base + 2], blocks[base + 3], blocks[base + 4]))
+      blockRanges.add(
+        BlockRange(type, blocks[base + 1], blocks[base + 2], blocks[base + 3], blocks[base + 4], languages.getOrNull(i).orEmpty()),
+      )
     }
 
     return seedEmptyListAnchors(ParseResult(plainText, formattingRanges, blockRanges))
@@ -127,7 +133,7 @@ object InputParser {
       parsed.blockRanges.map { block ->
         val start = shifted(block.start)
         val isSeeded = block.type in BlockType.LINE_ANCHORED && block.length == 0
-        BlockRange(block.type, start, if (isSeeded) start + 1 else shifted(block.end), block.level, block.ordinal)
+        BlockRange(block.type, start, if (isSeeded) start + 1 else shifted(block.end), block.level, block.ordinal, block.language)
       }
     return ParseResult(text.toString(), formattingRanges, blockRanges)
   }

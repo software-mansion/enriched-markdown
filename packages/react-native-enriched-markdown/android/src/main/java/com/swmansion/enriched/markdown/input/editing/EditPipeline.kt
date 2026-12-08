@@ -75,15 +75,20 @@ class EditPipeline(
     adjustStores(context)
     pruneOrphanedAnchors()
     val emptyItemLineStart = continueBlocks(context)
-    convertMarkdownShortcut(context)
+    val convertedShortcut = convertMarkdownShortcut(context)
     host.editable?.let { blockStore.normalizeToLineBounds(it) }
     applyPendingStyles(context)
+    if (convertedShortcut) {
+      removeInlineStylesFromCodeLines()
+    } else {
+      removeInlineStylesFromCodeLines(context.editStart, context.editStart + context.insertedLength)
+    }
 
     // Settle the ZWSP anchor BEFORE stamping spans, so block formatting runs
     // exactly once over the final text/ranges — otherwise a pre-ZWSP and
     // post-ZWSP span would both land on the empty line ("double bullet" bug).
     val anchorChanged = host.syncEmptyListAnchor(restamp = false, anchorLineStart = emptyItemLineStart)
-    val touchedNewline = anchorChanged || editTouchedNewline(context)
+    val touchedNewline = anchorChanged || convertedShortcut || editTouchedNewline(context)
 
     applyInlineFormatting()
     applyBlockFormatting(touchedNewline, context.editStart, context.insertedLength)
@@ -123,7 +128,24 @@ class EditPipeline(
         range.type in BlockType.ANCHORED && !isAtLineStart(editable, range.start)
       }
     for (orphan in orphans) {
-      blockStore.removeBlock(orphan.start, orphan.start, editable)
+      var lineStart = orphan.start
+      while (lineStart > 0 && editable[lineStart - 1] != '\n') lineStart--
+      if (blockStore.blockStartingAt(lineStart)?.type == BlockType.CODE_BLOCK) {
+        blockStore.removeRange(orphan)
+      } else {
+        blockStore.removeBlock(orphan.start, orphan.start, editable)
+      }
+    }
+  }
+
+  internal fun removeInlineStylesFromCodeLines(
+    scopeStart: Int = 0,
+    scopeEnd: Int = Int.MAX_VALUE,
+  ) {
+    for (block in blockStore.allRanges) {
+      if (block.type == BlockType.CODE_BLOCK && block.end >= scopeStart && block.start <= scopeEnd) {
+        formattingStore.removeTextStyles(block.start, block.end)
+      }
     }
   }
 
@@ -162,7 +184,11 @@ class EditPipeline(
     // the start of a non-empty item leaves an empty line above it instead.
     val prevContentLength = (prevLineStart until prevLineEnd).count { editable[it] != ZWSP }
     val newContentLength = (newLineStart until newLineEnd).count { editable[it] != ZWSP }
-    if (prevContentLength == 0 && newContentLength == 0) {
+    val runContinues =
+      handler.exitsOnlyAtRunEnd &&
+        newLineEnd < editable.length &&
+        blockStore.blockStartingAt(newLineEnd + 1)?.type == prevBlock.type
+    if (prevContentLength == 0 && newContentLength == 0 && !runContinues) {
       // Exit: clear the block AND delete the just-inserted newline so the empty
       // item collapses in place instead of leaving an extra indented blank line.
       blockStore.removeBlock(prevLineStart, prevLineEnd, editable)
@@ -173,7 +199,7 @@ class EditPipeline(
       return null
     }
 
-    blockStore.setBlock(prevBlock.type, prevBlock.level, newLineStart, newLineStart, editable)
+    blockStore.setBlock(prevBlock.type, prevBlock.level, newLineStart, newLineStart, editable, prevBlock.language)
     return if (prevContentLength == 0) prevLineStart else null
   }
 
@@ -183,11 +209,11 @@ class EditPipeline(
    * paragraph that block. Mirrors [continueBlocks]: mutate inside a transaction,
    * then re-adjust the stores for the deletion before normalization stamps spans.
    */
-  private fun convertMarkdownShortcut(context: EditContext) {
+  private fun convertMarkdownShortcut(context: EditContext): Boolean {
     val config = host.markdownShortcuts
-    if (!config.isEnabled) return
-    val editable = host.editable ?: return
-    if (context.deletedLength != 0 || context.insertedLength <= 0) return
+    if (!config.isEnabled) return false
+    val editable = host.editable ?: return false
+    if (context.deletedLength != 0 || context.insertedLength <= 0) return false
 
     // The trigger is the first space in the inserted run, and a line break ends
     // the search so the converted line is always the one the insertion started
@@ -198,17 +224,17 @@ class EditPipeline(
       (context.editStart until insertedEnd)
         .asSequence()
         .takeWhile { !editable[it].isLineBreak() }
-        .firstOrNull { editable[it] == ' ' } ?: return
+        .firstOrNull { editable[it] == ' ' } ?: return false
 
     var lineStart = spaceIndex
     while (lineStart > 0 && editable[lineStart - 1] != '\n') lineStart--
-    if (spaceIndex == lineStart || blockStore.blockStartingAt(lineStart) != null) return
+    if (spaceIndex == lineStart || blockStore.blockStartingAt(lineStart) != null) return false
 
     val match =
       MarkdownShortcutMatcher.match(
         editable.subSequence(lineStart, spaceIndex),
         config,
-      ) ?: return
+      ) ?: return false
 
     val deleteEnd = spaceIndex + 1
     val deletedLength = deleteEnd - lineStart
@@ -219,6 +245,7 @@ class EditPipeline(
 
     val caret = (context.editStart + context.insertedLength - deletedLength).coerceIn(0, editable.length)
     host.setViewSelection(caret)
+    return true
   }
 
   private fun applyPendingStyles(context: EditContext) {
