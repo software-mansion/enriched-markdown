@@ -38,10 +38,14 @@ std::string utf8(std::u16string_view s) {
 
 // One line per range, e.g. "ul:0-5/0" and "strong:6-10".
 std::string describe(const std::vector<BlockRange> &blocks) {
-  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote"};
+  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote", "code"};
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
-    out << names[static_cast<int>(b.type)] << ":" << b.start << "-" << b.end << "/" << int(b.level) << " ";
+    out << names[static_cast<int>(b.type)] << ":" << b.start << "-" << b.end << "/" << int(b.level);
+    if (!b.language.empty()) {
+      out << "(" << utf8(b.language) << ")";
+    }
+    out << " ";
   }
   return out.str();
 }
@@ -355,10 +359,6 @@ TEST_CASE("parse: syntax the input has no model for loses its markers") {
   CHECK(textOf("---") == "");
   CHECK(textOf("a\n\n---\n\nb") == "a\n\n\n\nb");
   CHECK(textOf("`inline code`") == "inline code");
-  CHECK(textOf("```\ncode\n```") == "code");
-  CHECK(textOf("```js\nconst a = 1;\n```") == "const a = 1;");
-  CHECK(textOf("```\ncode\n```\nafter") == "code\nafter");
-  CHECK(textOf("a\n\n```\nx\ny\n```\n\nb") == "a\n\nx\ny\n\nb");
   CHECK(textOf("$$x^2$$") == "$$x^2$$"); // latexMath is off
   CHECK(textOf("![alt](u)") == "alt");
   CHECK(textOf("bare https://git-scm.com stays plain text") == "bare https://git-scm.com stays plain text");
@@ -370,6 +370,61 @@ TEST_CASE("parse: a quote is a block on each of its lines, empty ones included")
   CHECK(describe(result.blockRanges) == "quote:0-0/0 quote:1-2/0 quote:3-3/0 quote:4-5/0 quote:6-6/0 ");
   CHECK(describe(parseUtf8(">").blockRanges) == "quote:0-0/0 ");
   CHECK(describe(parseUtf8("a\n>").blockRanges) == "quote:2-2/0 ");
+}
+
+TEST_CASE("parse: a code block is a block on each of its lines, with its language") {
+  ParseResult result = parseUtf8("a\n\n```js\nx\n\ny\n```\nb");
+  CHECK(result.plainText == u"a\n\nx\n\ny\nb");
+  CHECK(describe(result.blockRanges) == "code:3-4/0(js) code:5-5/0(js) code:6-7/0(js) ");
+  CHECK(describe(parseUtf8("~~~\nt\n~~~").blockRanges) == "code:0-1/0 ");
+  CHECK(describe(parseUtf8("``` js title\nx").blockRanges) == "code:0-1/0(js) ");
+  CHECK(describe(parseUtf8("```c\\+\\+\nx\n```").blockRanges) == "code:0-1/0(c++) ");
+}
+
+TEST_CASE("parse: an empty code block is one empty line") {
+  for (const char *markdown : {"```\n```", "```\n\n```", "```"}) {
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(result.plainText.empty());
+    CHECK(describe(result.blockRanges) == "code:0-0/0 ");
+  }
+  const ParseResult result = parseUtf8("```\n```\nafter");
+  CHECK(result.plainText == u"\nafter");
+  CHECK(describe(result.blockRanges) == "code:0-0/0 ");
+}
+
+TEST_CASE("parse: the text of a code block is kept as written") {
+  const ParseResult result = parseUtf8("```\n**b** [l](u) \\* &amp;\n> q\n-  l\n\tx  \n  \n```");
+  CHECK(result.plainText == u"**b** [l](u) \\* &amp;\n> q\n-  l\n\tx  \n  ");
+  CHECK(result.formattingRanges.empty());
+  CHECK(result.blockRanges.size() == 5);
+  CHECK(textOf("````\n```\nx\n```\n````") == "```\nx\n```");
+}
+
+TEST_CASE("parse: a code block loses the indentation of its fence") {
+  CHECK(textOf("  ```\n  x\n   y\n z\n  ```") == "x\n y\nz");
+  CHECK(textOf("- a\n  ```\n  x\n    y\n  ```") == "a\nx\n  y");
+}
+
+TEST_CASE("parse: a code block takes its lines from the quote or list item it is in") {
+  ParseResult result = parseUtf8("> a\n> ```\n> x\n> ```\n> b");
+  CHECK(result.plainText == u"a\nx\nb");
+  CHECK(describe(result.blockRanges) == "quote:0-1/0 code:2-3/0 quote:4-5/0 ");
+  result = parseUtf8("- ```\n  x\n  ```\n- b");
+  CHECK(result.plainText == u"x\nb");
+  CHECK(describe(result.blockRanges) == "code:0-1/0 ul:2-3/0 ");
+  result = parseUtf8("1. a\n   ```\n   x\n   ```\n2. b");
+  CHECK(result.plainText == u"a\nx\nb");
+  CHECK(describe(result.blockRanges) == "ol:0-1/0 code:2-3/0 ol:4-5/0 ");
+}
+
+TEST_CASE("parse: an empty line keeps two code blocks in a row apart") {
+  for (const char *markdown :
+       {"```\na\n```\n```\nb\n```", "```\na\n```\n> ```\n> b\n> ```", "```\na\n```\n- ```\n  b\n  ```"}) {
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(result.plainText == u"a\n\nb");
+    CHECK(describe(result.blockRanges) == "code:0-1/0 code:3-4/0 ");
+  }
+  CHECK(textOf("```\na\n```\n\n```\nb\n```") == "a\n\nb");
 }
 
 TEST_CASE("parse: an admonition is a quote without its type line") {
@@ -488,6 +543,12 @@ TEST_CASE("normalizeBlockRanges: a block spanning lines is copied onto each, at 
 TEST_CASE("normalizeBlockRanges: a zero-length anchor stays on its empty line") {
   const auto result = normalizeBlockRanges(u"a\n\nb", {block(BlockType::UnorderedListItem, 2, 2)});
   CHECK(describe(result) == "ul:2-2/0 ");
+}
+
+TEST_CASE("normalizeBlockRanges: a code block wins a line over every other block") {
+  const auto result = normalizeBlockRanges(u"ab", {block(BlockType::OrderedListItem, 0, 2),
+                                                   block(BlockType::CodeBlock, 0, 2), block(BlockType::H1, 0, 2, 1)});
+  CHECK(describe(result) == "code:0-2/0 ");
 }
 
 TEST_CASE("normalizeBlockRanges: a list item wins over a heading over a quote over a paragraph on one line") {
