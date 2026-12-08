@@ -201,6 +201,17 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
 }
 
 @implementation ENRMListItemView
+- (NSString *)taskText
+{
+  RCTUIView *first = self.segmentViews.firstObject;
+  if (![first isKindOfClass:[EnrichedMarkdownInternalText class]])
+    return @"";
+  ENRMPlatformTextView *textView = ((EnrichedMarkdownInternalText *)first).textView;
+  NSString *renderedText = ENRMStringByExpandingLinkPills(ENRMGetAttributedText(textView));
+  NSUInteger lineEnd = [renderedText rangeOfString:@"\n"].location;
+  return [(lineEnd == NSNotFound ? renderedText : [renderedText substringToIndex:lineEnd])
+      stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
 - (CGFloat)markerBaseline
 {
   for (RCTUIView *view in self.segmentViews) {
@@ -403,7 +414,6 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
         item.rightToLeft ? UIEdgeInsetsMake(0, 0, 0, marker.indent) : UIEdgeInsetsMake(0, marker.indent, 0, 0);
     item.taskTarget.hidden = !marker.isTask;
     __weak ENRMListContainerView *weakSelf = self;
-    NSString *text = plainTextFromASTNode(node);
     item.taskTarget.checked = marker.isChecked;
     item.taskTarget.canActivate = ^BOOL { return weakSelf.dynamicProps.enableTaskListItemToggle; };
     __weak ENRMListTaskTarget *weakTarget = item.taskTarget;
@@ -413,15 +423,7 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
       ENRMListTaskTarget *target = weakTarget;
       if (!target || !strongSelf.dynamicProps.enableTaskListItemToggle || !strongSelf.onTaskListItemPress)
         return NO;
-      RCTUIView *first = weakItem.segmentViews.firstObject;
-      NSString *taskText = @"";
-      if ([first isKindOfClass:[EnrichedMarkdownInternalText class]]) {
-        ENRMPlatformTextView *textView = ((EnrichedMarkdownInternalText *)first).textView;
-        NSString *renderedText = ENRMStringByExpandingLinkPills(ENRMGetAttributedText(textView));
-        NSUInteger lineEnd = [renderedText rangeOfString:@"\n"].location;
-        taskText = [(lineEnd == NSNotFound ? renderedText : [renderedText substringToIndex:lineEnd])
-            stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-      }
+      NSString *taskText = [weakItem taskText] ?: @"";
       BOOL checked = !target.checked;
       if (!strongSelf.onTaskListItemPress(marker.taskIndex, checked, taskText))
         return NO;
@@ -430,12 +432,14 @@ static CGFloat ENRMFirstContentBaseline(RCTUIView *view, StyleConfig *config)
     };
 #if !TARGET_OS_OSX
     item.taskTarget.isAccessibilityElement = marker.isTask;
-    item.taskTarget.accessibilityLabel = text;
 
 #endif
     [item applySegments:ENRMRenderListItemSegments(node, self.config, segment, marker, self.allowFontScaling,
                                                    self.lineBreakStrategy)
                   reset:NO];
+#if !TARGET_OS_OSX
+    item.taskTarget.accessibilityLabel = [item taskText];
+#endif
   }
   while (_items.count > index) {
     [_items.lastObject removeFromSuperview];

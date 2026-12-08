@@ -745,6 +745,7 @@ static ENRMListReviewTap *ENRMListReviewTapAtCharacter(UITextView *text, NSUInte
       XCTAssertTrue([leaf.textView.attributedText.string containsString:@"Read \uFFFC"]);
     }
     UIView *target = ((ENRMContainerNodeView *)view.segmentViews.firstObject).accessibilityElements.firstObject;
+    XCTAssertEqualObjects(target.accessibilityLabel, label);
     view.dynamicProps.enableTaskListItemToggle = NO;
     XCTAssertTrue((target.accessibilityTraits & UIAccessibilityTraitNotEnabled) != 0);
     [target accessibilityActivate];
