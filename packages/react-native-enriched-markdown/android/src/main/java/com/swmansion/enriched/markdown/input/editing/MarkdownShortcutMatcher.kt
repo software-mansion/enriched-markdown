@@ -11,14 +11,15 @@ data class MarkdownShortcutsConfig(
   val unorderedList: Boolean = false,
   val orderedList: Boolean = false,
   val blockquote: Boolean = false,
+  val codeBlock: Boolean = false,
 ) {
   val isEnabled: Boolean
-    get() = heading || unorderedList || orderedList || blockquote
+    get() = heading || unorderedList || orderedList || blockquote || codeBlock
 }
 
 /**
  * Recognizes the markdown block prefixes a user types at the start of a
- * paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>` — so the input can turn the
+ * paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>`, three backticks — so the input can turn the
  * paragraph into the matching block and drop the prefix (Notion-style markdown
  * shortcuts). Pure text matching; the caller owns the mutation.
  */
@@ -55,6 +56,9 @@ internal object MarkdownShortcutMatcher {
     }
     if (prefix.length == 1 && first == '>') {
       return if (config.blockquote) Match(BlockType.BLOCKQUOTE, 0) else null
+    }
+    if (prefix.length == 3 && prefix.all { it == '`' }) {
+      return if (config.codeBlock) Match(BlockType.CODE_BLOCK, 0) else null
     }
 
     val last = prefix.last()

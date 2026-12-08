@@ -73,9 +73,16 @@ class FormattingStore {
     start: Int,
     end: Int,
     conflictingStyles: Set<StyleType>,
+  ): ToggleResult = toggleStyle(type, listOf(start to end), conflictingStyles)
+
+  fun toggleStyle(
+    type: StyleType,
+    selections: List<Pair<Int, Int>>,
+    conflictingStyles: Set<StyleType>,
   ): ToggleResult {
-    val isActive = isStyleActive(type, start)
-    if (start < end) {
+    val isActive = isStyleActive(type, selections.first().first)
+    for ((start, end) in selections) {
+      if (start >= end) continue
       if (isActive) {
         removeType(type, start, end)
       } else {
@@ -161,6 +168,19 @@ class FormattingStore {
     for (remainder in remainders) {
       val insertAt = sortedInsertionIndex(ranges, remainder.start)
       ranges.add(insertAt, remainder)
+    }
+  }
+
+  fun removeTextStyles(
+    start: Int,
+    end: Int,
+  ) {
+    val types =
+      ranges
+        .filter { it.type != StyleType.IMAGE && it.start < end && it.end > start }
+        .mapTo(mutableSetOf()) { it.type }
+    for (type in types) {
+      removeType(type, start, end)
     }
   }
 
