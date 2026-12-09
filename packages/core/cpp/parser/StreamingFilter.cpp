@@ -286,27 +286,49 @@ std::string_view tableRow(const Line &line) {
 
 constexpr size_t kSpoilerMarkLength = 2;
 
+std::vector<size_t> cellBoundaries(std::string_view row) {
+  std::vector<size_t> boundaries;
+  size_t i = 0;
+  while (i < row.size()) {
+    if (row[i] != '|' || InlineSyntax::isEscaped(row, i)) {
+      i++;
+      continue;
+    }
+    size_t run = 1;
+    while (i + run < row.size() && row[i + run] == '|')
+      run++;
+    if (run != kSpoilerMarkLength) {
+      for (size_t k = 0; k < run; k++)
+        boundaries.push_back(i + k);
+    }
+    i += run;
+  }
+  return boundaries;
+}
+
 bool startsWithCellBoundary(std::string_view row) {
-  size_t run = 0;
-  while (run < row.size() && row[run] == '|')
-    run++;
-  return run > 0 && run != kSpoilerMarkLength;
+  std::vector<size_t> boundaries = cellBoundaries(row);
+  return !boundaries.empty() && boundaries.front() == 0;
+}
+
+bool endsWithCellBoundary(std::string_view row) {
+  std::vector<size_t> boundaries = cellBoundaries(row);
+  return !boundaries.empty() && boundaries.back() + 1 == row.size();
 }
 
 // The cells of a row, without the optional outer pipes.
 std::vector<std::string_view> tableCells(std::string_view row) {
-  if (!row.empty() && row.front() == '|')
-    row.remove_prefix(1);
-  if (!row.empty() && row.back() == '|' && !InlineSyntax::isEscaped(row, row.size() - 1))
-    row.remove_suffix(1);
+  std::vector<size_t> boundaries = cellBoundaries(row);
+  std::vector<size_t> starts;
+  if (boundaries.empty() || boundaries.front() > 0)
+    starts.push_back(0);
+  for (size_t boundary : boundaries)
+    starts.push_back(boundary + 1);
+  if (boundaries.empty() || boundaries.back() + 1 < row.size())
+    starts.push_back(row.size() + 1);
   std::vector<std::string_view> cells;
-  size_t start = 0;
-  for (size_t i = 0; i <= row.size(); i++) {
-    if (i == row.size() || (row[i] == '|' && !InlineSyntax::isEscaped(row, i))) {
-      cells.push_back(trim(row.substr(start, i - start)));
-      start = i + 1;
-    }
-  }
+  for (size_t i = 0; i + 1 < starts.size(); i++)
+    cells.push_back(trim(row.substr(starts[i], starts[i + 1] - 1 - starts[i])));
   return cells;
 }
 
@@ -327,15 +349,6 @@ bool isDelimiterRow(std::string_view row, size_t headerCells) {
   return true;
 }
 
-size_t pipeCount(std::string_view row) {
-  size_t count = 0;
-  for (size_t i = 0; i < row.size(); i++) {
-    if (row[i] == '|' && !InlineSyntax::isEscaped(row, i))
-      count++;
-  }
-  return count;
-}
-
 // What a delimiter row may hold before its last cell arrives.
 bool isPartialDelimiterRow(std::string_view row, size_t headerCells) {
   return row.find_first_not_of("|-: \t") == npos && tableCells(row).size() <= headerCells;
@@ -352,7 +365,8 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
     return;
   std::string_view header = tableRow(lines[start]);
   size_t lineCount = last - start + 1;
-  bool hasDelimiter = lineCount >= 2 && isDelimiterRow(tableRow(lines[start + 1]), tableCells(header).size());
+  size_t headerCells = tableCells(header).size();
+  bool hasDelimiter = lineCount >= 2 && isDelimiterRow(tableRow(lines[start + 1]), headerCells);
   bool piped = true;
   for (size_t i = start; i <= last; i++) {
     if (!startsWithCellBoundary(tableRow(lines[i])))
@@ -371,7 +385,6 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
   size_t lastQuote = indent.rfind('>');
   std::string_view lineIndent = indent.substr(lastQuote == npos ? 0 : lastQuote + 1);
   bool indentedCode = lineIndent.size() >= 4 || lineIndent.find('\t') != npos;
-  size_t headerCells = tableCells(header).size();
   bool headerEnded = lineCount == 1 ? last + 1 < lines.size()
                                     : lineCount == 2 && last + 1 == lines.size() &&
                                           isPartialDelimiterRow(tableRow(lines[last]), headerCells);
@@ -393,7 +406,7 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
   }
   if (lineCount > 2) {
     std::string_view lastRow = tableRow(lines[last]);
-    if ((piped && lastRow.back() != '|') || pipeCount(lastRow) < pipeCount(header))
+    if ((startsWithCellBoundary(lastRow) && !endsWithCellBoundary(lastRow)) || tableCells(lastRow).size() < headerCells)
       doc.cutAtLine(last);
   }
 }
