@@ -70,8 +70,8 @@ void checkPrefixes(const std::string &name, const std::string &document, bool wh
       bool same = prefix.substr(0, snapshot.finishedBytes) + tail.markdown == whole.markdown &&
                   tail.endsInsideOpenCodeFence == whole.endsInsideOpenCodeFence;
       bool repairedSame =
-          !wholeRepair || snapshot.markdown == Markdown::repairInlineMarkdown(
-                                                   whole.markdown, Markdown::streamingRepairOptions(options.flags));
+          !wholeRepair || snapshot.markdown ==
+                              Markdown::repairInlineMarkdown(whole.markdown, Markdown::streamingRepairOptions(options));
       // No fixture has a quoted fence, the one case where finishedBytes goes back (StreamingFilter.hpp).
       bool grows = snapshot.finishedBytes >= previous &&
                    snapshot.markdown.compare(0, snapshot.finishedBytes, prefix, 0, snapshot.finishedBytes) == 0;
@@ -188,6 +188,14 @@ int main(int argc, char **argv) {
          "a row that starts with a spoiler does not show a later row early");
   expect("Intro ||hidden\n|more", "Intro ||hidden\n|more||",
          "a spoiler stays open over a paragraph line that starts with a pipe");
+  expect("| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n", "| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n",
+         "a spoiler mark in a header neither hides the table nor gets a closer");
+  {
+    StreamingOptions noTables;
+    noTables.blocks.tables = false;
+    expect("a | b\n---|---\n1 ||hidden | more", "a | b\n---|---\n1 ||hidden | more||",
+           "without tables a spoiler closes over pipes", noTables);
+  }
   expect("Intro\n\n||hidden|| and the re", "Intro\n\n||hidden|| and the re", "a paragraph that starts with a spoiler");
   expect("Intro\n\n||hid", "Intro\n\n||hid||", "a spoiler opening a paragraph is closed");
   expect("The ending is |", "The ending is", "half of a spoiler opener waits");

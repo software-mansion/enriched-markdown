@@ -69,6 +69,11 @@ int main() {
       {"open destinations", repeat("[x](", size) + " z"},
       {"destinations with text", repeat("[x](a", size) + " z"},
       {"nested images", repeat("![", size / 3) + "a" + repeat("](u)", size / 3 * 2) + " z"},
+      {"open links in a row", "a | b\n--- | ---\nx | " + repeat("[x](", size) + " z |"},
+      {"pointy links in a row", "a | b\n--- | ---\nx | " + repeat("[x](<", size) + " z |"},
+      {"open titles in a row", "a | b\n--- | ---\nx | " + repeat("[x](a (", size) + " z |"},
+      {"links after brackets",
+       "a | b\n--- | ---\nx | " + std::string(size / 2, '[') + repeat("[x](a)", size / 2) + " |"},
   };
   double base = sessionMicros(baseline);
   int failures = 0;

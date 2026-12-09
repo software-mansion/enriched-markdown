@@ -61,8 +61,8 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, const MathLo
 
 bool endsWithHalfCloser(std::string_view text, const CodeLookup &code, char c, bool flanking) {
   const size_t last = text.size() - 1;
-  return text[last] == c && text[last - 1] != c && !isEscaped(text, last) && !code.inside(last) &&
-         !(flanking && isWhitespaceByte(text[last - 1]));
+  return text[last] == c && (text[last - 1] != c || isEscaped(text, last - 1)) && !isEscaped(text, last) &&
+         !code.inside(last) && !(flanking && isWhitespaceByte(text[last - 1]));
 }
 
 void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
@@ -71,7 +71,7 @@ void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   const std::string_view text = ctx.maskedText().substr(0, ctx.closersPosition());
   const std::string_view arrivedText = ctx.text().substr(0, text.size());
   const size_t scanStart =
-      endsInTableRow(arrivedText, ctx.lastBlockStart()) ? tableCellStart(arrivedText, ctx.code()) : 0;
+      ctx.tables() && endsInTableRow(arrivedText, ctx.lastBlockStart()) ? tableCellStart(arrivedText) : 0;
   const size_t opener = openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking, scanStart);
   if (opener == npos) {
     return;
