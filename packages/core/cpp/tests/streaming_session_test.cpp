@@ -196,6 +196,14 @@ int main(int argc, char **argv) {
     expect("a | b\n---|---\n1 ||hidden | more", "a | b\n---|---\n1 ||hidden | more||",
            "without tables a spoiler closes over pipes", noTables);
   }
+  expect("a | b\n--- | ---\n1 | ||x `p|q", "a | b\n--- | ---\n1 | ||x `p|q`||",
+         "a pipe in a code span still arriving stays in its cell");
+  {
+    StreamingOptions math;
+    math.flags.latexMath = true;
+    expect("a | b\n--- | ---\n1 | $x `p|q", "a | b\n--- | ---\n1 |",
+           "math before a code span still arriving waits in its cell", math);
+  }
   expect("Intro\n\n||hidden|| and the re", "Intro\n\n||hidden|| and the re", "a paragraph that starts with a spoiler");
   expect("Intro\n\n||hid", "Intro\n\n||hid||", "a spoiler opening a paragraph is closed");
   expect("The ending is |", "The ending is", "half of a spoiler opener waits");

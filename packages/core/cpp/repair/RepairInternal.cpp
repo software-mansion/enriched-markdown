@@ -700,33 +700,51 @@ void RepairContext::assign(std::string &&replacement) {
   invalidate();
 }
 
-std::string_view stripBlockquotes(std::string_view line, size_t &depth) {
+namespace {
+
+std::string_view stripBlockquoteMarkers(std::string_view line, size_t &depth) {
   depth = 0;
   for (;;) {
     size_t i = 0;
     while (i < line.size() && i < 3 && line[i] == ' ') {
       ++i;
     }
-    if (i < line.size() && line[i] == '>') {
-      ++depth;
-      line = line.substr(i + 1);
-      if (!line.empty() && line[0] == ' ') {
-        line.remove_prefix(1);
-      }
-      continue;
+    if (i >= line.size() || line[i] != '>') {
+      return line;
     }
-    return line.substr(i);
+    ++depth;
+    line = line.substr(i + 1);
+    if (!line.empty() && line[0] == ' ') {
+      line.remove_prefix(1);
+    }
   }
+}
+
+} // namespace
+
+std::string_view stripBlockquotes(std::string_view line, size_t &depth) {
+  line = stripBlockquoteMarkers(line, depth);
+  size_t i = 0;
+  while (i < line.size() && i < 3 && line[i] == ' ') {
+    ++i;
+  }
+  return line.substr(i);
 }
 
 bool endsInTableRow(std::string_view text, size_t blockStart) {
   size_t depth = 0;
   const size_t headerEnd = text.find('\n', blockStart);
   if (headerEnd != npos) {
+    size_t headerDepth = 0;
+    stripBlockquoteMarkers(text.substr(blockStart, headerEnd - blockStart), headerDepth);
     const size_t delimiterEnd = text.find('\n', headerEnd + 1);
     const std::string_view delimiter =
         text.substr(headerEnd + 1, delimiterEnd == npos ? npos : delimiterEnd - headerEnd - 1);
-    if (InlineSyntax::tableDelimiterColumns(stripBlockquotes(delimiter, depth)) > 0) {
+    const std::string_view delimiterRow = stripBlockquoteMarkers(delimiter, depth);
+    if (depth != headerDepth) {
+      return false;
+    }
+    if (InlineSyntax::tableDelimiterColumns(delimiterRow) > 0) {
       return true;
     }
   }
@@ -744,9 +762,16 @@ bool endsInTableRow(std::string_view text, size_t blockStart) {
   }
 }
 
-size_t tableCellStart(std::string_view text) {
+size_t tableCellStart(std::string_view text, const CodeLookup &code) {
   const size_t lineStart = text.size() - lineBefore(text, text.size()).size();
-  const std::vector<size_t> boundaries = InlineSyntax::tableCellBoundaries(text.substr(lineStart));
+  size_t rowEnd = text.size();
+  while (rowEnd > lineStart && code.inside(rowEnd)) {
+    --rowEnd;
+  }
+  if (code.inside(rowEnd)) {
+    rowEnd = text.size();
+  }
+  const std::vector<size_t> boundaries = InlineSyntax::tableCellBoundaries(text.substr(lineStart, rowEnd - lineStart));
   return boundaries.empty() ? lineStart : lineStart + boundaries.back() + 1;
 }
 

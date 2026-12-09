@@ -439,16 +439,17 @@ bool startsWithTableCellBoundary(std::string_view row) {
 
 std::vector<size_t> tableCellBoundaries(std::string_view row) {
   const size_t npos = std::string_view::npos;
-  const CodeSpans spans(row);
+  CodeSpans spans(row);
   CodeSpans::Cursor code(spans);
+  size_t spansFrom = 0;
   std::vector<bool> imageOpeners;
   size_t linkedBelow = 0;
   std::vector<size_t> boundaries;
   size_t i = 0;
   while (i < row.size()) {
-    size_t codeEnd = code.spanEndAt(i);
+    size_t codeEnd = code.spanEndAt(i - spansFrom);
     if (codeEnd != npos) {
-      i = codeEnd;
+      i = spansFrom + codeEnd;
       continue;
     }
     char ch = row[i];
@@ -470,6 +471,11 @@ std::vector<size_t> tableCellBoundaries(std::string_view row) {
     if (ch == '<') {
       size_t end = autolinkEnd(row, i);
       if (end != npos) {
+        if (row.substr(i, end - i).find('`') != npos) {
+          spansFrom = end;
+          spans = CodeSpans(row.substr(end));
+          code = CodeSpans::Cursor(spans);
+        }
         i = end;
         continue;
       }

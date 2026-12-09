@@ -106,6 +106,10 @@ TEST_CASE("md4c extensions: a table cell bounds a span") {
   CHECK(repair("a | b\n--- | ---\nx | ||hidden <http://p|q> more") ==
         "a | b\n--- | ---\nx | ||hidden <http://p|q> more||");
   CHECK(repair("a | b\n--- | ---\nx | ||hidden [p|q] more") == "a | b\n--- | ---\nx | ||hidden [p|q] more");
+  CHECK(repair("a | b\n--- | ---\n1 | ||x `p|q") == "a | b\n--- | ---\n1 | ||x `p|q`||");
+  CHECK(repair("| a | b |\n| --- | --- |\n| 1 | ==x `p|", o) == "| a | b |\n| --- | --- |\n| 1 | ==x `p|`==");
+  CHECK(repair("a | b\n    - | -\n||1 | x") == "a | b\n    - | -\n||1 | x");
+  CHECK(repair("> | a | b |\n| --- | --- |\n| 1 | ||x | y") == "> | a | b |\n| --- | --- |\n| 1 | ||x | y||");
   RepairOptions noTables;
   noTables.tables = false;
   CHECK(repair("a | b\n---|---\n1 ||hidden | more", noTables) == "a | b\n---|---\n1 ||hidden | more||");
