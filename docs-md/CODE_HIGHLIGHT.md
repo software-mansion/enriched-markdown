@@ -46,12 +46,13 @@ block's `color`.
 
 With `flavor="github"`, each code block's header shows a copy button (and a long-press context
 menu with **Copy** / **Copy as Markdown**). The CommonMark flavor renders code blocks inline with
-no header, so it has no copy button. The web build has no header or copy button either, in either
-flavor, so `onCopyPress` never fires there. To observe when a user copies code, pass
-[`onCopyPress`](./API_REFERENCE.md#oncopypress) — it fires with the copied `code` and its
-`language` for the header button, the context-menu **Copy** action, and the VoiceOver copy action.
-The copy label shown to assistive technologies is configurable via
-[`selectionMenuConfig`](./COPY_OPTIONS.md).
+no header, so it has no copy button. The web build ignores the flavor: every code block there has
+the header, the copy button and the line wrap toggle, but no context menu. To observe when a user
+copies code, pass [`onCopyPress`](./API_REFERENCE.md#oncopypress) — it fires with the copied `code`
+and its `language` for the header button, the context-menu **Copy** action, and the VoiceOver copy
+action.
+On iOS and Android the copy label shown to assistive technologies is configurable via
+[`selectionMenuConfig`](./COPY_OPTIONS.md). On web the label is always "Copy".
 
 To react to a tap anywhere on a code block (for example to build your own copy-to-clipboard
 action), pass [`onCodeBlockPress`](./API_REFERENCE.md#oncodeblockpress) instead — it fires with the

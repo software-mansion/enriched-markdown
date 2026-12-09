@@ -169,13 +169,15 @@ The full announcement model is in
 
 The web editor does not yet cover the native editor's surface - see [Web editor](/react-native/guides/web-editor#not-supported-on-web). The rest of this section is about the renderer.
 
-Missing there: the code-block header and copy button (blocks are
-syntax-highlighted, but have no header bar) and any clipboard integration at
-all. Every link opens in a new tab; `target` is not configurable. There is no
-`flavor` prop: GFM is always on. LaTeX math needs the optional `katex` peer
+Code blocks have the header bar with the copy button and the line wrap toggle,
+but not the block menu. The copy button is the only thing that writes to the clipboard,
+and only in a secure context (HTTPS or `localhost`). Elsewhere `onCopyPress`
+still fires but nothing is copied. Every link opens in a new tab, and `target`
+is not configurable. There is no `flavor` prop: GFM is always on. LaTeX math
+needs the optional `katex` peer
 dependency, falling back to raw `$...$` without it. The accessibility strings are
-hard-coded English and `accessibilityLabels` is stripped, as are a number of
-other native-only props. See
+hard-coded English, and `accessibilityLabels` only translates the code-block
+wrap toggle. A number of other native-only props are stripped. See
 [Ignored props](/react-native/guides/web-support#ignored-props-native-only) and
 [Not supported on web](/react-native/guides/web-support#not-supported-on-web).
 

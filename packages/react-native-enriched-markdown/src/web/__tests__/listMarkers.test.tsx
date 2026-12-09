@@ -128,7 +128,7 @@ it('lines the marker up with the first line of a leading code block', async () =
   });
 
   const [item] = find(root, 'li');
-  expect((item!.children[0] as TestInstance).props.style.top).toBe(15);
+  expect((item!.children[0] as TestInstance).props.style.top).toBe(47);
 });
 
 it('lines the marker up with the first line of a leading heading', async () => {

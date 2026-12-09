@@ -6,6 +6,9 @@ import {
   useHighlightTokens,
   type HighlightTokens,
 } from '../codeHighlight';
+import { displayLanguageName } from '../parseMarkdown';
+import { CodeBlockHeaderButton } from './CodeBlockHeaderButton';
+import { COPY_ICON_PATH, WRAP_ICON_PATH } from './codeBlockIcons';
 import type { MarkdownStyleInternal } from '../../types/MarkdownStyleInternal';
 import type {
   ASTNode,
@@ -234,6 +237,8 @@ function trimTrailingNewlines(text: string): string {
   return text.slice(0, end);
 }
 
+const COPY_LABEL = 'Copy';
+
 function CodeBlockRenderer({
   node,
   style,
@@ -246,15 +251,20 @@ function CodeBlockRenderer({
   const language = node.attributes?.language;
   const text = extractNodeText(node);
   const code = trimTrailingNewlines(text);
+  const pending = capabilities.openCodeBlock === node;
   const tokens = useHighlightTokens(
     code,
     language,
     slot === undefined,
-    capabilities.openCodeBlock === node
+    pending
   );
   const highlighted = useMemo(
     () => (tokens ? renderHighlighted(text, tokens, style.codeBlock) : null),
     [text, tokens, style.codeBlock]
+  );
+  const languageName = useMemo(
+    () => displayLanguageName(language ?? ''),
+    [language]
   );
 
   if (slot !== undefined) {
@@ -264,13 +274,15 @@ function CodeBlockRenderer({
   const label = language ? `Code block: ${language}` : 'Code block';
   const content = highlighted ?? renderChildren(node);
 
-  if (callbacks.onCodeBlockPress == null) {
-    return (
-      <pre style={styles.codeBlock} dir="ltr" aria-label={label}>
-        <code style={styles.codeBlockFont}>{content}</code>
-      </pre>
-    );
-  }
+  const copy = () => {
+    if (!code) return;
+    navigator.clipboard?.writeText(code).catch(() => {});
+    callbacks.onCopyPress?.({ code, language: language ?? '' });
+  };
+
+  const wrap = capabilities.codeBlockWrap;
+  const wrapped = wrap?.wrapped.has(node) ?? false;
+  const preStyle = wrapped ? styles.codeBlockPreWrapped : styles.codeBlockPre;
 
   const press = () =>
     callbacks.onCodeBlockPress?.({ code, language: language ?? '' });
@@ -291,18 +303,47 @@ function CodeBlockRenderer({
     }
   };
 
+  const pressProps = callbacks.onCodeBlockPress && {
+    role: 'button',
+    tabIndex: 0,
+    onClick: handleClick,
+    onKeyDown: handleKeyDown,
+    style: { ...preStyle, cursor: 'pointer' },
+  };
+
   return (
-    <pre
-      style={{ ...styles.codeBlock, cursor: 'pointer' }}
-      dir="ltr"
-      aria-label={label}
-      role="button"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-    >
-      <code style={styles.codeBlockFont}>{content}</code>
-    </pre>
+    <div style={styles.codeBlock} dir="ltr">
+      <div style={styles.codeBlockHeader}>
+        {languageName ? (
+          <span style={styles.codeBlockLanguage} aria-hidden="true">
+            {languageName}
+          </span>
+        ) : null}
+        <div style={styles.codeBlockHeaderButtons}>
+          {wrap ? (
+            <CodeBlockHeaderButton
+              styles={styles}
+              label={wrapped ? wrap.labels.unwrap : wrap.labels.wrap}
+              icon={WRAP_ICON_PATH}
+              roundCaps
+              active={wrapped}
+              onPress={() => wrap.toggle(node)}
+            />
+          ) : null}
+          <CodeBlockHeaderButton
+            styles={styles}
+            label={COPY_LABEL}
+            icon={COPY_ICON_PATH}
+            disabled={pending}
+            onPress={copy}
+          />
+        </div>
+      </div>
+      <div style={styles.codeBlockDivider} />
+      <pre style={preStyle} aria-label={label} {...pressProps}>
+        <code style={styles.codeBlockFont}>{content}</code>
+      </pre>
+    </div>
   );
 }
 
