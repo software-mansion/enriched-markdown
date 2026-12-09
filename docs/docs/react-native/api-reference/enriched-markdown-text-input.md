@@ -699,7 +699,7 @@ Turns every paragraph the selection touches into quote lines, or back into regul
 
 Turns every paragraph the selection touches into code lines, or back into regular paragraphs. A heading, list item or quote line on those lines becomes a code line. Code lines next to each other are saved as one fenced code block.
 
-Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved.
+Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved. On iOS and Android the keyboard does not capitalize or autocorrect code lines.
 
 <LivePreview src={ToggleCodeBlockSrc} />
 

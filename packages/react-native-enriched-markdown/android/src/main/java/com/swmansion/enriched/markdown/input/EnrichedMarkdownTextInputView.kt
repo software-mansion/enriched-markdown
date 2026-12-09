@@ -150,6 +150,12 @@ class EnrichedMarkdownTextInputView(
 
   private var textWatcher: MarkdownTextWatcher? = null
   private var inputMethodManager: InputMethodManager? = null
+  private var proseInputType =
+    InputType.TYPE_CLASS_TEXT or
+      InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+      InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+      InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+  private var keyboardSyncPending = false
   private var detectScrollMovement = false
   var scrollEnabled: Boolean = true
 
@@ -195,10 +201,7 @@ class EnrichedMarkdownTextInputView(
     isSingleLine = false
     isHorizontalScrollBarEnabled = false
     isVerticalScrollBarEnabled = true
-    inputType = InputType.TYPE_CLASS_TEXT or
-      InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-      InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-      InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+    inputType = proseInputType
     gravity = Gravity.TOP or Gravity.START
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -466,6 +469,8 @@ class EnrichedMarkdownTextInputView(
       lastProcessedText = text?.toString() ?: currentText
     }
     emitSelectionIfChanged()
+    eventEmitter.emitState()
+    syncKeyboardWithCodeLine()
   }
 
   override fun onSelectionChanged(
@@ -497,6 +502,24 @@ class EnrichedMarkdownTextInputView(
     dispatchMentionUpdate()
     eventEmitter.emitState()
     eventEmitter.emitCaretRectChangeIfNeeded()
+    syncKeyboardWithCodeLine()
+  }
+
+  private fun keyboardInputType(): Int =
+    if (codeBlockAtCursor()) {
+      AutoCapitalizeUtils.withCapitalization(proseInputType, null) and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT.inv()
+    } else {
+      proseInputType
+    }
+
+  private fun syncKeyboardWithCodeLine() {
+    if (keyboardSyncPending) return
+    keyboardSyncPending = true
+    post {
+      keyboardSyncPending = false
+      val wanted = keyboardInputType()
+      if (inputType != wanted) inputType = wanted
+    }
   }
 
   /**
@@ -650,6 +673,7 @@ class EnrichedMarkdownTextInputView(
     forceScrollToSelection()
     if (emitMarkdown) eventEmitter.emitChangeMarkdown()
     eventEmitter.emitState()
+    syncKeyboardWithCodeLine()
   }
 
   private fun keepCodeLinesPlain() {
@@ -1254,6 +1278,7 @@ class EnrichedMarkdownTextInputView(
     }
     syncHintVisibility()
     emitSelectionIfChanged()
+    syncKeyboardWithCodeLine()
   }
 
   override fun setBackgroundColor(color: Int) {
@@ -1328,7 +1353,8 @@ class EnrichedMarkdownTextInputView(
   }
 
   fun setAutoCapitalize(flagName: String?) {
-    AutoCapitalizeUtils.apply(this, flagName)
+    proseInputType = AutoCapitalizeUtils.withCapitalization(proseInputType, flagName)
+    inputType = keyboardInputType()
   }
 
   /**

@@ -797,4 +797,83 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqualWithAccuracy([_input measureSize:320].height, plain, 0.5);
 }
 
+#pragma mark - Keyboard
+
+- (void)assertProseKeyboard
+{
+  XCTAssertEqual(_textView.autocapitalizationType, UITextAutocapitalizationTypeSentences);
+  XCTAssertEqual(_textView.autocorrectionType, UITextAutocorrectionTypeDefault);
+  XCTAssertEqual(_textView.spellCheckingType, UITextSpellCheckingTypeDefault);
+  XCTAssertEqual(_textView.smartQuotesType, UITextSmartQuotesTypeDefault);
+  XCTAssertEqual(_textView.smartDashesType, UITextSmartDashesTypeDefault);
+  if (@available(iOS 17.0, *)) {
+    XCTAssertEqual(_textView.inlinePredictionType, UITextInlinePredictionTypeDefault);
+  }
+}
+
+- (void)assertCodeKeyboard
+{
+  XCTAssertEqual(_textView.autocapitalizationType, UITextAutocapitalizationTypeNone);
+  XCTAssertEqual(_textView.autocorrectionType, UITextAutocorrectionTypeNo);
+  XCTAssertEqual(_textView.spellCheckingType, UITextSpellCheckingTypeNo);
+  XCTAssertEqual(_textView.smartQuotesType, UITextSmartQuotesTypeNo);
+  XCTAssertEqual(_textView.smartDashesType, UITextSmartDashesTypeNo);
+  if (@available(iOS 17.0, *)) {
+    XCTAssertEqual(_textView.inlinePredictionType, UITextInlinePredictionTypeNo);
+  }
+}
+
+- (void)testTheKeyboardStopsCorrectingWhileTheCaretIsOnACodeLine
+{
+  [_input setValue:@"a\n```\nb\n```"];
+  [self select:NSMakeRange(0, 0)];
+  [self assertProseKeyboard];
+
+  [self select:NSMakeRange(2, 0)];
+  [self assertCodeKeyboard];
+
+  [self select:NSMakeRange(1, 0)];
+  [self assertProseKeyboard];
+}
+
+- (void)testTheKeyboardFollowsALineThatBecomesCode
+{
+  [_input setValue:@"a"];
+  [self select:NSMakeRange(1, 0)];
+
+  [_input toggleCodeBlock];
+  [self assertCodeKeyboard];
+
+  [_input toggleCodeBlock];
+  [self assertProseKeyboard];
+}
+
+- (void)testTheKeyboardComesBackForProseWhenReturnEndsTheBlock
+{
+  [_input setValue:@"```\na\n```"];
+  [self select:NSMakeRange(1, 0)];
+
+  [self typeText:@"\n"];
+  [self assertCodeKeyboard];
+
+  [self typeText:@"\n"];
+  [self assertProseKeyboard];
+}
+
+- (void)testTheKeyboardFollowsTheShortcut
+{
+  ENRMMarkdownShortcutsConfig shortcuts = {};
+  shortcuts.codeBlock = YES;
+  [_input setValue:[NSValue valueWithBytes:&shortcuts objCType:@encode(ENRMMarkdownShortcutsConfig)]
+            forKey:@"markdownShortcutsConfig"];
+  [self select:NSMakeRange(0, 0)];
+
+  for (NSString *key in @[ @"`", @"`", @"`", @" " ]) {
+    [self typeText:key];
+  }
+
+  XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlock);
+  [self assertCodeKeyboard];
+}
+
 @end
