@@ -82,6 +82,12 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
       [buffer appendString:@"$"];
       break;
 
+    case MarkdownNodeTypeLatexMathDisplay:
+      [buffer appendString:@"$$"];
+      appendPlainText(node, buffer, NO);
+      [buffer appendString:@"$$"];
+      break;
+
     case MarkdownNodeTypeCode: {
       NSMutableString *code = [NSMutableString string];
       appendPlainText(node, code, NO);
@@ -287,7 +293,7 @@ static void appendBlockNode(MarkdownASTNode *node, NSMutableString *buffer)
 
     case MarkdownNodeTypeLatexMathDisplay:
       [buffer appendString:@"$$\n"];
-      serializeChildren(node, buffer);
+      appendPlainText(node, buffer, NO);
       [buffer appendString:@"\n$$\n"];
       break;
 

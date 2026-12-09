@@ -84,6 +84,17 @@
   [cell addChild:formula];
   XCTAssertEqualObjects(markdownFromASTNodeChildren(cell), @"$x_1$");
 
+  MarkdownASTNode *display = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLatexMathDisplay];
+  MarkdownASTNode *tex = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+  tex.content = @"\\frac{a_1}{b} + \\sum_{i=1}^n i";
+  [display addChild:tex];
+  MarkdownASTNode *paragraph = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeParagraph];
+  [paragraph addChild:display];
+  XCTAssertEqualObjects(markdownFromASTNodeChildren(paragraph), ([NSString stringWithFormat:@"$$%@$$", tex.content]));
+  MarkdownASTNode *mathDocument = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeDocument];
+  [mathDocument addChild:display];
+  XCTAssertEqualObjects(markdownFromASTNode(mathDocument), ([NSString stringWithFormat:@"$$\n%@\n$$\n", tex.content]));
+
   MarkdownASTNode *strong = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeStrong];
   [strong addChild:formula];
   MarkdownASTNode *nestedCell = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeTableCell];
