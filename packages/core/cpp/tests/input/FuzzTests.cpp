@@ -332,8 +332,8 @@ std::vector<std::string> stylesPerCharacter(std::u16string_view text, const std:
 std::string describe(const std::vector<BlockRange> &blocks) {
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
-    out << int(b.type) << ":" << b.start << "-" << b.end << "/" << int(b.level) << "#" << b.ordinal << "("
-        << Markdown::toUtf8(b.language) << ") ";
+    out << int(b.type) << (b.checked ? "x" : "") << ":" << b.start << "-" << b.end << "/" << int(b.level) << "#"
+        << b.ordinal << "(" << Markdown::toUtf8(b.language) << ") ";
   }
   return out.str();
 }
@@ -456,6 +456,19 @@ Model withCodeBlocks(Model model, uint32_t seed) {
   return model;
 }
 
+Model withTaskItems(Model model, uint32_t seed) {
+  Rng rng(seed ^ 0x7A5C11E5u);
+  for (BlockRange &block : model.blocks) {
+    const bool item = block.type == BlockType::UnorderedListItem || block.type == BlockType::OrderedListItem;
+    if (item && rng.chance(0.6)) {
+      block.type = BlockType::TaskListItem;
+      block.checked = rng.chance(0.5);
+    }
+  }
+  normalizeListMetadata(model.blocks);
+  return model;
+}
+
 constexpr uint32_t kModelSeeds = 3000;
 constexpr uint32_t kMarkdownSeeds = 4000;
 
@@ -552,6 +565,37 @@ TEST_CASE("fuzz: code blocks survive styles anywhere, which never change the tex
     const Model styled = makeModel(seed, true);
     const Model model = withCodeBlocks(styled, seed);
     const std::u16string markdown = serialize(model.text, styled.ranges, model.blocks);
+    if (markdown.find(u"****") != std::u16string::npos) {
+      skipped++;
+      continue;
+    }
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(addsNoStyle(model.text, model.ranges, parsed.formattingRanges));
+  }
+  CHECK(skipped < kModelSeeds / 10);
+}
+
+TEST_CASE("fuzz: task items in a model come back, with its text, blocks and styles on whole words") {
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withTaskItems(makeModel(seed, false), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(stylesPerCharacter(parsed.plainText, parsed.formattingRanges) ==
+            stylesPerCharacter(model.text, model.ranges));
+  }
+}
+
+TEST_CASE("fuzz: task items survive styles anywhere, which never change the text or blocks and never add a style") {
+  uint32_t skipped = 0;
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withTaskItems(makeModel(seed, true), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
     if (markdown.find(u"****") != std::u16string::npos) {
       skipped++;
       continue;
@@ -668,6 +712,19 @@ std::u16string randomCodeMarkdown(uint32_t seed) {
   return markdown;
 }
 
+const std::u16string kTaskPieces[] = {u"- [ ] ", u"- [x] ",  u"* [X] ",     u"1. [ ] ", u"[ ] ",
+                                      u"[x]",    u"\n- [ ]", u"\n  - [x] ", u"\n"};
+
+std::u16string randomTaskMarkdown(uint32_t seed) {
+  Rng rng(seed);
+  std::u16string markdown;
+  for (size_t n = 1 + rng.pick(18); n > 0; n--) {
+    markdown += rng.chance(0.3) ? kTaskPieces[rng.pick(std::size(kTaskPieces))]
+                                : kSyntaxPieces[rng.pick(std::size(kSyntaxPieces))];
+  }
+  return markdown;
+}
+
 std::u16string randomImageMarkdown(uint32_t seed) {
   Rng rng(seed);
   std::u16string markdown;
@@ -736,6 +793,21 @@ TEST_CASE("fuzz: any markdown with code blocks settles within three round trips 
   size_t notFixedAfterOne = 0;
   for (uint32_t seed = 1; seed <= kMarkdownSeeds; seed++) {
     const std::u16string markdown = randomCodeMarkdown(seed);
+    std::u16string settled = roundTrip(markdown);
+    const std::u16string once = settled;
+    INFO("seed " << seed << ", markdown " << show(markdown) << ", once " << show(once));
+    const size_t trips = tripsToFixedPoint(settled, 2);
+    REQUIRE(trips != std::u16string::npos);
+    notFixedAfterOne += trips > 0 ? 1 : 0;
+    REQUIRE(show(comparable(parse(settled).plainText)) == show(comparable(parse(markdown).plainText)));
+  }
+  CHECK(notFixedAfterOne < kMarkdownSeeds / 20);
+}
+
+TEST_CASE("fuzz: any markdown with task items settles within three round trips and keeps its text") {
+  size_t notFixedAfterOne = 0;
+  for (uint32_t seed = 1; seed <= kMarkdownSeeds; seed++) {
+    const std::u16string markdown = randomTaskMarkdown(seed);
     std::u16string settled = roundTrip(markdown);
     const std::u16string once = settled;
     INFO("seed " << seed << ", markdown " << show(markdown) << ", once " << show(once));

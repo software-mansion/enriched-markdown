@@ -535,11 +535,12 @@ std::u16string fenceInfo(std::u16string_view language) {
 }
 
 bool isListItem(BlockType type) {
-  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem;
+  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem || type == BlockType::TaskListItem;
 }
 
 // Width of "- " or "1. ", the narrowest markers a list item can carry.
 constexpr int kSingleDigitMarkerWidth = 3;
+constexpr size_t kTaskMarkWidth = 4;
 
 // A nested item is indented to its parent's content column ("1. " and "10. "
 // differ) or it de-nests. Depth is clamped so it can't turn into a code block.
@@ -567,6 +568,8 @@ std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColu
       }
       return prefix + u". ";
     }
+    case BlockType::TaskListItem:
+      return listIndent(block.level, parentContentColumn) + (block.checked ? u"- [x] " : u"- [ ] ");
     case BlockType::H1:
     case BlockType::H2:
     case BlockType::H3:
@@ -621,12 +624,13 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
 
     for (const BlockRange &block : blockRanges) {
       const bool item = isListItem(block.type);
+      const bool task = block.type == BlockType::TaskListItem;
       const bool quote = block.type == BlockType::Blockquote;
       const bool code = block.type == BlockType::CodeBlock;
       const int depth = item ? std::min<int>(block.level, kMaxListDepth) : 0;
       const std::u16string prefix = markdownLinePrefix(block, depth == 0 ? 0 : listContentColumns[depth - 1]);
       if (item) {
-        listContentColumns[depth] = static_cast<int>(prefix.size());
+        listContentColumns[depth] = static_cast<int>(prefix.size() - (task ? kTaskMarkWidth : 0));
       }
       if (prefix.empty() && !code) {
         continue;
@@ -665,7 +669,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
           continue;
         }
         // Leave bare an empty item md4c wouldn't read back as one.
-        if (item && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
+        if (item && !task && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
           continue;
         }
         quoteLines[line] = quoteLines[line] || quote;

@@ -79,6 +79,11 @@ const std::string *attributeOf(const MarkdownASTNode &node, const char *name) {
   return it == node.attributes.end() ? nullptr : &it->second;
 }
 
+bool isTrue(const MarkdownASTNode &node, const char *name) {
+  const std::string *value = attributeOf(node, name);
+  return value != nullptr && *value == "true";
+}
+
 std::optional<int> intAttribute(const MarkdownASTNode &node, const char *name) {
   const std::string *value = attributeOf(node, name);
   int parsed = 0;
@@ -226,6 +231,7 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
   const bool childOrdered = isListContainer ? node.type == NodeType::OrderedList : orderedContainer;
 
   const bool isItem = node.type == NodeType::ListItem;
+  const bool isTaskItem = isItem && isTrue(node, "isTask");
   const size_t itemStart = state.text.size();
   ItemLine itemLine;
   if (isItem) {
@@ -262,8 +268,9 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
   for (size_t index = 0; index < children.size(); index++) {
     const MarkdownASTNode &child = *children[index];
     if (child.type == NodeType::BlankLine) {
-      // An empty item reports its own line as its first blank line.
-      const size_t ownLine = isItem && index == 0 ? 1 : 0;
+      // An empty item reports its own line as its first blank line, unless a
+      // task mark fills it.
+      const size_t ownLine = isItem && !isTaskItem && index == 0 ? 1 : 0;
       const size_t count = blankLineCount(child);
       state.pendingBlankLines += count > ownLine ? count - ownLine : 0;
       continue;
@@ -352,7 +359,12 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
     // The enclosing list has already incremented listDepth.
     const int itemDepth = std::clamp(listDepth - 1, 0, static_cast<int>(kMaxListDepth));
     BlockRange item;
-    item.type = orderedContainer ? BlockType::OrderedListItem : BlockType::UnorderedListItem;
+    if (isTaskItem) {
+      item.type = BlockType::TaskListItem;
+      item.checked = isTrue(node, "taskChecked");
+    } else {
+      item.type = orderedContainer ? BlockType::OrderedListItem : BlockType::UnorderedListItem;
+    }
     item.start = static_cast<uint32_t>(itemStart);
     item.end = static_cast<uint32_t>(lineEnd);
     item.level = static_cast<uint8_t>(itemDepth);
@@ -459,6 +471,17 @@ size_t markerEnd(const std::u16string &text, size_t at, size_t lineEnd) {
   return isBlank(text[end]) ? end + 1 : std::u16string::npos;
 }
 
+size_t taskMarkEnd(const std::u16string &text, size_t at, size_t lineEnd) {
+  if (lineEnd - at < 3 || text[at] != u'[' || text[at + 2] != u']' ||
+      (text[at + 1] != u' ' && text[at + 1] != u'x' && text[at + 1] != u'X')) {
+    return at;
+  }
+  if (at + 3 == lineEnd) {
+    return lineEnd;
+  }
+  return isBlank(text[at + 3]) ? at + 4 : at;
+}
+
 struct OpenFence {
   char16_t marker = 0;
   size_t length = 0;
@@ -559,7 +582,8 @@ bool parseResultFromAst(const MarkdownASTNode &ast, ParseResult &result, const P
 }
 
 // Swaps the whitespace that is text for stand-ins: all leading whitespace on a
-// line without a marker, or what follows the last marker's one separator.
+// line without a marker, or what follows the last marker's (or task mark's) one
+// separator.
 // Whitespace-only lines, code fences and the lines between them are left alone.
 std::u16string protectLeadingWhitespace(std::u16string_view markdown, WhitespaceStandIns standIns) {
   std::u16string text(markdown);
@@ -600,11 +624,16 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
         }
         break;
       }
+      const bool listMarker = marker != 0 && marker != u'#';
+      const size_t taskEnd = listMarker ? taskMarkEnd(text, contentStart, lineEnd) : contentStart;
+      const bool task = taskEnd != contentStart;
+      contentStart = taskEnd;
       size_t textStart = contentStart;
       while (textStart < lineEnd && isBlank(text[textStart])) {
         textStart++;
       }
-      const size_t fenceLength = marker == u'#' ? 0 : openingFenceLength(text, contentStart, textStart, lineEnd);
+      const size_t fenceLength =
+          marker == u'#' || task ? 0 : openingFenceLength(text, contentStart, textStart, lineEnd);
       if (fenceLength > 0) {
         fence.marker = text[textStart];
         fence.length = fenceLength;

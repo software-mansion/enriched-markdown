@@ -25,6 +25,12 @@ BlockRange block(BlockType type, uint32_t start, uint32_t end, uint8_t level = 0
   return b;
 }
 
+BlockRange task(uint32_t start, uint32_t end, bool checked = false, uint8_t level = 0) {
+  BlockRange b = block(BlockType::TaskListItem, start, end, level);
+  b.checked = checked;
+  return b;
+}
+
 BlockRange code(uint32_t start, uint32_t end, std::u16string language = {}) {
   BlockRange b = block(BlockType::CodeBlock, start, end);
   b.language = std::move(language);
@@ -230,6 +236,31 @@ TEST_CASE("blocks: an empty item right below a quote is marked") {
   CHECK(serialize(u"a\n", {}, blocks) == u"> a\n- ");
 }
 
+TEST_CASE("blocks: a task item is written with its checkbox") {
+  CHECK(serialize(u"a\nb\nc", {}, {task(0, 1), task(2, 3, true), block(BlockType::UnorderedListItem, 4, 5)}) ==
+        u"- [ ] a\n- [x] b\n- c");
+  CHECK(serialize(u"done", {range(Strong, 0, 4)}, {task(0, 4, true)}) == u"- [x] **done**");
+}
+
+TEST_CASE("blocks: an item below a task item is indented to the text after its dash") {
+  CHECK(serialize(u"a\nb\nc", {}, {task(0, 1), task(2, 3, true, 1), block(BlockType::UnorderedListItem, 4, 5, 2)}) ==
+        u"- [ ] a\n  - [x] b\n    - c");
+  CHECK(serialize(u"a\nb\nc", {},
+                  {block(BlockType::OrderedListItem, 0, 1), task(2, 3, false, 1),
+                   block(BlockType::UnorderedListItem, 4, 5, 2)}) == u"1. a\n   - [ ] b\n     - c");
+}
+
+TEST_CASE("blocks: an empty task item keeps its checkbox, even right below a paragraph") {
+  CHECK(serialize(u"", {}, {task(0, 0)}) == u"- [ ] ");
+  CHECK(serialize(u"a\n", {}, {task(2, 2, true)}) == u"a\n- [x] ");
+  CHECK(serialize(u"a\n", {}, {block(BlockType::UnorderedListItem, 0, 1), task(2, 2, false, 1)}) == u"- a\n  - [ ] ");
+}
+
+TEST_CASE("blocks: text that starts like a task mark is escaped") {
+  CHECK(serialize(u"[ ] a", {}, {block(BlockType::UnorderedListItem, 0, 5)}) == u"- \\[ \\] a");
+  CHECK(serialize(u"[x] a", {}, {task(0, 5)}) == u"- [ ] \\[x\\] a");
+}
+
 TEST_CASE("blocks: adjacent code lines go between one pair of fences") {
   CHECK(serialize(u"a\nx\n\ny\nb", {}, {code(2, 3), code(4, 4), code(5, 6)}) == u"a\n```\nx\n\ny\n```\nb");
   CHECK(serialize(u"x", {}, {code(0, 1)}) == u"```\nx\n```");
@@ -331,6 +362,9 @@ TEST_CASE("markdownLinePrefix: heading, bullet and numbered markers") {
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 1, 12), 4) == u"    12. ");
   CHECK(markdownLinePrefix(block(BlockType::Blockquote, 0, 5)) == u"> ");
   CHECK(markdownLinePrefix(block(BlockType::CodeBlock, 0, 5)).empty());
+  CHECK(markdownLinePrefix(task(0, 5)) == u"- [ ] ");
+  CHECK(markdownLinePrefix(task(0, 5, true, 1)) == u"   - [x] ");
+  CHECK(markdownLinePrefix(task(0, 5, false, 1), 2) == u"  - [ ] ");
 }
 
 TEST_CASE("markdownLinePrefix: a heading's level comes from its type") {

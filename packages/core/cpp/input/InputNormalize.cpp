@@ -59,7 +59,7 @@ std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRan
 namespace {
 
 bool isListItem(BlockType type) {
-  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem;
+  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem || type == BlockType::TaskListItem;
 }
 
 bool isHeading(BlockType type) {
