@@ -199,14 +199,23 @@ class EditPipeline(
       return null
     }
 
+    val textMovedDown = prevContentLength == 0
     if (prevBlock.type == BlockType.CODE_BLOCK) {
       for (index in context.editStart until insertedEnd) {
         if (editable[index] == '\n') blockStore.setBlock(prevBlock.type, 0, index + 1, index + 1, editable, prevBlock.language)
       }
     } else {
-      blockStore.setBlock(prevBlock.type, prevBlock.level, newLineStart, newLineStart, editable, prevBlock.language)
+      blockStore.setBlock(
+        prevBlock.type,
+        prevBlock.level,
+        newLineStart,
+        newLineStart,
+        editable,
+        checked = textMovedDown && prevBlock.checked,
+      )
     }
-    return if (prevContentLength == 0) prevLineStart else null
+    if (textMovedDown) prevBlock.checked = false
+    return if (textMovedDown) prevLineStart else null
   }
 
   /**
@@ -234,12 +243,15 @@ class EditPipeline(
 
     var lineStart = spaceIndex
     while (lineStart > 0 && editable[lineStart - 1] != '\n') lineStart--
-    if (spaceIndex == lineStart || blockStore.blockStartingAt(lineStart) != null) return false
+    val lineBlock = blockStore.blockStartingAt(lineStart)
+    val onListItem = lineBlock?.type == BlockType.UNORDERED_LIST_ITEM || lineBlock?.type == BlockType.ORDERED_LIST_ITEM
+    if (spaceIndex == lineStart || (lineBlock != null && !onListItem)) return false
 
     val match =
       MarkdownShortcutMatcher.match(
         editable.subSequence(lineStart, spaceIndex),
         config,
+        onListItem,
       ) ?: return false
 
     val deleteEnd = spaceIndex + 1
@@ -247,7 +259,7 @@ class EditPipeline(
     host.runAsATransaction { editable.delete(lineStart, deleteEnd) }
     formattingStore.adjustForEdit(lineStart, deletedLength, 0, editable)
     blockStore.adjustForEdit(lineStart, deletedLength, 0)
-    blockStore.setBlock(match.type, match.level, lineStart, lineStart, editable)
+    blockStore.setBlock(match.type, lineBlock?.level ?: match.level, lineStart, lineStart, editable, checked = match.checked)
 
     val caret = (context.editStart + context.insertedLength - deletedLength).coerceIn(0, editable.length)
     host.setViewSelection(caret)

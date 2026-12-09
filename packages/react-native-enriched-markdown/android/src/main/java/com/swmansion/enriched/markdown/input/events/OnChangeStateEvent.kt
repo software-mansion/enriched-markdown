@@ -21,6 +21,9 @@ class OnChangeStateEvent(
   private val orderedListDepth: Int,
   private val isBlockquote: Boolean,
   private val isCodeBlock: Boolean,
+  private val isTaskList: Boolean,
+  private val taskListDepth: Int,
+  private val isTaskListChecked: Boolean,
 ) : Event<OnChangeStateEvent>(surfaceId, viewId) {
   override fun getEventName(): String = EVENT_NAME
 
@@ -81,6 +84,14 @@ class OnChangeStateEvent(
       putMap(
         "codeBlock",
         Arguments.createMap().apply { putBoolean("isActive", isCodeBlock) },
+      )
+      putMap(
+        "taskList",
+        Arguments.createMap().apply {
+          putBoolean("isActive", isTaskList)
+          putInt("depth", taskListDepth)
+          putBoolean("checked", isTaskListChecked)
+        },
       )
     }
 

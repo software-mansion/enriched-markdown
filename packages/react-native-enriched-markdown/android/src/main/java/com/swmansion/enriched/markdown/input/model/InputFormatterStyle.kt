@@ -32,6 +32,13 @@ data class InputFormatterStyle(
   val codeBlockPadding: Float = 0f,
   val codeBlockTypeface: Typeface? = null,
   val codeBlockFontSizePx: Float? = null,
+  val taskListCheckedColor: Int = 0,
+  val taskListBorderColor: Int = 0,
+  val taskListCheckmarkColor: Int = 0,
+  val taskListCheckboxSize: Float = 0f,
+  val taskListCheckboxBorderRadius: Float = 0f,
+  val taskListCheckedTextColor: Int? = null,
+  val taskListCheckedStrikethrough: Boolean = false,
   val inlineImageSize: Float = 20f,
 ) {
   /**

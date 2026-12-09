@@ -67,7 +67,15 @@ class ClipboardCoordinator(
       val clippedEnd = minOf(block.end, selEnd)
       // The core writes the ordinal it is given, so a copy of items 3 and 4 keeps "3." and "4.".
       clippedBlockRanges.add(
-        BlockRange(block.type, clippedStart - selStart, clippedEnd - selStart, block.level, block.ordinal, block.language),
+        BlockRange(
+          block.type,
+          clippedStart - selStart,
+          clippedEnd - selStart,
+          block.level,
+          block.ordinal,
+          block.language,
+          block.checked,
+        ),
       )
     }
 

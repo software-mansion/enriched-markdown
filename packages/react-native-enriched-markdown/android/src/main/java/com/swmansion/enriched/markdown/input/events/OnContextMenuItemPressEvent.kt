@@ -25,6 +25,9 @@ class OnContextMenuItemPressEvent(
   private val orderedListDepth: Int,
   private val isBlockquote: Boolean,
   private val isCodeBlock: Boolean,
+  private val isTaskList: Boolean,
+  private val taskListDepth: Int,
+  private val isTaskListChecked: Boolean,
 ) : Event<OnContextMenuItemPressEvent>(surfaceId, viewId) {
   override fun getEventName(): String = EVENT_NAME
 
@@ -76,6 +79,14 @@ class OnContextMenuItemPressEvent(
           )
           putMap("blockquote", styleEntry(isBlockquote))
           putMap("codeBlock", styleEntry(isCodeBlock))
+          putMap(
+            "taskList",
+            Arguments.createMap().apply {
+              putBoolean("isActive", isTaskList)
+              putInt("depth", taskListDepth)
+              putBoolean("checked", isTaskListChecked)
+            },
+          )
         },
       )
     }
