@@ -210,7 +210,8 @@
         "gradle/**",
         "**/src/**/AndroidManifest.xml",
         "**/src/**/res/**",
-        "**/lint.xml"
+        "**/lint.xml",
+        "$TURBO_ROOT$/.editorconfig"
       ],
       "outputs": []
     },
