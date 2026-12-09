@@ -201,6 +201,7 @@ function codeBlockStyle(style: MarkdownStyleInternal): CSSProperties {
     borderRadius: codeBlock.borderRadius,
     marginTop: codeBlock.marginTop,
     marginBottom: codeBlock.marginBottom,
+    minWidth: 0,
   };
 }
 
@@ -214,7 +215,6 @@ function codeBlockHeaderStyle(style: MarkdownStyleInternal): CSSProperties {
     paddingLeft: codeBlock.padding,
     paddingRight: codeBlock.padding,
     paddingBottom: codeBlock.borderWidth,
-    direction: 'ltr',
   };
 }
 

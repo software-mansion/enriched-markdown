@@ -312,7 +312,7 @@ function CodeBlockRenderer({
   };
 
   return (
-    <div style={styles.codeBlock}>
+    <div style={styles.codeBlock} dir="ltr">
       <div style={styles.codeBlockHeader}>
         {languageName ? (
           <span style={styles.codeBlockLanguage} aria-hidden="true">
@@ -340,7 +340,7 @@ function CodeBlockRenderer({
         </div>
       </div>
       <div style={styles.codeBlockDivider} />
-      <pre style={preStyle} dir="ltr" aria-label={label} {...pressProps}>
+      <pre style={preStyle} aria-label={label} {...pressProps}>
         <code style={styles.codeBlockFont}>{content}</code>
       </pre>
     </div>

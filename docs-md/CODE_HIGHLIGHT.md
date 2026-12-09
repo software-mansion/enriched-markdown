@@ -51,8 +51,8 @@ the header, the copy button and the line wrap toggle, but no context menu. To ob
 copies code, pass [`onCopyPress`](./API_REFERENCE.md#oncopypress) — it fires with the copied `code`
 and its `language` for the header button, the context-menu **Copy** action, and the VoiceOver copy
 action.
-The copy label shown to assistive technologies is configurable via
-[`selectionMenuConfig`](./COPY_OPTIONS.md).
+On iOS and Android the copy label shown to assistive technologies is configurable via
+[`selectionMenuConfig`](./COPY_OPTIONS.md). On web the label is always "Copy".
 
 To react to a tap anywhere on a code block (for example to build your own copy-to-clipboard
 action), pass [`onCodeBlockPress`](./API_REFERENCE.md#oncodeblockpress) instead — it fires with the
