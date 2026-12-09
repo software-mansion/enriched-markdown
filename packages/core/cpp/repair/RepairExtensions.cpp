@@ -71,7 +71,7 @@ void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   const std::string_view text = ctx.maskedText().substr(0, ctx.closersPosition());
   const std::string_view arrivedText = ctx.text().substr(0, text.size());
   const size_t scanStart =
-      ctx.tables() && endsInTableRow(arrivedText, ctx.lastBlockStart()) ? tableCellStart(arrivedText) : 0;
+      ctx.tables() && endsInTableRow(arrivedText, ctx.lastBlockStart()) ? tableCellStart(arrivedText, ctx.code()) : 0;
   const size_t opener = openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking, scanStart);
   if (opener == npos) {
     return;

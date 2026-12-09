@@ -323,6 +323,8 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
     return;
   std::string_view header = tableRow(lines[start]);
   size_t lineCount = last - start + 1;
+  if (lineCount >= 2 && stripQuotes(lines[start + 1].text).depth != stripQuotes(lines[start].text).depth)
+    return;
   bool delimiterArriving = lineCount == 2 && last + 1 == lines.size() && !terminated;
   size_t columns = lineCount >= 2 ? InlineSyntax::tableDelimiterColumns(stripQuotes(lines[start + 1].text).body) : 0;
   if (delimiterArriving && columns > 0 && columns != tableCells(header).size())

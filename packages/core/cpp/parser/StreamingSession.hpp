@@ -10,7 +10,8 @@ namespace Markdown {
 struct RepairOptions; // MarkdownRepair.hpp
 
 // What a streamed document is prepared with: the block modes the filter takes
-// and the parser's flags, which decide how repair reads `$`, `^`, `~` and `==`.
+// and the parser's flags. Repair reads `$`, `^`, `~` and `==` by the flags,
+// and `|` by blocks.tables.
 struct StreamingOptions {
   StreamingFilterOptions blocks;
   Md4cFlags flags;
