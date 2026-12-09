@@ -16,8 +16,14 @@ import {
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
   DEFAULT_SPOILER_COLOR,
+  DEFAULT_TASK_LIST_BORDER_COLOR,
+  DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
+  DEFAULT_TASK_LIST_CHECKED_COLOR,
+  DEFAULT_TASK_LIST_CHECKMARK_COLOR,
+  TASK_LIST_CHECKBOX_FONT_SIZE_RATIO,
 } from '../../../inputStyleDefaults';
 import { injectStyleOnce } from '../../injectStyle';
+import { checkmarkPolygon } from '../../taskCheckmark';
 import {
   HEADING_BLOCK_TYPES,
   LIST_INDENT_PER_DEPTH,
@@ -63,6 +69,11 @@ const CODE_PADDING = `var(${inputStyleVar.codeBlockPadding}, ${DEFAULT_CODE_BLOC
 // Space between an ordered marker's "." and the item's text.
 const ORDERED_MARKER_GAP = 4;
 
+const TASK_LINE = `.${ENRM_INPUT_CLASS} [data-block="task-list-item"]`;
+const CHECKBOX_SIZE = `var(${inputStyleVar.taskListCheckboxSize}, ${TASK_LIST_CHECKBOX_FONT_SIZE_RATIO}em)`;
+const CHECKBOX_BORDER_WIDTH = `max(1px, ${CHECKBOX_SIZE} * 0.09)`;
+const CHECKBOX_TOP = `calc(0.5lh - ${CHECKBOX_SIZE} / 2)`;
+
 function listRules(): string {
   const rules: string[] = [];
   for (let depth = 0; depth <= MAX_LIST_DEPTH; depth++) {
@@ -73,7 +84,9 @@ function listRules(): string {
       `.${ENRM_INPUT_CLASS} [data-block="unordered-list-item"][data-depth="${depth}"]::before { inset-inline-start: ${markerLeft + 4}px; ${bulletShape(depth)} }`,
       // The number grows away from the text from a fixed end, as on native,
       // so "10." and up do not run into the text.
-      `.${ENRM_INPUT_CLASS} [data-block="ordered-list-item"][data-depth="${depth}"]::before { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px); }`
+      `.${ENRM_INPUT_CLASS} [data-block="ordered-list-item"][data-depth="${depth}"]::before { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px); }`,
+      `${TASK_LINE}[data-depth="${depth}"]::before { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px); }`,
+      `${TASK_LINE}[data-depth="${depth}"]::after { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px + ${CHECKBOX_BORDER_WIDTH}); }`
     );
   }
   return rules.join('\n');
@@ -131,6 +144,37 @@ const INPUT_CSS = `
   white-space: nowrap;
   color: ${defaults.list.markerColor};
   font-weight: ${defaults.list.markerFontWeight};
+}
+${TASK_LINE}::before {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  top: ${CHECKBOX_TOP};
+  width: ${CHECKBOX_SIZE};
+  height: ${CHECKBOX_SIZE};
+  border: ${CHECKBOX_BORDER_WIDTH} solid var(${inputStyleVar.taskListBorderColor}, ${DEFAULT_TASK_LIST_BORDER_COLOR});
+  border-radius: var(${inputStyleVar.taskListCheckboxBorderRadius}, ${DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS}px);
+}
+${TASK_LINE}[data-checked]::before {
+  border-color: transparent;
+  background: var(${inputStyleVar.taskListCheckedColor}, ${DEFAULT_TASK_LIST_CHECKED_COLOR});
+}
+${TASK_LINE}[data-checked]::after {
+  content: '';
+  position: absolute;
+  top: calc(${CHECKBOX_TOP} + ${CHECKBOX_BORDER_WIDTH});
+  width: calc(${CHECKBOX_SIZE} - 2 * ${CHECKBOX_BORDER_WIDTH});
+  height: calc(${CHECKBOX_SIZE} - 2 * ${CHECKBOX_BORDER_WIDTH});
+  background: var(${inputStyleVar.taskListCheckmarkColor}, ${DEFAULT_TASK_LIST_CHECKMARK_COLOR});
+  clip-path: ${checkmarkPolygon(defaults.taskList.checkboxSize)};
+}
+${TASK_LINE}[data-checked] {
+  color: var(${inputStyleVar.taskListCheckedTextColor});
+  text-decoration: var(${inputStyleVar.taskListCheckedDecoration}, none);
+}
+@media (forced-colors: active) {
+  ${TASK_LINE}[data-checked]::before { forced-color-adjust: none; background: CanvasText; }
+  ${TASK_LINE}[data-checked]::after { forced-color-adjust: none; background: Canvas; }
 }
 .${ENRM_INPUT_CLASS} [data-block="blockquote"] {
   padding-inline-start: calc(var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px) + var(${inputStyleVar.blockquoteGapWidth}, ${DEFAULT_BLOCKQUOTE_GAP_WIDTH}px));
