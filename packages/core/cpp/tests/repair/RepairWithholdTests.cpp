@@ -68,6 +68,8 @@ TEST_CASE("withhold: the first half of a two-character opener waits") {
   CHECK(repair("| a |") == "| a |");
   CHECK(repair("| a |\n| b |") == "| a |\n| b |");
   CHECK(repair("> | a |") == "> | a |");
+  CHECK(repair("x ||hidden\n|") == "x ||hidden||\n");
+  CHECK(repair("| a |\n| --- |\nx |") == "| a |\n| --- |\nx |");
   CHECK(repair("Hello | [x]") == "Hello | x");
   CHECK(repair("x ||hidden |") == "x ||hidden||");
   CHECK(repair("x ==mark =", o) == "x ==mark==");

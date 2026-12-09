@@ -224,6 +224,12 @@ int main() {
   expect("A\n\n||| a | b |\n", "A\n\n", "a longer run of pipes starts a row that waits for its delimiter row");
   expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n",
          "a spoiler in the first header cell still makes a table");
+  expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n",
+         "a table with a spoiler in the first header cell withheld (hidden)", P, H);
+  expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n| 3 |", "A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n",
+         "a row with fewer cells than a header that starts with a spoiler is trimmed");
+  expect("A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n| 3 | ||hid", "A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n",
+         "a row that starts with a spoiler leaves a later row arriving trimmed");
   expect("A\n\n\t| a | b |\n", "A\n\n", "a tab-indented row is code, not a header row");
   expect("A\n\n| `a|b` | c |\n", "A\n\n", "a pipe in a code span leaves the cell count to the delimiter row");
   expect("A\n\n| ||s|| | b |\n", "A\n\n", "a spoiler inside a cell leaves the cell count to the delimiter row");
