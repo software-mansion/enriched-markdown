@@ -679,7 +679,7 @@ jobs:
         env:
           SIM_ROUTER_API_KEY: ${{ secrets.SIM_ROUTER_API_KEY }}
           ARGENT_BACKEND_IP: ${{ secrets.ARGENT_BACKEND_IP }}
-          GITHUB_TOKEN: ${{ github.token }}
+          ARGENT_GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           SHOTS=$(find "$RUNNER_TEMP/session" -maxdepth 1 -name '*-screenshots.tar.gz' | head -n 1)
