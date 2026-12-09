@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /// Serializes an AST node (and its children) back to markdown syntax.
-/// Handles inline elements: strong, emphasis, strikethrough, underline, code, links, images.
+/// Handles inline elements and preserves block syntax for documents and lists.
 NSString *markdownFromASTNode(MarkdownASTNode *node);
 
 /// Serializes only the children of a node to markdown (skipping the node itself).

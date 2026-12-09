@@ -365,7 +365,12 @@ NSString *markdownFromASTNode(MarkdownASTNode *node)
   if (!node)
     return @"";
   NSMutableString *buffer = [NSMutableString string];
-  serializeNode(node, buffer);
+  if (node.type == MarkdownNodeTypeDocument)
+    serializeBlockChildren(node, buffer);
+  else if (node.type == MarkdownNodeTypeUnorderedList || node.type == MarkdownNodeTypeOrderedList)
+    appendBlockNode(node, buffer);
+  else
+    serializeNode(node, buffer);
   return [buffer copy];
 }
 

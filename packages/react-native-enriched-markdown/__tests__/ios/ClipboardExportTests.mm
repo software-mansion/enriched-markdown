@@ -60,7 +60,7 @@
   XCTAssertTrue([html containsString:@"first\nsecond"], @"%@", html);
 }
 
-- (void)testSerializedTableFormulaKeepsInlineDelimiters
+- (void)testSerializedTablesKeepInlineDelimitersAndBlockStructure
 {
   MarkdownASTNode *formula = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLatexMathInline];
   MarkdownASTNode *text = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
@@ -75,6 +75,16 @@
   MarkdownASTNode *nestedCell = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeTableCell];
   [nestedCell addChild:strong];
   XCTAssertEqualObjects(markdownFromASTNodeChildren(nestedCell), @"**$x_1$**");
+  NSString *source = @"- first\n\n  | H |\n  | --- |\n  | C |";
+  MarkdownASTNode *document = [[[ENRMMarkdownParser alloc] init] parseMarkdown:source
+                                                                         flags:[ENRMMd4cFlags defaultFlags]
+                                                                         isGFM:YES];
+  for (MarkdownASTNode *node in @[ document, document.children.firstObject ]) {
+    NSString *copy = markdownFromASTNode(node);
+    XCTAssertTrue([copy containsString:@"- first"], @"%@", copy);
+    XCTAssertTrue([copy containsString:@"| H |\n  | --- |"], @"%@", copy);
+    XCTAssertTrue([copy containsString:@"| C |"], @"%@", copy);
+  }
 }
 
 - (void)testSerializedTableCellsKeepLineEndingEntities
