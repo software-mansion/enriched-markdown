@@ -81,6 +81,23 @@ it('unwraps every block when an earlier line changes', async () => {
   expect(wrapped(root)).toEqual([false, false]);
 });
 
+it('keeps the wrapped blocks when a ticked task is written back', async () => {
+  const withTask = (task: string) => `${task}\n\n${FIRST}${SECOND}`;
+  const root = await render({ markdown: withTask('- [ ] task') });
+  toggle(root, 1);
+
+  await act(async () => find(root, 'input')[0]!.props.onChange());
+  await update(root, { markdown: withTask('- [x] task') });
+  expect(find(root, 'input')[0]!.props.checked).toBe(true);
+  expect(wrapped(root)).toEqual([false, true]);
+
+  await update(root, { markdown: withTask('- [ ] task') });
+  expect(wrapped(root)).toEqual([false, true]);
+
+  await update(root, { markdown: withTask('- [x] other task') });
+  expect(wrapped(root)).toEqual([false, false]);
+});
+
 it('compares each markdown with the one before it', async () => {
   const root = await render({ markdown: FIRST });
   toggle(root, 0);
