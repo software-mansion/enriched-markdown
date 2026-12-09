@@ -18,6 +18,7 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
 }
 
 static const CGFloat kENRMDefaultInlineImageSize = 20.0;
+static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
 
 @implementation ENRMInputLinkVariantStyle
 @end
@@ -76,6 +77,13 @@ static const CGFloat kENRMDefaultInlineImageSize = 20.0;
   copy.codeBlockPadding = _codeBlockPadding;
   copy.codeBlockFontFamily = _codeBlockFontFamily;
   copy.codeBlockFontSize = _codeBlockFontSize;
+  copy.taskListCheckedColor = _taskListCheckedColor;
+  copy.taskListBorderColor = _taskListBorderColor;
+  copy.taskListCheckmarkColor = _taskListCheckmarkColor;
+  copy.taskListCheckboxSize = _taskListCheckboxSize;
+  copy.taskListCheckboxBorderRadius = _taskListCheckboxBorderRadius;
+  copy.taskListCheckedTextColor = _taskListCheckedTextColor;
+  copy.taskListCheckedStrikethrough = _taskListCheckedStrikethrough;
   copy.inlineImageSize = _inlineImageSize;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];
@@ -187,6 +195,12 @@ static const CGFloat kENRMDefaultInlineImageSize = 20.0;
 - (CGFloat)codeBlockInset
 {
   return MAX(_codeBlockPadding, 0) + MAX(_codeBlockBorderWidth, 0);
+}
+
+- (CGFloat)effectiveTaskListCheckboxSize
+{
+  return _taskListCheckboxSize > 0 ? _taskListCheckboxSize
+                                   : round(kENRMTaskListCheckboxFontSizeRatio * _baseFont.pointSize);
 }
 
 - (void)clearHeadingFontCache

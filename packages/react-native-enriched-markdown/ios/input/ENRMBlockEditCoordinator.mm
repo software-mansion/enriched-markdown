@@ -177,6 +177,9 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
                           NSInteger paragraphLevel = level;
                           if (ENRMBlockTypeIsListItem(type)) {
                             ENRMBlockRange *existing = [self listBlockAtPosition:substringRange.location inText:text];
+                            if (existing.type == type) {
+                              return;
+                            }
                             if (existing != nil) {
                               paragraphLevel = existing.level;
                             }
@@ -186,6 +189,7 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
                           [self->_blockStore setBlockType:type
                                                     level:paragraphLevel
                                                  language:language
+                                                  checked:NO
                                         forParagraphRange:substringRange
                                                    inText:text];
                         }];
@@ -245,6 +249,37 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
   return turningOff;
 }
 
+- (BOOL)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text
+{
+  NSMutableArray<ENRMBlockRange *> *items = [NSMutableArray array];
+  void (^collectTaskItemAt)(NSUInteger) = ^(NSUInteger lineStart) {
+    ENRMBlockRange *block = [self->_blockStore blockStartingAtLocation:lineStart];
+    if (block.type == ENRMInputBlockTypeTaskListItem) {
+      [items addObject:block];
+    }
+  };
+  NSRange paragraphRange = [text paragraphRangeForRange:selection];
+  if (paragraphRange.length == 0) {
+    collectTaskItemAt(paragraphRange.location);
+  } else {
+    [text enumerateSubstringsInRange:paragraphRange
+                             options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
+                          usingBlock:^(NSString *substring, NSRange substringRange, NSRange enclosingRange,
+                                       BOOL *stop) { collectTaskItemAt(substringRange.location); }];
+  }
+  if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
+    collectTaskItemAt(text.length);
+  }
+  if (items.count == 0) {
+    return NO;
+  }
+  BOOL checked = !items.firstObject.checked;
+  for (ENRMBlockRange *item in items) {
+    item.checked = checked;
+  }
+  return YES;
+}
+
 - (ENRMDepthChangeResult)changeDepthBy:(NSInteger)delta
                         cursorPosition:(NSUInteger)cursorPos
                         selectionRange:(NSRange)selection
@@ -270,22 +305,14 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
   NSRange paragraphRange = [text paragraphRangeForRange:selection];
 
   if (paragraphRange.length == 0) {
-    NSInteger newDepth = MIN(MAX(cursorBlock.level + delta, (NSInteger)0), kENRMMaxListDepth);
-    [_blockStore setBlockType:cursorBlock.type level:newDepth forParagraphRange:paragraphRange inText:text];
+    cursorBlock.level = MIN(MAX(cursorBlock.level + delta, (NSInteger)0), kENRMMaxListDepth);
   } else {
     [text
         enumerateSubstringsInRange:paragraphRange
                            options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
                         usingBlock:^(NSString *substring, NSRange substringRange, NSRange enclosingRange, BOOL *stop) {
                           ENRMBlockRange *block = [self listBlockAtPosition:substringRange.location inText:text];
-                          if (block == nil) {
-                            return;
-                          }
-                          NSInteger newDepth = MIN(MAX(block.level + delta, (NSInteger)0), kENRMMaxListDepth);
-                          [self->_blockStore setBlockType:block.type
-                                                    level:newDepth
-                                        forParagraphRange:substringRange
-                                                   inText:text];
+                          block.level = MIN(MAX(block.level + delta, (NSInteger)0), kENRMMaxListDepth);
                         }];
   }
 
