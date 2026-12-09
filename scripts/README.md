@@ -62,4 +62,4 @@ Checks that the jobs in `.github/workflows/ci.yml` are wired to the `changes` jo
 node scripts/check-ci-gate.mjs
 ```
 
-It fails when a path list in `changes` has no output, when a job does not depend on `changes` with the standard `if`, or when `ci-success` does not wait for a job. GitHub evaluates a reference to a missing output as an empty string, so without this check a renamed path list would switch a job off while CI stays green.
+It fails when a path list in `changes` has no output, when a job does not depend on `changes` with the standard `if`, or when `ci-success` does not wait for a job. It also fails on a job header it cannot read, such as a quoted job name, so no job is left unchecked. GitHub evaluates a reference to a missing output as an empty string, so without this check a renamed path list would switch a job off while CI stays green.

@@ -294,7 +294,7 @@ The exact lists live in the `changes` job of [`ci.yml`](https://github.com/softw
 
 The three iOS build checks run on macOS runners, which are scarce. Before each of them, a Linux job (`rn-ios-cache`, `ios-cache`) asks turbo whether the check's inputs changed since a cached run; if not, the check is skipped and counts as passed. If the Linux job itself fails, the check runs anyway.
 
-A final `ci-success` check is the one merging depends on: it fails if any check that ran failed or was cancelled, and passes when every check either succeeded or was skipped. It also runs `scripts/check-ci-gate.mjs`, which fails when a job in `ci.yml` is not wired to the path lists, so a renamed list cannot switch a check off unnoticed.
+A final `ci-success` check is the one merging depends on: it fails if any build, test or lint check that ran failed or was cancelled, and passes when every check either succeeded or was skipped. A failure of one of the helper jobs does not fail it by itself, because the checks behind that job run anyway and decide the result. When `changes`, the job that works out the path lists, fails, every check runs. When `rn-ios-cache` or `ios-cache` fails, its macOS checks run. `ci-success` also runs `scripts/check-ci-gate.mjs`, which fails when a job in `ci.yml` is not wired to the path lists, so a renamed list cannot switch a check off unnoticed.
 
 #### Docs
 

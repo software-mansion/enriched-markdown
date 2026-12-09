@@ -20,19 +20,27 @@ const gatedAndCached = (filter, cacheJob, job) =>
     ` && needs.${cacheJob}.outputs.${job} != 'HIT' }}`
   );
 
+const COMMENT = '(\\s+#.*)?\\s*$';
+
+const errors = [];
 const jobs = new Map();
 let body = null;
 let inJobs = false;
 for (const line of readFileSync(WORKFLOW, 'utf8').split('\n')) {
-  if (/^jobs:\s*$/.test(line)) {
-    inJobs = true;
+  if (/^\S/.test(line) && !line.startsWith('#')) {
+    inJobs = new RegExp(`^jobs:${COMMENT}`).test(line);
     continue;
   }
   if (!inJobs) continue;
-  const header = line.match(new RegExp(`^  (${NAME}):\\s*$`));
-  if (header) {
-    body = [];
-    jobs.set(header[1], body);
+  if (/^ {2}[^\s#]/.test(line)) {
+    const header = line.match(new RegExp(`^ {2}(${NAME}):${COMMENT}`));
+    if (header) {
+      body = [];
+      jobs.set(header[1], body);
+    } else {
+      body = null;
+      errors.push(`cannot read the job header "${line.trim()}"`);
+    }
   } else if (body) {
     body.push(line);
   }
@@ -65,11 +73,9 @@ const outputsOf = (lines) =>
     })
   );
 
-const errors = [];
-for (const name of [GATE, AGGREGATOR]) {
-  if (!jobs.has(name)) errors.push(`job "${name}" is missing`);
-}
-if (errors.length === 0) {
+const missing = [GATE, AGGREGATOR].filter((name) => !jobs.has(name));
+for (const name of missing) errors.push(`job "${name}" is missing`);
+if (missing.length === 0) {
   const gate = jobs.get(GATE);
   const filtersAt = gate.findIndex((line) => /^\s+filters: \|\s*$/.test(line));
   const filters = [];
