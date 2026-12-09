@@ -63,6 +63,12 @@
 
 - (void)testSerializedTablesKeepInlineDelimitersAndBlockStructure
 {
+  NSString *imageSource = @"![Architecture](https://example.com/a.png)";
+  MarkdownASTNode *image = [[[ENRMMarkdownParser alloc] init] parseMarkdown:imageSource
+                                                                      flags:[ENRMMd4cFlags defaultFlags]
+                                                                      isGFM:YES];
+  XCTAssertEqualObjects([markdownFromASTNode(image) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet],
+                        imageSource);
   MarkdownASTNode *plainTable = [[[ENRMMarkdownParser alloc] init]
       parseMarkdown:@"| Name | Age |\n| --- | --- |\n| Alice | [30](https://example.com/age) |"
               flags:[ENRMMd4cFlags defaultFlags]

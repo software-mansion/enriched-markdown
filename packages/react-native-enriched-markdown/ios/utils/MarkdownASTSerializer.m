@@ -112,9 +112,10 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
     }
 
     case MarkdownNodeTypeImage: {
-      NSString *alt = node.attributes[@"alt"] ?: @"";
+      NSMutableString *alt = [NSMutableString string];
+      appendPlainText(node, alt, NO);
       NSString *url = node.attributes[@"url"] ?: @"";
-      [buffer appendFormat:@"![%@](%@)", alt, ENRMLinkDestination(url)];
+      [buffer appendFormat:@"![%@](%@)", ENRMEscaped(alt, @"[!-/:-@\\[-`{-~]"), ENRMLinkDestination(url)];
       break;
     }
 
