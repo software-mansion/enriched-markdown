@@ -267,6 +267,31 @@ describe('BlockStore', () => {
     ]);
   });
 
+  it('keeps a task item ticked through edits', () => {
+    const ticked = (start: number, end: number) =>
+      block('task-list-item', start, end, 0, undefined, true);
+    store.setRanges([ticked(0, 1)]);
+
+    store.edit('ab', (w) => w.adjustForEdit(1, 0, 1));
+    expect(store.allRanges).toEqual([ticked(0, 2)]);
+
+    store.edit('', (w) => w.adjustForEdit(0, 2, 0));
+    expect(store.allRanges).toEqual([ticked(0, 0)]);
+
+    store.edit('c', (w) => w.adjustForEdit(0, 0, 1));
+    expect(store.allRanges).toEqual([ticked(0, 1)]);
+  });
+
+  it('ticks only task items', () => {
+    expect(block('task-list-item', 0, 1, 0, undefined, true).checked).toBe(
+      true
+    );
+    expect(
+      block('unordered-list-item', 0, 1, 0, undefined, true)
+    ).not.toHaveProperty('checked');
+    expect(block('task-list-item', 0, 1)).not.toHaveProperty('checked');
+  });
+
   it('removeBlock clears blocks on every touched line, leaving neighbors', () => {
     store.setRanges([
       block('h1', 0, 9),

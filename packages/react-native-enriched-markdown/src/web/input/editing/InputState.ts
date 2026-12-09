@@ -1,6 +1,6 @@
 import type { BlockStore } from '../formatting/BlockStore';
 import type { FormattingStore } from '../formatting/FormattingStore';
-import { isHeading } from '../model/blocks';
+import { isHeading, isTaskListItem } from '../model/blocks';
 import type { FormattingRange } from '../model/inlineStyles';
 import type { RangeBounds } from '../model/rangeBounds';
 import type { TypingAttributesController } from './TypingAttributesController';
@@ -17,6 +17,7 @@ export interface InputState {
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
+  taskList: { isActive: boolean; depth: number; checked: boolean };
 }
 
 // The link the state describes: the one covering the selection's first
@@ -90,6 +91,7 @@ export function buildInputState(
   const unordered = block?.type === 'unordered-list-item';
   const ordered = block?.type === 'ordered-list-item';
   const blockquote = block?.type === 'blockquote';
+  const task = isTaskListItem(block);
   return {
     ...inlineStates(formattingStore, typing, selection, text),
     heading: { isActive: headingLevel > 0, level: headingLevel },
@@ -97,6 +99,11 @@ export function buildInputState(
     orderedList: { isActive: ordered, depth: ordered ? block.level : 0 },
     blockquote: { isActive: blockquote },
     codeBlock: { isActive: block?.type === 'code-block' },
+    taskList: {
+      isActive: task,
+      depth: task ? block.level : 0,
+      checked: task && block.checked === true,
+    },
   };
 }
 
@@ -114,6 +121,7 @@ const INPUT_STATE_KEYS = Object.keys({
   orderedList: true,
   blockquote: true,
   codeBlock: true,
+  taskList: true,
 } satisfies Record<keyof InputState, true>) as (keyof InputState)[];
 
 export function sameInputState(a: InputState, b: InputState): boolean {

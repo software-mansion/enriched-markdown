@@ -227,6 +227,40 @@ describe('buildInputState', () => {
     });
   });
 
+  it('reports a task item with its depth and checkbox', () => {
+    const ticked = build(
+      {
+        blocks: [
+          block('task-list-item', 0, 5),
+          block('task-list-item', 6, 12, 1, undefined, true),
+        ],
+      },
+      { start: 8, end: 8 }
+    );
+    expect(ticked.taskList).toEqual({
+      isActive: true,
+      depth: 1,
+      checked: true,
+    });
+    expect(ticked.unorderedList).toEqual({ isActive: false, depth: 0 });
+
+    const open = build(
+      { blocks: [block('task-list-item', 0, 5)] },
+      { start: 2, end: 2 }
+    );
+    expect(open.taskList).toEqual({ isActive: true, depth: 0, checked: false });
+
+    const bullet = build(
+      { blocks: [block('unordered-list-item', 0, 5)] },
+      { start: 2, end: 2 }
+    );
+    expect(bullet.taskList).toEqual({
+      isActive: false,
+      depth: 0,
+      checked: false,
+    });
+  });
+
   // The block state follows the line the selection starts on, the same line
   // every block command decides from.
   it('takes the block from the line the selection starts on', () => {

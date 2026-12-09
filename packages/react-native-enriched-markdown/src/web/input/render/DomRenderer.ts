@@ -262,6 +262,7 @@ function sameParagraph(
   return (
     previous.blockType === next.blockType &&
     previous.level === next.level &&
+    previous.checked === next.checked &&
     previous.text === next.text &&
     previous.runs.length === next.runs.length &&
     previous.runs.every((run, i) => sameRun(run, next.runs[i]!))
@@ -387,6 +388,7 @@ function patchBlockAttributes(
   );
   setData(element, 'depth', isListItem ? String(paragraph.level) : undefined);
   setData(element, 'ordinal', ordinalAttribute(paragraph));
+  setData(element, 'checked', paragraph.checked ? '' : undefined);
 }
 
 // Only ordered items show their ordinal; the store numbers bullets too.

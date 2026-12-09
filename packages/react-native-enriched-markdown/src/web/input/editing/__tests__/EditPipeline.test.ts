@@ -312,6 +312,46 @@ describe('EditPipeline on enter', () => {
     ]);
   });
 
+  it('keeps a split task item ticked and starts the new item unticked', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('task-list-item', 0, 5, 0, undefined, true)]);
+    const pipeline = new EditPipeline(new FormattingStore(), blocks);
+
+    pipeline.processTextChange(
+      'st\nack',
+      context({ editStart: 2, insertedText: '\n' })
+    );
+    expect(blocks.allRanges.map((b) => [b.start, b.end, b.checked])).toEqual([
+      [0, 2, true],
+      [3, 6, undefined],
+    ]);
+
+    pipeline.processTextChange(
+      'st\nack\n',
+      context({ editStart: 6, insertedText: '\n' })
+    );
+    expect(blocks.allRanges.map((b) => [b.start, b.end, b.checked])).toEqual([
+      [0, 2, true],
+      [3, 6, undefined],
+      [7, 7, undefined],
+    ]);
+  });
+
+  it('opens an unticked item above when Enter is pressed at the start of a ticked one', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('task-list-item', 0, 5, 0, undefined, true)]);
+
+    new EditPipeline(new FormattingStore(), blocks).processTextChange(
+      '\nstack',
+      context({ editStart: 0, insertedText: '\n' })
+    );
+
+    expect(blocks.allRanges.map((b) => [b.start, b.end, b.checked])).toEqual([
+      [0, 0, undefined],
+      [1, 6, true],
+    ]);
+  });
+
   it('keeps both halves in the list when an item is split mid-word', () => {
     // "- stack\n   - review": press Enter inside "review".
     const blocks = new BlockStore();

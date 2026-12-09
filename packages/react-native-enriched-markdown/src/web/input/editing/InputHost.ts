@@ -25,6 +25,7 @@ import {
   isBlockquote,
   isCodeBlock,
   isListItem,
+  LIST_INDENT_PER_DEPTH,
   type BlockRange,
   type BlockType,
 } from '../model/blocks';
@@ -137,6 +138,7 @@ export class InputHost {
   // Links snap only once a drag ends (as on iOS); rewriting the selection
   // mid-drag fights the browser for its anchor.
   private pointerSelecting = false;
+  private checkboxPressed = false;
   // An edit the browser was left to perform (see `NativeEdit`), already in
   // the model and waiting for its `input` to be checked and rendered.
   private pendingNativeEdit: { edit: NativeEdit; runCount: number } | null =
@@ -177,6 +179,7 @@ export class InputHost {
       ['input', this.handleInput],
       ['keydown', this.handleKeyDown],
       ['pointerdown', this.handlePointerDown],
+      ['mousedown', this.handleMouseDown],
       ['click', this.handleClick],
       ['compositionstart', this.handleCompositionStart],
       ['compositionend', this.handleCompositionEnd],
@@ -540,6 +543,14 @@ export class InputHost {
 
   toggleCodeBlock(): void {
     this.command(() => this.toggleBlock('code-block', 0));
+  }
+
+  toggleTaskList(): void {
+    this.command(() => this.toggleListType('task-list-item'));
+  }
+
+  toggleTaskListItemChecked(): void {
+    this.command(() => this.toggleTaskItemsChecked(this.selection));
   }
 
   toggleBold(): void {
@@ -1025,10 +1036,29 @@ export class InputHost {
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (this.checkboxLineStartAt(event) !== null) {
+      event.preventDefault();
+      this.pointerSelecting = false;
+      this.checkboxPressed = true;
+      return;
+    }
     this.pointerSelecting = event.isPrimary && event.button === 0;
   };
 
+  private readonly handleMouseDown = (event: MouseEvent): void => {
+    if (this.checkboxLineStartAt(event) !== null) {
+      event.preventDefault();
+    }
+  };
+
   private readonly handleClick = (event: MouseEvent): void => {
+    const lineStart = this.checkboxLineStartAt(event);
+    if (lineStart !== null) {
+      this.command(() =>
+        this.toggleTaskItemsChecked({ start: lineStart, end: lineStart })
+      );
+      return;
+    }
     const image = event.target as Node | null;
     if (
       !this.editable ||
@@ -1052,7 +1082,40 @@ export class InputHost {
     this.setSelection(caret, caret);
   };
 
+  private checkboxLineStartAt(event: MouseEvent): number | null {
+    const line = event.target as HTMLElement | null;
+    if (
+      !this.editable ||
+      this.session.isComposing ||
+      this.pendingImports > 0 ||
+      event.button !== 0 ||
+      line === null
+    ) {
+      return null;
+    }
+    const index = this.renderer.indexOfLine(line);
+    if (index === -1 || line.dataset.block !== 'task-list-item') {
+      return null;
+    }
+    const box = line.getBoundingClientRect();
+    const style = line.ownerDocument.defaultView?.getComputedStyle(line);
+    const lineHeight = parseFloat(style?.lineHeight ?? '');
+    const firstLineHeight = Number.isNaN(lineHeight) ? box.height : lineHeight;
+    const fromLeadingEdge =
+      style?.direction === 'rtl'
+        ? box.right - event.clientX
+        : event.clientX - box.left;
+    const slotStart = Number(line.dataset.depth ?? 0) * LIST_INDENT_PER_DEPTH;
+    const inSlot =
+      fromLeadingEdge >= slotStart &&
+      fromLeadingEdge < slotStart + LIST_INDENT_PER_DEPTH;
+    const onFirstLine =
+      event.clientY >= box.top && event.clientY < box.top + firstLineHeight;
+    return inSlot && onFirstLine ? this.renderer.lineStart(index) : null;
+  }
+
   private readonly handlePointerUp = (): void => {
+    this.checkboxPressed = false;
     if (!this.pointerSelecting) {
       return;
     }
@@ -1241,6 +1304,10 @@ export class InputHost {
     if (!this.hasFocus()) {
       return;
     }
+    if (this.checkboxPressed) {
+      this.session.scoped('formatting', () => this.writeSelectionToDom());
+      return;
+    }
     this.settleNativeEdit();
     const domSelection = this.root.ownerDocument.getSelection();
     const read = this.readDomSelection();
@@ -1425,6 +1492,19 @@ export class InputHost {
     }
   }
 
+  private toggleTaskItemsChecked(selection: RangeBounds): void {
+    this.recordFormatting();
+    const changed = this.session.scoped('processing', () =>
+      this.blockCoordinator.toggleTaskListItemChecked(selection, this.text)
+    );
+    if (!changed) {
+      this.history.discardFormatting();
+      return;
+    }
+    this.render();
+    this.emitFormattingChanged();
+  }
+
   private toggleListType(type: BlockType): void {
     // Also reached from Enter and Backspace, which never run mid-composition.
     this.recordFormatting();
@@ -1606,7 +1686,8 @@ export class InputHost {
               block.level,
               block.start + start,
               block.start + start,
-              block.language
+              block.language,
+              block.checked
             );
           }
         });

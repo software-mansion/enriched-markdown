@@ -118,10 +118,10 @@ export class EditPipeline {
       }
       return;
     }
-    const { type, level, language } = closedBlock;
+    const { type, level, language, checked } = closedBlock;
     const lineStart = closedLine.start;
     const freshLineStart = newlinePosition + 1;
-    blocks.setBlock(type, level, lineStart, lineStart, language);
+    blocks.setBlock(type, level, lineStart, lineStart, language, checked);
     blocks.setBlock(type, level, freshLineStart, freshLineStart, language);
   }
 

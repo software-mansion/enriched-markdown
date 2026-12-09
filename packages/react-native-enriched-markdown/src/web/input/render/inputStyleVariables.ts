@@ -33,6 +33,13 @@ export const inputStyleVar = {
   codeBlockFontFamily: '--enrm-code-block-font-family',
   codeBlockFontSize: '--enrm-code-block-font-size',
   inlineImageSize: '--enrm-inline-image-size',
+  taskListCheckedColor: '--enrm-task-checked-color',
+  taskListBorderColor: '--enrm-task-border-color',
+  taskListCheckmarkColor: '--enrm-task-checkmark-color',
+  taskListCheckboxSize: '--enrm-task-checkbox-size',
+  taskListCheckboxBorderRadius: '--enrm-task-checkbox-border-radius',
+  taskListCheckedTextColor: '--enrm-task-checked-text-color',
+  taskListCheckedDecoration: '--enrm-task-checked-decoration',
   headingFontSize: (level: HeadingLevelKey) => `--enrm-${level}-font-size`,
   headingLineHeight: (level: HeadingLevelKey) => `--enrm-${level}-line-height`,
   headingFontWeight: (level: HeadingLevelKey) => `--enrm-${level}-font-weight`,
@@ -69,6 +76,37 @@ function codeBlockVariables(
   }
   if (codeBlock.fontSize !== undefined) {
     out[inputStyleVar.codeBlockFontSize] = `${codeBlock.fontSize}px`;
+  }
+}
+
+function taskListVariables(
+  taskList: MarkdownTextInputStyle['taskList'],
+  out: Record<string, string>
+): void {
+  if (taskList === undefined) {
+    return;
+  }
+  if (taskList.checkedColor !== undefined) {
+    out[inputStyleVar.taskListCheckedColor] = taskList.checkedColor;
+  }
+  if (taskList.borderColor !== undefined) {
+    out[inputStyleVar.taskListBorderColor] = taskList.borderColor;
+  }
+  if (taskList.checkmarkColor !== undefined) {
+    out[inputStyleVar.taskListCheckmarkColor] = taskList.checkmarkColor;
+  }
+  if (taskList.checkboxSize !== undefined) {
+    out[inputStyleVar.taskListCheckboxSize] = `${taskList.checkboxSize}px`;
+  }
+  if (taskList.checkboxBorderRadius !== undefined) {
+    out[inputStyleVar.taskListCheckboxBorderRadius] =
+      `${taskList.checkboxBorderRadius}px`;
+  }
+  if (taskList.checkedTextColor !== undefined) {
+    out[inputStyleVar.taskListCheckedTextColor] = taskList.checkedTextColor;
+  }
+  if (taskList.checkedStrikethrough === true) {
+    out[inputStyleVar.taskListCheckedDecoration] = 'line-through';
   }
 }
 
@@ -147,6 +185,7 @@ export function inputStyleVariables(
     out[inputStyleVar.inlineImageSize] = `${style.inlineImage.size}px`;
   }
   codeBlockVariables(style.codeBlock, out);
+  taskListVariables(style.taskList, out);
   for (const level of HEADING_BLOCK_TYPES) {
     headingVariables(level, style[level], out);
   }
