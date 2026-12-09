@@ -344,6 +344,14 @@ static void appendPlainText(MarkdownASTNode *node, NSMutableString *buffer, BOOL
       }
       break;
     }
+    case MarkdownNodeTypeTableRow:
+      for (NSUInteger index = 0; index < node.children.count; index++) {
+        if (index > 0)
+          [buffer appendString:@"\t"];
+        appendPlainText(node.children[index], buffer, linksAsMarkdown);
+      }
+      [buffer appendString:@"\n"];
+      break;
     case MarkdownNodeTypeParagraph:
     case MarkdownNodeTypeHeading:
       for (MarkdownASTNode *child in node.children) {

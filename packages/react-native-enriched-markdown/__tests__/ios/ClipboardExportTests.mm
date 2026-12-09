@@ -63,6 +63,13 @@
 
 - (void)testSerializedTablesKeepInlineDelimitersAndBlockStructure
 {
+  MarkdownASTNode *plainTable = [[[ENRMMarkdownParser alloc] init]
+      parseMarkdown:@"| Name | Age |\n| --- | --- |\n| Alice | [30](https://example.com/age) |"
+              flags:[ENRMMd4cFlags defaultFlags]
+              isGFM:YES];
+  XCTAssertEqualObjects(plainTextFromASTNode(plainTable), @"Name\tAge\nAlice\t30");
+  XCTAssertEqualObjects(plainTextWithMarkdownLinksFromASTNode(plainTable),
+                        @"Name\tAge\nAlice\t[30](https://example.com/age)");
   MarkdownASTNode *formula = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLatexMathInline];
   MarkdownASTNode *text = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
   text.content = @"x_1";
