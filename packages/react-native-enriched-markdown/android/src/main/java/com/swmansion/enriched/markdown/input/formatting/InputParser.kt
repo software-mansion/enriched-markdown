@@ -21,7 +21,7 @@ data class ParseResult(
 object InputParser {
   private const val TAG = "InputParser"
   private const val FORMATTING_STRIDE = 3
-  private const val BLOCK_STRIDE = 5
+  private const val BLOCK_STRIDE = 6
 
   init {
     try {
@@ -35,7 +35,7 @@ object InputParser {
   /**
    * Returns `{ String text, IntArray formatting, IntArray blocks, Array<String?> urls,
    * Array<String?> alts, Array<String?> languages }`, where `formatting` is
-   * `(type, start, end)` per range, `blocks` is `(type, start, end, level, ordinal)` per
+   * `(type, start, end)` per range, `blocks` is `(type, start, end, level, ordinal, checked)` per
    * range, `urls` and `alts` run parallel to `formatting` and `languages` runs parallel to
    * `blocks`; null on any failure.
    */
@@ -88,7 +88,15 @@ object InputParser {
       val base = i * BLOCK_STRIDE
       val type = blockTypes.getOrNull(blocks[base]) ?: continue
       blockRanges.add(
-        BlockRange(type, blocks[base + 1], blocks[base + 2], blocks[base + 3], blocks[base + 4], languages.getOrNull(i).orEmpty()),
+        BlockRange(
+          type,
+          blocks[base + 1],
+          blocks[base + 2],
+          blocks[base + 3],
+          blocks[base + 4],
+          languages.getOrNull(i).orEmpty(),
+          blocks[base + 5] != 0,
+        ),
       )
     }
 
@@ -133,7 +141,15 @@ object InputParser {
       parsed.blockRanges.map { block ->
         val start = shifted(block.start)
         val isSeeded = block.type in BlockType.LINE_ANCHORED && block.length == 0
-        BlockRange(block.type, start, if (isSeeded) start + 1 else shifted(block.end), block.level, block.ordinal, block.language)
+        BlockRange(
+          block.type,
+          start,
+          if (isSeeded) start + 1 else shifted(block.end),
+          block.level,
+          block.ordinal,
+          block.language,
+          block.checked,
+        )
       }
     return ParseResult(text.toString(), formattingRanges, blockRanges)
   }

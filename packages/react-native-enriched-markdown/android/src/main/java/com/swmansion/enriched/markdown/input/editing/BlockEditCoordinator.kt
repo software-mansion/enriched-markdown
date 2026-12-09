@@ -5,6 +5,7 @@ import com.swmansion.enriched.markdown.input.formatting.BlockStore
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.MAX_LIST_DEPTH
+import com.swmansion.enriched.markdown.input.model.TaskListState
 
 /**
  * Encapsulates block-editing operations: toggling block types, adjusting
@@ -53,6 +54,14 @@ class BlockEditCoordinator(
   ): Pair<Boolean, Int> {
     val block = listBlockAtPosition(text, pos) ?: return false to 0
     return if (block.type == type) true to block.level else false to 0
+  }
+
+  fun taskListStateAtPosition(
+    text: CharSequence,
+    pos: Int,
+  ): TaskListState {
+    val block = blockAtPosition(text, pos)?.takeIf { it.type == BlockType.TASK_LIST_ITEM } ?: return TaskListState()
+    return TaskListState(isActive = true, depth = block.level, checked = block.checked)
   }
 
   // ── Mutations ────────────────────────────────────────────────────────
@@ -142,7 +151,7 @@ class BlockEditCoordinator(
     } else {
       forEachLine(text, selStart, selEnd) { ls, le ->
         val existing = listBlockAtLineStart(ls)
-        blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
+        if (existing?.type != type) blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
       }
     }
     blockStore.normalizeToLineBounds(text)
@@ -194,11 +203,25 @@ class BlockEditCoordinator(
       val block = listBlockAtLineStart(ls)
       if (block != null) {
         val newDepth = (block.level + delta).coerceIn(0, MAX_LIST_DEPTH)
-        blockStore.setBlock(block.type, newDepth, ls, ls, text)
+        blockStore.setBlock(block.type, newDepth, ls, ls, text, checked = block.checked)
       }
     }
     blockStore.normalizeToLineBounds(text)
     return DepthChangeResult.CHANGED
+  }
+
+  fun toggleTaskItemsChecked(
+    text: CharSequence,
+    selStart: Int,
+    selEnd: Int,
+  ): Boolean {
+    val items = mutableListOf<BlockRange>()
+    forEachLine(text, minOf(selStart, selEnd), maxOf(selStart, selEnd)) { ls, _ ->
+      blockStore.blockStartingAt(ls)?.takeIf { it.type == BlockType.TASK_LIST_ITEM }?.let { items.add(it) }
+    }
+    val checked = !(items.firstOrNull() ?: return false).checked
+    for (item in items) item.checked = checked
+    return true
   }
 
   // ── Line utilities ───────────────────────────────────────────────────
