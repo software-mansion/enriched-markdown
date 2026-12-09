@@ -82,11 +82,22 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
       [buffer appendString:@"$"];
       break;
 
-    case MarkdownNodeTypeCode:
-      [buffer appendString:@"`"];
-      appendPlainText(node, buffer, NO);
-      [buffer appendString:@"`"];
+    case MarkdownNodeTypeCode: {
+      NSMutableString *code = [NSMutableString string];
+      appendPlainText(node, code, NO);
+      NSUInteger longest = 0, run = 0;
+      for (NSUInteger index = 0; index < code.length; index++) {
+        run = [code characterAtIndex:index] == '`' ? run + 1 : 0;
+        longest = MAX(longest, run);
+      }
+      NSString *fence = [@"" stringByPaddingToLength:longest + 1 withString:@"`" startingAtIndex:0];
+      BOOL padded = [code hasPrefix:@"`"] || [code hasSuffix:@"`"] ||
+                    ([code hasPrefix:@" "] && [code hasSuffix:@" "] &&
+                     [code stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length > 0);
+      NSString *padding = padded ? @" " : @"";
+      [buffer appendFormat:@"%@%@%@%@%@", fence, padding, code, padding, fence];
       break;
+    }
 
     case MarkdownNodeTypeLink: {
       if ([node.attributes[@"recognizedLink"] isEqualToString:@"true"]) {

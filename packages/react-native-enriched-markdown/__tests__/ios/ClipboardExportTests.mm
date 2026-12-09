@@ -1,6 +1,7 @@
 #import "../../ios/parser/ENRMMarkdownParser.h"
 #import "../../ios/parser/MarkdownASTNode.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMCodeBlockContent.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/HTMLGenerator.h"
 #import "../../ios/utils/LastElementUtils.h"
@@ -105,6 +106,27 @@
                                                                          isGFM:YES];
     XCTAssertEqualObjects(
         [plainTextFromASTNode(parsed) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet], literal);
+  }
+  for (NSString *marker in @[ @"`", @"~" ]) {
+    for (NSString *code in @[ @"ordinary", @"one\n```\nafter", @"one\n~~~~\nafter", @"    ```\nindented" ]) {
+      NSString *copy = ENRMCodeBlockFencedMarkdown(code, @"txt", marker);
+      MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:copy
+                                                                           flags:[ENRMMd4cFlags defaultFlags]
+                                                                           isGFM:YES];
+      XCTAssertEqual(parsed.children.firstObject.type, MarkdownNodeTypeCodeBlock);
+      XCTAssertEqualObjects(ENRMCodeBlockExtractCode(parsed.children.firstObject), code);
+    }
+  }
+  for (NSString *code in @[ @"a`b", @"`edge`" ]) {
+    MarkdownASTNode *span = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeCode];
+    MarkdownASTNode *text = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+    text.content = code;
+    [span addChild:text];
+    MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdownFromASTNode(span)
+                                                                         flags:[ENRMMd4cFlags defaultFlags]
+                                                                         isGFM:YES];
+    XCTAssertEqual(parsed.children.firstObject.children.firstObject.type, MarkdownNodeTypeCode);
+    XCTAssertEqualObjects(plainTextFromASTNode(parsed.children.firstObject.children.firstObject), code);
   }
   for (NSString *task in @[ @"", @"[x] ", @"[ ] " ]) {
     NSString *source = [NSString stringWithFormat:@"- %@first\n\n  | H |\n  | --- |\n  | C |", task];

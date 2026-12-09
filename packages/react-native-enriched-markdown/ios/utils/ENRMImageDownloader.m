@@ -114,11 +114,13 @@ NSString *ENRMImageCacheKey(NSString *url, NSDictionary<NSString *, NSString *> 
   }
 
   if (isLocal) {
-    RCTUIImage *local = ENRMLoadLocalImage(url);
-    if (local) {
-      [[ENRMImageAttachment originalImageCache] setObject:local forKey:cacheKey cost:ENRMImageByteCost(local)];
-    }
-    completion(local);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      RCTUIImage *local = ENRMLoadLocalImage(url);
+      if (local) {
+        [[ENRMImageAttachment originalImageCache] setObject:local forKey:cacheKey cost:ENRMImageByteCost(local)];
+      }
+      dispatch_async(dispatch_get_main_queue(), ^{ completion(local); });
+    });
     return;
   }
 
