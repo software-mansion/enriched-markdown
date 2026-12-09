@@ -111,6 +111,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 #if TARGET_OS_OSX
   NSScrollView *_scrollView;
+#else
+  UITextAutocapitalizationType _proseAutocapitalizationType;
+  BOOL _keyboardOnCodeLine;
 #endif
 
   NSArray<NSString *> *_contextMenuItemTexts;
@@ -252,6 +255,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 #if !TARGET_OS_OSX
   _textView.adjustsFontForContentSizeCategory = YES;
   _textView.delegate = self;
+  _proseAutocapitalizationType = _textView.autocapitalizationType;
 #else
   _textView.textInputDelegate = self;
 #endif
@@ -433,10 +437,13 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
   if (newViewProps.autoCapitalize != oldViewProps.autoCapitalize) {
     NSString *value = [NSString stringWithUTF8String:newViewProps.autoCapitalize.c_str()];
-    _textView.autocapitalizationType = ENRMAutocapitalizationTypeFromString(value);
-    if ([_textView isFirstResponder]) {
-      [_textView resignFirstResponder];
-      [_textView becomeFirstResponder];
+    _proseAutocapitalizationType = ENRMAutocapitalizationTypeFromString(value);
+    if (!_keyboardOnCodeLine) {
+      _textView.autocapitalizationType = _proseAutocapitalizationType;
+      if ([_textView isFirstResponder]) {
+        [_textView resignFirstResponder];
+        [_textView becomeFirstResponder];
+      }
     }
   }
 
@@ -1462,8 +1469,39 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 #endif
 }
 
+#if !TARGET_OS_OSX
+- (void)updateKeyboardForCodeLine
+{
+  BOOL onCodeLine = [_blockCoordinator isCodeLineAtPosition:_textView.selectedRange.location
+                                                     inText:ENRMGetPlainText(_textView)];
+  if (onCodeLine == _keyboardOnCodeLine) {
+    return;
+  }
+  _keyboardOnCodeLine = onCodeLine;
+  _textView.autocapitalizationType = onCodeLine ? UITextAutocapitalizationTypeNone : _proseAutocapitalizationType;
+  _textView.autocorrectionType = onCodeLine ? UITextAutocorrectionTypeNo : UITextAutocorrectionTypeDefault;
+  _textView.spellCheckingType = onCodeLine ? UITextSpellCheckingTypeNo : UITextSpellCheckingTypeDefault;
+  _textView.smartQuotesType = onCodeLine ? UITextSmartQuotesTypeNo : UITextSmartQuotesTypeDefault;
+  _textView.smartDashesType = onCodeLine ? UITextSmartDashesTypeNo : UITextSmartDashesTypeDefault;
+  if (@available(iOS 17.0, *)) {
+    _textView.inlinePredictionType = onCodeLine ? UITextInlinePredictionTypeNo : UITextInlinePredictionTypeDefault;
+  }
+  if (_textView.isFirstResponder) {
+    __weak UITextView *textView = _textView;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [textView reloadInputViews];
+      [textView.inputDelegate selectionWillChange:textView];
+      [textView.inputDelegate selectionDidChange:textView];
+    });
+  }
+}
+#endif
+
 - (void)updateTrailingCodeBlock
 {
+#if !TARGET_OS_OSX
+  [self updateKeyboardForCodeLine];
+#endif
   ENRMInputCodeBlockDrawer *drawer = _layoutManager.codeBlockDrawer;
   NSString *text = ENRMGetPlainText(_textView);
   BOOL emptyLastLine = text.length == 0 || [text characterAtIndex:text.length - 1] == '\n';

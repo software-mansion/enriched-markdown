@@ -139,6 +139,7 @@ Behavior notes:
 - **Backspace at the start of the first line** turns that line back into a regular paragraph.
 - Code is plain text. Bold, italic, links and the other inline styles are removed from lines that become code, and the style commands do nothing there. Characters such as `*` and `#` are saved as typed.
 - **Pasting into a code block** inserts the text as it is. It is not read as markdown.
+- On iOS and Android the keyboard does not capitalize or autocorrect code lines. On iOS it also keeps quotes and dashes as typed.
 - The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. There is no command to set it.
 - A code block inside a quote or list item loads as a code block and loses the quote or list.
 - Two code blocks in a row load with an empty line between them, so they stay two blocks.
