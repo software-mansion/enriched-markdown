@@ -173,7 +173,7 @@ yarn lint             # ESLint + Prettier
 yarn lint --fix       # fix formatting errors
 yarn typecheck        # tsc
 yarn test             # Jest unit tests
-yarn lint-clang       # clang-format check on the package's iOS and Android native sources
+yarn lint-clang       # clang-format check on the package's iOS and Android native sources and the core parser
 yarn lint-clang:fix
 yarn lint-kotlin      # ktlint on the package's Android sources
 yarn lint-kotlin:fix
@@ -181,7 +181,7 @@ yarn test:android     # Robolectric JVM unit tests for the package's Android cod
 yarn test:ios         # XCTest unit tests for the package's iOS code
 ```
 
-`yarn lint-clang` checks the React Native package's `ios/` and `android/` directories. The shared C++ in `packages/core/` is not covered by it, so keep that formatting tidy by hand.
+`yarn lint-clang` checks the React Native package's `ios/` and `android/` directories and the parser sources in `packages/core/cpp` (`parser/`, `wasm/` and `tests/`). The rest of the shared C++ has its own command, `yarn workspace @enriched-markdown/core lint-clang`, which covers `input/`, `latex/`, `repair/` and `tests/`.
 
 ### Swift (iOS package)
 
@@ -255,35 +255,46 @@ Two sets of checks guard a pull request, and they are independent: the platform 
 
 #### Which platform checks fire
 
-CI first works out which platforms your diff touches, and every check runs only for a platform that was touched. The matching is wider than it looks, because shared files count as **all three** platforms:
+CI first works out which checks your diff can affect, and runs only those. Every check has its own list of paths, so a change confined to one platform does not start the other platform's builds. The table shows the common cases:
 
-| Platform | Touched by changes to |
+| Change | Checks that run |
 |---|---|
-| React Native | `packages/react-native-enriched-markdown/**`, `apps/react-native-example/**` |
-| Android | `packages/enriched-markdown-android/**`, `apps/android-example/**` |
-| iOS | `packages/enriched-markdown-ios/**`, `apps/ios-example/**` |
-| **all three** | `packages/core/**`, `package.json`, `yarn.lock`, `.nvmrc`, `.yarnrc.yml`, `.github/**` |
+| `packages/react-native-enriched-markdown/**` | `rn-lint`, `rn-build-library` |
+| `android/**` in that package, `apps/react-native-example/android/**` | `rn-build-android`, `rn-android-unit-tests` |
+| `ios/**`, `Package.swift` and the podspec in that package, `scripts/ios/**`, `apps/react-native-example/ios/**` and `assets/**`, `apps/react-native-spm-example/**` | `rn-ios-build-and-tests`, `rn-ios-spm-build-and-tests` |
+| `common/**`, `package.json` and the codegen specs (files named `Native*` or `*NativeComponent*` anywhere under `src/`) in that package, and `package.json`, `react-native.config.js` and `rnrepo.config.json` of `apps/react-native-example/` | the four React Native checks of both platforms above |
+| `packages/enriched-markdown-android/**`, `apps/android-example/**` | `android-build`, `android-unit-tests`, `android-kotlin-lint` |
+| `packages/enriched-markdown-ios/**`, `apps/ios-example/**` | `ios-build-and-tests`, `ios-swift-lint` |
+| `packages/core/cpp/**` | `core-parser`, `core-tests`, `rn-build-library` and every native check above |
+| any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, and the two web example apps | `rn-lint` |
+| `vendor/**` | `rn-build-library`, plus `core-tests` and every native check for the grammar files, or the iOS checks for the RaTeX files |
+| `package.json`, `yarn.lock`, `.yarnrc.yml`, `.nvmrc`, `turbo.json`, `.github/workflows/ci.yml` | every check |
 
-So a one-line change in the shared C++ core has to pass every platform's checks, while a change confined to one package only runs that package's.
+The rows add up: a Kotlin change in the React Native package runs the first two. A TypeScript-only change builds no native app, because the Debug builds do not bundle JavaScript and codegen reads only the spec files. A one-line change in the shared C++ core still has to pass every platform's checks.
+
+The exact lists live in the `changes` job of [`ci.yml`](https://github.com/software-mansion/enriched-markdown/blob/main/.github/workflows/ci.yml). A check that starts reading a new file needs that file on its list. A check that runs through turbo also needs it in the `inputs` of its task in `turbo.json`, because turbo replays the cached result when no input changed. A run started by hand from the Actions tab skips the matching and runs every check.
 
 #### What each check does
 
 | Platform | Check | What it runs |
 |---|---|---|
+| Core | `core-parser` | Checks the vendored parser and the committed WASM bundle against the recorded AST, and the formatting of the parser sources. |
+| Core | `core-tests` | Checks the formatting of the core's `input/`, `latex/`, `repair/` and `tests/` sources, then builds and runs the C++ core tests in three configurations, one of them with sanitizers. |
 | React Native | `rn-lint` | `yarn lint`, `yarn typecheck`, `yarn test` |
 | React Native | `rn-build-library` | `yarn prepare` |
 | React Native | `rn-build-android` | Builds the React Native example app for Android. |
 | React Native | `rn-android-unit-tests` | Robolectric JVM unit tests for the package's Android sources. |
 | React Native | `rn-ios-build-and-tests` | Builds the React Native example app for iOS and runs the app-hosted XCTest unit tests for the package's iOS sources, on a headless simulator. |
+| React Native | `rn-ios-spm-build-and-tests` | Builds the Swift Package Manager example app and runs its unit tests, then builds it again with the optional features turned off. |
 | Android | `android-build` | Builds `apps/android-example/` against the package's Gradle modules. |
 | Android | `android-unit-tests` | `./gradlew testDebugUnitTest` |
 | Android | `android-kotlin-lint` | `./gradlew ktlintCheck lintDebug` (ktlint and Android Lint) |
 | iOS | `ios-build-and-tests` | Builds `apps/ios-example/` against the local Swift package and runs `xcodebuild test` against a simulator. |
 | iOS | `ios-swift-lint` | `swiftlint lint --strict` |
 
-The two iOS checks run on macOS runners, which are scarce. Before each of them, a Linux job (`rn-ios-cache`, `ios-cache`) asks turbo whether the check's inputs changed since a cached run; if not, the check is skipped and counts as passed.
+The three iOS build checks run on macOS runners, which are scarce. Before each of them, a Linux job (`rn-ios-cache`, `ios-cache`) asks turbo whether the check's inputs changed since a cached run; if not, the check is skipped and counts as passed. If the Linux job itself fails, the check runs anyway.
 
-A final `ci-success` check is the one merging depends on: it fails if any check required for your platforms did not succeed, and passes immediately when your change touched none of them.
+A final `ci-success` check is the one merging depends on: it fails if any check that ran failed or was cancelled, and passes when every check either succeeded or was skipped. It also runs `scripts/check-ci-gate.mjs`, which fails when a job in `ci.yml` is not wired to the path lists, so a renamed list cannot switch a check off unnoticed.
 
 #### Docs
 
@@ -294,7 +305,7 @@ A pull request that touches `docs/**` gets two more checks, in parallel: one ver
 Some checks exist only on your machine - if you skip them, nothing downstream will catch the problem:
 
 - **The Maestro E2E tests.** Nothing runs them, on any platform. Screenshot baselines and flows are verified locally or not at all, so run the suites yourself when your change is user-visible.
-- **`yarn lint-clang`.** clang-format runs over staged files in the pre-commit hook, and its glob is repo-wide, so staged `packages/core/` C++ *is* reformatted. What is missing is verification: nothing checks the formatting of a file you did not stage.
+- **`yarn lint-clang` for the React Native package.** CI checks the formatting of the shared C++ in `packages/core/cpp`, except `highlight/` and the vendored `enrmrkd/`. It does not check the React Native package's `ios/` and `android/` sources. For those, clang-format runs only over staged files in the pre-commit hook, so nothing checks the formatting of a file you did not stage.
 - **`yarn lint-kotlin`.** The Kotlin lint check covers only `packages/enriched-markdown-android/`; the React Native package's Kotlin is left to the commit hook.
 - **The macOS and web example apps.** Neither is built by any check.
 

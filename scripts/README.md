@@ -38,7 +38,7 @@ The last check downloads upstream MD4C, and a failed download fails the run - a 
 
 A `sync-md4c` that changes parsing shows up here as a golden diff to review, rather than reaching a release unnoticed.
 
-The `core-parser` job also runs `yarn lint-clang:core-parser`, the only thing that checks `packages/core/cpp` formatting: the `clang-format` pre-commit hook is local and skippable.
+The `core-parser` job also runs `yarn lint-clang:core-parser`, the only thing that checks the formatting of the parser sources in `packages/core/cpp`: the `clang-format` pre-commit hook is local and skippable.
 
 ## ios/test-rn-app.sh and ios/generate-rn-test-sources.sh
 
@@ -53,3 +53,13 @@ node scripts/test-web-bundle.mjs
 ```
 
 That bundle is a build artifact, and nothing rebuilds it on install, `prepare` or `prepack` - a change under `packages/core/cpp` reaches native at once and web only when someone runs `yarn build:wasm`. It had fallen a feature behind before this check existed, so web silently parsed documents differently from native. If it fails, rebuild the bundle and commit it.
+
+## check-ci-gate.mjs
+
+Checks that the jobs in `.github/workflows/ci.yml` are wired to the `changes` job, which decides from the changed paths which jobs run. The `ci-success` job runs it on every CI run.
+
+```sh
+node scripts/check-ci-gate.mjs
+```
+
+It fails when a path list in `changes` has no output, when a job does not depend on `changes` with the standard `if`, or when `ci-success` does not wait for a job. GitHub evaluates a reference to a missing output as an empty string, so without this check a renamed path list would switch a job off while CI stays green.

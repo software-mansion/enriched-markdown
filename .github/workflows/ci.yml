@@ -12,12 +12,13 @@ on:
   merge_group:
     types:
       - checks_requested
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.sha) }}
   cancel-in-progress: true
 
 env:
@@ -31,84 +32,163 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      react-native: ${{ steps.filter.outputs.react-native }}
-      android: ${{ steps.filter.outputs.android }}
-      ios: ${{ steps.filter.outputs.ios }}
-      core: ${{ steps.filter.outputs.core }}
-      core-cpp: ${{ steps.filter.outputs.core-cpp }}
+      core-parser: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.core-parser == 'true' }}
+      core-tests: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.core-tests == 'true' }}
+      rn-lint: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.rn-lint == 'true' }}
+      rn-library: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.rn-library == 'true' }}
+      rn-android: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.rn-android == 'true' }}
+      rn-ios: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.rn-ios == 'true' }}
+      android: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.android == 'true' }}
+      ios: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.ios == 'true' }}
     steps:
       - name: Checkout
+        if: github.event_name == 'push'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          fetch-depth: 0
 
       - name: Detect changes
-        uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590 # v3.0.3
         id: filter
+        if: contains(fromJSON('["pull_request", "push"]'), github.event_name)
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
-            core:
-              - 'packages/core/**'
-              - 'vendor/vendor-grammars.mjs'
-              - 'vendor/gen-registry.mjs'
-              - 'vendor/grammar-versions.json'
-              - 'packages/react-native-enriched-markdown/package.json'
-              - 'package.json'
-              - '.github/**'
-            react-native:
-              - 'packages/react-native-enriched-markdown/**'
-              - 'packages/core/**'
-              - 'vendor/**'
-              - 'scripts/prepare-npm-publish.sh'
-              - 'apps/react-native-example/**'
-              - 'apps/react-native-web-example/**'
-              - 'apps/react-native-spm-example/**'
-              - 'scripts/ios/**'
-              - 'apps/web-example/**'
-              - 'scripts/check-web-entry.mjs'
-              - 'scripts/add-dts-extensions.mjs'
-              - 'scripts/check-native-types.mjs'
-              - 'scripts/web-consumer/**'
+            shared-ci: &ci
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup/**'
+            shared-toolchain: &toolchain
+              - *ci
               - 'package.json'
               - 'yarn.lock'
-              - '.nvmrc'
+              - '.yarn/**'
               - '.yarnrc.yml'
-              - '.github/**'
-            android:
-              - 'packages/enriched-markdown-android/**'
-              - 'packages/core/**'
-              - 'vendor/vendor-grammars.mjs'
-              - 'vendor/gen-registry.mjs'
-              - 'vendor/grammar-versions.json'
-              - 'apps/android-example/**'
-              - 'package.json'
-              - 'yarn.lock'
               - '.nvmrc'
-              - '.yarnrc.yml'
-              - '.github/**'
-            ios:
-              - 'packages/enriched-markdown-ios/**'
-              - 'packages/core/**'
-              - 'apps/ios-example/**'
-              - 'package.json'
-              - 'yarn.lock'
-              - '.nvmrc'
-              - '.yarnrc.yml'
-              - '.github/**'
-            core-cpp:
+              - 'turbo.json'
+            shared-core-cpp: &core-cpp
               - 'packages/core/cpp/**'
+            shared-grammars: &grammars
+              - 'vendor/vendor-grammars.mjs'
+              - 'vendor/gen-registry.mjs'
+              - 'vendor/grammar-versions.json'
+            shared-ratex: &ratex
+              - 'vendor/vendor-ratex.mjs'
+              - 'vendor/ratex-version.json'
+            shared-rn-native: &rn-native
+              - *toolchain
+              - *core-cpp
+              - *grammars
+              - 'packages/react-native-enriched-markdown/package.json'
+              - 'packages/react-native-enriched-markdown/postinstall.mjs'
+              - 'packages/react-native-enriched-markdown/react-native.config.js'
+              - 'packages/react-native-enriched-markdown/common/**'
+              - 'packages/react-native-enriched-markdown/src/**/*NativeComponent*.{js,ts,tsx}'
+              - 'packages/react-native-enriched-markdown/src/**/Native*.{js,ts,tsx}'
+            shared-rn-example: &rn-example
+              - 'apps/react-native-example/package.json'
+              - 'apps/react-native-example/react-native.config.js'
+              - 'apps/react-native-example/rnrepo.config.json'
+            core-parser:
+              - *toolchain
+              - *core-cpp
+              - '.clang-format'
               - 'packages/react-native-enriched-markdown/src/web/wasm/**'
               - 'scripts/fetch-md4c.sh'
               - 'scripts/test-core-parser.sh'
               - 'scripts/test-web-bundle.mjs'
-              - '.github/**'
+            core-tests:
+              - *toolchain
+              - *grammars
+              - '.clang-format'
+              - 'packages/core/**'
+            rn-lint:
+              - *toolchain
+              - '.editorconfig'
+              - '*.{js,mjs,cjs}'
+              - '{packages,apps,scripts,vendor,.maestro}/**/*.{js,ts,tsx}'
+              - 'scripts/generate-spm-header-paths.mjs'
+              - 'scripts/add-dts-extensions.mjs'
+              - '{packages,apps}/**/tsconfig*.json'
+              - 'packages/react-native-enriched-markdown/**'
+              - 'packages/core/cpp/tests/fixtures/**'
+              - 'apps/react-native-web-example/**'
+              - 'apps/web-example/**'
+            rn-library:
+              - *toolchain
+              - 'LICENSE'
+              - 'packages/react-native-enriched-markdown/**'
+              - 'packages/core/**'
+              - 'vendor/**'
+              - 'scripts/add-dts-extensions.mjs'
+              - 'scripts/check-web-entry.mjs'
+              - 'scripts/check-native-types.mjs'
+              - 'scripts/prepare-npm-publish.sh'
+              - 'scripts/web-consumer/**'
+              - 'apps/web-example/**'
+            rn-android:
+              - *rn-native
+              - '.github/actions/setup-android/**'
+              - 'packages/react-native-enriched-markdown/android/**'
+              - *rn-example
+              - 'apps/react-native-example/android/**'
+            rn-ios:
+              - *rn-native
+              - *ratex
+              - 'packages/core/*'
+              - 'packages/react-native-enriched-markdown/ios/**'
+              - 'packages/react-native-enriched-markdown/*.podspec'
+              - 'packages/react-native-enriched-markdown/Package.swift'
+              - 'packages/react-native-enriched-markdown/spm-plugin.js'
+              - 'packages/react-native-enriched-markdown/__tests__/ios/**'
+              - 'scripts/ios/**'
+              - *rn-example
+              - 'apps/react-native-example/ios/**'
+              - 'apps/react-native-example/assets/**'
+              - 'apps/react-native-spm-example/**'
+            android:
+              - *toolchain
+              - *core-cpp
+              - *grammars
+              - '.editorconfig'
+              - '.github/actions/setup-android/**'
+              - '.github/actions/restore-android-vendor/**'
+              - 'packages/enriched-markdown-android/**'
+              - 'packages/react-native-enriched-markdown/src/admonitionDefaults.ts'
+              - 'apps/android-example/**'
+            ios:
+              - *toolchain
+              - *core-cpp
+              - *grammars
+              - *ratex
+              - '.github/actions/restore-ios-vendor/**'
+              - 'packages/enriched-markdown-ios/**'
+              - 'packages/react-native-enriched-markdown/src/admonitionDefaults.ts'
+              - 'packages/react-native-enriched-markdown/src/web/renderers/admonitionIcons.ts'
+              - 'apps/ios-example/**'
+
+      - name: Summarize what runs
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+          FILTER_OUTCOME: ${{ steps.filter.outcome }}
+          OUTPUTS: ${{ toJSON(steps.filter.outputs) }}
+        run: |
+          {
+            if [[ "$EVENT" != "pull_request" && "$EVENT" != "push" ]]; then
+              echo "Not a pull request or push (\`$EVENT\`): every job runs."
+            elif [[ "$FILTER_OUTCOME" != "success" ]]; then
+              echo "The changed-paths filter did not succeed (\`$FILTER_OUTCOME\`): every job runs."
+            else
+              echo "| Filter | Runs |"
+              echo "| --- | --- |"
+              echo "$OUTPUTS" | jq -r 'to_entries | map(select(.key != "changes" and (.key | startswith("shared-") or endswith("_count") or endswith("_files") | not))) | .[] | "| \(.key) | \(if .value == "true" then "yes" else "skipped, no matching changes" end) |"'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # The parser is vendored from software-mansion-labs/md4c, so a sync can change
   # how documents parse and can reintroduce a global symbol that collides with
   # another embedded MD4C copy. Neither shows up in a native build.
   core-parser:
     needs: changes
-    if: needs.changes.outputs.core-cpp == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.core-parser == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -132,7 +212,7 @@ jobs:
 
   core-tests:
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.core-tests == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -164,7 +244,7 @@ jobs:
 
   rn-lint:
     needs: changes
-    if: needs.changes.outputs.react-native == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.rn-lint == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -195,7 +275,7 @@ jobs:
 
   rn-build-library:
     needs: changes
-    if: needs.changes.outputs.react-native == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.rn-library == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -255,7 +335,7 @@ jobs:
 
   rn-build-android:
     needs: changes
-    if: needs.changes.outputs.react-native == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.rn-android == 'true') }}
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -308,7 +388,7 @@ jobs:
 
   rn-ios-cache:
     needs: changes
-    if: needs.changes.outputs.react-native == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.rn-ios == 'true') }}
     runs-on: ubuntu-latest
     outputs:
       rn-ios-build-and-tests: ${{ steps.rn-ios-build-and-tests.outputs.status }}
@@ -387,7 +467,7 @@ jobs:
 
   rn-android-unit-tests:
     needs: changes
-    if: needs.changes.outputs.react-native == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.rn-android == 'true') }}
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -441,7 +521,7 @@ jobs:
     needs:
       - changes
       - rn-ios-cache
-    if: ${{ !cancelled() && needs.changes.outputs.react-native == 'true' && needs.rn-ios-cache.outputs.rn-ios-build-and-tests != 'HIT' }}
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.rn-ios == 'true') && needs.rn-ios-cache.outputs.rn-ios-build-and-tests != 'HIT' }}
     runs-on: macos-latest-xlarge
     env:
       TURBO_CACHE_DIR: .turbo/rn-ios-test
@@ -555,7 +635,7 @@ jobs:
     needs:
       - changes
       - rn-ios-cache
-    if: ${{ !cancelled() && needs.changes.outputs.react-native == 'true' && needs.rn-ios-cache.outputs.rn-ios-spm-build-and-tests != 'HIT' }}
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.rn-ios == 'true') && needs.rn-ios-cache.outputs.rn-ios-spm-build-and-tests != 'HIT' }}
     runs-on: macos-latest-xlarge
     strategy:
       fail-fast: false
@@ -649,7 +729,7 @@ jobs:
 
   android-build:
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.android == 'true') }}
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -703,7 +783,7 @@ jobs:
 
   android-unit-tests:
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.android == 'true') }}
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -755,7 +835,7 @@ jobs:
 
   android-kotlin-lint:
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.android == 'true') }}
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -799,7 +879,7 @@ jobs:
 
   ios-cache:
     needs: changes
-    if: needs.changes.outputs.ios == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.ios == 'true') }}
     runs-on: ubuntu-latest
     outputs:
       ios-build-and-tests: ${{ steps.ios-build-and-tests.outputs.status }}
@@ -836,7 +916,7 @@ jobs:
     needs:
       - changes
       - ios-cache
-    if: ${{ !cancelled() && needs.changes.outputs.ios == 'true' && needs.ios-cache.outputs.ios-build-and-tests != 'HIT' }}
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.ios == 'true') && needs.ios-cache.outputs.ios-build-and-tests != 'HIT' }}
     runs-on: macos-latest
     env:
       TURBO_CACHE_DIR: .turbo/ios-native
@@ -902,7 +982,7 @@ jobs:
 
   ios-swift-lint:
     needs: changes
-    if: needs.changes.outputs.ios == 'true'
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.ios == 'true') }}
     # SwiftLint's Linux binary links libxml2.so.2, which ubuntu-26.04 (ubuntu-latest) no longer ships.
     runs-on: ubuntu-24.04
     env:
@@ -969,70 +1049,37 @@ jobs:
       - ios-swift-lint
     if: always()
     runs-on: ubuntu-latest
+    env:
+      NEEDS: ${{ toJSON(needs) }}
     steps:
-      - name: Verify required checks
-        env:
-          REACT_NATIVE: ${{ needs.changes.outputs.react-native }}
-          ANDROID: ${{ needs.changes.outputs.android }}
-          IOS: ${{ needs.changes.outputs.ios }}
-          CORE_CPP: ${{ needs.changes.outputs.core-cpp }}
-          CORE_PARSER: ${{ needs.core-parser.result }}
-          CORE: ${{ needs.changes.outputs.core }}
-          CORE_TESTS: ${{ needs.core-tests.result }}
-          RN_LINT: ${{ needs.rn-lint.result }}
-          RN_BUILD_LIBRARY: ${{ needs.rn-build-library.result }}
-          RN_BUILD_ANDROID: ${{ needs.rn-build-android.result }}
-          RN_ANDROID_UNIT_TESTS: ${{ needs.rn-android-unit-tests.result }}
-          RN_IOS_BUILD_AND_TESTS: ${{ needs.rn-ios-build-and-tests.result }}
-          RN_IOS_SPM_BUILD_AND_TESTS: ${{ needs.rn-ios-spm-build-and-tests.result }}
-          ANDROID_BUILD: ${{ needs.android-build.result }}
-          ANDROID_UNIT_TESTS: ${{ needs.android-unit-tests.result }}
-          ANDROID_KOTLIN_LINT: ${{ needs.android-kotlin-lint.result }}
-          IOS_BUILD_AND_TESTS: ${{ needs.ios-build-and-tests.result }}
-          IOS_SWIFT_LINT: ${{ needs.ios-swift-lint.result }}
-          CHANGES: ${{ needs.changes.result }}
-          RN_IOS_BUILD_AND_TESTS_CACHE: ${{ needs.rn-ios-cache.outputs.rn-ios-build-and-tests }}
-          RN_IOS_SPM_BUILD_AND_TESTS_CACHE: ${{ needs.rn-ios-cache.outputs.rn-ios-spm-build-and-tests }}
-          IOS_BUILD_AND_TESTS_CACHE: ${{ needs.ios-cache.outputs.ios-build-and-tests }}
+      - name: Report every job
         run: |
-          if [[ "$CHANGES" != "success" ]]; then
-            echo "changes job failed"
-            exit 1
-          fi
+          {
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "$NEEDS" | jq -r 'to_entries | sort_by(.key) | .[] | "| \(.key) | \(.value.result) |"'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          check_required() {
-            local flag=$1
-            local result=$2
-            local name=$3
-            local cache=${4:-}
+      - name: Fail on any failed or cancelled job
+        run: |
+          echo "$NEEDS" | jq -e '
+            to_entries | all(
+              .value.result as $result
+              | if .key == "changes"
+                then $result == "success" or $result == "failure"
+                elif .key == "rn-ios-cache" or .key == "ios-cache"
+                then $result != "cancelled"
+                else $result == "success" or $result == "skipped"
+                end
+            )' > /dev/null
 
-            if [[ "$flag" == "true" && "$result" == "skipped" && "$cache" == "HIT" ]]; then
-              return
-            fi
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          sparse-checkout: |
+            .github/workflows/ci.yml
+            scripts/check-ci-gate.mjs
+          sparse-checkout-cone-mode: false
 
-            if [[ "$flag" == "true" && "$result" != "success" ]]; then
-              echo "Required job $name has result $result (expected success)"
-              exit 1
-            fi
-          }
-
-          if [[ "$REACT_NATIVE" != "true" && "$ANDROID" != "true" && "$IOS" != "true" && "$CORE_CPP" != "true" && "$CORE" != "true" ]]; then
-            echo "No relevant changes detected - CI passed"
-            exit 0
-          fi
-
-          check_required "$CORE_CPP" "$CORE_PARSER" "core-parser"
-          check_required "$CORE" "$CORE_TESTS" "core-tests"
-          check_required "$REACT_NATIVE" "$RN_LINT" "rn-lint"
-          check_required "$REACT_NATIVE" "$RN_BUILD_LIBRARY" "rn-build-library"
-          check_required "$REACT_NATIVE" "$RN_BUILD_ANDROID" "rn-build-android"
-          check_required "$REACT_NATIVE" "$RN_ANDROID_UNIT_TESTS" "rn-android-unit-tests"
-          check_required "$REACT_NATIVE" "$RN_IOS_BUILD_AND_TESTS" "rn-ios-build-and-tests" "$RN_IOS_BUILD_AND_TESTS_CACHE"
-          check_required "$REACT_NATIVE" "$RN_IOS_SPM_BUILD_AND_TESTS" "rn-ios-spm-build-and-tests" "$RN_IOS_SPM_BUILD_AND_TESTS_CACHE"
-          check_required "$ANDROID" "$ANDROID_BUILD" "android-build"
-          check_required "$ANDROID" "$ANDROID_UNIT_TESTS" "android-unit-tests"
-          check_required "$ANDROID" "$ANDROID_KOTLIN_LINT" "android-kotlin-lint"
-          check_required "$IOS" "$IOS_BUILD_AND_TESTS" "ios-build-and-tests" "$IOS_BUILD_AND_TESTS_CACHE"
-          check_required "$IOS" "$IOS_SWIFT_LINT" "ios-swift-lint"
-
-          echo "All required checks passed"
+      - name: Check that every job is wired to the gate
+        run: node scripts/check-ci-gate.mjs
