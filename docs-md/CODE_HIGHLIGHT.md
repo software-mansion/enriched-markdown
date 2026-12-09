@@ -3,7 +3,9 @@
 Fenced code blocks are syntax-highlighted natively via [tree-sitter](https://tree-sitter.github.io/).
 Highlighting is **foreground-only** (it recolors tokens and never changes text metrics), so a code
 block's measured height always matches its drawn height. It is enabled by default on iOS and Android
-with a curated set of languages, and can be trimmed or disabled to reduce binary size.
+with a curated set of languages, and can be trimmed or disabled to reduce binary size. The web build
+runs the same highlighter compiled to WebAssembly, with the default languages only (see
+[Web](#web)).
 
 ## Usage
 
@@ -44,7 +46,8 @@ block's `color`.
 
 With `flavor="github"`, each code block's header shows a copy button (and a long-press context
 menu with **Copy** / **Copy as Markdown**). The CommonMark flavor renders code blocks inline with
-no header, so it has no copy button. To observe when a user copies code, pass
+no header, so it has no copy button. The web build has no header or copy button either, in either
+flavor, so `onCopyPress` never fires there. To observe when a user copies code, pass
 [`onCopyPress`](./API_REFERENCE.md#oncopypress) — it fires with the copied `code` and its
 `language` for the header button, the context-menu **Copy** action, and the VoiceOver copy action.
 The copy label shown to assistive technologies is configurable via
@@ -107,6 +110,23 @@ so it can't be changed in **Expo Go**; use a dev client or `expo prebuild`). See
 > corresponding `package.json` key is set. The Expo config plugin was removed — see
 > [Breaking changes](./BREAKING_CHANGES.md). Prefer the `package.json` block above.
 
+## Web
+
+The web build highlights with the same `CodeBlockHighlighter`, tree-sitter runtime and grammar pins,
+compiled to WebAssembly by `packages/core/cpp/wasm/build-highlight.mjs`: the highlighter is one
+emscripten main module and each default grammar a side module, committed under
+`packages/react-native-enriched-markdown/web-highlight/`. `src/` and `lib/` both import them by
+package name (`react-native-enriched-markdown/web-highlight/<id>.js`), so the package ships one copy.
+A bundler that splits dynamic `import()` (Vite, webpack, Rollup, Metro, esbuild with `--splitting`)
+puts each in its own chunk, loaded the first time a block needs it, one that inlines them adds about
+11 MB to the bundle. A chunk that fails to download is fetched again three times within about 10 s,
+and after that only when a block that needs it mounts or its code changes, its blocks stay plain until it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
+modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Only the
+default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
+streaming in through `stream` stays plain until its closing fence arrives or the stream ends, as
+natively with `flavor="github"`. Web ignores the `streaming` prop, so with a growing `markdown` an
+unclosed block is colored while it grows and highlighted again on every update.
+
 ## How it works
 
 Grammars are **vendored** into `packages/core/cpp/highlight/vendor/` (only each grammar's
@@ -123,8 +143,9 @@ pinned grammar devDependencies, and the default registry (`vendor/generated/`) i
 It is wired into the package `prepare` script (so a plain `yarn install` restores everything, with
 `.stamp` guards making repeats a no-op).
 
-The published npm tarball ships only the small default registry, **not** the heavy grammar/runtime
-source — that would bloat every install to ~230 MB. Instead a `postinstall` script downloads the
+The published npm tarball ships only the small default registry and the web build's compiled
+grammars (`web-highlight/`, ~11 MB), **not** the heavy grammar/runtime source — that would bloat
+every install to ~230 MB. Instead a `postinstall` script downloads the
 grammar sources (from the npm registry) and the tree-sitter runtime (from the pinned GitHub release)
 into the installed package, sha256-verified and idempotent. See [Native assets](./NATIVE_ASSETS.md)
 for the install-time behavior, network requirements, and how to recover an offline/pnpm install.
@@ -133,6 +154,12 @@ Highlighting runs synchronously when a code block is applied and is cached per b
 (~50 KB / ~2000 lines) that falls back to plain rendering for pathological inputs. Maintainers re-pin
 by editing `vendor/grammar-versions.json` (for a runtime bump, also update `runtime.sha256` — a full
 `node vendor/vendor-grammars.mjs --force` run prints the correct digest on mismatch) and re-running
-the script; there is nothing generated to commit. To vendor the runtime from a local tree-sitter
-checkout instead of the network, pass `--runtime-src <path to tree-sitter/lib>` (or set
-`TREE_SITTER_SRC`).
+the script; for native there is nothing generated to commit. Web's compiled highlighter is
+committed, so a re-pin or a change under `packages/core/cpp/highlight` also needs
+`node packages/core/cpp/wasm/build-highlight.mjs` (emscripten required) and a commit of
+`packages/react-native-enriched-markdown/web-highlight/` and
+`packages/react-native-enriched-markdown/src/web/codeHighlightGrammars.ts`. To vendor the runtime
+from a local tree-sitter checkout instead of the network, set `TREE_SITTER_SRC` to its `lib/` directory,
+or pass `--runtime-src <path to tree-sitter/lib>` to `vendor-grammars.mjs`. `build-highlight.mjs`
+re-runs the vendoring without flags, so for a web rebuild use `TREE_SITTER_SRC`: after
+`--runtime-src` alone, it replaces the local runtime with the downloaded one.

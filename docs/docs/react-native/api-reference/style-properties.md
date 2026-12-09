@@ -308,10 +308,14 @@ To learn more about how code highlighting works, see the [Code highlighting](/ri
 | `embedded`    | Base `color` | Embedded content such as interpolations. Inherits the base `color` when omitted            |
 
 :::note
-Syntax colors only take visible effect when the optional syntax-highlighting module is compiled in; otherwise code blocks render uncolored. The module is native-only, so `syntaxColors` has no effect on the web build.
+On iOS and Android, syntax colors only take visible effect when the optional syntax-highlighting module is compiled in, otherwise code blocks render uncolored. The web build needs no module: it colors the [default languages](/rich-text-formatting/code-highlighting#web) once their grammar has loaded, and a block whose grammar fails to download stays uncolored.
 :::
 
-<LivePreview src={SyntaxColorsSrc} unavailable unavailableLabel="Needs native highlighter" unavailableReason={<>iOS and Android only, and only with the syntax-highlighting module compiled in - the web build does not highlight code, so <code>syntaxColors</code> has no visible effect here. The source is shown for reference.</>} />
+:::caution
+The default palette is made for the default dark code block. If you give `codeBlock` a light `backgroundColor`, set `syntaxColors` too: several default colors are hard to read on a light background.
+:::
+
+<LivePreview src={SyntaxColorsSrc} />
 
 ### Inline code-specific
 
