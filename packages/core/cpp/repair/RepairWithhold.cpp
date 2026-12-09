@@ -203,7 +203,7 @@ void withholdLinkLabel(RepairContext &ctx) {
 
 size_t mathScopeStart(RepairContext &ctx, std::string_view text) {
   const size_t blockStart = ctx.lastBlockStart();
-  return ctx.tables() && endsInTableRow(text, blockStart) ? tableCellStart(text, ctx.code()) : blockStart;
+  return ctx.tables() && endsInTableRow(text, blockStart) ? tableCellStart(text) : blockStart;
 }
 
 struct MathOpener {
