@@ -57,15 +57,15 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, char c, size
 
 bool endsWithHalfCloser(std::string_view text, const CodeLookup &code, char c, bool flanking) {
   const size_t last = text.size() - 1;
-  return text[last] == c && text[last - 1] != c && !isEscaped(text, last) && !code.inside(last) &&
-         !(flanking && isWhitespaceByte(text[last - 1]));
+  return text[last] == c && (text[last - 1] != c || isEscaped(text, last - 1)) && !isEscaped(text, last) &&
+         !code.inside(last) && !(flanking && isWhitespaceByte(text[last - 1]));
 }
 
 void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   // Text before the closer tail: these run last and must not read another
   // handler's closer as their own delimiter.
   const std::string_view text = ctx.text().substr(0, ctx.closersPosition());
-  const size_t scanStart = endsInTableRow(text, ctx.lastBlockStart()) ? tableCellStart(text, ctx.code()) : 0;
+  const size_t scanStart = ctx.tables() && endsInTableRow(text, ctx.lastBlockStart()) ? tableCellStart(text) : 0;
   const size_t opener = openSpanIndex(text, ctx.code(), c, width, flanking, scanStart);
   if (opener == npos) {
     return;

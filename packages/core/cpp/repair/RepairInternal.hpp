@@ -262,7 +262,7 @@ private:
 bool isBracketNotALink(std::string_view text, size_t idx, const LineMarkerLookup &markers);
 
 bool endsInTableRow(std::string_view text, size_t blockStart);
-size_t tableCellStart(std::string_view text, const CodeLookup &code);
+size_t tableCellStart(std::string_view text);
 
 // State for one pipeline run. Three responsibilities, kept together because
 // every one of them has to know when the text changed:
@@ -282,12 +282,15 @@ size_t tableCellStart(std::string_view text, const CodeLookup &code);
 // their reading first and edit as their final step.
 class RepairContext {
 public:
-  explicit RepairContext(std::string &text, bool inlineMath = false, bool parserMath = false)
-      : text_(text), inlineMath_(inlineMath), parserMath_(parserMath) {}
+  explicit RepairContext(std::string &text, bool inlineMath = false, bool parserMath = false, bool tables = true)
+      : text_(text), inlineMath_(inlineMath), parserMath_(parserMath), tables_(tables) {}
 
   // --- reading
   std::string_view text() const {
     return text_;
+  }
+  bool tables() const {
+    return tables_;
   }
   // The text without the closer tail, for handlers whose counting would be
   // confused by a closer glued onto the user's last delimiter.
@@ -337,6 +340,7 @@ private:
   std::string &text_;
   bool inlineMath_; // whether a lone `$` opens math (RepairOptions::inlineMath)
   bool parserMath_;
+  bool tables_;
 
   std::optional<CodeLookup> code_;
   std::optional<MathLookup> math_;

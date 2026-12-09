@@ -214,8 +214,17 @@ int main() {
   expect("A\n\n| a | b |\nc", "A\n\n| a | b |\nc", "row of pipes followed by prose is prose");
   expect("A\n\n| a | b |\n", "A\n\n", "ended header row withheld (hidden)", P, H);
   expect("> | a | b |\n> |-", "> | a | b |\n> | --- | --- |", "quoted header row keeps its markers");
+  expect("A\n\n| a | b |\n---", "A\n\n| a | b |\n| --- | --- |",
+         "a delimiter row without outer pipes stands in while it arrives");
+  expect("A\n\n| a |\n---", "A\n\n", "a delimiter row without outer pipes is withheld (hidden)", P, H);
+  expect("A\n\n| a | b |\n--- | -", "A\n\n", "a two-column delimiter row without outer pipes is withheld (hidden)", P,
+         H);
+  expect("A\n\n| a | b |\n- | -", "A\n\n| a | b |\n- | -", "a dash and a space start a list item, not a delimiter row");
+  expect("A\n\n| a | b |\n- | -\n", "A\n\n| a | b |\n- | -\n",
+         "an ended list item after a row of pipes is shown (hidden)", P, H);
   expect("| a | b |\n```js\nx", "```js\nx", "header row before a fence is not a table");
-  expect("A\n\n| a | b |\n| - |\n", "A\n\n", "ended row that is not a delimiter row withholds the header");
+  expect("A\n\n| a | b |\n| - |\n", "A\n\n| a | b |\n| - |\n",
+         "an ended delimiter row sets the columns even when the header has more cells");
   expect("A\n\n    | a | b |\n", "A\n\n", "indented code is not a header row");
   expect("A\n\n||hidden|| text ||\n", "A\n\n||hidden|| text ||\n", "a row of spoilers is not a header row");
   expect("A\n\n||hidden|| and text", "A\n\n||hidden|| and text", "a paragraph that starts with a spoiler is prose");
@@ -230,6 +239,26 @@ int main() {
          "a row with fewer cells than a header that starts with a spoiler is trimmed");
   expect("A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n| 3 | ||hid", "A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n",
          "a row that starts with a spoiler leaves a later row arriving trimmed");
+  expect("A\n\n|\n| --- |\n| a |\n", "A\n\n|\n| --- |\n| a |\n",
+         "a header of one empty cell takes its columns from the delimiter row");
+  expect("A\n\n| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n", "A\n\n| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n",
+         "a spoiler mark joining header cells leaves the columns to the delimiter row");
+  expect("A\n\n| a || b |\n| - | - | - |\n1 | 2", "A\n\n| a || b |\n| - | - | - |\n",
+         "a row arriving is compared with the columns of the delimiter row");
+  expect("A\n\n| a | b | c |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n| a | b | c |\n| --- | --- |\n| 1 | 2 |\n",
+         "a header with more cells than the delimiter row is still a table");
+  expect("A\n\na | b | c\n--- | --- | ---\n1 | `x|y`", "A\n\na | b | c\n--- | --- | ---\n",
+         "a pipe in a code span does not split a cell");
+  expect("A\n\na | b | c\n--- | --- | ---\n1 | [x](p|q)", "A\n\na | b | c\n--- | --- | ---\n",
+         "a pipe in a link destination does not split a cell");
+  expect("A\n\na | b | c\n--- | --- | ---\n1 | <http://p|q>", "A\n\na | b | c\n--- | --- | ---\n",
+         "a pipe in an autolink does not split a cell");
+  expect("A\n\na | b | c\n--- | --- | ---\n1 | [x|y](p)", "A\n\na | b | c\n--- | --- | ---\n1 | [x|y](p)",
+         "a pipe in a link label splits a cell");
+  expect("A\n\na | b | c\n--- | --- | ---\n1 | [x [y](z)](p|q)", "A\n\na | b | c\n--- | --- | ---\n1 | [x [y](z)](p|q)",
+         "a link holding a link is text, so the pipe in its parentheses splits a cell");
+  expect("A\n\na | b | c\n--- | --- | ---\n1 | ![x [y](z)](p|q)", "A\n\na | b | c\n--- | --- | ---\n",
+         "an image may hold a link, so the pipe in its destination does not split a cell");
   expect("A\n\n\t| a | b |\n", "A\n\n", "a tab-indented row is code, not a header row");
   expect("A\n\n| `a|b` | c |\n", "A\n\n", "a pipe in a code span leaves the cell count to the delimiter row");
   expect("A\n\n| ||s|| | b |\n", "A\n\n", "a spoiler inside a cell leaves the cell count to the delimiter row");
@@ -237,7 +266,11 @@ int main() {
     StreamingFilterOptions noTables;
     noTables.tables = false;
     auto got = Markdown::renderableMarkdownForStreaming("A\n\n| a | b |\n", noTables);
-    check(got.markdown == "A\n\n" && got.addedBytes == 0, "without tables no delimiter row is added");
+    check(got.markdown == "A\n\n| a | b |\n" && got.addedBytes == 0, "without tables no delimiter row is added");
+    noTables.tableMode = StreamingBlockMode::Hidden;
+    std::string table = "A\n\n| a | b |\n|---|---|\n| 1 | 2 |";
+    check(Markdown::renderableMarkdownForStreaming(table, noTables).markdown == table,
+          "without tables rows of pipes are prose, never withheld");
     auto added = Markdown::renderableMarkdownForStreaming("A\n\n| a | b |\n", {});
     check(added.addedBytes == std::string("| --- | --- |").size(), "the added delimiter row is reported");
   }

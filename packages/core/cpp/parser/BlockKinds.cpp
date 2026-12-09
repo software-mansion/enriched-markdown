@@ -1,6 +1,7 @@
 #include "BlockKinds.hpp"
 #include "BlockSlots.hpp"
 #include "TextScan.hpp"
+#include <algorithm>
 #include <unordered_map>
 
 namespace Markdown {
@@ -255,12 +256,14 @@ size_t labelEnd(std::string_view text, size_t bracket, const CodeSpans &spans) {
 
 namespace {
 
+constexpr size_t kMaxDestinationNesting = 32;
+
 bool isSpaceOrTab(char ch) {
   return ch == ' ' || ch == '\t';
 }
 
 // The index just past a title that opens at `i` with `open` (`"`, `'` or `(`),
-// or npos while its closing character has not arrived.
+// npos while its closing character has not arrived, or kInvalid at a `(` inside `(title)`.
 size_t titleEnd(std::string_view text, size_t i, char open) {
   char close = open == '(' ? ')' : open;
   for (i++; i < text.size(); i++) {
@@ -270,6 +273,8 @@ size_t titleEnd(std::string_view text, size_t i, char open) {
     }
     if (text[i] == close)
       return i + 1;
+    if (open == '(' && text[i] == '(')
+      return kInvalid;
   }
   return std::string_view::npos;
 }
@@ -286,6 +291,8 @@ size_t destinationEnd(std::string_view text, size_t openParen) {
     for (i++; i < n && text[i] != '>'; i++) {
       if (text[i] == '\\')
         i++;
+      else if (text[i] == '<' || text[i] == '\n')
+        return kInvalid;
     }
     if (i >= n)
       return npos;
@@ -300,10 +307,12 @@ size_t destinationEnd(std::string_view text, size_t openParen) {
       }
       if (isSpaceOrTab(ch) || ch == '\n' || (ch == ')' && depth == 0))
         break;
-      if (ch == '(')
-        depth++;
-      else if (ch == ')')
+      if (ch == '(') {
+        if (++depth > kMaxDestinationNesting)
+          return kInvalid;
+      } else if (ch == ')') {
         depth--;
+      }
       i++;
     }
   }
@@ -322,6 +331,8 @@ size_t destinationEnd(std::string_view text, size_t openParen) {
   i = titleEnd(text, i, text[i]);
   if (i == npos)
     return npos; // `[a](u "t` still typing the title
+  if (i == kInvalid)
+    return kInvalid;
   while (i < n && (isSpaceOrTab(text[i]) || text[i] == '\n'))
     i++;
   if (i >= n)
@@ -345,6 +356,182 @@ BlockLineState state(std::string_view text, size_t bracket) {
   if (end == kInvalid)
     return BlockLineState::None; // `[label](u then prose`
   return isBlankFrom(text, end + 1) ? BlockLineState::Complete : BlockLineState::None;
+}
+
+namespace {
+
+constexpr size_t kSpoilerMarkLength = 2;
+constexpr size_t kMaxSchemeEnd = 32;
+constexpr size_t kMaxDomainLabelLength = 63;
+
+bool isAsciiAlnum(char ch) {
+  return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+}
+
+bool isTableWhitespace(char ch) {
+  return ch == ' ' || ch == '\t' || ch == '\v' || ch == '\f';
+}
+
+size_t skipTableWhitespace(std::string_view row, size_t i) {
+  while (i < row.size() && isTableWhitespace(row[i]))
+    i++;
+  return i;
+}
+
+size_t uriAutolinkEnd(std::string_view text, size_t open) {
+  const size_t npos = std::string_view::npos;
+  size_t i = open + 1;
+  if (i >= text.size() || !isAsciiAlnum(text[i]))
+    return npos;
+  for (i++;; i++) {
+    if (i >= text.size() || i - open > kMaxSchemeEnd)
+      return npos;
+    if (text[i] == ':' && i - open >= 3)
+      break;
+    if (!isAsciiAlnum(text[i]) && text[i] != '+' && text[i] != '-' && text[i] != '.')
+      return npos;
+  }
+  for (; i < text.size() && text[i] != '>'; i++) {
+    unsigned char ch = static_cast<unsigned char>(text[i]);
+    if (isTableWhitespace(text[i]) || ch < 0x20 || ch == 0x7f || ch == '<')
+      return npos;
+  }
+  return i < text.size() ? i + 1 : npos;
+}
+
+size_t emailAutolinkEnd(std::string_view text, size_t open) {
+  const size_t npos = std::string_view::npos;
+  const std::string_view localPunctuation = ".!#$%&'*+/=?^_`{|}~-";
+  size_t i = open + 1;
+  while (i < text.size() && (isAsciiAlnum(text[i]) || localPunctuation.find(text[i]) != npos))
+    i++;
+  if (i == open + 1 || i >= text.size() || text[i] != '@')
+    return npos;
+  size_t labelLength = 0;
+  for (i++; i < text.size(); i++) {
+    if (isAsciiAlnum(text[i]) || (text[i] == '-' && labelLength > 0))
+      labelLength++;
+    else if (text[i] == '.' && labelLength > 0 && text[i - 1] != '-')
+      labelLength = 0;
+    else
+      break;
+    if (labelLength > kMaxDomainLabelLength)
+      return npos;
+  }
+  if (labelLength == 0 || i >= text.size() || text[i] != '>' || text[i - 1] == '-')
+    return npos;
+  return i + 1;
+}
+
+size_t autolinkEnd(std::string_view text, size_t open) {
+  size_t end = uriAutolinkEnd(text, open);
+  return end != std::string_view::npos ? end : emailAutolinkEnd(text, open);
+}
+
+} // namespace
+
+bool startsWithTableCellBoundary(std::string_view row) {
+  size_t run = 0;
+  while (run < row.size() && row[run] == '|')
+    run++;
+  return run > 0 && run != kSpoilerMarkLength;
+}
+
+std::vector<size_t> tableCellBoundaries(std::string_view row) {
+  const size_t npos = std::string_view::npos;
+  const CodeSpans spans(row);
+  CodeSpans::Cursor code(spans);
+  std::vector<bool> imageOpeners;
+  size_t linkedBelow = 0;
+  std::vector<size_t> boundaries;
+  size_t i = 0;
+  while (i < row.size()) {
+    size_t codeEnd = code.spanEndAt(i);
+    if (codeEnd != npos) {
+      i = codeEnd;
+      continue;
+    }
+    char ch = row[i];
+    if (ch == '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch == '|') {
+      size_t run = 1;
+      while (i + run < row.size() && row[i + run] == '|')
+        run++;
+      if (run != kSpoilerMarkLength) {
+        for (size_t k = 0; k < run; k++)
+          boundaries.push_back(i + k);
+      }
+      i += run;
+      continue;
+    }
+    if (ch == '<') {
+      size_t end = autolinkEnd(row, i);
+      if (end != npos) {
+        i = end;
+        continue;
+      }
+    } else if (ch == '[') {
+      imageOpeners.push_back(i > 0 && row[i - 1] == '!' && !isEscaped(row, i - 1));
+    } else if (ch == ']' && !imageOpeners.empty()) {
+      bool image = imageOpeners.back();
+      imageOpeners.pop_back();
+      bool active = image || imageOpeners.size() >= linkedBelow;
+      linkedBelow = std::min(linkedBelow, imageOpeners.size());
+      size_t close = active && i + 1 < row.size() && row[i + 1] == '(' ? destinationEnd(row, i + 1) : npos;
+      if (close != npos && close != kInvalid) {
+        if (!image)
+          linkedBelow = imageOpeners.size();
+        i = close + 1;
+        continue;
+      }
+    }
+    i++;
+  }
+  return boundaries;
+}
+
+bool startsWithListBullet(std::string_view row) {
+  size_t i = 0;
+  size_t column = 0;
+  for (; i < row.size() && (row[i] == ' ' || row[i] == '\t'); i++)
+    column = row[i] == '\t' ? column + 4 - column % 4 : column + 1;
+  return column < 4 && i + 1 < row.size() && row[i] == '-' && (row[i + 1] == ' ' || row[i + 1] == '\t');
+}
+
+size_t tableDelimiterColumns(std::string_view row) {
+  if (startsWithListBullet(row))
+    return 0;
+  size_t i = skipTableWhitespace(row, 0);
+  bool pipe = false;
+  if (i < row.size() && row[i] == '|') {
+    pipe = true;
+    i = skipTableWhitespace(row, i + 1);
+  }
+  size_t columns = 0;
+  for (;;) {
+    if (i < row.size() && row[i] == ':')
+      i++;
+    if (i >= row.size() || row[i] != '-')
+      return 0;
+    while (i < row.size() && row[i] == '-')
+      i++;
+    if (i < row.size() && row[i] == ':')
+      i++;
+    columns++;
+    i = skipTableWhitespace(row, i);
+    bool delimited = i < row.size() && row[i] == '|';
+    if (delimited) {
+      pipe = true;
+      i = skipTableWhitespace(row, i + 1);
+    }
+    if (i >= row.size() || row[i] == '\r' || row[i] == '\n')
+      return pipe ? columns : 0;
+    if (!delimited)
+      return 0;
+  }
 }
 
 } // namespace InlineSyntax
