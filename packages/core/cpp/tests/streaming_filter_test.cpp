@@ -217,7 +217,13 @@ int main() {
   expect("| a | b |\n```js\nx", "```js\nx", "header row before a fence is not a table");
   expect("A\n\n| a | b |\n| - |\n", "A\n\n", "ended row that is not a delimiter row withholds the header");
   expect("A\n\n    | a | b |\n", "A\n\n", "indented code is not a header row");
-  expect("A\n\n||hidden|| text ||\n", "A\n\n", "a row of spoilers is not a header row");
+  expect("A\n\n||hidden|| text ||\n", "A\n\n||hidden|| text ||\n", "a row of spoilers is not a header row");
+  expect("A\n\n||hidden|| and text", "A\n\n||hidden|| and text", "a paragraph that starts with a spoiler is prose");
+  expect("A\n\n||hidden|| and | text\nmore", "A\n\n||hidden|| and | text\nmore",
+         "a paragraph that starts with a spoiler stays prose with a pipe in it");
+  expect("A\n\n||| a | b |\n", "A\n\n", "a longer run of pipes starts a row that waits for its delimiter row");
+  expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n",
+         "a spoiler in the first header cell still makes a table");
   expect("A\n\n\t| a | b |\n", "A\n\n", "a tab-indented row is code, not a header row");
   expect("A\n\n| `a|b` | c |\n", "A\n\n", "a pipe in a code span leaves the cell count to the delimiter row");
   expect("A\n\n| ||s|| | b |\n", "A\n\n", "a spoiler inside a cell leaves the cell count to the delimiter row");

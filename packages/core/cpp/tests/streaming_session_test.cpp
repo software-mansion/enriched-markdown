@@ -180,6 +180,15 @@ int main(int argc, char **argv) {
         "an ended header row shows with an added delimiter row");
   check(Markdown::streamingSnapshot("Intro\n\n| **a | b |\n", {}).markdown.find("| ") == std::string::npos,
         "repair closing syntax in the header holds the header back");
+  expect("| a | b | c |\n| --- | --- | --- |\n| 1 || 3 |\n| 4 | 5 | 6 |",
+         "| a | b | c |\n| --- | --- | --- |\n| 1 || 3 |\n| 4 | 5 | 6 |", "a `||` in a table row stays in its cell");
+  expect("| a | b |\n| --- | --- |\n| ||x|| | 2 |\n| 3 | ||hid", "| a | b |\n| --- | --- |\n| ||x|| | 2 |\n",
+         "a spoiler opened in a row that is still arriving waits with the row");
+  expect("Intro\n\n||hidden|| and the re", "Intro\n\n||hidden|| and the re", "a paragraph that starts with a spoiler");
+  expect("Intro\n\n||hid", "Intro\n\n||hid||", "a spoiler opening a paragraph is closed");
+  expect("The ending is |", "The ending is", "half of a spoiler opener waits");
+  expect("The ending is ||a surprise|\n", "The ending is ||a surprise||\n",
+         "half of a spoiler closer before a newline");
   check(Markdown::streamingSnapshot("Intro\n\n| a | b", {}).showsOnlyFinishedBlocks,
         "a held-back table leaves only finished blocks shown");
   check(!Markdown::streamingSnapshot("Intro\n\nMore te", {}).showsOnlyFinishedBlocks, "an open paragraph is shown");

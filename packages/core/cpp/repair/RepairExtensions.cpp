@@ -4,8 +4,8 @@
 // literal text and flips to styled when its closer arrives.
 //
 // Delimiter rules follow md4c: a run of exactly the marker's width outside
-// code is a delimiter; a single-character opener cannot be followed by
-// whitespace and a single-character closer cannot follow whitespace.
+// code is a delimiter; `==`, `^` and `~` cannot open before whitespace and
+// cannot close after it, `||` can.
 #include "RepairInternal.hpp"
 
 namespace Markdown::RepairHandlers {
@@ -22,10 +22,10 @@ bool isWhitespaceByte(char c) {
 // closers like md4c does, and returns the index of the unmatched opener that
 // is still open at the end, or npos. `width` is the exact run length that
 // counts as a delimiter (1 for ^ and ~, 2 for || and ==); other run lengths
-// are literal. `flanking` applies the single-character whitespace rules.
-size_t openSpanIndex(std::string_view text, const CodeLookup &code, char c, size_t width, bool flanking) {
+// are literal. `flanking` applies the whitespace rules.
+size_t openSpanIndex(std::string_view text, const CodeLookup &code, char c, size_t width, bool flanking, size_t start) {
   std::vector<size_t> openers;
-  size_t i = 0;
+  size_t i = start;
   while (i < text.size()) {
     if (text[i] == '\\') {
       i += 2;
@@ -55,22 +55,28 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, char c, size
   return openers.empty() ? npos : openers.back();
 }
 
+bool endsWithHalfCloser(std::string_view text, const CodeLookup &code, char c, bool flanking) {
+  const size_t last = text.size() - 1;
+  return text[last] == c && text[last - 1] != c && !isEscaped(text, last) && !code.inside(last) &&
+         !(flanking && isWhitespaceByte(text[last - 1]));
+}
+
 void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   // Text before the closer tail: these run last and must not read another
   // handler's closer as their own delimiter.
-  const std::string_view text = ctx.textBeforeClosers();
-  const size_t opener = openSpanIndex(text, ctx.code(), c, width, flanking);
+  const std::string_view text = ctx.text().substr(0, ctx.closersPosition());
+  const size_t opener = openSpanIndex(text, ctx.code(), c, width, flanking, tableCellStart(text, ctx.code(), 0));
   if (opener == npos) {
     return;
   }
-  const std::string_view content = text.substr(opener + width);
+  const size_t contentStart = opener + width;
+  const size_t arrived =
+      width > 1 && text.size() > contentStart + 1 && endsWithHalfCloser(text, ctx.code(), c, flanking) ? 1 : 0;
+  const std::string_view content = text.substr(contentStart, text.size() - contentStart - arrived);
   if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
     return;
   }
-  if (flanking && isWhitespaceByte(content.back())) {
-    return; // a closer here would follow whitespace and not count
-  }
-  ctx.closeAt(opener, std::string(width, c));
+  ctx.closeAt(opener, std::string(width, c), arrived);
 }
 
 } // namespace
@@ -80,7 +86,7 @@ void spoilers(RepairContext &ctx) {
 }
 
 void highlight(RepairContext &ctx) {
-  closeSpan(ctx, '=', 2, false);
+  closeSpan(ctx, '=', 2, true);
 }
 
 void superscript(RepairContext &ctx) {
