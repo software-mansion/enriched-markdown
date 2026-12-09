@@ -110,12 +110,13 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
     forParagraphRange:(NSRange)range
                inText:(NSString *)text
 {
-  [self setBlockType:type level:level language:nil forParagraphRange:range inText:text];
+  [self setBlockType:type level:level language:nil checked:NO forParagraphRange:range inText:text];
 }
 
 - (void)setBlockType:(ENRMInputBlockType)type
                 level:(NSInteger)level
              language:(nullable NSString *)language
+              checked:(BOOL)checked
     forParagraphRange:(NSRange)range
                inText:(NSString *)text
 {
@@ -130,6 +131,7 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
 
   ENRMBlockRange *blockRange = [ENRMBlockRange rangeWithType:type range:paragraphRange level:level];
   blockRange.language = language;
+  blockRange.checked = checked;
   NSUInteger insertAt = ENRMSortedInsertionIndex(
       _ranges, blockRange.range.location, ^NSUInteger(id range) { return ((ENRMBlockRange *)range).range.location; });
   [_ranges insertObject:blockRange atIndex:insertAt];
