@@ -114,7 +114,7 @@
 
 - (void)testSerializedTableCellsKeepLineEndingEntities
 {
-  // Each source cell and how it copies; a decoded line ending would otherwise end the row.
+  // Literal pipes and decoded line endings must not introduce table boundaries.
   NSArray<NSArray<NSString *> *> *cases = @[
     @[ @"one&#10;two", @"one&#10;two" ],
     @[ @"one&NewLine;two", @"one&#10;two" ],
@@ -122,6 +122,10 @@
     @[ @"one&#13;&#10;two", @"one&#13;&#10;two" ],
     @[ @"a\\\\&#10;b", @"a\\\\&#10;b" ],
     @[ @"one<br>two", @"one<br>two" ],
+    @[ @"left\\|right", @"left\\|right" ],
+    @[ @"**left\\|right**", @"**left\\|right**" ],
+    @[ @"`left\\|right`", @"`left\\|right`" ],
+    @[ @"[left\\|right](https://example.com)", @"[left\\|right](https://example.com)" ],
   ];
   NSMutableString *markdown = [NSMutableString stringWithString:@"| h |\n|---|\n"];
   for (NSArray<NSString *> *pair in cases)

@@ -392,6 +392,11 @@ NSString *markdownFromTableCellNode(MarkdownASTNode *node)
   static dispatch_once_t once;
   dispatch_once(&once, ^{ lineEndings = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"]; });
   NSString *markdown = markdownFromASTNodeChildren(node);
+  // Keep existing escaped runs; only a pipe after an even backslash run needs escaping.
+  markdown = [markdown stringByReplacingOccurrencesOfString:@"(?<!\\\\)((?:\\\\\\\\)*)\\|"
+                                                 withString:@"$1\\\\|"
+                                                    options:NSRegularExpressionSearch
+                                                      range:NSMakeRange(0, markdown.length)];
   if ([markdown rangeOfCharacterFromSet:lineEndings].location == NSNotFound)
     return markdown;
   markdown = [markdown stringByReplacingOccurrencesOfString:@"(?<!\\\\)\\\\+(?=[\r\n])"
