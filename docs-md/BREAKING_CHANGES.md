@@ -70,7 +70,8 @@ What changes in how markdown is read:
     `ab12`).
   - An image stays an image. It loses its title (`![logo](a.png "Home")` loads as `![logo](a.png)`).
   - An HTML block is dropped. HTML inside a line stays as text.
-  - A task list item loses its checkbox (`- [x] done` loads as `- done`).
+  - A task list item stays a task list item and keeps its tick. A numbered one loses its number
+    (`1. [x] done` is saved as `- [x] done`).
 - A list item with no text is kept (`- a`, `- `, `- c` loads as three items) instead of being dropped.
 - Blank lines between blocks are kept as empty lines, one per blank line. Between a list or quote and a paragraph
   below it, the first blank line only separates the two and is not shown. Below a list, it is shown when the
