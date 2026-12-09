@@ -13,7 +13,7 @@ import com.swmansion.enriched.markdown.input.model.FormattingRange
 object MarkdownSerializer {
   private const val TAG = "MarkdownSerializer"
   private const val FORMATTING_STRIDE = 3
-  private const val BLOCK_STRIDE = 5
+  private const val BLOCK_STRIDE = 6
 
   init {
     try {
@@ -26,7 +26,7 @@ object MarkdownSerializer {
 
   /**
    * [formatting] is `(type, start, end)` per range and [blocks] is
-   * `(type, start, end, level, ordinal)` per range; [urls] and [alts] run parallel to
+   * `(type, start, end, level, ordinal, checked)` per range; [urls] and [alts] run parallel to
    * [formatting] and [languages] runs parallel to [blocks].
    * Returns null on any failure.
    */
@@ -110,6 +110,7 @@ object MarkdownSerializer {
       blocks[base + 2] = shifted(block.end)
       blocks[base + 3] = block.level
       blocks[base + 4] = block.ordinal
+      blocks[base + 5] = if (block.checked) 1 else 0
       languages[i] = block.language.ifEmpty { null }
     }
 
