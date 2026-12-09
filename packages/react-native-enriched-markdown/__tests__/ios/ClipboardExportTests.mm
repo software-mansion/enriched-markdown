@@ -75,6 +75,28 @@
   MarkdownASTNode *nestedCell = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeTableCell];
   [nestedCell addChild:strong];
   XCTAssertEqualObjects(markdownFromASTNodeChildren(nestedCell), @"**$x_1$**");
+  for (NSArray<NSString *> *entry in @[
+         @[ @"./My Report.pdf", @"<./My Report.pdf>" ], @[ @"./report.pdf", @"./report.pdf" ],
+         @[ @"./report(1).pdf", @"./report\\(1\\).pdf" ], @[ @"C:\\work\\report.pdf", @"C:\\\\work\\\\report.pdf" ]
+       ]) {
+    for (NSNumber *image in @[ @NO, @YES ]) {
+      MarkdownASTNode *link =
+          [[MarkdownASTNode alloc] initWithType:image.boolValue ? MarkdownNodeTypeImage : MarkdownNodeTypeLink];
+      link.attributes = @{@"url" : entry[0], @"alt" : @"Report"};
+      MarkdownASTNode *label = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+      label.content = @"Report";
+      [link addChild:label];
+      NSString *copy = markdownFromASTNode(link);
+      NSString *expected = [NSString stringWithFormat:@"%@[Report](%@)", image.boolValue ? @"!" : @"", entry[1]];
+      XCTAssertEqualObjects(copy, expected);
+      MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:copy
+                                                                           flags:[ENRMMd4cFlags defaultFlags]
+                                                                           isGFM:YES];
+      MarkdownASTNode *roundTrip = parsed.children.firstObject.children.firstObject;
+      XCTAssertEqual(roundTrip.type, link.type);
+      XCTAssertEqualObjects(roundTrip.attributes[@"url"], entry[0]);
+    }
+  }
   for (NSString *task in @[ @"", @"[x] ", @"[ ] " ]) {
     NSString *source = [NSString stringWithFormat:@"- %@first\n\n  | H |\n  | --- |\n  | C |", task];
     MarkdownASTNode *document = [[[ENRMMarkdownParser alloc] init] parseMarkdown:source

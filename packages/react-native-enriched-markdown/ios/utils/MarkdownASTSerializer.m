@@ -2,6 +2,7 @@
 #import "ENRMCodeBlockContent.h"
 #import "MarkdownASTNode.h"
 
+static NSString *ENRMLinkDestination(NSString *url);
 static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer);
 static void serializeChildren(MarkdownASTNode *node, NSMutableString *buffer);
 static void appendBlockNode(MarkdownASTNode *node, NSMutableString *buffer);
@@ -94,14 +95,14 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
       NSString *url = node.attributes[@"url"] ?: @"";
       [buffer appendString:@"["];
       serializeChildren(node, buffer);
-      [buffer appendFormat:@"](%@)", url];
+      [buffer appendFormat:@"](%@)", ENRMLinkDestination(url)];
       break;
     }
 
     case MarkdownNodeTypeImage: {
       NSString *alt = node.attributes[@"alt"] ?: @"";
       NSString *url = node.attributes[@"url"] ?: @"";
-      [buffer appendFormat:@"![%@](%@)", alt, url];
+      [buffer appendFormat:@"![%@](%@)", alt, ENRMLinkDestination(url)];
       break;
     }
 
