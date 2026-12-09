@@ -76,7 +76,7 @@ void repairInlineMarkdownInPlace(std::string &text, const RepairOptions &options
     text.pop_back();
   }
 
-  RepairContext ctx(text, options.inlineMath, options.withholdMath);
+  RepairContext ctx(text, options.inlineMath, options.withholdMath, options.tables);
   if (options.withholdIncomplete || options.withholdMath) {
     RepairHandlers::withhold(ctx, options, endsInText);
   }

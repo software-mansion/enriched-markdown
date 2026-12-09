@@ -120,7 +120,8 @@ bool endsWithHalfOpener(std::string_view text, const RepairOptions &options, siz
   if ((last > 0 && text[last - 1] == c) || isEscaped(text, last)) {
     return false;
   }
-  return (c == '|' && options.spoilers && !endsInTableRow(text, blockStart)) || (c == '=' && options.highlight);
+  return (c == '|' && options.spoilers && !(options.tables && endsInTableRow(text, blockStart))) ||
+         (c == '=' && options.highlight);
 }
 
 size_t openerRunStart(std::string_view text, const CodeLookup &code, const RepairOptions &options, bool lastByteArrived,
@@ -202,7 +203,7 @@ void withholdLinkLabel(RepairContext &ctx) {
 
 size_t mathScopeStart(RepairContext &ctx, std::string_view text) {
   const size_t blockStart = ctx.lastBlockStart();
-  return endsInTableRow(text, blockStart) ? tableCellStart(text, ctx.code()) : blockStart;
+  return ctx.tables() && endsInTableRow(text, blockStart) ? tableCellStart(text) : blockStart;
 }
 
 struct MathOpener {

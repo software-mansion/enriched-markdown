@@ -1,6 +1,7 @@
 // Counterpart of the reference's utils.ts and code-block-utils.ts.
 // Attribution is in MarkdownRepair.hpp.
 #include "RepairInternal.hpp"
+#include "BlockKinds.hpp"
 
 #include <algorithm>
 
@@ -718,66 +719,6 @@ std::string_view stripBlockquotes(std::string_view line, size_t &depth) {
   }
 }
 
-namespace {
-
-constexpr size_t kSpoilerMarkLength = 2;
-
-size_t pipeRunLength(std::string_view text, size_t i) {
-  size_t length = 0;
-  while (i + length < text.size() && text[i + length] == '|') {
-    ++length;
-  }
-  return length;
-}
-
-bool isTableWhitespace(char c) {
-  return c == ' ' || c == '\t' || c == '\v' || c == '\f';
-}
-
-size_t skipTableWhitespace(std::string_view line, size_t i) {
-  while (i < line.size() && isTableWhitespace(line[i])) {
-    ++i;
-  }
-  return i;
-}
-
-bool isTableDelimiterRow(std::string_view line) {
-  size_t i = skipTableWhitespace(line, 0);
-  bool pipe = false;
-  if (i < line.size() && line[i] == '|') {
-    pipe = true;
-    i = skipTableWhitespace(line, i + 1);
-  }
-  for (;;) {
-    if (i < line.size() && line[i] == ':') {
-      ++i;
-    }
-    if (i >= line.size() || line[i] != '-') {
-      return false;
-    }
-    while (i < line.size() && line[i] == '-') {
-      ++i;
-    }
-    if (i < line.size() && line[i] == ':') {
-      ++i;
-    }
-    i = skipTableWhitespace(line, i);
-    const bool delimited = i < line.size() && line[i] == '|';
-    if (delimited) {
-      pipe = true;
-      i = skipTableWhitespace(line, i + 1);
-    }
-    if (i >= line.size() || line[i] == '\r') {
-      return pipe;
-    }
-    if (!delimited) {
-      return false;
-    }
-  }
-}
-
-} // namespace
-
 bool endsInTableRow(std::string_view text, size_t blockStart) {
   size_t depth = 0;
   const size_t headerEnd = text.find('\n', blockStart);
@@ -785,7 +726,7 @@ bool endsInTableRow(std::string_view text, size_t blockStart) {
     const size_t delimiterEnd = text.find('\n', headerEnd + 1);
     const std::string_view delimiter =
         text.substr(headerEnd + 1, delimiterEnd == npos ? npos : delimiterEnd - headerEnd - 1);
-    if (isTableDelimiterRow(stripBlockquotes(delimiter, depth))) {
+    if (InlineSyntax::tableDelimiterColumns(stripBlockquotes(delimiter, depth)) > 0) {
       return true;
     }
   }
@@ -793,8 +734,7 @@ bool endsInTableRow(std::string_view text, size_t blockStart) {
   for (;;) {
     const size_t lineEnd = text.find('\n', lineStart);
     const std::string_view line = text.substr(lineStart, lineEnd == npos ? npos : lineEnd - lineStart);
-    const size_t run = pipeRunLength(jsTrimStart(stripBlockquotes(line, depth)), 0);
-    if (run == 0 || run == kSpoilerMarkLength) {
+    if (!InlineSyntax::startsWithTableCellBoundary(jsTrimStart(stripBlockquotes(line, depth)))) {
       return false;
     }
     if (lineEnd == npos) {
@@ -804,21 +744,10 @@ bool endsInTableRow(std::string_view text, size_t blockStart) {
   }
 }
 
-size_t tableCellStart(std::string_view text, const CodeLookup &code) {
-  size_t i = text.size() - lineBefore(text, text.size()).size();
-  size_t start = i;
-  while (i < text.size()) {
-    if (text[i] != '|' || isEscaped(text, i) || code.inside(i)) {
-      ++i;
-      continue;
-    }
-    const size_t run = pipeRunLength(text, i);
-    if (run != kSpoilerMarkLength) {
-      start = i + run;
-    }
-    i += run;
-  }
-  return start;
+size_t tableCellStart(std::string_view text) {
+  const size_t lineStart = text.size() - lineBefore(text, text.size()).size();
+  const std::vector<size_t> boundaries = InlineSyntax::tableCellBoundaries(text.substr(lineStart));
+  return boundaries.empty() ? lineStart : lineStart + boundaries.back() + 1;
 }
 
 namespace {

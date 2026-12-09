@@ -89,6 +89,10 @@ size_t destinationEnd(std::string_view text, size_t openParen);
 // Complete when it closed and only whitespace follows, None when it is prose
 // (`[INFO] done`, or text continuing after a closed link).
 BlockLineState state(std::string_view text, size_t bracket);
+bool startsWithTableCellBoundary(std::string_view row);
+std::vector<size_t> tableCellBoundaries(std::string_view row);
+bool startsWithListBullet(std::string_view row);
+size_t tableDelimiterColumns(std::string_view row);
 } // namespace InlineSyntax
 
 } // namespace Markdown

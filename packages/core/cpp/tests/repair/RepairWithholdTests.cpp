@@ -70,6 +70,9 @@ TEST_CASE("withhold: the first half of a two-character opener waits") {
   CHECK(repair("> | a |") == "> | a |");
   CHECK(repair("x ||hidden\n|") == "x ||hidden||\n");
   CHECK(repair("| a |\n| --- |\nx |") == "| a |\n| --- |\nx |");
+  RepairOptions noTables = withholding();
+  noTables.tables = false;
+  CHECK(repair("| a |\n| --- |\nx |", noTables) == "| a |\n| --- |\nx");
   CHECK(repair("Hello | [x]") == "Hello | x");
   CHECK(repair("x ||hidden |") == "x ||hidden||");
   CHECK(repair("x ==mark =", o) == "x ==mark==");

@@ -38,8 +38,8 @@ struct StreamingSnapshot {
 // then repair, both only on what follows finishedBlocksEnd().
 StreamingSnapshot streamingSnapshot(const std::string &source, const StreamingOptions &options);
 
-// Repair options for a stream parsed with `flags`.
-RepairOptions streamingRepairOptions(const Md4cFlags &flags);
+// Repair options for a stream parsed with `options`.
+RepairOptions streamingRepairOptions(const StreamingOptions &options);
 
 // finishedListItems() of a snapshot, as offsets into its markdown. Both are finishedBytes when
 // there is none, or when the snapshot does not show the items as the source wrote them.

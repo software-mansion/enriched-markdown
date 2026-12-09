@@ -71,6 +71,8 @@ TEST_CASE("md4c extensions: half of a closer has arrived") {
   CHECK(repair("x ==mark=\n", o) == "x ==mark==\n");
   CHECK(repair("x ||a \\|") == "x ||a \\|||");
   CHECK(repair("x ==a \\=", o) == "x ==a \\===");
+  CHECK(repair("x ||a \\||") == "x ||a \\|||");
+  CHECK(repair("x ==a \\==", o) == "x ==a \\===");
   CHECK(repair("x ||run `ls |") == "x ||run `ls |`||");
   CHECK(repair("x ||run `ls | wc`") == "x ||run `ls | wc`||");
   CHECK(repair("x ||a **b |") == "x ||a **b |**||");
@@ -99,6 +101,15 @@ TEST_CASE("md4c extensions: a table cell bounds a span") {
   CHECK(repair("| a | b |\n| --- | --- |\n1 | ||x") == "| a | b |\n| --- | --- |\n1 | ||x||");
   CHECK(repair("| a | b |\n| --- | --- |\n1 | ||x | y") == "| a | b |\n| --- | --- |\n1 | ||x | y");
   CHECK(repair("||a|| | b |\n| --- | --- |\n| ||x | y") == "||a|| | b |\n| --- | --- |\n| ||x | y");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden [x](a|b)") == "a | b\n--- | ---\nx | ||hidden [x](a|b)||");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden ``p | q`` more") == "a | b\n--- | ---\nx | ||hidden ``p | q`` more||");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden <http://p|q> more") ==
+        "a | b\n--- | ---\nx | ||hidden <http://p|q> more||");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden [p|q] more") == "a | b\n--- | ---\nx | ||hidden [p|q] more");
+  RepairOptions noTables;
+  noTables.tables = false;
+  CHECK(repair("a | b\n---|---\n1 ||hidden | more", noTables) == "a | b\n---|---\n1 ||hidden | more||");
+  CHECK(repair("| ||hidden | b", noTables) == "| ||hidden | b||");
 }
 
 TEST_CASE("md4c extensions: highlight follows the whitespace rules") {
