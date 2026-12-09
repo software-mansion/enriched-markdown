@@ -29,8 +29,8 @@ interface PackedSnapshot {
   // Link and image urls by range index; most ranges have none.
   urls: Map<number, string> | null;
   alts: Map<number, string> | null;
-  // [type, start, end, level] per range. `ordinal` is left out: the store
-  // recomputes it on the way back in.
+  // [type, start, end, level, checked] per range. `ordinal` is left out: the
+  // store recomputes it on the way back in.
   blocks: Int32Array;
   languages: Map<number, string> | null;
   selection: RangeBounds;
@@ -86,13 +86,14 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
       alts.set(i, range.alt);
     }
   });
-  const packedBlocks = new Int32Array(blocks.length * 4);
+  const packedBlocks = new Int32Array(blocks.length * 5);
   let languages: Map<number, string> | null = null;
   blocks.forEach((range, i) => {
-    packedBlocks[i * 4] = BLOCK_TYPES.indexOf(range.type);
-    packedBlocks[i * 4 + 1] = range.start;
-    packedBlocks[i * 4 + 2] = range.end;
-    packedBlocks[i * 4 + 3] = range.level;
+    packedBlocks[i * 5] = BLOCK_TYPES.indexOf(range.type);
+    packedBlocks[i * 5 + 1] = range.start;
+    packedBlocks[i * 5 + 2] = range.end;
+    packedBlocks[i * 5 + 3] = range.level;
+    packedBlocks[i * 5 + 4] = range.checked === true ? 1 : 0;
     if (range.language !== undefined) {
       languages ??= new Map();
       languages.set(i, range.language);
@@ -123,14 +124,15 @@ function unpack(packed: PackedSnapshot): ModelSnapshot {
     );
   }
   const blocks: BlockRange[] = [];
-  for (let i = 0; i < packed.blocks.length / 4; i++) {
+  for (let i = 0; i < packed.blocks.length / 5; i++) {
     blocks.push(
       createBlockRange(
-        BLOCK_TYPES[packed.blocks[i * 4]!]!,
-        packed.blocks[i * 4 + 1]!,
-        packed.blocks[i * 4 + 2]!,
-        packed.blocks[i * 4 + 3]!,
-        packed.languages?.get(i)
+        BLOCK_TYPES[packed.blocks[i * 5]!]!,
+        packed.blocks[i * 5 + 1]!,
+        packed.blocks[i * 5 + 2]!,
+        packed.blocks[i * 5 + 3]!,
+        packed.languages?.get(i),
+        packed.blocks[i * 5 + 4] === 1
       )
     );
   }

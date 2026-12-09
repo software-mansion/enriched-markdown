@@ -100,9 +100,9 @@ export interface EnrichedMarkdownTextInputProps
    * Converts markdown block prefixes typed at the start of a paragraph into
    * blocks, the way Notion, Bear and Obsidian do: `#`–`######` + space becomes
    * a heading, `-`/`*`/`+` + space a bullet item, `1.` (or `1)`) + space a
-   * numbered item, `>` + space a quote, three backticks + space a code block.
-   * The prefix and its space are removed from the text. `true` enables all
-   * five; pass a {@link MarkdownShortcutsConfig} to enable a subset. Off by default so apps that treat `#` or `-` as literal text
+   * numbered item, `>` + space a quote, three backticks + space a code block,
+   * `[ ]` (or `[x]`) + space a task item. The prefix and its space are removed
+   * from the text. `true` enables all six; pass a {@link MarkdownShortcutsConfig} to enable a subset. Off by default so apps that treat `#` or `-` as literal text
    * (tags, dashes) see no change.
    * @default false
    */
@@ -406,6 +406,7 @@ export const EnrichedMarkdownTextInput = ({
         orderedList,
         blockquote,
         codeBlock,
+        taskList,
       } = e.nativeEvent;
       onChangeState?.({
         bold,
@@ -419,6 +420,7 @@ export const EnrichedMarkdownTextInput = ({
         orderedList,
         blockquote,
         codeBlock,
+        taskList,
       });
     },
     [onChangeState]
@@ -590,6 +592,9 @@ export const EnrichedMarkdownTextInput = ({
       toggleOrderedList: () => Commands.toggleOrderedList(commandRef),
       toggleBlockquote: () => Commands.toggleBlockquote(commandRef),
       toggleCodeBlock: () => Commands.toggleCodeBlock(commandRef),
+      toggleTaskList: () => Commands.toggleTaskList(commandRef),
+      toggleTaskListItemChecked: () =>
+        Commands.toggleTaskListItemChecked(commandRef),
       indentList: () => Commands.indentList(commandRef),
       outdentList: () => Commands.outdentList(commandRef),
       setLink: (url) => Commands.setLink(commandRef, url),

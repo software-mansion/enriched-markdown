@@ -447,6 +447,19 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('```\ncode\n```');
   });
 
+  it('forwards the task list commands to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('task');
+      handle.toggleTaskList();
+      handle.toggleTaskListItemChecked();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('- [x] task');
+  });
+
   it('forwards insertImage to the host, with an empty alt by default', async () => {
     const { editor, ref } = mount();
     const handle = ref.current!;
@@ -526,6 +539,23 @@ describe('onChangeState', () => {
 
     expect(onChangeState).toHaveBeenLastCalledWith(
       expect.objectContaining({ heading: { isActive: true, level: 3 } })
+    );
+  });
+
+  it('reports the task item at the caret with its checkbox', async () => {
+    const onChangeState = jest.fn();
+    const { ref } = mount({ onChangeState });
+
+    await act(async () => {
+      ref.current!.insertText('task');
+      ref.current!.toggleTaskList();
+      ref.current!.toggleTaskListItemChecked();
+    });
+
+    expect(onChangeState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        taskList: { isActive: true, depth: 0, checked: true },
+      })
     );
   });
 });
@@ -855,6 +885,15 @@ describe('markdownStyle', () => {
           fontFamily: 'Courier',
           fontSize: 12,
         },
+        taskList: {
+          checkedColor: 'rgb(10, 10, 10)',
+          borderColor: 'rgb(11, 11, 11)',
+          checkmarkColor: 'rgb(12, 12, 12)',
+          checkboxSize: 18,
+          checkboxBorderRadius: 4,
+          checkedTextColor: 'rgb(13, 13, 13)',
+          checkedStrikethrough: true,
+        },
       },
     });
 
@@ -880,6 +919,13 @@ describe('markdownStyle', () => {
     expect(read('--enrm-code-block-padding')).toBe('5px');
     expect(read('--enrm-code-block-font-family')).toBe('Courier');
     expect(read('--enrm-code-block-font-size')).toBe('12px');
+    expect(read('--enrm-task-checked-color')).toBe('rgb(10, 10, 10)');
+    expect(read('--enrm-task-border-color')).toBe('rgb(11, 11, 11)');
+    expect(read('--enrm-task-checkmark-color')).toBe('rgb(12, 12, 12)');
+    expect(read('--enrm-task-checkbox-size')).toBe('18px');
+    expect(read('--enrm-task-checkbox-border-radius')).toBe('4px');
+    expect(read('--enrm-task-checked-text-color')).toBe('rgb(13, 13, 13)');
+    expect(read('--enrm-task-checked-decoration')).toBe('line-through');
     expect(editor.hasAttribute('markdownstyle')).toBe(false);
   });
 

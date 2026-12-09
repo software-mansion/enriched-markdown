@@ -35,7 +35,7 @@ describe('input stylesheet', () => {
           rule.style.getPropertyValue('position') !== ''
       )
       // Markers are absolutely positioned against their line; that is fine.
-      .filter((rule) => !rule.selectorText.endsWith('::before'));
+      .filter((rule) => !/::(before|after)$/.test(rule.selectorText));
     expect(blockOnly.map((rule) => rule.selectorText)).toEqual([]);
   });
 
@@ -118,6 +118,46 @@ describe('input stylesheet', () => {
     );
     expect(last!.style.getPropertyValue('border-end-end-radius')).toContain(
       '--enrm-code-block-border-radius'
+    );
+  });
+
+  it('draws a task item checkbox in its marker slot, filled once ticked', () => {
+    const task = `.${ENRM_INPUT_CLASS} [data-block="task-list-item"]`;
+    const [box] = rulesFor(`${task}::before`);
+    expect(box!.style.getPropertyValue('width')).toContain(
+      '--enrm-task-checkbox-size'
+    );
+    expect(box!.style.getPropertyValue('border')).toContain(
+      '--enrm-task-border-color'
+    );
+    expect(box!.style.getPropertyValue('border-radius')).toContain(
+      '--enrm-task-checkbox-border-radius'
+    );
+
+    const [nested] = rulesFor(`${task}[data-depth="1"]::before`);
+    expect(nested!.style.getPropertyValue('inset-inline-end')).toBe(
+      'calc(100% - 32px)'
+    );
+    expect(nested!.style.getPropertyValue('left')).toBe('');
+
+    const [filled] = rulesFor(`${task}[data-checked]::before`);
+    expect(filled!.style.getPropertyValue('background')).toContain(
+      '--enrm-task-checked-color'
+    );
+    const [checkmark] = rulesFor(`${task}[data-checked]::after`);
+    expect(checkmark!.style.getPropertyValue('background')).toContain(
+      '--enrm-task-checkmark-color'
+    );
+    expect(checkmark!.style.getPropertyValue('clip-path')).toMatch(
+      /^polygon\(/
+    );
+
+    const [text] = rulesFor(`${task}[data-checked]`);
+    expect(text!.style.getPropertyValue('color')).toBe(
+      'var(--enrm-task-checked-text-color)'
+    );
+    expect(text!.style.getPropertyValue('text-decoration')).toBe(
+      'var(--enrm-task-checked-decoration, none)'
     );
   });
 

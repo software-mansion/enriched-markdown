@@ -335,6 +335,8 @@ describe('EditHistory', () => {
         createBlockRange('blockquote', 8, 8),
         createBlockRange('code-block', 9, 10, 0, 'swift'),
         createBlockRange('code-block', 11, 11),
+        createBlockRange('task-list-item', 12, 13, 0, undefined, true),
+        createBlockRange('task-list-item', 14, 14),
       ];
       const { history } = setup();
       history.record(insert(0, 'a'), 'typing', () => ({
