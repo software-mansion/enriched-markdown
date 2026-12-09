@@ -4,7 +4,7 @@ import type {
   AccessibilityLabels,
   ResolvedAccessibilityLabels,
 } from '../types/AccessibilityLabels';
-import type { ASTNode } from './types';
+import type { ASTNode, NodeAttributes } from './types';
 
 export interface CodeBlockWrap {
   wrapped: ReadonlySet<ASTNode>;
@@ -15,14 +15,40 @@ export interface CodeBlockWrap {
 interface WrapState {
   indices: ReadonlySet<number>;
   markdown: string;
+  ast: ASTNode | null;
 }
 
 const NO_NODES: ReadonlySet<ASTNode> = new Set();
-const UNWRAPPED: WrapState = { indices: new Set(), markdown: '' };
+const NO_ATTRIBUTES: NodeAttributes = {};
+const UNWRAPPED: WrapState = { indices: new Set(), markdown: '', ast: null };
 
 function keepsCodeBlockWrapState(previous: string, next: string): boolean {
   const cut = previous.lastIndexOf('\n');
   return cut < 0 || next.startsWith(previous.slice(0, cut));
+}
+
+function onlyTaskChecksDiffer(
+  previous: ASTNode | null,
+  next: ASTNode | null
+): boolean {
+  if (!previous || !next) return false;
+  if (previous.type !== next.type || previous.content !== next.content) {
+    return false;
+  }
+  const before = previous.attributes ?? NO_ATTRIBUTES;
+  const after = next.attributes ?? NO_ATTRIBUTES;
+  const keys = Object.keys({ ...before, ...after }) as (keyof NodeAttributes)[];
+  if (keys.some((key) => key !== 'taskChecked' && before[key] !== after[key])) {
+    return false;
+  }
+  const children = previous.children ?? [];
+  const nextChildren = next.children ?? [];
+  return (
+    children.length === nextChildren.length &&
+    children.every((child, index) =>
+      onlyTaskChecksDiffer(child, nextChildren[index] ?? null)
+    )
+  );
 }
 
 function collectCodeBlocks(node: ASTNode, into: ASTNode[] = []): ASTNode[] {
@@ -45,10 +71,15 @@ export function useCodeBlockWrap(
     resolveAccessibilityLabels(accessibilityLabels).codeBlock;
 
   let indices = state.indices;
-  if (indices.size > 0 && (!enabled || state.markdown !== markdown)) {
-    const keeps = enabled && keepsCodeBlockWrapState(state.markdown, markdown);
+  const changed = state.markdown !== markdown || state.ast !== ast;
+  if (indices.size > 0 && (!enabled || changed)) {
+    const keeps =
+      enabled &&
+      (state.markdown === markdown ||
+        keepsCodeBlockWrapState(state.markdown, markdown) ||
+        onlyTaskChecksDiffer(state.ast, ast));
     indices = keeps ? indices : UNWRAPPED.indices;
-    setState(keeps ? { indices, markdown } : UNWRAPPED);
+    setState(keeps ? { indices, markdown, ast } : UNWRAPPED);
   }
 
   const wrapped = useMemo(() => {
@@ -65,7 +96,7 @@ export function useCodeBlockWrap(
       setState((current) => {
         const next = new Set(current.indices);
         if (!next.delete(index)) next.add(index);
-        return next.size > 0 ? { indices: next, markdown } : UNWRAPPED;
+        return next.size > 0 ? { indices: next, markdown, ast } : UNWRAPPED;
       });
     },
     [ast, markdown]
