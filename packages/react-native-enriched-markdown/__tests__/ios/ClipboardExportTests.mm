@@ -97,6 +97,15 @@
       XCTAssertEqualObjects(roundTrip.attributes[@"url"], entry[0]);
     }
   }
+  for (NSString *literal in @[ @"*literal*", @"_literal_", @"<literal>", @"1. item", @"a\\b" ]) {
+    MarkdownASTNode *node = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+    node.content = literal;
+    MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdownFromASTNode(node)
+                                                                         flags:[ENRMMd4cFlags defaultFlags]
+                                                                         isGFM:YES];
+    XCTAssertEqualObjects(
+        [plainTextFromASTNode(parsed) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet], literal);
+  }
   for (NSString *task in @[ @"", @"[x] ", @"[ ] " ]) {
     NSString *source = [NSString stringWithFormat:@"- %@first\n\n  | H |\n  | --- |\n  | C |", task];
     MarkdownASTNode *document = [[[ENRMMarkdownParser alloc] init] parseMarkdown:source
@@ -121,7 +130,7 @@
     @[ @"one&#13;two", @"one&#13;two" ],
     @[ @"one&#13;&#10;two", @"one&#13;&#10;two" ],
     @[ @"a\\\\&#10;b", @"a\\\\&#10;b" ],
-    @[ @"one<br>two", @"one<br>two" ],
+    @[ @"one<br>two", @"one\\<br\\>two" ],
     @[ @"left\\|right", @"left\\|right" ],
     @[ @"**left\\|right**", @"**left\\|right**" ],
     @[ @"`left\\|right`", @"`left\\|right`" ],

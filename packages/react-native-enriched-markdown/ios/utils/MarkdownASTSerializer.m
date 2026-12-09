@@ -3,6 +3,7 @@
 #import "MarkdownASTNode.h"
 
 static NSString *ENRMLinkDestination(NSString *url);
+static NSString *ENRMEscaped(NSString *text, NSString *pattern);
 static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer);
 static void serializeChildren(MarkdownASTNode *node, NSMutableString *buffer);
 static void appendBlockNode(MarkdownASTNode *node, NSMutableString *buffer);
@@ -22,7 +23,7 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
 
   switch (node.type) {
     case MarkdownNodeTypeText:
-      [buffer appendString:node.content ?: @""];
+      [buffer appendString:ENRMEscaped(node.content ?: @"", @"[!-/:-@\\[-`{-~]")];
       break;
 
     case MarkdownNodeTypeLineBreak:
@@ -77,19 +78,19 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
 
     case MarkdownNodeTypeLatexMathInline:
       [buffer appendString:@"$"];
-      serializeChildren(node, buffer);
+      appendPlainText(node, buffer, NO);
       [buffer appendString:@"$"];
       break;
 
     case MarkdownNodeTypeCode:
       [buffer appendString:@"`"];
-      serializeChildren(node, buffer);
+      appendPlainText(node, buffer, NO);
       [buffer appendString:@"`"];
       break;
 
     case MarkdownNodeTypeLink: {
       if ([node.attributes[@"recognizedLink"] isEqualToString:@"true"]) {
-        serializeChildren(node, buffer);
+        appendPlainText(node, buffer, NO);
         break;
       }
       NSString *url = node.attributes[@"url"] ?: @"";
@@ -399,10 +400,6 @@ NSString *markdownFromTableCellNode(MarkdownASTNode *node)
                                                       range:NSMakeRange(0, markdown.length)];
   if ([markdown rangeOfCharacterFromSet:lineEndings].location == NSNotFound)
     return markdown;
-  markdown = [markdown stringByReplacingOccurrencesOfString:@"(?<!\\\\)\\\\+(?=[\r\n])"
-                                                 withString:@"$0$0"
-                                                    options:NSRegularExpressionSearch
-                                                      range:NSMakeRange(0, markdown.length)];
   markdown = [markdown stringByReplacingOccurrencesOfString:@"\r" withString:@"&#13;"];
   return [markdown stringByReplacingOccurrencesOfString:@"\n" withString:@"&#10;"];
 }
