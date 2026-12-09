@@ -24,10 +24,10 @@ bool isWhitespaceByte(char c) {
 // counts as a delimiter (1 for ^ and ~, 2 for || and ==); other run lengths
 // are literal. `flanking` applies the whitespace rules.
 size_t openSpanIndex(std::string_view text, const CodeLookup &code, const MathLookup &math, char c, size_t width,
-                     bool flanking) {
+                     bool flanking, size_t start) {
   std::vector<size_t> openers;
-  bool mathCancelled = false;
-  size_t i = 0;
+  bool mathCancelled = math.inside(start);
+  size_t i = start;
   while (i < text.size()) {
     mathCancelled = mathCancelled && math.inside(i);
     if (text[i] == '\\') {
@@ -59,22 +59,29 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, const MathLo
   return openers.empty() ? npos : openers.back();
 }
 
+bool endsWithHalfCloser(std::string_view text, const CodeLookup &code, char c, bool flanking) {
+  const size_t last = text.size() - 1;
+  return text[last] == c && text[last - 1] != c && !isEscaped(text, last) && !code.inside(last) &&
+         !(flanking && isWhitespaceByte(text[last - 1]));
+}
+
 void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   // Text before the closer tail: these run last and must not read another
   // handler's closer as their own delimiter.
-  const std::string_view text = ctx.maskedText().substr(0, ctx.textBeforeClosers().size());
-  const size_t opener = openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking);
+  const std::string_view text = ctx.maskedText().substr(0, ctx.closersPosition());
+  const size_t scanStart = tableCellStart(ctx.text().substr(0, text.size()), ctx.code(), 0);
+  const size_t opener = openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking, scanStart);
   if (opener == npos) {
     return;
   }
-  const std::string_view content = text.substr(opener + width);
+  const size_t contentStart = opener + width;
+  const size_t arrived =
+      width > 1 && text.size() > contentStart + 1 && endsWithHalfCloser(text, ctx.code(), c, flanking) ? 1 : 0;
+  const std::string_view content = text.substr(contentStart, text.size() - contentStart - arrived);
   if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
     return;
   }
-  if (width == 1 && isWhitespaceByte(content.back())) {
-    return; // a closer here would follow whitespace and not count
-  }
-  ctx.closeAt(opener, std::string(width, c));
+  ctx.closeAt(opener, std::string(width, c), arrived);
 }
 
 } // namespace

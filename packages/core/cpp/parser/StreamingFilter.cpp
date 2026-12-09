@@ -284,6 +284,15 @@ std::string_view tableRow(const Line &line) {
   return trim(stripQuotes(line.text).body);
 }
 
+constexpr size_t kSpoilerMarkLength = 2;
+
+bool startsWithCellBoundary(std::string_view row) {
+  size_t run = 0;
+  while (run < row.size() && row[run] == '|')
+    run++;
+  return run > 0 && run != kSpoilerMarkLength;
+}
+
 // The cells of a row, without the optional outer pipes.
 std::vector<std::string_view> tableCells(std::string_view row) {
   if (!row.empty() && row.front() == '|')
@@ -346,7 +355,7 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
   bool hasDelimiter = lineCount >= 2 && isDelimiterRow(tableRow(lines[start + 1]), tableCells(header).size());
   bool piped = true;
   for (size_t i = start; i <= last; i++) {
-    if (tableRow(lines[i]).front() != '|')
+    if (!startsWithCellBoundary(tableRow(lines[i])))
       piped = false;
   }
   // A row of pipes may become a table; without outer pipes only the delimiter
