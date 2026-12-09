@@ -17,7 +17,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL preEditReplacedNewline;
 @property (nonatomic, readonly) ENRMInputBlockType preEditBlockType;
 @property (nonatomic, readonly) NSInteger preEditBlockLevel;
-@property (nonatomic, readonly) BOOL preEditParagraphWasEmpty;
 @property (nonatomic, readonly) NSSet<NSNumber *> *pendingStyles;
 @property (nonatomic, readonly) NSSet<NSNumber *> *pendingStyleRemovals;
 
@@ -27,7 +26,6 @@ NS_ASSUME_NONNULL_BEGIN
               preEditReplacedNewline:(BOOL)preEditReplacedNewline
                     preEditBlockType:(ENRMInputBlockType)preEditBlockType
                    preEditBlockLevel:(NSInteger)preEditBlockLevel
-            preEditParagraphWasEmpty:(BOOL)preEditParagraphWasEmpty
                        pendingStyles:(NSSet<NSNumber *> *)pendingStyles
                 pendingStyleRemovals:(NSSet<NSNumber *> *)pendingStyleRemovals;
 @end

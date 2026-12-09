@@ -103,7 +103,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   // line) can restore the right block on the resulting line(s).
   ENRMInputBlockType _preEditBlockType;
   NSInteger _preEditBlockLevel;
-  BOOL _preEditParagraphWasEmpty;
   // Whether the replaced range contained a line break, captured before the edit
   // applies (the deleted characters are gone afterwards). Drives the full-vs-
   // scoped reformat decision in handleTextChanged.
@@ -1269,23 +1268,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
          NSNotFound;
 }
 
-/// Whether the caret's paragraph had no glyph content at the start of the edit
-/// (an empty line). Used to decide whether Return continues or exits the list.
-- (BOOL)preEditParagraphWasEmpty:(NSRange)range
-{
-  NSString *text = _textView.textStorage.string;
-  if (text.length == 0) {
-    return YES;
-  }
-  NSRange paragraph = [text paragraphRangeForRange:range];
-  if (paragraph.length == 0) {
-    return YES;
-  }
-  return [[text substringWithRange:paragraph] isEqualToString:@"\n"];
-}
-
-/// Intercepts Tab on a list item (indent) and Backspace at the start of a list
-/// item or quote line. Returns YES when handled, suppressing the default edit.
+/// Intercepts Tab on a list item (indent), Return on an empty list item, quote or
+/// code line, and Backspace at the start of a list item or quote line. Returns YES
+/// when handled, suppressing the default edit.
 /// Keyed off the caret's own paragraph (NSMaxRange(range)), not range.location —
 /// a backspace at a line start targets the previous line's newline, and using the
 /// caret's line lets the next Backspace after leaving the block fall through to a merge.
@@ -1300,8 +1285,30 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     return YES;
   }
   NSRange selection = _textView.selectedRange;
+  if ([text isEqualToString:@"\n"]) {
+    return range.length == 0 && selection.length == 0 && [self leaveBlockOnEmptyLineAt:caret];
+  }
   BOOL isBackspace = text.length == 0 && range.length == 1 && selection.length == 0 && selection.location == caret;
   return isBackspace && [self leaveBlockAtLineStart:caret];
+}
+
+- (BOOL)leaveBlockOnEmptyLineAt:(NSUInteger)caret
+{
+  ENRMBlockRange *block = [self blockForParagraphAtPosition:caret];
+  if (block == nil || !ENRMBlockTypeIsIndented(block.type)) {
+    return NO;
+  }
+  NSString *text = ENRMGetPlainText(_textView);
+  NSRange paragraph = [text paragraphRangeForRange:NSMakeRange(caret, 0)];
+  if (paragraph.length > 0 && ![[text substringWithRange:paragraph] isEqualToString:@"\n"]) {
+    return NO;
+  }
+  if (block.type == ENRMInputBlockTypeCodeBlock && paragraph.length > 0 &&
+      [_blockCoordinator isCodeLineAtPosition:NSMaxRange(paragraph) inText:text]) {
+    return NO;
+  }
+  [self toggleBlockType:block.type level:0];
+  return YES;
 }
 
 /// Backspace at the start of a list item outdents it, or un-lists it at depth 0,
@@ -1997,7 +2004,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
                                                     preEditReplacedNewline:_preEditReplacedNewline
                                                           preEditBlockType:_preEditBlockType
                                                          preEditBlockLevel:_preEditBlockLevel
-                                                  preEditParagraphWasEmpty:_preEditParagraphWasEmpty
                                                              pendingStyles:_typingController.pendingStyles
                                                       pendingStyleRemovals:_typingController.pendingStyleRemovals];
 
@@ -2006,7 +2012,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   // Consumed: clear pre-edit state so stale values can't leak to the next edit.
   _preEditBlockType = ENRMInputBlockTypeParagraph;
   _preEditBlockLevel = 0;
-  _preEditParagraphWasEmpty = NO;
   _preEditReplacedNewline = NO;
 
   _lastTextLength = newLength;
@@ -2136,7 +2141,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   }
   _preEditSelectedRange = _lastSelectedRange;
   [self capturePreEditBlockForRange:range];
-  _preEditParagraphWasEmpty = [self preEditParagraphWasEmpty:range];
   _preEditReplacedNewline = [self replacedRangeTouchesNewline:range];
   [_editSession enterPhase:ENRMEditPhaseProcessing];
   [self stripLinkTypingAttributes];
@@ -2319,7 +2323,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   // Capture the same pre-edit block state the iOS path does — otherwise these
   // ivars carry stale values from a previous edit into reconcileBlockContinuation.
   [self capturePreEditBlockForRange:range];
-  _preEditParagraphWasEmpty = [self preEditParagraphWasEmpty:range];
   _preEditReplacedNewline = [self replacedRangeTouchesNewline:range];
   [_editSession enterPhase:ENRMEditPhaseProcessing];
   [self stripAttachmentTypingAttribute];
