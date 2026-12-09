@@ -762,15 +762,22 @@ bool endsInTableRow(std::string_view text, size_t blockStart) {
   }
 }
 
-size_t tableCellStart(std::string_view text, const CodeLookup &code) {
+size_t unclosedInlineCodeStart(std::string_view text) {
+  const size_t lastTick = text.rfind('`');
+  if (lastTick == npos || endsInsideFence(text)) { // isInsideIncompleteCodeBlock()
+    return npos;
+  }
+  const std::string_view content = text.substr(lastTick + 1);
+  if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
+    return npos;
+  }
+  return countSingleBackticks(text) % 2 == 1 ? lastTick : npos;
+}
+
+size_t tableCellStart(std::string_view text) {
   const size_t lineStart = text.size() - lineBefore(text, text.size()).size();
-  size_t rowEnd = text.size();
-  while (rowEnd > lineStart && code.inside(rowEnd)) {
-    --rowEnd;
-  }
-  if (code.inside(rowEnd)) {
-    rowEnd = text.size();
-  }
+  const size_t code = unclosedInlineCodeStart(text);
+  const size_t rowEnd = code != npos && code >= lineStart ? code : text.size();
   const std::vector<size_t> boundaries = InlineSyntax::tableCellBoundaries(text.substr(lineStart, rowEnd - lineStart));
   return boundaries.empty() ? lineStart : lineStart + boundaries.back() + 1;
 }

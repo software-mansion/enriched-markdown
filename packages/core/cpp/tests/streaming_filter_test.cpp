@@ -261,6 +261,9 @@ int main() {
   expect("A\n\na | b | c\n--- | --- | ---\n<http://u`v> | b` | c",
          "A\n\na | b | c\n--- | --- | ---\n<http://u`v> | b` | c",
          "a backtick in an autolink does not open a code span");
+  expect("A\n\na | b | c\n--- | --- | ---\n<http://a`b> <http://c`d> | `e|f` | g",
+         "A\n\na | b | c\n--- | --- | ---\n<http://a`b> <http://c`d> | `e|f` | g",
+         "code after autolinks with backticks still pairs");
   expect("A\n\na | b | c\n--- | --- | ---\n1 | [x|y](p)", "A\n\na | b | c\n--- | --- | ---\n1 | [x|y](p)",
          "a pipe in a link label splits a cell");
   expect("A\n\na | b | c\n--- | --- | ---\n1 | [x [y](z)](p|q)", "A\n\na | b | c\n--- | --- | ---\n1 | [x [y](z)](p|q)",
