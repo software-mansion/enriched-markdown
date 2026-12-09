@@ -730,21 +730,83 @@ size_t pipeRunLength(std::string_view text, size_t i) {
   return length;
 }
 
-} // namespace
-
-bool endsInTableRow(std::string_view text) {
-  size_t depth = 0;
-  const std::string_view row = jsTrimStart(stripBlockquotes(lineBefore(text, text.size()), depth));
-  const size_t run = pipeRunLength(row, 0);
-  return run > 0 && run != kSpoilerMarkLength;
+bool isTableWhitespace(char c) {
+  return c == ' ' || c == '\t' || c == '\v' || c == '\f';
 }
 
-size_t tableCellStart(std::string_view text, const CodeLookup &code, size_t blockStart) {
-  if (!endsInTableRow(text)) {
-    return blockStart;
+size_t skipTableWhitespace(std::string_view line, size_t i) {
+  while (i < line.size() && isTableWhitespace(line[i])) {
+    ++i;
   }
-  size_t start = blockStart;
+  return i;
+}
+
+bool isTableDelimiterRow(std::string_view line) {
+  size_t i = skipTableWhitespace(line, 0);
+  bool pipe = false;
+  if (i < line.size() && line[i] == '|') {
+    pipe = true;
+    i = skipTableWhitespace(line, i + 1);
+  }
+  for (;;) {
+    if (i < line.size() && line[i] == ':') {
+      ++i;
+    }
+    if (i >= line.size() || line[i] != '-') {
+      return false;
+    }
+    while (i < line.size() && line[i] == '-') {
+      ++i;
+    }
+    if (i < line.size() && line[i] == ':') {
+      ++i;
+    }
+    i = skipTableWhitespace(line, i);
+    const bool delimited = i < line.size() && line[i] == '|';
+    if (delimited) {
+      pipe = true;
+      i = skipTableWhitespace(line, i + 1);
+    }
+    if (i >= line.size() || line[i] == '\r') {
+      return pipe;
+    }
+    if (!delimited) {
+      return false;
+    }
+  }
+}
+
+} // namespace
+
+bool endsInTableRow(std::string_view text, size_t blockStart) {
+  size_t depth = 0;
+  const size_t headerEnd = text.find('\n', blockStart);
+  if (headerEnd != npos) {
+    const size_t delimiterEnd = text.find('\n', headerEnd + 1);
+    const std::string_view delimiter =
+        text.substr(headerEnd + 1, delimiterEnd == npos ? npos : delimiterEnd - headerEnd - 1);
+    if (isTableDelimiterRow(stripBlockquotes(delimiter, depth))) {
+      return true;
+    }
+  }
+  size_t lineStart = std::min(blockStart, text.size());
+  for (;;) {
+    const size_t lineEnd = text.find('\n', lineStart);
+    const std::string_view line = text.substr(lineStart, lineEnd == npos ? npos : lineEnd - lineStart);
+    const size_t run = pipeRunLength(jsTrimStart(stripBlockquotes(line, depth)), 0);
+    if (run == 0 || run == kSpoilerMarkLength) {
+      return false;
+    }
+    if (lineEnd == npos) {
+      return true;
+    }
+    lineStart = lineEnd + 1;
+  }
+}
+
+size_t tableCellStart(std::string_view text, const CodeLookup &code) {
   size_t i = text.size() - lineBefore(text, text.size()).size();
+  size_t start = i;
   while (i < text.size()) {
     if (text[i] != '|' || isEscaped(text, i) || code.inside(i)) {
       ++i;

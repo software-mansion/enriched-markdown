@@ -184,6 +184,10 @@ int main(int argc, char **argv) {
          "| a | b | c |\n| --- | --- | --- |\n| 1 || 3 |\n| 4 | 5 | 6 |", "a `||` in a table row stays in its cell");
   expect("| a | b |\n| --- | --- |\n| ||x|| | 2 |\n| 3 | ||hid", "| a | b |\n| --- | --- |\n| ||x|| | 2 |\n",
          "a spoiler opened in a row that is still arriving waits with the row");
+  expect("| a | b |\n| --- | --- |\n||x|| | 2 |\n| 3 | ||hid", "| a | b |\n| --- | --- |\n||x|| | 2 |\n",
+         "a row that starts with a spoiler does not show a later row early");
+  expect("Intro ||hidden\n|more", "Intro ||hidden\n|more||",
+         "a spoiler stays open over a paragraph line that starts with a pipe");
   expect("Intro\n\n||hidden|| and the re", "Intro\n\n||hidden|| and the re", "a paragraph that starts with a spoiler");
   expect("Intro\n\n||hid", "Intro\n\n||hid||", "a spoiler opening a paragraph is closed");
   expect("The ending is |", "The ending is", "half of a spoiler opener waits");

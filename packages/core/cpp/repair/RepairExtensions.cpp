@@ -65,7 +65,8 @@ void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   // Text before the closer tail: these run last and must not read another
   // handler's closer as their own delimiter.
   const std::string_view text = ctx.text().substr(0, ctx.closersPosition());
-  const size_t opener = openSpanIndex(text, ctx.code(), c, width, flanking, tableCellStart(text, ctx.code(), 0));
+  const size_t scanStart = endsInTableRow(text, ctx.lastBlockStart()) ? tableCellStart(text, ctx.code()) : 0;
+  const size_t opener = openSpanIndex(text, ctx.code(), c, width, flanking, scanStart);
   if (opener == npos) {
     return;
   }

@@ -94,6 +94,11 @@ TEST_CASE("md4c extensions: a table cell bounds a span") {
   CHECK(repair("| ==mark | b", o) == "| ==mark | b");
   CHECK(repair("| a | ==mark=", o) == "| a | ==mark==");
   CHECK(repair("||a|| b | ||c") == "||a|| b | ||c||");
+  CHECK(repair("x ||hidden\n|more") == "x ||hidden\n|more||");
+  CHECK(repair("x ||hidden\n| more | b") == "x ||hidden\n| more | b||");
+  CHECK(repair("| a | b |\n| --- | --- |\n1 | ||x") == "| a | b |\n| --- | --- |\n1 | ||x||");
+  CHECK(repair("| a | b |\n| --- | --- |\n1 | ||x | y") == "| a | b |\n| --- | --- |\n1 | ||x | y");
+  CHECK(repair("||a|| | b |\n| --- | --- |\n| ||x | y") == "||a|| | b |\n| --- | --- |\n| ||x | y");
 }
 
 TEST_CASE("md4c extensions: highlight follows the whitespace rules") {

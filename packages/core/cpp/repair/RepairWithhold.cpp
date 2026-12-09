@@ -114,19 +114,19 @@ bool isFinishedRule(const RepairContext &ctx, std::string_view text) {
          ctx.text().find('\n', text.size()) != npos;
 }
 
-bool endsWithHalfOpener(std::string_view text, const RepairOptions &options) {
+bool endsWithHalfOpener(std::string_view text, const RepairOptions &options, size_t blockStart) {
   const size_t last = text.size() - 1;
   const char c = text[last];
   if ((last > 0 && text[last - 1] == c) || isEscaped(text, last)) {
     return false;
   }
-  return (c == '|' && options.spoilers && !endsInTableRow(text)) || (c == '=' && options.highlight);
+  return (c == '|' && options.spoilers && !endsInTableRow(text, blockStart)) || (c == '=' && options.highlight);
 }
 
-size_t openerRunStart(std::string_view text, const CodeLookup &code, const RepairOptions &options,
-                      bool lastByteArrived) {
+size_t openerRunStart(std::string_view text, const CodeLookup &code, const RepairOptions &options, bool lastByteArrived,
+                      size_t blockStart) {
   size_t start = text.size();
-  if (lastByteArrived && start > 0 && !code.inside(start - 1) && endsWithHalfOpener(text, options)) {
+  if (lastByteArrived && start > 0 && !code.inside(start - 1) && endsWithHalfOpener(text, options, blockStart)) {
     --start;
   }
   while (start > 0 && !code.inside(start - 1)) {
@@ -144,7 +144,7 @@ size_t openerRunStart(std::string_view text, const CodeLookup &code, const Repai
 
 void withholdEmptyOpener(RepairContext &ctx, const RepairOptions &options, bool lastByteArrived) {
   const std::string_view text = body(ctx);
-  const size_t start = openerRunStart(text, ctx.code(), options, lastByteArrived);
+  const size_t start = openerRunStart(text, ctx.code(), options, lastByteArrived, ctx.lastBlockStart());
   if (start == text.size() || (start > 0 && !isJsWhitespace(codePointBefore(text, start)))) {
     return;
   }
@@ -202,7 +202,7 @@ void withholdLinkLabel(RepairContext &ctx) {
 
 size_t mathScopeStart(RepairContext &ctx, std::string_view text) {
   const size_t blockStart = ctx.lastBlockStart();
-  return tableCellStart(text, ctx.code(), blockStart);
+  return endsInTableRow(text, blockStart) ? tableCellStart(text, ctx.code()) : blockStart;
 }
 
 struct MathOpener {
