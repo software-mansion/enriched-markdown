@@ -81,4 +81,28 @@ static const NSUInteger kENRMMaxOrderedMarkerDigits = 9;
   return NO;
 }
 
++ (BOOL)matchTaskPrefix:(NSString *)prefix
+     allowingListMarker:(BOOL)allowingListMarker
+                 config:(ENRMMarkdownShortcutsConfig)config
+             outChecked:(BOOL *)outChecked
+{
+  if (!config.taskList) {
+    return NO;
+  }
+  NSString *mark = prefix;
+  if (allowingListMarker && prefix.length > 2 && [prefix characterAtIndex:1] == ' ' &&
+      [@"-*+" rangeOfString:[prefix substringToIndex:1]].location != NSNotFound) {
+    mark = [prefix substringFromIndex:2];
+  }
+  if ([mark isEqualToString:@"[ ]"] || [mark isEqualToString:@"[]"]) {
+    *outChecked = NO;
+    return YES;
+  }
+  if ([mark isEqualToString:@"[x]"] || [mark isEqualToString:@"[X]"]) {
+    *outChecked = YES;
+    return YES;
+  }
+  return NO;
+}
+
 @end

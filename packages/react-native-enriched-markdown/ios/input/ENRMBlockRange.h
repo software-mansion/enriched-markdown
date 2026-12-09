@@ -22,6 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, copy, nullable) NSString *language;
 
+@property (nonatomic, assign) BOOL checked;
+
 + (instancetype)rangeWithType:(ENRMInputBlockType)type range:(NSRange)range;
 + (instancetype)rangeWithType:(ENRMInputBlockType)type range:(NSRange)range level:(NSInteger)level;
 

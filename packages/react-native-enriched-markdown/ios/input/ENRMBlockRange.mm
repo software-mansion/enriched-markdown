@@ -25,6 +25,7 @@
   copy.level = _level;
   copy.ordinal = _ordinal;
   copy.language = _language;
+  copy.checked = _checked;
   return copy;
 }
 

@@ -94,6 +94,7 @@
     // The core writes the ordinal it is given, so a copy of items 3 and 4 keeps "3." and "4.".
     clipped.ordinal = blockRange.ordinal;
     clipped.language = blockRange.language;
+    clipped.checked = blockRange.checked;
     [clippedBlockRanges addObject:clipped];
   }
 

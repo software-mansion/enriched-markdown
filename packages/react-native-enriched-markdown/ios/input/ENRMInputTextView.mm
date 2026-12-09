@@ -255,11 +255,21 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 
 - (BOOL)acceptsFirstResponder
 {
+  NSEvent *event = NSApp.currentEvent;
+  if (event.type == NSEventTypeLeftMouseDown && event.window == self.window) {
+    CGPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    if ([self.markdownTextInput taskItemWithCheckboxAtPoint:point] != nil) {
+      return NO;
+    }
+  }
   return self.isEditable;
 }
 
 - (void)mouseDown:(NSEvent *)event
 {
+  if ([self.markdownTextInput toggleTaskItemCheckboxAtPoint:[self convertPoint:event.locationInWindow fromView:nil]]) {
+    return;
+  }
   if (self.window != nil) {
     [self.window makeFirstResponder:self];
   }

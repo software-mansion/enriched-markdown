@@ -202,12 +202,21 @@
   ENRMBlockRange *source = [_blockStore blockStartingAtLocation:originalParagraph.location]
                                ?: [_blockStore blockStartingAtLocation:newParagraph.location];
   NSString *language = source.type == blockType ? source.language : nil;
+  BOOL checked = source.type == blockType && source.checked;
+  BOOL textMovedDown =
+      originalParagraph.length == 1 && newParagraph.length > 0 && [text characterAtIndex:newParagraph.location] != '\n';
   [_blockStore setBlockType:blockType
                       level:blockLevel
                    language:language
+                    checked:checked && !textMovedDown
           forParagraphRange:originalParagraph
                      inText:text];
-  [_blockStore setBlockType:blockType level:blockLevel language:language forParagraphRange:newParagraph inText:text];
+  [_blockStore setBlockType:blockType
+                      level:blockLevel
+                   language:language
+                    checked:checked && textMovedDown
+          forParagraphRange:newParagraph
+                     inText:text];
 }
 
 @end

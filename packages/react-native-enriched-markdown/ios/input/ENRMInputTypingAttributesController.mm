@@ -124,7 +124,10 @@
   RCTUIColor *headingColor = headingLevel >= 1 ? [_formatterStyle headingColorForLevel:headingLevel] : nil;
   RCTUIColor *quoteColor = quote ? _formatterStyle.blockquoteColor : nil;
   RCTUIColor *codeColor = code ? _formatterStyle.codeBlockColor : nil;
-  attrs[NSForegroundColorAttributeName] = headingColor ?: quoteColor ?: codeColor ?: _formatterStyle.baseTextColor;
+  BOOL checkedTask = blockType == ENRMInputBlockTypeTaskListItem && block.checked;
+  RCTUIColor *checkedTaskColor = checkedTask ? _formatterStyle.taskListCheckedTextColor : nil;
+  attrs[NSForegroundColorAttributeName] =
+      headingColor ?: quoteColor ?: codeColor ?: checkedTaskColor ?: _formatterStyle.baseTextColor;
 
   if (listItem || quote || code) {
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
