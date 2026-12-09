@@ -70,6 +70,7 @@ int main() {
       {"destinations with text", repeat("[x](a", size) + " z"},
       {"open links in a row", "a | b\n--- | ---\nx | " + repeat("[x](", size) + " z |"},
       {"pointy links in a row", "a | b\n--- | ---\nx | " + repeat("[x](<", size) + " z |"},
+      {"autolinks with ticks", "a | b\n--- | ---\nx | " + repeat("<http://a`b> ", size) + " z |"},
       {"open titles in a row", "a | b\n--- | ---\nx | " + repeat("[x](a (", size) + " z |"},
       {"links after brackets",
        "a | b\n--- | ---\nx | " + std::string(size / 2, '[') + repeat("[x](a)", size / 2) + " |"},

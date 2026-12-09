@@ -354,16 +354,9 @@ void inlineCode(RepairContext &ctx) {
       return;
     }
   }
-  const size_t lastTick = text.rfind('`');
-  if (lastTick == npos || endsInsideFence(text)) { // isInsideIncompleteCodeBlock()
-    return;
-  }
-  const std::string_view content = text.substr(lastTick + 1);
-  if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
-    return;
-  }
-  if (countSingleBackticks(text) % 2 == 1) {
-    ctx.closeAt(lastTick, "`");
+  const size_t opener = unclosedInlineCodeStart(text);
+  if (opener != npos) {
+    ctx.closeAt(opener, "`");
   }
 }
 

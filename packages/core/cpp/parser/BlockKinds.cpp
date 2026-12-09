@@ -186,11 +186,6 @@ bool isEscaped(std::string_view text, size_t index) {
 }
 
 CodeSpans::CodeSpans(std::string_view text) {
-  struct Run {
-    size_t start;
-    size_t length;
-  };
-  std::vector<Run> runs;
   for (size_t i = 0; i < text.size();) {
     if (text[i] != '`') {
       i++;
@@ -201,34 +196,40 @@ CodeSpans::CodeSpans(std::string_view text) {
     while (i < text.size() && text[i] == '`')
       i++;
     if (i > start)
-      runs.push_back({start, i - start});
+      runs_.push_back({start, i - start});
   }
   // The next run of the same length after each run, found right to left.
-  std::vector<size_t> next(runs.size(), runs.size());
+  next_.assign(runs_.size(), runs_.size());
   std::unordered_map<size_t, size_t> lastOfLength;
-  for (size_t r = runs.size(); r-- > 0;) {
-    auto found = lastOfLength.find(runs[r].length);
+  for (size_t r = runs_.size(); r-- > 0;) {
+    auto found = lastOfLength.find(runs_[r].length);
     if (found != lastOfLength.end())
-      next[r] = found->second;
-    lastOfLength[runs[r].length] = r;
-  }
-  // A run opens a span when a later run of its length closes it; the runs in
-  // between are inside the span.
-  for (size_t r = 0; r < runs.size();) {
-    if (next[r] == runs.size()) {
-      r++;
-      continue;
-    }
-    const Run &close = runs[next[r]];
-    ranges.emplace_back(runs[r].start, close.start + close.length);
-    r = next[r] + 1;
+      next_[r] = found->second;
+    lastOfLength[runs_[r].length] = r;
   }
 }
 
+// A run opens a span when a later run of its length closes it; the runs in
+// between are inside the span.
 size_t CodeSpans::Cursor::spanEndAt(size_t index) {
-  while (next_ != end_ && next_->second <= index)
-    ++next_;
-  return next_ != end_ && next_->first <= index ? next_->second : std::string_view::npos;
+  const size_t count = spans_.runs_.size();
+  while (run_ < count && spans_.runs_[run_].start <= index) {
+    const size_t close = spans_.next_[run_];
+    if (close == count) {
+      run_++;
+      continue;
+    }
+    const size_t end = spans_.runs_[close].start + spans_.runs_[close].length;
+    if (end > index)
+      return end;
+    run_ = close + 1;
+  }
+  return std::string_view::npos;
+}
+
+void CodeSpans::Cursor::skipTo(size_t index) {
+  while (run_ < spans_.runs_.size() && spans_.runs_[run_].start < index)
+    run_++;
 }
 
 size_t labelEnd(std::string_view text, size_t bracket, const CodeSpans &spans) {
@@ -439,17 +440,16 @@ bool startsWithTableCellBoundary(std::string_view row) {
 
 std::vector<size_t> tableCellBoundaries(std::string_view row) {
   const size_t npos = std::string_view::npos;
-  CodeSpans spans(row);
+  const CodeSpans spans(row);
   CodeSpans::Cursor code(spans);
-  size_t spansFrom = 0;
   std::vector<bool> imageOpeners;
   size_t linkedBelow = 0;
   std::vector<size_t> boundaries;
   size_t i = 0;
   while (i < row.size()) {
-    size_t codeEnd = code.spanEndAt(i - spansFrom);
+    size_t codeEnd = code.spanEndAt(i);
     if (codeEnd != npos) {
-      i = spansFrom + codeEnd;
+      i = codeEnd;
       continue;
     }
     char ch = row[i];
@@ -471,11 +471,7 @@ std::vector<size_t> tableCellBoundaries(std::string_view row) {
     if (ch == '<') {
       size_t end = autolinkEnd(row, i);
       if (end != npos) {
-        if (row.substr(i, end - i).find('`') != npos) {
-          spansFrom = end;
-          spans = CodeSpans(row.substr(end));
-          code = CodeSpans::Cursor(spans);
-        }
+        code.skipTo(end);
         i = end;
         continue;
       }
