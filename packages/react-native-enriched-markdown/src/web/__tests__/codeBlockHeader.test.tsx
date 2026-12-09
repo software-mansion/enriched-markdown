@@ -85,6 +85,7 @@ it('draws the box around a header, a divider and the code', async () => {
     borderRadius: 10,
     marginTop: 3,
     marginBottom: 5,
+    minWidth: 0,
   });
 
   const [header, divider, code] = box.children as TestInstance[];
@@ -106,6 +107,18 @@ it('draws the box around a header, a divider and the code', async () => {
     borderBottomRightRadius: 8,
   });
   expect(pre!.props.style).not.toHaveProperty('backgroundColor');
+});
+
+it('keeps the language name out of the direction its quote takes', async () => {
+  const root = await render({
+    markdown: '> ```js\n> code\n> ```\n>\n> مرحبا بالعالم',
+  });
+
+  const [quote] = find(root, 'blockquote');
+  const [pre] = find(root, 'pre');
+  expect(quote!.props.dir).toBe('auto');
+  expect(pre!.parent!.props.dir).toBe('ltr');
+  expect(pre!.props.dir).toBeUndefined();
 });
 
 it('lays the language name and the buttons out in the header', async () => {

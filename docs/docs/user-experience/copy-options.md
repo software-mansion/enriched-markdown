@@ -8,7 +8,7 @@ sidebar_position: 3
 When text is selected, the library provides enhanced copy functionality through the native context menu on iOS, macOS and Android.
 
 :::note
-Almost none of this page applies to the React Native package on **web**. `selectionMenuConfig`, `contextMenuItems`, `enableBlockContextMenu`, `copyLinksAs` and `onSelectionCopy` are all stripped there, and a selection is copied by the browser. The one exception is the code-block header's copy button, which copies the block's code as plain text and fires [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress). [`selectable`](/react-native/api-reference/enriched-markdown-text#selectable) is honored.
+Almost none of this page applies to the React Native package on **web**. `selectionMenuConfig`, `contextMenuItems`, `enableBlockContextMenu`, `copyLinksAs` and `onSelectionCopy` are all stripped there, and a selection is copied by the browser. The one exception is the code-block header's copy button, which copies the block's code as plain text and fires [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress). The copy needs a secure context (HTTPS or `localhost`). Elsewhere `onCopyPress` still fires but nothing is copied. [`selectable`](/react-native/api-reference/enriched-markdown-text#selectable) is honored.
 :::
 
 ## Smart copy
