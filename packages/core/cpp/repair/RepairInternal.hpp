@@ -262,7 +262,7 @@ private:
 bool isBracketNotALink(std::string_view text, size_t idx, const LineMarkerLookup &markers);
 
 bool endsInTableRow(std::string_view text, size_t blockStart);
-size_t tableCellStart(std::string_view text);
+size_t tableCellStart(std::string_view text, const CodeLookup &code);
 
 // State for one pipeline run. Three responsibilities, kept together because
 // every one of them has to know when the text changed:

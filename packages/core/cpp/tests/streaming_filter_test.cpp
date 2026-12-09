@@ -214,6 +214,11 @@ int main() {
   expect("A\n\n| a | b |\nc", "A\n\n| a | b |\nc", "row of pipes followed by prose is prose");
   expect("A\n\n| a | b |\n", "A\n\n", "ended header row withheld (hidden)", P, H);
   expect("> | a | b |\n> |-", "> | a | b |\n> | --- | --- |", "quoted header row keeps its markers");
+  expect("> | a | b |\n---", "> | a | b |\n---", "a rule after a quoted row of pipes is not its delimiter row");
+  expect("> | a | b |\n---", "> | a | b |\n---", "a rule after a quoted row of pipes is shown (hidden)", P, H);
+  expect("> | a | b |\n| --- | --- |\n| 1 | 2 |", "> | a | b |\n| --- | --- |\n| 1 | 2 |",
+         "a delimiter row outside its header's quote is prose (hidden)", P, H);
+  expect("| a | b |\n> |-", "| a | b |\n> |-", "a quoted line after a row of pipes is not its delimiter row");
   expect("A\n\n| a | b |\n---", "A\n\n| a | b |\n| --- | --- |",
          "a delimiter row without outer pipes stands in while it arrives");
   expect("A\n\n| a |\n---", "A\n\n", "a delimiter row without outer pipes is withheld (hidden)", P, H);
@@ -253,6 +258,9 @@ int main() {
          "a pipe in a link destination does not split a cell");
   expect("A\n\na | b | c\n--- | --- | ---\n1 | <http://p|q>", "A\n\na | b | c\n--- | --- | ---\n",
          "a pipe in an autolink does not split a cell");
+  expect("A\n\na | b | c\n--- | --- | ---\n<http://u`v> | b` | c",
+         "A\n\na | b | c\n--- | --- | ---\n<http://u`v> | b` | c",
+         "a backtick in an autolink does not open a code span");
   expect("A\n\na | b | c\n--- | --- | ---\n1 | [x|y](p)", "A\n\na | b | c\n--- | --- | ---\n1 | [x|y](p)",
          "a pipe in a link label splits a cell");
   expect("A\n\na | b | c\n--- | --- | ---\n1 | [x [y](z)](p|q)", "A\n\na | b | c\n--- | --- | ---\n1 | [x [y](z)](p|q)",
