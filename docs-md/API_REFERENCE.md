@@ -943,9 +943,9 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block. Only fires on a plain paragraph, and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block, `[ ]`/`[x]` + space, alone or after `-`/`*`/`+` → task item. Only fires on a plain paragraph (for `[ ]`/`[x]`, also on a bullet or numbered item), and only for text that was typed.
 
-`true` enables all five families; a config object enables a subset, where an omitted key is off:
+`true` enables all six families; a config object enables a subset, where an omitted key is off:
 
 ```ts
 type MarkdownShortcutsConfig = {
@@ -954,6 +954,7 @@ type MarkdownShortcutsConfig = {
   orderedList?: boolean;
   blockquote?: boolean;
   codeBlock?: boolean;
+  taskList?: boolean;
 };
 ```
 
@@ -1016,7 +1017,7 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `spoiler.color` — text color for spoiler text.
 - `spoiler.backgroundColor` — background color for spoiler text.
 - `h1`–`h6` — per-level heading styling, each accepting `fontSize`, `fontWeight`, and `color`. Defaults match the read-only renderer (sizes `30/24/20/18/16/14`, bold).
-- `list.itemSpacing` — vertical spacing (points) added above each list item (bullet and numbered alike) so items read as separate rows; defaults to `0`. iOS applies it via `paragraphSpacingBefore`; Android via a `LineHeightSpan`.
+- `list.itemSpacing` — vertical spacing (points) added above each list item (bullet, numbered and task items alike) so items read as separate rows; defaults to `0`. iOS applies it via `paragraphSpacingBefore`; Android via a `LineHeightSpan`.
 - `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines; default to `#D1D5DB` and `3`.
 - `blockquote.gapWidth` — space between the bar and the text; defaults to `16`.
 - `blockquote.color` — text color in quotes; defaults to `#4B5563`. Text that has its own color, like a link, keeps it.
@@ -1025,6 +1026,12 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box; default to `#374151`, `1` and `8`.
 - `codeBlock.padding` — space between the box and the code; defaults to `16`.
 - `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code; default to the platform's monospaced font and `14`.
+- `taskList.checkedColor` — fill of a ticked checkbox; defaults to `#2196F3` on Android and `#007AFF` elsewhere.
+- `taskList.borderColor` — border of an unticked checkbox; defaults to `#9E9E9E`.
+- `taskList.checkmarkColor` — color of the checkmark; defaults to `#FFFFFF`.
+- `taskList.checkboxSize`, `taskList.checkboxBorderRadius` — size and corner radius of the checkbox; default to 90% of the font size and `3`.
+- `taskList.checkedTextColor` — text color of ticked items; defaults to the input's text color. Text that has its own color, like a link, keeps it.
+- `taskList.checkedStrikethrough` — draws a line through the text of ticked items; defaults to `false`.
 
 ### `mentionIndicators`
 
@@ -1086,7 +1093,7 @@ Fires when the text selection changes.
 
 ### `onChangeState`
 
-Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`.
+Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`. `taskList` carries `depth` too, and `checked`, whether the task item at the start of the selection is ticked.
 
 | Type                              | Default Value | Platform |
 | --------------------------------- | ------------- | -------- |
@@ -1118,6 +1125,7 @@ interface StyleState {
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
+  taskList: { isActive: boolean; depth: number; checked: boolean };
 }
 ```
 
@@ -1471,6 +1479,14 @@ Turns the cursor's paragraph(s) into quote lines, or back into regular paragraph
 ### `toggleCodeBlock()`
 
 Turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading, list item or quote on those lines. Code lines next to each other are saved as one fenced code block. Inline styles are removed from the lines. See [INPUT — Code Blocks](INPUT.md#code-blocks).
+
+### `toggleTaskList()`
+
+Turns the cursor's paragraph(s) into task list items, or back into regular paragraphs if they already are. Operates on the whole paragraph. A bullet or numbered item becomes a task item at the same depth, and a heading, quote or code line becomes a task item at depth 0. New task items are unticked. See [INPUT — Task Lists](INPUT.md#task-lists).
+
+### `toggleTaskListItemChecked()`
+
+Ticks or unticks the task items the selection touches. If the first of them is unticked, all of them are ticked; otherwise all are unticked. Other lines are left alone, and with no task item in the selection it does nothing. Tapping a checkbox does the same for its item.
 
 ### `indentList()`
 

@@ -118,6 +118,13 @@ const GROUPS: Button[][] = [
       run: (i) => i.toggleOrderedList(),
     },
     {
+      key: 'task-list',
+      title: 'Task list',
+      icon: 'checklist',
+      active: (s) => !!s?.taskList.isActive,
+      run: (i) => i.toggleTaskList(),
+    },
+    {
       key: 'quote',
       title: 'Quote',
       icon: 'format-quote',
