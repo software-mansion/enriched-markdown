@@ -1,6 +1,8 @@
 #import "../../ios/input/ENRMFormattingRange.h"
 #import "../../ios/input/ENRMInputImageAttachment.h"
 #import "../../ios/input/ENRMInputTextView.h"
+#import "../../ios/input/ENRMMentionCoordinator.h"
+#import "../../ios/input/ENRMWordsUtils.h"
 #import "../../ios/utils/PasteboardUtils.h"
 #import <XCTest/XCTest.h>
 
@@ -275,6 +277,31 @@
   XCTAssertNil([self attachmentAtIndex:1]);
   XCTAssertEqualObjects([_input currentMarkdown],
                         ([NSString stringWithFormat:@"%@%@", _imageMarkdown, [self placeholder]]));
+}
+
+#pragma mark - Words and mentions
+
+- (void)testAnImageEndsAWord
+{
+  NSString *text = [self textWithImageBetween:@"ab" and:@"cd"];
+  NSArray<ENRMWordResult *> *words = [ENRMWordsUtils getAffectedWordsFromText:text
+                                                            modificationRange:NSMakeRange(0, text.length)];
+
+  XCTAssertEqualObjects([words valueForKey:@"word"], (@[ @"ab", @"cd" ]));
+  XCTAssertEqual([ENRMWordsUtils tokenStartInText:[self textWithImageBetween:@"" and:@"@jo"] beforePosition:4], 1u);
+}
+
+- (void)testAMentionStartsRightAfterAnImage
+{
+  ENRMMentionCoordinator *mentions = [_input valueForKey:@"mentionCoordinator"];
+  [mentions setIndicators:@[ @"@" ]];
+  [_input insertImage:_url alt:@"alt"];
+
+  [self typeText:@"@"];
+  [self typeText:@"jo"];
+
+  XCTAssertEqualObjects(mentions.activeText, @"jo");
+  XCTAssertTrue(NSEqualRanges(mentions.activeRange, NSMakeRange(1, 3)));
 }
 
 #pragma mark - Clipboard
