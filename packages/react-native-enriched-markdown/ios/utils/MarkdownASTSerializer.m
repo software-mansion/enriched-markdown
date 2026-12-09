@@ -200,6 +200,8 @@ static void appendListMarkdown(MarkdownASTNode *node, NSMutableString *buffer, B
     NSString *indent = [@"" stringByPaddingToLength:prefix.length withString:@" " startingAtIndex:0];
     for (NSUInteger l = 0; l < lines.count; l++) {
       [buffer appendString:(l == 0) ? prefix : indent];
+      if (l == 0 && [item.attributes[@"isTask"] isEqualToString:@"true"])
+        [buffer appendString:[item.attributes[@"taskChecked"] isEqualToString:@"true"] ? @"[x] " : @"[ ] "];
       [buffer appendString:lines[l]];
       [buffer appendString:@"\n"];
     }
