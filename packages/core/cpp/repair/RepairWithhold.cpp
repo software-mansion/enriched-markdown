@@ -114,8 +114,21 @@ bool isFinishedRule(const RepairContext &ctx, std::string_view text) {
          ctx.text().find('\n', text.size()) != npos;
 }
 
-size_t openerRunStart(std::string_view text, const CodeLookup &code) {
+bool endsWithHalfOpener(std::string_view text, const RepairOptions &options) {
+  const size_t last = text.size() - 1;
+  const char c = text[last];
+  if ((last > 0 && text[last - 1] == c) || isEscaped(text, last)) {
+    return false;
+  }
+  return (c == '|' && options.spoilers && !endsInTableRow(text)) || (c == '=' && options.highlight);
+}
+
+size_t openerRunStart(std::string_view text, const CodeLookup &code, const RepairOptions &options,
+                      bool lastByteArrived) {
   size_t start = text.size();
+  if (lastByteArrived && start > 0 && !code.inside(start - 1) && endsWithHalfOpener(text, options)) {
+    --start;
+  }
   while (start > 0 && !code.inside(start - 1)) {
     const char c = text[start - 1];
     if (kOpenerChars.find(c) != npos) {
@@ -129,9 +142,9 @@ size_t openerRunStart(std::string_view text, const CodeLookup &code) {
   return start;
 }
 
-void withholdEmptyOpener(RepairContext &ctx) {
+void withholdEmptyOpener(RepairContext &ctx, const RepairOptions &options, bool lastByteArrived) {
   const std::string_view text = body(ctx);
-  const size_t start = openerRunStart(text, ctx.code());
+  const size_t start = openerRunStart(text, ctx.code(), options, lastByteArrived);
   if (start == text.size() || (start > 0 && !isJsWhitespace(codePointBefore(text, start)))) {
     return;
   }
@@ -188,19 +201,8 @@ void withholdLinkLabel(RepairContext &ctx) {
 }
 
 size_t mathScopeStart(RepairContext &ctx, std::string_view text) {
-  size_t start = ctx.lastBlockStart();
-  const size_t lineStart = lastLineStart(text);
-  size_t depth = 0;
-  const std::string_view line = jsTrimStart(stripBlockquotes(text.substr(lineStart), depth));
-  if (line.empty() || line[0] != '|') {
-    return start;
-  }
-  for (size_t i = lineStart; i < text.size(); ++i) {
-    if (text[i] == '|' && !isEscaped(text, i) && !ctx.code().inside(i)) {
-      start = i + 1;
-    }
-  }
-  return start;
+  const size_t blockStart = ctx.lastBlockStart();
+  return tableCellStart(text, ctx.code(), blockStart);
 }
 
 struct MathOpener {
@@ -279,6 +281,7 @@ void withholdUnclosedMath(RepairContext &ctx, bool inlineDollar, bool displayDol
 } // namespace
 
 void withhold(RepairContext &ctx, const RepairOptions &options, bool endsInText) {
+  const size_t arrivedSize = ctx.text().size();
   const Fence fence = unclosedFence(ctx.text());
   if (fence.c != 0) {
     if (options.withholdIncomplete) {
@@ -299,7 +302,7 @@ void withhold(RepairContext &ctx, const RepairOptions &options, bool endsInText)
     if (endsInText) {
       withholdLinkLabel(ctx);
     }
-    withholdEmptyOpener(ctx);
+    withholdEmptyOpener(ctx, options, endsInText && ctx.text().size() == arrivedSize);
     withholdMarkerLine(ctx);
   } while (ctx.text().size() != size);
 }

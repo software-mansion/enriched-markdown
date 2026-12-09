@@ -720,6 +720,47 @@ std::string_view stripBlockquotes(std::string_view line, size_t &depth) {
 
 namespace {
 
+constexpr size_t kSpoilerMarkLength = 2;
+
+size_t pipeRunLength(std::string_view text, size_t i) {
+  size_t length = 0;
+  while (i + length < text.size() && text[i + length] == '|') {
+    ++length;
+  }
+  return length;
+}
+
+} // namespace
+
+bool endsInTableRow(std::string_view text) {
+  size_t depth = 0;
+  const std::string_view row = jsTrimStart(stripBlockquotes(lineBefore(text, text.size()), depth));
+  const size_t run = pipeRunLength(row, 0);
+  return run > 0 && run != kSpoilerMarkLength;
+}
+
+size_t tableCellStart(std::string_view text, const CodeLookup &code, size_t blockStart) {
+  if (!endsInTableRow(text)) {
+    return blockStart;
+  }
+  size_t start = blockStart;
+  size_t i = text.size() - lineBefore(text, text.size()).size();
+  while (i < text.size()) {
+    if (text[i] != '|' || isEscaped(text, i) || code.inside(i)) {
+      ++i;
+      continue;
+    }
+    const size_t run = pipeRunLength(text, i);
+    if (run != kSpoilerMarkLength) {
+      start = i + run;
+    }
+    i += run;
+  }
+  return start;
+}
+
+namespace {
+
 bool isTrailingWhitespace(char c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
@@ -838,16 +879,22 @@ bool RepairContext::openerCanStillClose(size_t openerIndex) {
   return openerIndex >= lastBlockStart();
 }
 
-void RepairContext::closeAt(size_t openerIndex, std::string_view closer) {
+size_t RepairContext::closersPosition() const {
+  if (!closers_.empty()) {
+    return closersStart_;
+  }
+  size_t position = text_.size();
+  while (position > 0 && isTrailingWhitespace(text_[position - 1])) {
+    --position;
+  }
+  return position;
+}
+
+void RepairContext::closeAt(size_t openerIndex, std::string_view closer, size_t arrived) {
   if (!openerCanStillClose(openerIndex)) {
     return;
   }
-  if (closers_.empty()) {
-    closersStart_ = text_.size();
-    while (closersStart_ > 0 && isTrailingWhitespace(text_[closersStart_ - 1])) {
-      --closersStart_;
-    }
-  }
+  closersStart_ = closersPosition();
   // Skip the closers of constructs opened later than ours; ours goes after them.
   size_t position = closersStart_;
   size_t slot = 0;
@@ -855,19 +902,33 @@ void RepairContext::closeAt(size_t openerIndex, std::string_view closer) {
     position += closers_[slot].length;
     ++slot;
   }
-  text_.insert(position, closer);
-  closers_.insert(closers_.begin() + static_cast<std::ptrdiff_t>(slot), Closer{openerIndex, closer.size()});
+  if (slot > 0) {
+    arrived = 0;
+  } else if (!closers_.empty() && !closers_.front().arrived.empty()) {
+    Closer &outer = closers_.front();
+    insertIntoTail(closersStart_, outer.arrived);
+    outer.length += outer.arrived.size();
+    outer.arrived.clear();
+  }
+  const std::string_view rest = closer.substr(arrived);
+  insertIntoTail(position, rest);
+  closers_.insert(closers_.begin() + static_cast<std::ptrdiff_t>(slot),
+                  Closer{openerIndex, rest.size(), std::string(closer.substr(0, arrived))});
+}
+
+void RepairContext::insertIntoTail(size_t position, std::string_view inserted) {
+  text_.insert(position, inserted);
   // The lookups are prefix-based and clamp past their end, so inserting into
   // the tail leaves them exact unless the closer itself is a delimiter they
   // track. Rebuilding only then keeps a run with several closers linear.
-  if (closer.find('`') != std::string_view::npos) {
+  if (inserted.find('`') != std::string_view::npos) {
     code_.reset();
     completeInline_.reset();
   }
-  if (closer.find('$') != std::string_view::npos) {
+  if (inserted.find('$') != std::string_view::npos) {
     math_.reset();
   }
-  if (closer.find('\n') != std::string_view::npos) { // display math's own-line closer moves the line starts
+  if (inserted.find('\n') != std::string_view::npos) { // display math's own-line closer moves the line starts
     markers_.reset();
   }
 }

@@ -49,6 +49,34 @@ TEST_CASE("withhold: a delimiter with nothing after it waits") {
   CHECK(repair("Hello **", RepairOptions()) == "Hello **");
 }
 
+TEST_CASE("withhold: the first half of a two-character opener waits") {
+  RepairOptions o = withholding();
+  o.highlight = true;
+  CHECK(repair("Hello |") == "Hello");
+  CHECK(repair("Hello =", o) == "Hello");
+  CHECK(repair("Hello **|") == "Hello");
+  CHECK(repair("Para\n\n|") == "Para\n\n");
+  CHECK(repair("Hello | ") == "Hello |");
+  CHECK(repair("Hello |\n") == "Hello |\n");
+  CHECK(repair("Hello = ", o) == "Hello =");
+  CHECK(repair("Hello \\|") == "Hello \\|");
+  CHECK(repair("a|") == "a|");
+  CHECK(repair("a=", o) == "a=");
+  CHECK(repair("Hello |||") == "Hello |||");
+  CHECK(repair("x ===", o) == "x ===");
+  CHECK(repair("use `|") == "use `|`");
+  CHECK(repair("| a |") == "| a |");
+  CHECK(repair("| a |\n| b |") == "| a |\n| b |");
+  CHECK(repair("> | a |") == "> | a |");
+  CHECK(repair("Hello | [x]") == "Hello | x");
+  CHECK(repair("x ||hidden |") == "x ||hidden||");
+  CHECK(repair("x ==mark =", o) == "x ==mark==");
+  CHECK(repair("Hello |", RepairOptions()) == "Hello |");
+  RepairOptions noSpoilers = withholding();
+  noSpoilers.spoilers = false;
+  CHECK(repair("Hello |", noSpoilers) == "Hello |");
+}
+
 TEST_CASE("withhold: a last line that is only a block marker") {
   CHECK(repair("Paragraph\n-") == "Paragraph\n");
   CHECK(repair("Paragraph\n--") == "Paragraph\n");
