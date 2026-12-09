@@ -493,14 +493,15 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlock);
 
   [self typeText:@"\n"];
+  XCTAssertEqualObjects(_textView.text, @"a\n");
   XCTAssertEqualObjects([self codeLineStarts], (@[ @0 ]));
   XCTAssertFalse([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlock);
   XCTAssertEqualObjects(_textView.typingAttributes[NSFontAttributeName],
                         ((ENRMInputFormatterStyle *)[_input valueForKey:@"formatterStyle"]).baseFont);
 
   [self typeText:@"p"];
-  XCTAssertTrue([[_input currentMarkdown] hasPrefix:@"```\na\n```\n"]);
-  XCTAssertTrue([[_input currentMarkdown] hasSuffix:@"p"]);
+  XCTAssertEqualObjects(_textView.text, @"a\np");
+  XCTAssertEqualObjects([_input currentMarkdown], @"```\na\n```\np");
 }
 
 - (void)testReturnOnAnEmptyLineInTheMiddleOfTheBlockAddsACodeLine
