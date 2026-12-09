@@ -52,6 +52,7 @@ import ToggleUnorderedListSrc from '!!raw-loader!@site/src/examples/react-native
 import ToggleOrderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleOrderedList';
 import ToggleBlockquoteSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleBlockquote';
 import ToggleCodeBlockSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleCodeBlock';
+import ToggleTaskListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleTaskList';
 import IndentOutdentSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/IndentOutdent';
 import SetLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/SetLink';
 import InsertLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertLink';
@@ -193,9 +194,9 @@ Whether the input accepts multiple lines.
 
 ### `markdownShortcuts`
 
-Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block - and the prefix plus its space is removed from the text.
+Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block, `[ ] ` or `[x] ` into a task item - and the prefix plus its space is removed from the text. `[ ] ` also works after `- `, and at the start of a bullet or numbered item.
 
-`true` enables all five. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
+`true` enables all six. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
 
 <PropInfo type="boolean | MarkdownShortcutsConfig" default="false" />
 
@@ -206,6 +207,7 @@ interface MarkdownShortcutsConfig {
   orderedList?: boolean; // `1.` or `1)` + space
   blockquote?: boolean; // `>` + space
   codeBlock?: boolean; // ``` + space
+  taskList?: boolean; // `[ ]` or `[x]` + space
 }
 ```
 
@@ -263,7 +265,7 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, quotes, code blocks, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
@@ -436,7 +438,7 @@ Fires when the selection changes. Useful when applying [links](#setlinkurl-strin
 
 ### `onChangeState`
 
-Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
+Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
 
 <PropInfo type="(state: StyleState) => void" />
 
@@ -457,6 +459,7 @@ interface StyleState {
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
+  taskList: { isActive: boolean; depth: number; checked: boolean };
 }
 ```
 
@@ -702,6 +705,18 @@ Turns every paragraph the selection touches into code lines, or back into regula
 Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved. On iOS and Android the keyboard does not capitalize or autocorrect code lines.
 
 <LivePreview src={ToggleCodeBlockSrc} />
+
+### `toggleTaskList()`
+
+Turns every paragraph the selection touches into task items, or back into regular paragraphs. A bullet or numbered item becomes a task item at the same depth, and a heading, quote or code line becomes one at depth 0. New items are unticked.
+
+A task item is a list item: Return, Backspace and Tab work as they do for bullets, and the item Return adds starts unticked. Tapping a checkbox ticks or unticks its item without moving the caret. A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`.
+
+<LivePreview src={ToggleTaskListSrc} />
+
+### `toggleTaskListItemChecked()`
+
+Ticks or unticks the task items the selection touches. If the first of them is unticked, all of them are ticked; otherwise all are unticked. Other lines are left alone, and with no task item in the selection it does nothing. The [`toggleTaskList()` example](#toggletasklist) above includes a tick button.
 
 ### `indentList()`
 

@@ -334,6 +334,22 @@ export default function InputScreen() {
           <Pressable
             style={[
               styles.toolbarButton,
+              state?.taskList.isActive && styles.toolbarButtonActive,
+            ]}
+            onPress={() => inputRef.current?.toggleTaskList()}
+          >
+            <Text
+              style={[
+                styles.toolbarButtonText,
+                state?.taskList.isActive && styles.toolbarButtonTextActive,
+              ]}
+            >
+              ☐
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[
+              styles.toolbarButton,
               state?.blockquote.isActive && styles.toolbarButtonActive,
             ]}
             onPress={() => inputRef.current?.toggleBlockquote()}

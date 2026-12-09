@@ -76,14 +76,16 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
 ### The editor
 
 - **Block elements are limited.** [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input)
-  supports headings, lists, one-level quotes and code blocks; anything else,
-  such as tables, needs the read-only renderer. Nested quotes load as one level, an
-  alert (`> [!NOTE]`) loads as a plain quote, and a heading or list inside a
-  quote loses the quote.
+  supports headings, lists, task lists, one-level quotes and code blocks;
+  anything else, such as tables, needs the read-only renderer. Nested quotes
+  load as one level, an alert (`> [!NOTE]`) loads as a plain quote, and a
+  heading or list inside a quote loses the quote.
 - **Code blocks in the editor are plain text.** There is no syntax
   highlighting and no inline formatting inside them. The language after the
   opening fence is kept, but there is no command to set it. A code block
   inside a quote or list item loses the quote or list.
+- **Task items in the editor are never numbered.** A numbered task item
+  (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`.
 - **Images in the editor are inline only.** Every image is drawn in the line
   at one fixed size, set with `markdownStyle.inlineImage.size`. An image title
   is not kept.
@@ -111,6 +113,7 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
   `accessibilityLabels` works the same on both platforms.
 - **Task list items have no accessibility handling** on either platform - a
   checkbox is read as plain list text, with no state and no toggle action.
+  The same goes for the editor, where only the item's text is read.
 - **The editor is a single VoiceOver element on iOS.** It reads its full plain
   text, is not announced with the native "text field" role, has no in-field
   cursor navigation or per-character echo, and refreshes its spoken value on
