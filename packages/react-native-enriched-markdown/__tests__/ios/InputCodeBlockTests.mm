@@ -877,4 +877,58 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   [self assertCodeKeyboard];
 }
 
+- (void)testToggleOverAParagraphAndALabelledBlockKeepsTheLanguage
+{
+  [_input setValue:@"p\n```swift\nx\n```"];
+  [self select:NSMakeRange(0, 3)];
+
+  [_input toggleCodeBlock];
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"```swift\np\nx\n```");
+}
+
+- (void)testToggleEndsAMentionOnTheLine
+{
+  id mentions = [_input valueForKey:@"mentionCoordinator"];
+  [mentions performSelector:NSSelectorFromString(@"setIndicators:") withObject:@[ @"@" ]];
+  [_input setValue:@"x"];
+  [self select:NSMakeRange(1, 0)];
+  [self typeText:@" @m"];
+  XCTAssertTrue([[mentions valueForKey:@"isActive"] boolValue]);
+
+  [_input toggleCodeBlock];
+
+  XCTAssertFalse([[mentions valueForKey:@"isActive"] boolValue]);
+}
+
+- (void)testToggleDropsAStyleTurnedOnAtTheCaret
+{
+  [self select:NSMakeRange(0, 0)];
+  [_input toggleBold];
+  XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].bold);
+
+  [_input toggleCodeBlock];
+
+  ENRMInputStyleSnapshot state = [ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input];
+  XCTAssertFalse(state.bold);
+  XCTAssertTrue(state.codeBlock);
+}
+
+- (void)testTheCaretAtTheEndOfAWrappedLineIsTrimmedLikeTheRestOfThatLine
+{
+  [_input setValue:@"```\nabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz\n```"];
+  NSLayoutManager *layoutManager = _textView.layoutManager;
+  [layoutManager ensureLayoutForTextContainer:_textView.textContainer];
+  CGRect firstLine = [layoutManager lineFragmentRectForGlyphAtIndex:0 effectiveRange:NULL];
+  CGPoint lineEnd =
+      CGPointMake(CGRectGetMaxX(_textView.bounds) - 2, _textView.textContainerInset.top + CGRectGetMidY(firstLine));
+
+  CGRect atLineEnd = [_textView caretRectForPosition:[_textView closestPositionToPoint:lineEnd]];
+  CGRect inLine = [self caretRectAtIndex:3];
+
+  XCTAssertGreaterThan(CGRectGetMinX(atLineEnd), CGRectGetMinX(inLine));
+  XCTAssertEqualWithAccuracy(CGRectGetMinY(atLineEnd), CGRectGetMinY(inLine), 0.5);
+  XCTAssertEqualWithAccuracy(atLineEnd.size.height, inLine.size.height, 0.5);
+}
+
 @end

@@ -181,8 +181,11 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
                               paragraphLevel = existing.level;
                             }
                           }
+                          ENRMBlockRange *lineBlock = [self blockAtPosition:substringRange.location inText:text];
+                          NSString *language = lineBlock.type == type ? lineBlock.language : nil;
                           [self->_blockStore setBlockType:type
                                                     level:paragraphLevel
+                                                 language:language
                                         forParagraphRange:substringRange
                                                    inText:text];
                         }];

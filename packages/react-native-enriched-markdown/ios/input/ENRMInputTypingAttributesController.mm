@@ -101,6 +101,10 @@
   NSInteger headingLevel = ENRMHeadingLevelForBlockType(blockType);
 
   BOOL code = blockType == ENRMInputBlockTypeCodeBlock;
+  if (code) {
+    [_pendingStyles removeAllObjects];
+    [_pendingStyleRemovals removeAllObjects];
+  }
   UIFont *font;
   if (code) {
     font = _formatterStyle.codeBlockFont;
