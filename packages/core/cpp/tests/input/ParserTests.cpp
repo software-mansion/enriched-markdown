@@ -417,6 +417,13 @@ TEST_CASE("parse: a code block takes its lines from the quote or list item it is
   CHECK(describe(result.blockRanges) == "ol:0-1/0 code:2-3/0 ol:4-5/0 ");
 }
 
+TEST_CASE("parse: an info word too long for a language is dropped") {
+  const std::string dropped = "```" + std::string(257, 'a') + "\nx\n```";
+  CHECK(describe(parseUtf8(dropped).blockRanges) == "code:0-1/0 ");
+  const std::string kept = "```" + std::string(256, 'a') + "\nx\n```";
+  CHECK(parseUtf8(kept).blockRanges[0].language.size() == 256);
+}
+
 TEST_CASE("parse: an empty line keeps two code blocks in a row apart") {
   for (const char *markdown :
        {"```\na\n```\n```\nb\n```", "```\na\n```\n> ```\n> b\n> ```", "```\na\n```\n- ```\n  b\n  ```"}) {
