@@ -820,8 +820,8 @@ class EnrichedMarkdownTextInputView(
   fun toggleTaskListItemChecked() = toggleTaskItemsChecked(selectionStart, selectionEnd)
 
   fun taskListStateAtCursor(): TaskListState {
-    val editable = text ?: return TaskListState()
-    return blockCoordinator.taskListStateAtPosition(editable, selectionStart)
+    val block = blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.TASK_LIST_ITEM } ?: return TaskListState()
+    return TaskListState(isActive = true, depth = block.level, checked = block.checked)
   }
 
   private fun toggleTaskItemsChecked(

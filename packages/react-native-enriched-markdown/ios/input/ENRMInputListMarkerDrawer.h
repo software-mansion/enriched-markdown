@@ -1,6 +1,6 @@
 #pragma once
 
-#import "ENRMInputBlockType.h"
+#import "ENRMBlockRange.h"
 #import "ENRMInputDecorationDrawer.h"
 #import "ENRMInputFormatterStyle.h"
 #import "ENRMUIKit.h"
@@ -11,11 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface ENRMInputListMarkerDrawer : NSObject <ENRMInputDecorationDrawer>
 
 @property (nonatomic, strong, nullable) ENRMInputFormatterStyle *style;
-@property (nonatomic, assign) NSInteger emptyBulletDepth;
-@property (nonatomic, assign) ENRMInputBlockType emptyBulletType;
-@property (nonatomic, assign) NSInteger emptyBulletOrdinal;
-@property (nonatomic, assign) BOOL emptyBulletChecked;
-@property (nonatomic, assign) NSUInteger emptyBulletLocation;
+@property (nonatomic, copy, nullable) ENRMBlockRange *emptyBullet;
 @property (nonatomic, strong, nullable) UIFont *emptyBulletFont;
 @property (nonatomic, strong, nullable) RCTUIColor *emptyBulletColor;
 @property (nonatomic, assign) BOOL emptyBulletRTL;

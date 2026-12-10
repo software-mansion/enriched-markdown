@@ -29,5 +29,10 @@ class BlockRange(
 ) : MutableRangeBounds {
   val length: Int get() = end - start
 
-  fun copy(): BlockRange = BlockRange(type, start, end, level, ordinal, language, checked)
+  fun copy(): BlockRange = withBounds(start, end)
+
+  fun withBounds(
+    start: Int,
+    end: Int,
+  ): BlockRange = BlockRange(type, start, end, level, ordinal, language, checked)
 }

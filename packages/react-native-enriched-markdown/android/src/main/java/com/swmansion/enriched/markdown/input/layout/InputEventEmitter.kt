@@ -108,9 +108,7 @@ class InputEventEmitter(
         orderedList.second,
         blockquote,
         codeBlock,
-        taskList.isActive,
-        taskList.depth,
-        taskList.checked,
+        taskList,
       ),
     )
   }
@@ -208,7 +206,6 @@ class InputEventEmitter(
 
     val contextMenuListState = view.listStateAtCursor(BlockType.UNORDERED_LIST_ITEM)
     val contextMenuOrderedState = view.listStateAtCursor(BlockType.ORDERED_LIST_ITEM)
-    val contextMenuTaskListState = view.taskListStateAtCursor()
     val link = view.linkForSelection(selectionStart, selectionEnd)
     dispatch(
       OnContextMenuItemPressEvent(
@@ -232,9 +229,7 @@ class InputEventEmitter(
         orderedListDepth = contextMenuOrderedState.second,
         isBlockquote = view.blockquoteAtCursor(),
         isCodeBlock = view.codeBlockAtCursor(),
-        isTaskList = contextMenuTaskListState.isActive,
-        taskListDepth = contextMenuTaskListState.depth,
-        isTaskListChecked = contextMenuTaskListState.checked,
+        taskList = view.taskListStateAtCursor(),
       ),
     )
   }

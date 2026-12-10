@@ -23,7 +23,7 @@ import {
   TASK_LIST_CHECKBOX_FONT_SIZE_RATIO,
 } from '../../../inputStyleDefaults';
 import { injectStyleOnce } from '../../injectStyle';
-import { checkmarkPolygon } from '../../taskCheckmark';
+import { CHECKBOX_BORDER_RATIO, checkmarkPolygon } from '../../taskCheckmark';
 import {
   HEADING_BLOCK_TYPES,
   LIST_INDENT_PER_DEPTH,
@@ -71,7 +71,7 @@ const ORDERED_MARKER_GAP = 4;
 
 const TASK_LINE = `.${ENRM_INPUT_CLASS} [data-block="task-list-item"]`;
 const CHECKBOX_SIZE = `var(${inputStyleVar.taskListCheckboxSize}, ${TASK_LIST_CHECKBOX_FONT_SIZE_RATIO}em)`;
-const CHECKBOX_BORDER_WIDTH = `max(1px, ${CHECKBOX_SIZE} * 0.09)`;
+const CHECKBOX_BORDER_WIDTH = `max(1px, ${CHECKBOX_SIZE} * ${CHECKBOX_BORDER_RATIO})`;
 const CHECKBOX_TOP = `calc(0.5lh - ${CHECKBOX_SIZE} / 2)`;
 
 function listRules(): string {
@@ -79,14 +79,15 @@ function listRules(): string {
   for (let depth = 0; depth <= MAX_LIST_DEPTH; depth++) {
     const indent = (depth + 1) * LIST_INDENT_PER_DEPTH;
     const markerLeft = depth * LIST_INDENT_PER_DEPTH;
+    const markerEnd = `100% - ${indent - ORDERED_MARKER_GAP}px`;
     rules.push(
       `.${ENRM_INPUT_CLASS} [data-depth="${depth}"] { padding-inline-start: ${indent}px; }`,
       `.${ENRM_INPUT_CLASS} [data-block="unordered-list-item"][data-depth="${depth}"]::before { inset-inline-start: ${markerLeft + 4}px; ${bulletShape(depth)} }`,
       // The number grows away from the text from a fixed end, as on native,
       // so "10." and up do not run into the text.
-      `.${ENRM_INPUT_CLASS} [data-block="ordered-list-item"][data-depth="${depth}"]::before { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px); }`,
-      `${TASK_LINE}[data-depth="${depth}"]::before { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px); }`,
-      `${TASK_LINE}[data-depth="${depth}"]::after { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px + ${CHECKBOX_BORDER_WIDTH}); }`
+      `.${ENRM_INPUT_CLASS} [data-block="ordered-list-item"][data-depth="${depth}"]::before { inset-inline-end: calc(${markerEnd}); }`,
+      `${TASK_LINE}[data-depth="${depth}"]::before { inset-inline-end: calc(${markerEnd}); }`,
+      `${TASK_LINE}[data-depth="${depth}"]::after { inset-inline-end: calc(${markerEnd} + ${CHECKBOX_BORDER_WIDTH}); }`
     );
   }
   return rules.join('\n');

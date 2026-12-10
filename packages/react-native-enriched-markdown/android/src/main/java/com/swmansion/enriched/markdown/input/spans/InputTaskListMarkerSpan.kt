@@ -21,9 +21,9 @@ class InputTaskListMarkerSpan(
 ) : CharacterStyle(),
   LeadingMarginSpan,
   MarkdownSpan {
-  private val indentPerDepth = INDENT_PER_DEPTH_DP * density
-  private val markerWidth = MARKER_WIDTH_DP * density
-  private val markerGap = MARKER_GAP_DP * density
+  private val indentPerDepth = LIST_INDENT_PER_DEPTH_DP * density
+  private val markerWidth = LIST_MARKER_WIDTH_DP * density
+  private val markerGap = LIST_MARKER_GAP_DP * density
   private val checkboxSize = style.taskListCheckboxSize * density
   private val cornerRadius = style.taskListCheckboxBorderRadius * density
   private val tapSlop = TAP_SLOP_DP * density
@@ -87,9 +87,6 @@ class InputTaskListMarkerSpan(
   }
 
   companion object {
-    private const val INDENT_PER_DEPTH_DP = 18f
-    private const val MARKER_WIDTH_DP = 18f
-    private const val MARKER_GAP_DP = 4f
     private const val TAP_SLOP_DP = 8f
     private const val DEFAULT_SIZE_RATIO = 0.9f
     private const val CAP_HEIGHT_RATIO = 0.72f

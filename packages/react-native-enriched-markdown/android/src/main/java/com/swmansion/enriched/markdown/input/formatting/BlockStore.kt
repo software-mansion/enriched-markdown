@@ -148,17 +148,7 @@ class BlockStore {
     }
 
     if (collapsed != null && collapsed !in ranges) {
-      ranges.add(
-        sortedInsertionIndex(ranges, editLocation),
-        BlockRange(
-          collapsed.type,
-          editLocation,
-          editLocation,
-          collapsed.level,
-          language = collapsed.language,
-          checked = collapsed.checked,
-        ),
-      )
+      ranges.add(sortedInsertionIndex(ranges, editLocation), collapsed.withBounds(editLocation, editLocation))
     }
   }
 

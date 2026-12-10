@@ -121,8 +121,7 @@ Tapping a checkbox (clicking it on macOS and web) ticks or unticks its item. The
 
 Behavior notes:
 
-- **Return continues the list** with a new, unticked item. The item you were in keeps its tick. Pressing Return on an empty item ends the list.
-- **Backspace at the start of an item** outdents it; at depth 0 it removes the checkbox.
+- Return adds a new, unticked item. The item you were in keeps its tick.
 - A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`.
 - Plain text, such as `onChangeText` and text pasted into other apps, has no checkbox, the same way it has no bullet.
 

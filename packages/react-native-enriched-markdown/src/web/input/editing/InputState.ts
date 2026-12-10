@@ -102,7 +102,7 @@ export function buildInputState(
     taskList: {
       isActive: task,
       depth: task ? block.level : 0,
-      checked: task && block.checked === true,
+      checked: block?.checked === true,
     },
   };
 }

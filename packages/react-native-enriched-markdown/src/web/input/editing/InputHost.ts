@@ -574,18 +574,11 @@ export class InputHost {
   }
 
   toggleHeading(level: number): void {
-    this.command(() => {
-      this.recordFormatting();
-      const changed = this.session.scoped('processing', () =>
+    this.command(() =>
+      this.editBlocks(() =>
         this.blockCoordinator.toggleHeading(level, this.selection, this.text)
-      );
-      if (!changed) {
-        this.history.discardFormatting();
-        return;
-      }
-      this.render();
-      this.emitFormattingChanged();
-    });
+      )
+    );
   }
 
   undo(): void {
@@ -1099,13 +1092,11 @@ export class InputHost {
     }
     const box = line.getBoundingClientRect();
     const style = line.ownerDocument.defaultView?.getComputedStyle(line);
-    const lineHeight = parseFloat(style?.lineHeight ?? '');
-    const firstLineHeight = Number.isNaN(lineHeight) ? box.height : lineHeight;
-    const fromLeadingEdge =
-      style?.direction === 'rtl'
-        ? box.right - event.clientX
-        : event.clientX - box.left;
-    const slotStart = Number(line.dataset.depth ?? 0) * LIST_INDENT_PER_DEPTH;
+    const firstLineHeight = parseFloat(style?.lineHeight ?? '') || box.height;
+    const fromLeadingEdge = isRightToLeft(line)
+      ? box.right - event.clientX
+      : event.clientX - box.left;
+    const slotStart = Number(line.dataset.depth) * LIST_INDENT_PER_DEPTH;
     const inSlot =
       fromLeadingEdge >= slotStart &&
       fromLeadingEdge < slotStart + LIST_INDENT_PER_DEPTH;
@@ -1480,24 +1471,20 @@ export class InputHost {
   }
 
   private changeListDepthBy(delta: number): void {
-    this.recordFormatting();
-    const changed = this.session.scoped('processing', () =>
+    this.editBlocks(() =>
       this.blockCoordinator.changeListDepthBy(delta, this.selection, this.text)
     );
-    if (!changed) {
-      this.history.discardFormatting();
-    } else {
-      this.render();
-      this.emitFormattingChanged();
-    }
   }
 
   private toggleTaskItemsChecked(selection: RangeBounds): void {
-    this.recordFormatting();
-    const changed = this.session.scoped('processing', () =>
+    this.editBlocks(() =>
       this.blockCoordinator.toggleTaskListItemChecked(selection, this.text)
     );
-    if (!changed) {
+  }
+
+  private editBlocks(edit: () => boolean): void {
+    this.recordFormatting();
+    if (!this.session.scoped('processing', edit)) {
       this.history.discardFormatting();
       return;
     }

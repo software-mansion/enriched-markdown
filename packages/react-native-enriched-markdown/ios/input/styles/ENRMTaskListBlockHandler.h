@@ -1,10 +1,10 @@
 #pragma once
 
-#import "ENRMBlockHandler.h"
+#import "ENRMUnorderedListBlockHandler.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface ENRMTaskListBlockHandler : NSObject <ENRMBlockHandler>
+@interface ENRMTaskListBlockHandler : ENRMUnorderedListBlockHandler
 @end
 
 NS_ASSUME_NONNULL_END
