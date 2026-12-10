@@ -1168,6 +1168,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   }
   [self updateEmptyBulletMarker];
   [_inputEventEmitter emitFormattingChanged];
+  [self updateActiveMention];
   [self requestHeightUpdate];
 }
 

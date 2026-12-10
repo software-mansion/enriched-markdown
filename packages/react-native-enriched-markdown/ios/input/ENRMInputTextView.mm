@@ -127,9 +127,15 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
   if (![layoutManager isKindOfClass:[ENRMInputLayoutManager class]]) {
     return rect;
   }
-  NSInteger offset = [self offsetFromPosition:self.beginningOfDocument toPosition:position];
-  UIEdgeInsets insets =
-      [(ENRMInputLayoutManager *)layoutManager codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)MAX(offset, 0)];
+  NSUInteger index = (NSUInteger)MAX([self offsetFromPosition:self.beginningOfDocument toPosition:position], 0);
+  if (index > 0 && index < self.textStorage.length) {
+    NSUInteger glyph = [layoutManager glyphIndexForCharacterAtIndex:index];
+    CGFloat lineTop = CGRectGetMinY([layoutManager lineFragmentRectForGlyphAtIndex:glyph effectiveRange:NULL]);
+    if (CGRectGetMidY(rect) < self.textContainerInset.top + lineTop) {
+      index--;
+    }
+  }
+  UIEdgeInsets insets = [(ENRMInputLayoutManager *)layoutManager codeBlockInsetsForLineAtCharacterIndex:index];
   if (rect.size.height <= insets.top + insets.bottom) {
     return rect;
   }
