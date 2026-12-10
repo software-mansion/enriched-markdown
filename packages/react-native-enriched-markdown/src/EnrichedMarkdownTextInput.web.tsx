@@ -81,9 +81,10 @@ export interface EnrichedMarkdownTextInputProps extends ForwardedDomProps {
   /**
    * Converts markdown block prefixes typed at the start of a paragraph into
    * blocks: `#`–`######` + space becomes a heading, `-`/`*`/`+` + space a
-   * bullet item, `1.` (or `1)`) + space a numbered item. The prefix and its
-   * space are removed, and one undo brings them back as text. `true` enables
-   * all three; pass a {@link MarkdownShortcutsConfig} to enable a subset.
+   * bullet item, `1.` (or `1)`) + space a numbered item, `>` + space a quote.
+   * The prefix and its space are removed, and one undo brings them back as
+   * text. `true` enables all four; pass a {@link MarkdownShortcutsConfig} to
+   * enable a subset.
    * @default false
    */
   markdownShortcuts?: boolean | MarkdownShortcutsConfig;
@@ -186,7 +187,7 @@ export const EnrichedMarkdownTextInput = forwardRef<
   };
   const callbacks = useRef(currentCallbacks);
   const latestEditable = useRef(editable);
-  // Normalized per render; the effect below compares the three flags, since an
+  // Normalized per render; the effect below compares the flags, since an
   // inline config object is new on every render.
   const shortcuts = normalizeMarkdownShortcuts(markdownShortcuts);
   const latestShortcuts = useRef(shortcuts);
@@ -264,10 +265,15 @@ export const EnrichedMarkdownTextInput = forwardRef<
     host.current?.setEditable(editable);
   }, [editable]);
 
-  const { heading, unorderedList, orderedList } = shortcuts;
+  const { heading, unorderedList, orderedList, blockquote } = shortcuts;
   useLayoutEffect(() => {
-    host.current?.setMarkdownShortcuts({ heading, unorderedList, orderedList });
-  }, [heading, unorderedList, orderedList]);
+    host.current?.setMarkdownShortcuts({
+      heading,
+      unorderedList,
+      orderedList,
+      blockquote,
+    });
+  }, [heading, unorderedList, orderedList, blockquote]);
 
   // The host cannot tell whether anyone listens: the forwarding closure above
   // exists whether or not the prop does, and serializing every edit is costly.

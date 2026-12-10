@@ -210,7 +210,7 @@ interface MarkdownShortcutsConfig {
 It is off by default because it is a user-visible behavior change: an app where `#` starts a tag, or `-` is just a dash, would otherwise see those characters disappear as the user types.
 :::
 
-<LivePreview src={MarkdownShortcutsSrc} unavailable unavailableReason={nativeOnly} />
+<LivePreview src={MarkdownShortcutsSrc} />
 
 ### `autoCapitalize`
 

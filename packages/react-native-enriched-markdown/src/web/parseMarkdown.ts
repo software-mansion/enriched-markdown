@@ -49,12 +49,12 @@ const parserReadyListeners = new Set<() => void>();
 let loadFailureReported = false;
 
 // Every caller falls back to showing the markdown as plain text when the load
-// fails, and the input's import and preload drop the error, so without this
-// the only sign is unformatted text. Logged in production too, and outside
-// Metro, where `__DEV__` is not defined: the usual causes (no WebAssembly, a
-// CSP without 'wasm-unsafe-eval', a bundler that drops md4c.js's export) are
-// set up by the app, not fixed by a reload. Once per page, as each component
-// retries the load and would repeat it.
+// fails, and the input's import, preload and core load drop the error, so
+// without this an input-only app gets no sign but unformatted text. Logged in
+// production too, not behind `isDev`: the usual causes (no WebAssembly, a CSP
+// without 'wasm-unsafe-eval') are set up by the app and only show up once it
+// is deployed. Once per page, as each component retries the load and would
+// repeat it.
 function reportLoadFailure(error: unknown): void {
   if (loadFailureReported) return;
   loadFailureReported = true;

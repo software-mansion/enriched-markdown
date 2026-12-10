@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { normalizeMarkdownShortcuts } from '../../../../normalizeMarkdownShortcuts';
-import { lastState, mount, sendInput, typeText } from './inputHostKit';
+import { compose, lastState, mount, sendInput, typeText } from './inputHostKit';
 
 // One `beforeinput` per character, as a keyboard sends them.
 function typeKeys(root: HTMLElement, text: string): void {
@@ -57,6 +57,35 @@ describe('InputHost markdown shortcuts', () => {
 
     expect(host.value).toBe('item');
     expect(host.getMarkdown()).toBe('1. item');
+  });
+
+  it('turns "> " into a quote', () => {
+    const { root, host, states } = mountWithShortcuts();
+    typeKeys(root, '> quoted');
+
+    expect(host.value).toBe('quoted');
+    expect(host.getMarkdown()).toBe('> quoted');
+    expect(lastState(states).blockquote.isActive).toBe(true);
+  });
+
+  it('enables the quote family on its own', () => {
+    const quote = mountWithShortcuts({ blockquote: true });
+    typeKeys(quote.root, '> q');
+    expect(quote.host.getMarkdown()).toBe('> q');
+
+    const heading = mountWithShortcuts({ blockquote: true });
+    typeKeys(heading.root, '# h');
+    expect(heading.host.value).toBe('# h');
+  });
+
+  it('converts when the space ends a composition', () => {
+    const { root, host } = mountWithShortcuts();
+    typeKeys(root, '#');
+    compose(root, '# ');
+
+    expect(host.value).toBe('');
+    typeKeys(root, 'Title');
+    expect(host.getMarkdown()).toBe('# Title');
   });
 
   it('leaves the caret where the typed text continues', () => {

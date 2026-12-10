@@ -1652,7 +1652,10 @@ export class InputHost {
     }: { caret?: number; render?: boolean; kind?: EditKind } = {}
   ): void {
     this.applyModelEdit(edit, kind, caret);
-    if (kind === 'typing') {
+    // A composition converts once it ends (`render`), never mid-way, while the
+    // IME still owns the DOM: mobile keyboards and dead keys compose, and the
+    // space after `#` can be the last character of a composition.
+    if (kind === 'typing' || (kind === 'composition' && render)) {
       this.convertMarkdownShortcut(edit);
     }
     if (render) {
@@ -1663,9 +1666,9 @@ export class InputHost {
   }
 
   // Markdown shortcuts, as on the natives (`convertMarkdownShortcut` in
-  // Android's EditPipeline): a space typed after `#`-`######`, `-`/`*`/`+` or
-  // `1.`/`1)` at the start of a plain paragraph drops the prefix and the space
-  // and makes the paragraph that block. Runs after the typed edit is in the
+  // Android's EditPipeline): a space typed after `#`-`######`, `-`/`*`/`+`,
+  // `1.`/`1)` or `>` at the start of a plain paragraph drops the prefix and
+  // the space and makes the paragraph that block. Runs after the edit is in the
   // model, as a step of its own, so one undo brings the typed `## ` back as
   // text. Model only; the caller renders.
   private convertMarkdownShortcut({
