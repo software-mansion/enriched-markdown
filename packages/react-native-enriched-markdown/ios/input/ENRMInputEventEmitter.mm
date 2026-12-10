@@ -57,13 +57,11 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
     std::string linkDestination;
     NSInteger headingLevel;
     BOOL unorderedList;
-    NSInteger unorderedListDepth;
     BOOL orderedList;
-    NSInteger orderedListDepth;
+    NSInteger listDepth;
     BOOL blockquote;
     BOOL codeBlock;
     BOOL taskList;
-    NSInteger taskListDepth;
     BOOL taskListChecked;
   } _prevState;
 
@@ -196,10 +194,9 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       _prevState.underline == snapshot.underline && _prevState.strikethrough == snapshot.strikethrough &&
       _prevState.spoiler == snapshot.spoiler && _prevState.link == snapshot.link &&
       _prevState.linkDestination == snapshot.linkDestination && _prevState.headingLevel == snapshot.headingLevel &&
-      _prevState.unorderedList == snapshot.unorderedList && _prevState.unorderedListDepth == snapshot.listDepth &&
-      _prevState.orderedList == snapshot.orderedList && _prevState.orderedListDepth == snapshot.listDepth &&
-      _prevState.blockquote == snapshot.blockquote && _prevState.codeBlock == snapshot.codeBlock &&
-      _prevState.taskList == snapshot.taskList && _prevState.taskListDepth == snapshot.listDepth &&
+      _prevState.unorderedList == snapshot.unorderedList && _prevState.orderedList == snapshot.orderedList &&
+      _prevState.listDepth == snapshot.listDepth && _prevState.blockquote == snapshot.blockquote &&
+      _prevState.codeBlock == snapshot.codeBlock && _prevState.taskList == snapshot.taskList &&
       _prevState.taskListChecked == snapshot.taskListChecked) {
     return;
   }
@@ -213,13 +210,11 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
   _prevState.linkDestination = snapshot.linkDestination;
   _prevState.headingLevel = snapshot.headingLevel;
   _prevState.unorderedList = snapshot.unorderedList;
-  _prevState.unorderedListDepth = snapshot.listDepth;
   _prevState.orderedList = snapshot.orderedList;
-  _prevState.orderedListDepth = snapshot.listDepth;
+  _prevState.listDepth = snapshot.listDepth;
   _prevState.blockquote = snapshot.blockquote;
   _prevState.codeBlock = snapshot.codeBlock;
   _prevState.taskList = snapshot.taskList;
-  _prevState.taskListDepth = snapshot.listDepth;
   _prevState.taskListChecked = snapshot.taskListChecked;
   _prevState.initialized = YES;
 

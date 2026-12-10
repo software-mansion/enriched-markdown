@@ -113,7 +113,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 #else
   UITextAutocapitalizationType _proseAutocapitalizationType;
   BOOL _keyboardOnCodeLine;
-  UITapGestureRecognizer *_checkboxTapRecognizer;
 #endif
 
   NSArray<NSString *> *_contextMenuItemTexts;
@@ -257,9 +256,10 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   _textView.adjustsFontForContentSizeCategory = YES;
   _textView.delegate = self;
   _proseAutocapitalizationType = _textView.autocapitalizationType;
-  _checkboxTapRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleCheckboxTap:)];
-  _checkboxTapRecognizer.delegate = self;
-  [self addGestureRecognizer:_checkboxTapRecognizer];
+  UITapGestureRecognizer *checkboxTap = [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                                                action:@selector(handleCheckboxTap:)];
+  checkboxTap.delegate = self;
+  [self addGestureRecognizer:checkboxTap];
 #else
   _textView.textInputDelegate = self;
 #endif
@@ -687,7 +687,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
 {
-  return gestureRecognizer != _checkboxTapRecognizer || touch.view == self;
+  return touch.view == self;
 }
 
 - (void)handleCheckboxTap:(UITapGestureRecognizer *)recognizer
@@ -1270,7 +1270,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 {
   if ([_blockCoordinator toggleTaskItemsCheckedInSelection:_textView.selectedRange
                                                     inText:ENRMGetPlainText(_textView)]) {
-    [self applyTaskItemCheckedChange];
+    [self applyListItemChange];
   }
 }
 
@@ -1287,7 +1287,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   CGPoint pointInContainer = CGPointMake(point.x - containerOrigin.x, point.y - containerOrigin.y);
   NSUInteger location = [_layoutManager.listMarkerDrawer taskItemLocationWithCheckboxAtPoint:pointInContainer
                                                                                layoutManager:_layoutManager];
-  ENRMBlockRange *block = location != NSNotFound ? [_blockStore blockStartingAtLocation:location] : nil;
+  ENRMBlockRange *block = [_blockStore blockStartingAtLocation:location];
   return block.type == ENRMInputBlockTypeTaskListItem ? block : nil;
 }
 
@@ -1298,11 +1298,11 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     return NO;
   }
   item.checked = !item.checked;
-  [self applyTaskItemCheckedChange];
+  [self applyListItemChange];
   return YES;
 }
 
-- (void)applyTaskItemCheckedChange
+- (void)applyListItemChange
 {
   [self applyFormatting];
   [_typingController syncWithCursorBlock];
@@ -1330,10 +1330,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if (result == ENRMDepthChangeResultNoOp) {
     return;
   }
-  [self applyFormatting];
-  [_typingController syncWithCursorBlock];
-  [self updateEmptyBulletMarker];
-  [_inputEventEmitter emitFormattingChanged];
+  [self applyListItemChange];
 }
 
 - (nullable ENRMBlockRange *)listBlockForCursorParagraph
@@ -1476,37 +1473,28 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   NSRange selection = _textView.selectedRange;
   BOOL show = NO;
   NSUInteger location = 0;
-  NSInteger depth = 0;
 
-  ENRMInputBlockType type = ENRMInputBlockTypeUnorderedListItem;
-  BOOL checked = NO;
-  NSInteger ordinal = 1;
   ENRMBlockRange *cursorListBlock = selection.length == 0 ? [self listBlockForCursorParagraph] : nil;
 
   ENRMInputListMarkerDrawer *listDrawer = _layoutManager.listMarkerDrawer;
-  BOOL wasShown = listDrawer.emptyBulletDepth >= 0;
+  BOOL wasShown = listDrawer.emptyBullet != nil;
   if (cursorListBlock == nil && !wasShown) {
     return;
   }
 
   if (cursorListBlock != nil) {
-    NSInteger cursorDepth = cursorListBlock.level;
-    type = cursorListBlock.type;
-    checked = cursorListBlock.checked;
-    ordinal = cursorListBlock.ordinal;
     NSRange paragraphRange = text.length == 0 ? NSMakeRange(0, 0) : [text paragraphRangeForRange:selection];
     NSString *paragraphText = text.length == 0 ? @"" : [text substringWithRange:paragraphRange];
     BOOL empty = paragraphText.length == 0 || [paragraphText isEqualToString:@"\n"];
     if (empty) {
       show = YES;
       location = paragraphRange.location;
-      depth = cursorDepth;
 
       // A mid-document empty bullet line has no paragraph style and lays out
       // flush left; stamp the list style so caret and marker indent immediately.
       // (A trailing empty line uses the extra line fragment instead.)
       if (paragraphRange.length > 0) {
-        CGFloat indent = (depth + 1) * kENRMListIndentPerDepth;
+        CGFloat indent = (cursorListBlock.level + 1) * kENRMListIndentPerDepth;
         NSTextStorage *storage = _textView.textStorage;
         NSParagraphStyle *existing = [storage attribute:NSParagraphStyleAttributeName
                                                 atIndex:paragraphRange.location
@@ -1529,11 +1517,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     return;
   }
 
-  listDrawer.emptyBulletDepth = show ? depth : -1;
-  listDrawer.emptyBulletType = type;
-  listDrawer.emptyBulletChecked = checked;
-  listDrawer.emptyBulletOrdinal = ordinal;
-  listDrawer.emptyBulletLocation = location;
+  listDrawer.emptyBullet = show ? cursorListBlock : nil;
   listDrawer.emptyBulletFont = _formatterStyle.baseFont;
   listDrawer.emptyBulletColor = _formatterStyle.baseTextColor;
   listDrawer.emptyBulletRTL = [self emptyListLineIsRTL];

@@ -5,7 +5,6 @@ import com.swmansion.enriched.markdown.input.formatting.BlockStore
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.MAX_LIST_DEPTH
-import com.swmansion.enriched.markdown.input.model.TaskListState
 
 /**
  * Encapsulates block-editing operations: toggling block types, adjusting
@@ -54,14 +53,6 @@ class BlockEditCoordinator(
   ): Pair<Boolean, Int> {
     val block = listBlockAtPosition(text, pos) ?: return false to 0
     return if (block.type == type) true to block.level else false to 0
-  }
-
-  fun taskListStateAtPosition(
-    text: CharSequence,
-    pos: Int,
-  ): TaskListState {
-    val block = blockAtPosition(text, pos)?.takeIf { it.type == BlockType.TASK_LIST_ITEM } ?: return TaskListState()
-    return TaskListState(isActive = true, depth = block.level, checked = block.checked)
   }
 
   // ── Mutations ────────────────────────────────────────────────────────
@@ -201,10 +192,7 @@ class BlockEditCoordinator(
 
     forEachLine(text, selStart, selEnd) { ls, _ ->
       val block = listBlockAtLineStart(ls)
-      if (block != null) {
-        val newDepth = (block.level + delta).coerceIn(0, MAX_LIST_DEPTH)
-        blockStore.setBlock(block.type, newDepth, ls, ls, text, checked = block.checked)
-      }
+      if (block != null) block.level = (block.level + delta).coerceIn(0, MAX_LIST_DEPTH)
     }
     blockStore.normalizeToLineBounds(text)
     return DepthChangeResult.CHANGED

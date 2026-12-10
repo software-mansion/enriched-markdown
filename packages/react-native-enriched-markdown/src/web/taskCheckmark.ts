@@ -1,5 +1,7 @@
+export const CHECKBOX_BORDER_RATIO = 0.09;
+
 export const checkboxBorderWidth = (size: number): number =>
-  Math.max(1, size * 0.09);
+  Math.max(1, size * CHECKBOX_BORDER_RATIO);
 
 type Point = readonly [x: number, y: number];
 

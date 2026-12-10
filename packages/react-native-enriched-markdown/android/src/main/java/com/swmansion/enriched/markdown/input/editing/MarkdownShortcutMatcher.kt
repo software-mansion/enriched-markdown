@@ -43,13 +43,15 @@ internal object MarkdownShortcutMatcher {
   fun match(
     prefix: CharSequence,
     config: MarkdownShortcutsConfig,
-    onListItem: Boolean = false,
+    onListItem: Boolean,
   ): Match? {
     if (prefix.isEmpty()) return null
-    val taskMark = if (!onListItem && prefix.length > 2 && prefix[0] in "-*+" && prefix[1] == ' ') prefix.drop(2) else prefix
-    when (taskMark.toString()) {
-      "[ ]", "[]" -> return if (config.taskList) Match(BlockType.TASK_LIST_ITEM, 0) else null
-      "[x]", "[X]" -> return if (config.taskList) Match(BlockType.TASK_LIST_ITEM, 0, checked = true) else null
+    if (config.taskList) {
+      val taskMark = if (!onListItem && prefix.length > 2 && prefix[0] in "-*+" && prefix[1] == ' ') prefix.drop(2) else prefix
+      when (taskMark.toString()) {
+        "[ ]", "[]" -> return Match(BlockType.TASK_LIST_ITEM, 0)
+        "[x]", "[X]" -> return Match(BlockType.TASK_LIST_ITEM, 0, checked = true)
+      }
     }
     if (onListItem) return null
     val first = prefix[0]

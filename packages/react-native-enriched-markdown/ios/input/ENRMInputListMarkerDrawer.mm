@@ -60,7 +60,6 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 - (instancetype)init
 {
   if (self = [super init]) {
-    _emptyBulletDepth = -1;
     _drawnParagraphLocations = [NSMutableSet set];
   }
   return self;
@@ -130,14 +129,14 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 - (void)drawCheckboxInRect:(CGRect)rect checked:(BOOL)checked
 {
   CGContextRef ctx = UIGraphicsGetCurrentContext();
-  if (!ctx || isnan(rect.origin.x) || isnan(rect.origin.y)) {
+  CGFloat size = rect.size.width;
+  if (!ctx || size <= 0 || isnan(rect.origin.x) || isnan(rect.origin.y)) {
     return;
   }
 
-  CGFloat size = rect.size.width;
   CGFloat borderWidth = checked ? 0 : MAX(1.0, size * 0.09);
   CGRect boxRect = CGRectInset(rect, borderWidth / 2.0, borderWidth / 2.0);
-  CGFloat radius = MAX(0, MIN(_style.taskListCheckboxBorderRadius, MIN(boxRect.size.width, boxRect.size.height) / 2.0));
+  CGFloat radius = MAX(0, MIN(_style.taskListCheckboxBorderRadius, boxRect.size.width / 2.0));
   CGPathRef box = CGPathCreateWithRoundedRect(boxRect, radius, radius, NULL);
   CGContextSaveGState(ctx);
   if (checked && _style.taskListCheckedColor != nil) {
@@ -168,78 +167,64 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 
 #pragma mark - Composite Marker
 
-- (void)drawListMarkerOfType:(ENRMInputBlockType)type
-                     checked:(BOOL)checked
-                       depth:(NSInteger)depth
-                     ordinal:(NSInteger)ordinal
-                         rtl:(BOOL)isRTL
-                   baselineY:(CGFloat)baselineY
-                      origin:(CGPoint)origin
-                    usedRect:(CGRect)usedRect
-                   container:(NSTextContainer *)container
-                        font:(UIFont *)font
-                       color:(RCTUIColor *)color
+- (void)drawListMarker:(ENRMBlockRange *)item
+                   rtl:(BOOL)isRTL
+             baselineY:(CGFloat)baselineY
+                origin:(CGPoint)origin
+              usedRect:(CGRect)usedRect
+             container:(NSTextContainer *)container
+                  font:(UIFont *)font
+                 color:(RCTUIColor *)color
 {
-  CGFloat leadingOffset = container.lineFragmentPadding + (depth + 1) * kENRMListIndentPerDepth;
+  CGFloat leadingOffset = container.lineFragmentPadding + (item.level + 1) * kENRMListIndentPerDepth;
+  CGFloat gap = item.type == ENRMInputBlockTypeUnorderedListItem ? kENRMListBulletGap : kENRMListBulletGap / 2.0;
+  CGFloat markerX =
+      isRTL ? ENRMTrailingMarkerX(origin, container, leadingOffset) + gap : origin.x + usedRect.origin.x - gap;
 
-  if (type == ENRMInputBlockTypeTaskListItem) {
+  if (item.type == ENRMInputBlockTypeTaskListItem) {
     CGFloat size = _style.effectiveTaskListCheckboxSize;
-    if (size <= 0) {
-      return;
-    }
-    CGFloat boxX = isRTL ? ENRMTrailingMarkerX(origin, container, leadingOffset) + kENRMListBulletGap / 2.0
-                         : origin.x + usedRect.origin.x - kENRMListBulletGap / 2.0 - size;
+    CGFloat boxX = isRTL ? markerX : markerX - size;
     CGFloat centerY = baselineY - font.capHeight / 2.0;
-    [self drawCheckboxInRect:CGRectMake(boxX, centerY - size / 2.0, size, size) checked:checked];
+    [self drawCheckboxInRect:CGRectMake(boxX, centerY - size / 2.0, size, size) checked:item.checked];
     return;
   }
 
-  if (type == ENRMInputBlockTypeOrderedListItem) {
+  if (item.type == ENRMInputBlockTypeOrderedListItem) {
     if (isRTL) {
-      CGFloat anchorX = ENRMTrailingMarkerX(origin, container, leadingOffset) + kENRMListBulletGap / 2.0;
-      [self drawOrderedMarkerStartingAtX:anchorX baselineY:baselineY ordinal:ordinal font:font color:color];
+      [self drawOrderedMarkerStartingAtX:markerX baselineY:baselineY ordinal:item.ordinal font:font color:color];
     } else {
-      CGFloat anchorX = origin.x + usedRect.origin.x - kENRMListBulletGap / 2.0;
-      [self drawOrderedMarkerEndingAtX:anchorX baselineY:baselineY ordinal:ordinal font:font color:color];
+      [self drawOrderedMarkerEndingAtX:markerX baselineY:baselineY ordinal:item.ordinal font:font color:color];
     }
     return;
   }
 
-  CGFloat markerX = isRTL ? ENRMTrailingMarkerX(origin, container, leadingOffset) + kENRMListBulletGap
-                          : origin.x + usedRect.origin.x - kENRMListBulletGap;
   CGFloat centerY = baselineY - (font.xHeight + font.capHeight) / 4.0;
-  [self drawBulletAtX:markerX centerY:centerY depth:depth font:font color:color];
+  [self drawBulletAtX:markerX centerY:centerY depth:item.level font:font color:color];
 }
 
 #pragma mark - Attribute Resolution
 
-- (BOOL)readListAttributesAtIndex:(NSUInteger)charIndex
-                          storage:(NSTextStorage *)storage
-                        paraStart:(NSUInteger)paraStart
-                             type:(out ENRMInputBlockType *)outType
-                          checked:(out BOOL *)outChecked
-                            depth:(out NSInteger *)outDepth
-                          ordinal:(out NSInteger *)outOrdinal
+- (nullable ENRMBlockRange *)listItemAtIndex:(NSUInteger)charIndex
+                                     storage:(NSTextStorage *)storage
+                                   paraStart:(NSUInteger)paraStart
 {
   if (charIndex >= storage.length) {
-    return NO;
+    return nil;
   }
 
   NSNumber *type = [storage attribute:ENRMBlockTypeAttributeName atIndex:charIndex effectiveRange:NULL];
   if (!type || !ENRMBlockTypeIsListItem((ENRMInputBlockType)type.integerValue) || charIndex != paraStart) {
-    return NO;
+    return nil;
   }
 
-  *outType = (ENRMInputBlockType)type.integerValue;
-  *outChecked = [[storage attribute:ENRMBlockCheckedAttributeName atIndex:charIndex effectiveRange:NULL] boolValue];
-
-  NSNumber *depthValue = [storage attribute:ENRMBlockLevelAttributeName atIndex:charIndex effectiveRange:NULL];
-  *outDepth = depthValue ? depthValue.integerValue : 0;
-
-  NSNumber *ordinalValue = [storage attribute:ENRMBlockOrdinalAttributeName atIndex:charIndex effectiveRange:NULL];
-  *outOrdinal = ordinalValue ? ordinalValue.integerValue : 1;
-
-  return YES;
+  NSNumber *depth = [storage attribute:ENRMBlockLevelAttributeName atIndex:charIndex effectiveRange:NULL];
+  ENRMBlockRange *item = [ENRMBlockRange rangeWithType:(ENRMInputBlockType)type.integerValue
+                                                 range:NSMakeRange(charIndex, 0)
+                                                 level:depth.integerValue];
+  NSNumber *ordinal = [storage attribute:ENRMBlockOrdinalAttributeName atIndex:charIndex effectiveRange:NULL];
+  item.ordinal = ordinal ? ordinal.integerValue : 1;
+  item.checked = [[storage attribute:ENRMBlockCheckedAttributeName atIndex:charIndex effectiveRange:NULL] boolValue];
+  return item;
 }
 
 - (void)resolveMarkerFont:(out UIFont **)outFont
@@ -289,28 +274,14 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
     return;
   }
 
-  ENRMInputBlockType type = ENRMInputBlockTypeUnorderedListItem;
-  BOOL checked = NO;
-  NSInteger depth = 0;
-  NSInteger ordinal = 1;
-  BOOL isAttributedListLine = [self readListAttributesAtIndex:charRange.location
-                                                      storage:storage
-                                                    paraStart:paraRange.location
-                                                         type:&type
-                                                      checked:&checked
-                                                        depth:&depth
-                                                      ordinal:&ordinal];
-
+  ENRMBlockRange *item = [self listItemAtIndex:charRange.location storage:storage paraStart:paraRange.location];
   BOOL isEmptyListLine =
-      !isAttributedListLine && self.emptyBulletDepth >= 0 && charRange.location == self.emptyBulletLocation;
+      item == nil && self.emptyBullet != nil && charRange.location == self.emptyBullet.range.location;
   if (isEmptyListLine) {
-    depth = self.emptyBulletDepth;
-    type = self.emptyBulletType;
-    checked = self.emptyBulletChecked;
-    ordinal = self.emptyBulletOrdinal;
+    item = self.emptyBullet;
   }
 
-  if (!isAttributedListLine && !isEmptyListLine) {
+  if (item == nil) {
     return;
   }
   [_drawnParagraphLocations addObject:@(paraRange.location)];
@@ -325,7 +296,7 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 
   CGFloat baselineOffset = isEmptyListLine ? self.listItemSpacing + font.ascender
                                            : [layoutManager locationForGlyphAtIndex:glyphRange.location].y;
-  if (isAttributedListLine && [string characterAtIndex:charRange.location] == '\n') {
+  if (!isEmptyListLine && [string characterAtIndex:charRange.location] == '\n') {
     NSNumber *textBaselineOffset = [storage attribute:NSBaselineOffsetAttributeName
                                               atIndex:charRange.location
                                        effectiveRange:NULL];
@@ -338,17 +309,14 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
                                                                atIndex:charRange.location
                                                         effectiveRange:NULL]);
 
-  [self drawListMarkerOfType:type
-                     checked:checked
-                       depth:depth
-                     ordinal:ordinal
-                         rtl:isRTL
-                   baselineY:baselineY
-                      origin:origin
-                    usedRect:usedRect
-                   container:container
-                        font:font
-                       color:color];
+  [self drawListMarker:item
+                   rtl:isRTL
+             baselineY:baselineY
+                origin:origin
+              usedRect:usedRect
+             container:container
+                  font:font
+                 color:color];
 }
 
 #pragma mark - ENRMInputDecorationDrawer
@@ -375,30 +343,27 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
                                           }];
 
 #if TARGET_OS_OSX
-  if (self.emptyBulletDepth >= 0 && self.emptyBulletLocation >= storage.length &&
+  if (self.emptyBullet != nil && self.emptyBullet.range.location >= storage.length &&
       layoutManager.extraLineFragmentTextContainer != nil) {
     UIFont *font = self.emptyBulletFont ?: ENRMFallbackFont();
     RCTUIColor *color = self.emptyBulletColor ?: ENRMFallbackColor();
     CGRect used = layoutManager.extraLineFragmentUsedRect;
     CGFloat baselineY = origin.y + used.origin.y + font.ascender;
-    [self drawListMarkerOfType:self.emptyBulletType
-                       checked:self.emptyBulletChecked
-                         depth:self.emptyBulletDepth
-                       ordinal:self.emptyBulletOrdinal
-                           rtl:self.emptyBulletRTL
-                     baselineY:baselineY
-                        origin:origin
-                      usedRect:used
-                     container:layoutManager.extraLineFragmentTextContainer
-                          font:font
-                         color:color];
+    [self drawListMarker:self.emptyBullet
+                     rtl:self.emptyBulletRTL
+               baselineY:baselineY
+                  origin:origin
+                usedRect:used
+               container:layoutManager.extraLineFragmentTextContainer
+                    font:font
+                   color:color];
   }
 #endif
 }
 
 - (void)drawEmptyEditorDecorationsWithInset:(UIEdgeInsets)inset layoutManager:(NSLayoutManager *)layoutManager
 {
-  if (self.emptyBulletDepth < 0) {
+  if (self.emptyBullet == nil) {
     return;
   }
 
@@ -407,7 +372,7 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
   NSTextContainer *container = layoutManager.textContainers.firstObject;
   BOOL isRTL = self.emptyBulletRTL && container != nil;
 
-  CGFloat headIndent = (self.emptyBulletDepth + 1) * kENRMListIndentPerDepth;
+  CGFloat headIndent = (self.emptyBullet.level + 1) * kENRMListIndentPerDepth;
   CGFloat padding = container ? container.lineFragmentPadding : 0;
   CGRect syntheticUsedRect = CGRectMake(padding + headIndent, 0, 0, 0);
   CGPoint syntheticOrigin = CGPointMake(inset.left, 0);
@@ -415,17 +380,14 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 
   CGFloat baselineY = inset.top + font.ascender;
 
-  [self drawListMarkerOfType:self.emptyBulletType
-                     checked:self.emptyBulletChecked
-                       depth:self.emptyBulletDepth
-                     ordinal:self.emptyBulletOrdinal
-                         rtl:isRTL
-                   baselineY:baselineY
-                      origin:syntheticOrigin
-                    usedRect:syntheticUsedRect
-                   container:drawContainer
-                        font:font
-                       color:color];
+  [self drawListMarker:self.emptyBullet
+                   rtl:isRTL
+             baselineY:baselineY
+                origin:syntheticOrigin
+              usedRect:syntheticUsedRect
+             container:drawContainer
+                  font:font
+                 color:color];
 }
 
 #pragma mark - Checkbox Hit Testing
@@ -450,8 +412,8 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
     return NSNotFound;
   }
 
-  if (self.emptyBulletDepth >= 0 && self.emptyBulletType == ENRMInputBlockTypeTaskListItem &&
-      self.emptyBulletLocation >= length) {
+  ENRMBlockRange *emptyBullet = self.emptyBullet;
+  if (emptyBullet.type == ENRMInputBlockTypeTaskListItem && emptyBullet.range.location >= length) {
     [layoutManager ensureLayoutForTextContainer:container];
     CGRect lineRect = layoutManager.extraLineFragmentRect;
     if (layoutManager.extraLineFragmentTextContainer == nil) {
@@ -460,11 +422,8 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
                              : CGRectNull;
     }
     if (point.y >= CGRectGetMinY(lineRect) && point.y < CGRectGetMaxY(lineRect) &&
-        [self checkboxTapAreaAtDepth:self.emptyBulletDepth
-                                 rtl:self.emptyBulletRTL
-                           container:container
-                           containsX:point.x]) {
-      return self.emptyBulletLocation;
+        [self checkboxTapAreaAtDepth:emptyBullet.level rtl:self.emptyBulletRTL container:container containsX:point.x]) {
+      return emptyBullet.range.location;
     }
   }
   if (length == 0) {
@@ -478,19 +437,19 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
     return NSNotFound;
   }
   NSUInteger lineStart = [layoutManager characterIndexForGlyphAtIndex:lineGlyphs.location];
-  if (lineStart >= length || [storage.string paragraphRangeForRange:NSMakeRange(lineStart, 0)].location != lineStart) {
+  if (lineStart >= length) {
     return NSNotFound;
   }
-  NSNumber *type = [storage attribute:ENRMBlockTypeAttributeName atIndex:lineStart effectiveRange:NULL];
-  if (type.integerValue != ENRMInputBlockTypeTaskListItem) {
+  NSRange paragraph = [storage.string paragraphRangeForRange:NSMakeRange(lineStart, 0)];
+  ENRMBlockRange *item = [self listItemAtIndex:lineStart storage:storage paraStart:paragraph.location];
+  if (item.type != ENRMInputBlockTypeTaskListItem) {
     return NSNotFound;
   }
-  NSNumber *depth = [storage attribute:ENRMBlockLevelAttributeName atIndex:lineStart effectiveRange:NULL];
   BOOL isRTL = ENRMParagraphIsRTL([storage attribute:NSParagraphStyleAttributeName
                                              atIndex:lineStart
                                       effectiveRange:NULL]);
-  return [self checkboxTapAreaAtDepth:depth.integerValue rtl:isRTL container:container containsX:point.x] ? lineStart
-                                                                                                          : NSNotFound;
+  return [self checkboxTapAreaAtDepth:item.level rtl:isRTL container:container containsX:point.x] ? lineStart
+                                                                                                  : NSNotFound;
 }
 
 #if !TARGET_OS_OSX
@@ -499,7 +458,7 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 
 - (void)drawTrailingBulletMarkerInRect:(CGRect)bounds
 {
-  if (self.emptyBulletDepth < 0 || !_trailingBulletTextContainer) {
+  if (self.emptyBullet == nil || !_trailingBulletTextContainer) {
     return;
   }
 
@@ -509,17 +468,14 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
   CGRect usedRect = CGRectMake(_trailingBulletHeadIndent, 0, 0, bounds.size.height);
   CGPoint origin = CGPointMake(_trailingBulletInsetLeft, 0);
 
-  [self drawListMarkerOfType:self.emptyBulletType
-                     checked:self.emptyBulletChecked
-                       depth:self.emptyBulletDepth
-                     ordinal:self.emptyBulletOrdinal
-                         rtl:self.emptyBulletRTL
-                   baselineY:font.ascender
-                      origin:origin
-                    usedRect:usedRect
-                   container:_trailingBulletTextContainer
-                        font:font
-                       color:color];
+  [self drawListMarker:self.emptyBullet
+                   rtl:self.emptyBulletRTL
+             baselineY:font.ascender
+                origin:origin
+              usedRect:usedRect
+             container:_trailingBulletTextContainer
+                  font:font
+                 color:color];
 }
 
 - (void)showTrailingBulletInTextView:(UITextView *)textView
