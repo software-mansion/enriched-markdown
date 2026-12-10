@@ -21,6 +21,10 @@ const SAMPLE =
 
 const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
+const MARKDOWN_STYLE = {
+  taskList: { checkedStrikethrough: true },
+};
+
 type Instance = EnrichedMarkdownTextInputInstance;
 type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
 type WebPressableState = PressableStateCallbackType & {
@@ -274,6 +278,7 @@ export function InputEditor() {
               ref={inputRef}
               placeholder="Write markdown…"
               style={editorStyle}
+              markdownStyle={MARKDOWN_STYLE}
               onChangeState={setState}
               onChangeHistoryState={setHistory}
               onChangeMarkdown={setMarkdown}

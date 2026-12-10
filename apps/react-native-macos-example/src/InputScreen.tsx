@@ -55,6 +55,7 @@ const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
 const MARKDOWN_STYLE = {
   link: { color: '#2563EB', underline: true },
+  taskList: { checkedStrikethrough: true },
 };
 
 let nextId = 5;
