@@ -6,6 +6,7 @@
 #import "../../ios/utils/HTMLGenerator.h"
 #import "../../ios/utils/LastElementUtils.h"
 #import "../../ios/utils/MarkdownASTSerializer.h"
+#import "../../ios/utils/MarkdownExtractor.h"
 #import <XCTest/XCTest.h>
 
 @interface ENRMClipboardExportTests : XCTestCase
@@ -120,6 +121,35 @@
       MarkdownASTNode *roundTrip = parsed.children.firstObject.children.firstObject;
       XCTAssertEqual(roundTrip.type, link.type);
       XCTAssertEqualObjects(roundTrip.attributes[@"url"], entry[0]);
+      if (!image.boolValue) {
+        NSAttributedString *selected = [[NSAttributedString alloc] initWithString:@"Report"
+                                                                       attributes:@{NSLinkAttributeName : entry[0]}];
+        XCTAssertEqualObjects(extractMarkdownFromAttributedString(selected, NSMakeRange(0, selected.length)), expected);
+        XCTAssertEqualObjects([selected attribute:NSLinkAttributeName atIndex:0 effectiveRange:nil], entry[0]);
+      }
+    }
+  }
+  for (NSNumber *code in @[ @NO, @YES ]) {
+    MarkdownASTNode *recognized = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLink];
+    recognized.attributes = @{@"recognizedLink" : @"true", @"url" : @"src/main.ts"};
+    MarkdownASTNode *child =
+        [[MarkdownASTNode alloc] initWithType:code.boolValue ? MarkdownNodeTypeCode : MarkdownNodeTypeText];
+    MarkdownASTNode *text = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+    text.content = @"src/main.ts";
+    if (code.boolValue)
+      [child addChild:text];
+    else
+      child.content = text.content;
+    [recognized addChild:child];
+    NSString *copy = markdownFromASTNode(recognized);
+    if (code.boolValue)
+      XCTAssertEqualObjects(copy, @"`src/main.ts`");
+    else {
+      XCTAssertFalse([copy containsString:@"]("]);
+      MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:copy
+                                                                           flags:[ENRMMd4cFlags defaultFlags]
+                                                                           isGFM:YES];
+      XCTAssertEqualObjects(plainTextFromASTNode(parsed), @"src/main.ts");
     }
   }
   for (NSString *literal in @[ @"*literal*", @"_literal_", @"<literal>", @"1. item", @"a\\b" ]) {

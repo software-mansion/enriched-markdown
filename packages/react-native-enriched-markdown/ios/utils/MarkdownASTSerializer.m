@@ -2,7 +2,6 @@
 #import "ENRMCodeBlockContent.h"
 #import "MarkdownASTNode.h"
 
-static NSString *ENRMLinkDestination(NSString *url);
 static NSString *ENRMEscaped(NSString *text, NSString *pattern);
 static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer);
 static void serializeChildren(MarkdownASTNode *node, NSMutableString *buffer);
@@ -107,7 +106,7 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
 
     case MarkdownNodeTypeLink: {
       if ([node.attributes[@"recognizedLink"] isEqualToString:@"true"]) {
-        appendPlainText(node, buffer, NO);
+        serializeChildren(node, buffer);
         break;
       }
       NSString *url = node.attributes[@"url"] ?: @"";
@@ -312,7 +311,7 @@ static NSString *ENRMEscaped(NSString *text, NSString *pattern)
 }
 
 // A destination with spaces or angle brackets goes in <...>; otherwise only \ and parentheses are escaped.
-static NSString *ENRMLinkDestination(NSString *url)
+NSString *ENRMLinkDestination(NSString *url)
 {
   NSCharacterSet *needsBrackets = [NSCharacterSet characterSetWithCharactersInString:@"<> \t\n\r"];
   if ([url rangeOfCharacterFromSet:needsBrackets].location != NSNotFound ||

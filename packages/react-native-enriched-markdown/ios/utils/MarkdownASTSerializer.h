@@ -35,6 +35,9 @@ NSString *plainTextWithMarkdownLinksFromASTNode(MarkdownASTNode *node);
 /// `[label](url)`, escaping only what would break the link; an autolink (the label is the URL) stays as its label.
 NSString *ENRMMarkdownLink(NSString *label, NSString *url);
 
+/// Encodes one raw destination for a Markdown link or image.
+NSString *ENRMLinkDestination(NSString *url);
+
 #ifdef __cplusplus
 }
 #endif
