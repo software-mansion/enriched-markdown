@@ -10,7 +10,7 @@ import StreamingSrc from '!!raw-loader!@site/src/examples/react-native/rich-text
 When Markdown arrives incrementally - token by token from an LLM, for example - you can render it as it streams instead of waiting for the whole string. The display component fades in newly appended text and handles half-formed block elements gracefully while the rest is still arriving.
 
 :::note
-Streaming ships in the React Native package, on iOS and Android. `streaming` and `streamingConfig` are stripped on web, where the current Markdown string renders without the fade-in animation or the incomplete-block handling below; a `stream` still shows its text as it grows.
+Streaming ships in the React Native package, on iOS, Android and web. Web holds back incomplete blocks and repairs half-written syntax with the same core as native, but shows new content at once: the `animation` and `smooth` keys of `streamingConfig` are ignored there, and `onStreamingEnd` does not fire.
 
 The standalone iOS and Android packages have no streaming API. You can still hand them a growing Markdown string and each update renders it, but new text does not fade in and half-formed tables, code blocks and math are not held back.
 :::
@@ -87,7 +87,7 @@ socket.onclose = () => stream.end();
 
 `end()` stops streaming and renders the whole text; `reset()` starts over for a retry. Keep the stream outside the component, so a row of a list that unmounts and mounts again shows the same text. See [`stream`](/react-native/api-reference/enriched-markdown-text#stream).
 
-On web a stream shows its text as it grows, but `onStreamingEnd` does not fire.
+On web the view also streams until `end()`, but `onStreamingEnd` does not fire.
 
 ## Incomplete blocks
 
@@ -132,7 +132,7 @@ Inline Markdown still being typed at the end is repaired instead of showing as r
 
 The repair applies only to the unfinished tail; blocks that have finished render as written.
 
-<LivePreview src={StreamingSrc} unavailable unavailableReason={<>iOS and Android only - <code>streaming</code> and <code>streamingConfig</code> are stripped on web.</>} />
+<LivePreview src={StreamingSrc} />
 
 ## Migrating from `react-native-streamdown`
 

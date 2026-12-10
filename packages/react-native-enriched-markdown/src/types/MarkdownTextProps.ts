@@ -300,10 +300,11 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
   /**
    * Set while `markdown` is still arriving (an LLM answer streaming in).
    * Incomplete syntax at the end is held back or repaired instead of rendering
-   * as raw markdown, and new content fades in (see `streamingConfig`). Set it
-   * back to `false` when the stream ends: the final render shows everything.
+   * as raw markdown, and on iOS and Android new content fades in (see
+   * `streamingConfig`). Set it back to `false` when the stream ends: the final
+   * render shows everything.
    * @default false
-   * @platform ios, android
+   * @platform ios, android, web
    */
   streaming?: boolean;
   /**
@@ -313,8 +314,8 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
   /**
    * Fine-grained control over streaming behavior.
    * Only effective while streaming (`streaming`, or a `stream` that hasn't
-   * ended).
-   * @platform ios, android
+   * ended). On web `tableMode`, `codeBlockMode` and `mediaMode` apply.
+   * @platform ios, android, web
    */
   streamingConfig?: StreamingConfig;
   /**

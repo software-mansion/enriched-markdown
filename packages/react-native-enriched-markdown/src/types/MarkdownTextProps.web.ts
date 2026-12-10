@@ -10,6 +10,7 @@ import type {
 } from './markdownBlocks';
 import type { CSSProperties, HTMLAttributes } from 'react';
 import type { MarkdownStyle, Md4cFlags } from './MarkdownStyle';
+import type { StreamingConfig } from './sharedTextProps';
 import type {
   LinkPressEvent,
   LinkLongPressEvent,
@@ -39,6 +40,23 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform ios, android, web
    */
   stream?: MarkdownStream;
+  /**
+   * Set while `markdown` is still arriving (an LLM answer streaming in).
+   * Incomplete syntax at the end is held back or repaired instead of rendering
+   * as raw markdown, the same way as on iOS and Android. Set it back to `false`
+   * when the stream ends: the final render shows everything. Without it, a
+   * `stream` counts as streaming until it ends.
+   * @default false
+   * @platform ios, android, web
+   */
+  streaming?: boolean;
+  /**
+   * How incomplete blocks show while streaming. On web `tableMode`,
+   * `codeBlockMode` and `mediaMode` apply. New content appears at once,
+   * without `animation` or `smooth`.
+   * @platform ios, android, web
+   */
+  streamingConfig?: StreamingConfig;
   /**
    * Style configuration for markdown elements.
    * @platform ios, android, web

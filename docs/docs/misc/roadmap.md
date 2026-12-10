@@ -36,7 +36,7 @@ SwiftUI and Jetpack Compose apps, and have their own columns.
 | [Videos](/react-native/api-reference/element-structure#videos) | Yes | Planned | Planned | Yes | Yes |
 | [LaTeX math](/rich-text-formatting/latex-math) | Yes | Yes | Yes | Inline only | Yes |
 | [Code-block highlighting](/rich-text-formatting/code-highlighting) | Yes | Yes | Yes | Yes | Planned |
-| [Markdown streaming](/rich-text-formatting/markdown-streaming) | Yes | Planned | Planned | Instant reveal | Planned |
+| [Markdown streaming](/rich-text-formatting/markdown-streaming) | Yes | Planned | Planned | Instant reveal | Instant reveal |
 | [Smart copy](/user-experience/copy-options) | Yes | Plain text + HTML | Yes | Yes | Planned |
 | [Accessibility](/user-experience/accessibility) | Yes | Yes | Partial | Planned | Partial |
 | [RTL](/user-experience/rtl) | Yes | Yes | Yes | Yes | Container-level |
@@ -106,8 +106,10 @@ editor. Still to come:
   missing Markdown shortcuts, link and mention commands, auto-link detection,
   custom menus and `markdownStyle.linkVariants`.
 - **Code-block highlighting**, including the header and copy button.
-- **[Streaming](/rich-text-formatting/markdown-streaming)** and
-  **[smart copy](/user-experience/copy-options)**, neither of which has a web
+- **Streaming animations** (`'fade'`, `'gradient'`), `smooth` pacing and
+  `onStreamingEnd`. [Streaming](/rich-text-formatting/markdown-streaming) itself
+  holds back and repairs the unfinished end as on native, with an instant reveal.
+- **[Smart copy](/user-experience/copy-options)**, which has no web
   implementation.
 - **Localizable accessibility strings.** Everything the web renderer speaks is
   hard-coded English today, and `accessibilityLabels` is stripped.

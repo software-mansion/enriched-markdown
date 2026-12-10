@@ -25,7 +25,8 @@ Most `EnrichedMarkdownText` features are supported on web (see [Not supported on
 - `enableTaskListItemToggle` — set to `false` to render task list checkboxes read-only (the click is fully inert: no toggle, no `onTaskListItemPress`). The checkbox keeps its normal appearance, marked `readOnly` / `aria-disabled` and pointer-inert rather than `disabled`, matching iOS and Android
 - `admonitionTitles` — localized or renamed admonition header titles, as on native
 - `allowTrailingMargin`, `containerStyle`, `selectable`, `selectionColor`, `md4cFlags` (`underline`, `superscript`, `subscript`, `strikethrough`, `latexMath`, `highlight`, `hardSoftBreaks`, `preserveBlankLines`, `admonitions`; `strikethrough` is accepted but has no effect, because web always parses GFM)
-- `stream` from `createMarkdownStream()`: the view renders the text appended so far (without the native streaming filter or fade)
+- `streaming` and `streamingConfig`: the unfinished end of the markdown is held back or repaired by the same C++ streaming session as on native, so half-written `**`, `||` or `==` and half-arrived tables, code blocks and images do not show as raw text. `tableMode`, `codeBlockMode` and `mediaMode` apply, and a block drawn by `renderers.code` gets `isComplete: false` until its closing fence arrives. New content appears at once: `animation` and `smooth` are ignored, and `onStreamingEnd` does not fire
+- `stream` from `createMarkdownStream()`: the view renders the text appended so far and streams until `end()`, as on native
 - RTL and mixed-direction (bidi) content, resolved per block as on native — see [RTL Support](RTL.md)
 
 ### Accessibility
@@ -60,8 +61,7 @@ warnings.
 | `flavor` | The web renderer always uses full GFM capabilities. On native, `flavor` controls whether a single `TextView` (CommonMark) or container-based renderer (GitHub) is used; the DOM has no such constraint. |
 | `enableLinkPreview` | iOS-only feature (native link preview on long press). |
 | `allowFontScaling` / `maxFontSizeMultiplier` | React Native text scaling props. Browsers handle font scaling natively via OS accessibility settings. |
-| `streaming`, `streamingAnimation` | Native-only streaming handling and fade-in. Not yet implemented on web. |
-| `streamingConfig` | Native-only streaming configuration. Not yet implemented on web. |
+| `streamingAnimation` | Deprecated name of `streaming`, which works on web. Use `streaming` instead. |
 | `numberOfLines` / `ellipsizeMode` | Native text truncation. Not yet implemented on web. |
 | `contextMenuItems` | Not supported - browsers don't allow extending the native context menu. |
 | `selectionMenuConfig` | Not supported - native-only built-in selection menu actions. |
@@ -71,7 +71,8 @@ warnings.
 | `accessibilityLabels` | VoiceOver / TalkBack announcement strings. The web renderer uses semantic HTML and native `aria-*` instead. |
 | `textBreakStrategy` / `lineBreakStrategyIOS` / `writingDirection` | Native line-breaking and paragraph-direction controls. Use `dir` for web text direction. |
 | `enableBlockContextMenu` | Native-only long-press copy popup on block views. |
-| `onCopyPress` / `onStreamingEnd` | Native-only callbacks. |
+| `onCopyPress` | Native-only callback. |
+| `onStreamingEnd` | Not yet implemented on web. |
 
 The stripping covers this library's own props only. Generic React Native
 `ViewProps` that the native interface inherits - `accessibilityLabel`,
