@@ -63,6 +63,10 @@ bool startsEntity(std::u16string_view text, size_t at, size_t end) {
   return i > nameStart && i < end && text[i] == kSemicolon;
 }
 
+bool needsInlineEscape(std::u16string_view text, size_t at, size_t end) {
+  return isInlineSpecial(text[at]) && (text[at] != kAmpersand || startsEntity(text, at, end));
+}
+
 namespace {
 
 // The index to escape when the line would read as a block marker (heading,
@@ -124,7 +128,7 @@ std::vector<uint32_t> markdownEscapePositions(std::u16string_view text) {
       positions.push_back(static_cast<uint32_t>(marker));
     }
     for (size_t at = lineStart; at < lineEnd; at++) {
-      if (isInlineSpecial(text[at]) && (text[at] != kAmpersand || startsEntity(text, at, lineEnd))) {
+      if (needsInlineEscape(text, at, lineEnd)) {
         positions.push_back(static_cast<uint32_t>(at));
       }
     }

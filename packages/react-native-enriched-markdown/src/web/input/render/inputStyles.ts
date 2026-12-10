@@ -4,6 +4,7 @@ import {
   DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
   DEFAULT_BLOCKQUOTE_COLOR,
   DEFAULT_BLOCKQUOTE_GAP_WIDTH,
+  DEFAULT_INLINE_IMAGE_SIZE,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
@@ -44,6 +45,8 @@ function bulletShape(depth: number): string {
       return 'background: currentColor;';
   }
 }
+
+const IMAGE_SIZE = `var(${inputStyleVar.inlineImageSize}, ${DEFAULT_INLINE_IMAGE_SIZE}px)`;
 
 // Space between an ordered marker's "." and the item's text.
 const ORDERED_MARKER_GAP = 4;
@@ -145,6 +148,10 @@ ${listRules()}
 .${ENRM_INPUT_CLASS} .enrm-link { color: var(${inputStyleVar.linkColor}, ${DEFAULT_LINK_COLOR}); background-color: var(${inputStyleVar.linkBackground}, ${DEFAULT_LINK_BG_COLOR}); text-decoration: var(${inputStyleVar.linkDecoration}, underline); }
 .${ENRM_INPUT_CLASS} .enrm-link.enrm-strikethrough { text-decoration: var(${inputStyleVar.linkStruckDecoration}, underline line-through); }
 .${ENRM_INPUT_CLASS} .enrm-spoiler { color: var(${inputStyleVar.spoilerColor}, ${DEFAULT_SPOILER_COLOR}); background: var(${inputStyleVar.spoilerBackground}, ${DEFAULT_SPOILER_BG_COLOR}); border-radius: 4px; }
+.${ENRM_INPUT_CLASS} .enrm-image { display: inline; width: ${IMAGE_SIZE}; height: ${IMAGE_SIZE}; object-fit: contain; vertical-align: middle; }
+@supports (vertical-align: 1cap) {
+  .${ENRM_INPUT_CLASS} .enrm-image { vertical-align: calc(0.5cap - ${IMAGE_SIZE} / 2); }
+}
 `;
 
 export function injectInputStyles(): void {

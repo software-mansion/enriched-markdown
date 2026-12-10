@@ -11,6 +11,8 @@ import com.swmansion.enriched.markdown.utils.common.getFloatOrDefault
 import com.swmansion.enriched.markdown.utils.common.getIntOrDefault
 
 object MarkdownStyleParser {
+  private const val DEFAULT_INLINE_IMAGE_SIZE = 20f
+
   fun parse(map: ReadableMap): InputFormatterStyle {
     val strongMap = map.getMap("strong")
     val emMap = map.getMap("em")
@@ -35,6 +37,7 @@ object MarkdownStyleParser {
       blockquoteBorderWidth = blockquoteMap.getFloatOrDefault("borderWidth", 0f),
       blockquoteGapWidth = blockquoteMap.getFloatOrDefault("gapWidth", 0f),
       blockquoteColor = if (blockquoteMap?.hasKey("color") == true) blockquoteMap.getInt("color") else null,
+      inlineImageSize = map.getMap("inlineImage").getFloatOrDefault("size", DEFAULT_INLINE_IMAGE_SIZE),
     )
   }
 

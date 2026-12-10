@@ -1,3 +1,4 @@
+import { IMAGE_PLACEHOLDER } from '../model/inlineStyles';
 import { firstIndexReachingTarget } from '../utils';
 import { isDev } from '../../../utils/isDev';
 
@@ -42,7 +43,8 @@ function reportDesync(message: string): void {
 
 // Assumes one element per line, directly under the root. Within a line both
 // directions count text, not nodes, so split text nodes, element-addressed
-// points and foreign wrappers all map by what the line shows. A run-boundary offset maps to the start of the following run.
+// points and foreign wrappers all map by what the line shows. An image counts
+// as its one placeholder character. A run-boundary offset maps to the start of the following run.
 export class SelectionMapper {
   private readonly root: HTMLElement;
   private readonly lines: RenderedLines;
@@ -196,10 +198,54 @@ export function textLengthBefore(
     // A point inside a comment or other non-text character data.
     return textLengthPreceding(container, node);
   }
+  if (isImage(node)) {
+    return textLengthPreceding(container, node) + (offset > 0 ? 1 : 0);
+  }
   const child = node.childNodes[Math.max(offset, 0)];
   return child === undefined
-    ? textLengthPreceding(container, node) + (node.textContent ?? '').length
+    ? textLengthPreceding(container, node) + shownText(node).length
     : textLengthPreceding(container, child);
+}
+
+function isImage(node: Node): boolean {
+  return node.nodeName === 'IMG';
+}
+
+export function shownText(node: Node): string {
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return node.textContent ?? '';
+  }
+  if (isImage(node)) {
+    return IMAGE_PLACEHOLDER;
+  }
+  if ((node as Element).querySelector('img') === null) {
+    return node.textContent ?? '';
+  }
+  let text = '';
+  for (const child of node.childNodes) {
+    if (
+      child.nodeType === Node.TEXT_NODE ||
+      child.nodeType === Node.ELEMENT_NODE
+    ) {
+      text += shownText(child);
+    }
+  }
+  return text;
+}
+
+function shownNodes(container: Node): TreeWalker {
+  return container.ownerDocument!.createTreeWalker(
+    container,
+    NodeFilter.SHOW_TEXT + NodeFilter.SHOW_ELEMENT,
+    (node) =>
+      node.nodeType === Node.TEXT_NODE || isImage(node)
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_SKIP
+  );
+}
+
+function shownLength(node: Node): number {
+  return node.nodeType === Node.TEXT_NODE ? (node as Text).length : 1;
 }
 
 // Does not count `node`'s own subtree.
@@ -207,32 +253,42 @@ function textLengthPreceding(container: Node, node: Node): number {
   if (node === container) {
     return 0;
   }
-  const walker = container.ownerDocument!.createTreeWalker(
-    container,
-    NodeFilter.SHOW_TEXT
-  );
+  const walker = shownNodes(container);
   walker.currentNode = node;
   let length = 0;
   for (
-    let text = walker.previousNode();
-    text !== null;
-    text = walker.previousNode()
+    let shown = walker.previousNode();
+    shown !== null;
+    shown = walker.previousNode()
   ) {
-    length += (text as Text).length;
+    length += shownLength(shown);
   }
   return length;
+}
+
+function pointBeside(node: Node, after: boolean): DomPosition {
+  const parent = node.parentNode!;
+  const index = Array.prototype.indexOf.call(parent.childNodes, node);
+  return { node: parent, offset: after ? index + 1 : index };
 }
 
 // The DOM position `offset` units into a line; null when the line holds less
 // text than projected, rather than a plausible but wrong line start.
 function positionInLine(line: Element, offset: number): DomPosition | null {
-  const walker = line.ownerDocument.createTreeWalker(
-    line,
-    NodeFilter.SHOW_TEXT
-  );
+  const walker = shownNodes(line);
   let remaining = offset;
-  let last: Text | null = null;
+  let last: Node | null = null;
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (isImage(node)) {
+      if (remaining === 0) {
+        return last !== null && !isImage(last)
+          ? { node: last, offset: (last as Text).length }
+          : pointBeside(node, false);
+      }
+      remaining -= 1;
+      last = node;
+      continue;
+    }
     const text = node as Text;
     if (remaining < text.length) {
       return { node: text, offset: remaining };
@@ -245,9 +301,12 @@ function positionInLine(line: Element, offset: number): DomPosition | null {
   if (remaining === 0) {
     // The end of the line: after its last character, or - for an empty line,
     // which holds a <br> and no text - in the line element before the <br>.
-    return last === null
-      ? { node: line, offset: 0 }
-      : { node: last, offset: last.length };
+    if (last === null) {
+      return { node: line, offset: 0 };
+    }
+    return isImage(last)
+      ? pointBeside(last, true)
+      : { node: last, offset: (last as Text).length };
   }
   reportDesync(
     `a line ${offset - remaining} units long was asked for offset ${offset}`

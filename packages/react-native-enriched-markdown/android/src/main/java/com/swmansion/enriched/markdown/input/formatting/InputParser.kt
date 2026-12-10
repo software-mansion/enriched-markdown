@@ -33,10 +33,10 @@ object InputParser {
   }
 
   /**
-   * Returns `{ String text, IntArray formatting, IntArray blocks, Array<String?> urls }`,
-   * where `formatting` is `(type, start, end)` per range, `blocks` is
-   * `(type, start, end, level, ordinal)` per range and `urls` runs parallel to
-   * `formatting`; null on any failure.
+   * Returns `{ String text, IntArray formatting, IntArray blocks, Array<String?> urls,
+   * Array<String?> alts }`, where `formatting` is `(type, start, end)` per range, `blocks`
+   * is `(type, start, end, level, ordinal)` per range and `urls` and `alts` run parallel
+   * to `formatting`; null on any failure.
    */
   private external fun nativeParse(markdown: String): Array<Any?>?
 
@@ -64,6 +64,9 @@ object InputParser {
     @Suppress("UNCHECKED_CAST")
     val urls = packed[3] as Array<String?>
 
+    @Suppress("UNCHECKED_CAST")
+    val alts = packed[4] as Array<String?>
+
     val styleTypes = StyleType.entries
     val blockTypes = BlockType.entries
 
@@ -71,7 +74,9 @@ object InputParser {
     for (i in 0 until formatting.size / FORMATTING_STRIDE) {
       val base = i * FORMATTING_STRIDE
       val type = styleTypes.getOrNull(formatting[base]) ?: continue
-      formattingRanges.add(FormattingRange(type, formatting[base + 1], formatting[base + 2], urls.getOrNull(i)))
+      formattingRanges.add(
+        FormattingRange(type, formatting[base + 1], formatting[base + 2], urls.getOrNull(i), alts.getOrNull(i)),
+      )
     }
 
     val blockRanges = ArrayList<BlockRange>(blocks.size / BLOCK_STRIDE)
@@ -117,7 +122,7 @@ object InputParser {
     }
 
     val formattingRanges =
-      parsed.formattingRanges.map { FormattingRange(it.type, shifted(it.start), shifted(it.end), it.url) }
+      parsed.formattingRanges.map { it.withBounds(shifted(it.start), shifted(it.end)) }
     val blockRanges =
       parsed.blockRanges.map { block ->
         val start = shifted(block.start)

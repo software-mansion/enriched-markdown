@@ -270,7 +270,7 @@ function sameParagraph(
 
 function sameRun(previous: StyleRun, next: StyleRun): boolean {
   return (
-    sameRunStyle(previous, next.styles, next.url) &&
+    sameRunStyle(previous, next.styles, next.url, next.image) &&
     previous.startInLine === next.startInLine &&
     previous.endInLine === next.endInLine
   );
@@ -312,7 +312,7 @@ function patchParagraph(
   // correspondence the mapper reads positions through and send `patchRun` at
   // a node with no text child.
   for (const child of [...element.childNodes]) {
-    if (!isReusableRun(child)) {
+    if (!isReusableRun(child) && !isImageRun(child)) {
       child.remove();
     }
   }
@@ -323,10 +323,32 @@ function patchParagraph(
     const existing = element.children[index];
     if (existing === undefined) {
       element.appendChild(createRun(document, paragraph.text, run));
+    } else if (isImageRun(existing) !== (run.image !== undefined)) {
+      existing.replaceWith(createRun(document, paragraph.text, run));
     } else {
       patchRun(existing as HTMLElement, paragraph.text, run);
     }
   });
+}
+
+const IMAGE_RUN_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'class',
+  'data-url',
+  'src',
+  'alt',
+  'draggable',
+]);
+
+export function isImageRun(node: Node): node is HTMLImageElement {
+  if (node.nodeName !== 'IMG') {
+    return false;
+  }
+  for (const { name } of (node as Element).attributes) {
+    if (!IMAGE_RUN_ATTRIBUTES.has(name)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A run span as `createRun` builds them: one text node, and only the
@@ -391,6 +413,12 @@ function createRun(
   lineText: string,
   run: StyleRun
 ): HTMLElement {
+  if (run.image !== undefined) {
+    const image = document.createElement('img');
+    image.draggable = false;
+    patchRun(image, lineText, run);
+    return image;
+  }
   const span = document.createElement('span');
   span.appendChild(document.createTextNode(''));
   patchRun(span, lineText, run);
@@ -403,6 +431,15 @@ function patchRun(span: HTMLElement, lineText: string, run: StyleRun): void {
     span.className = className;
   }
   setData(span, 'url', run.url);
+  if (run.image !== undefined) {
+    if (span.getAttribute('src') !== run.image.url) {
+      span.setAttribute('src', run.image.url);
+    }
+    if (span.getAttribute('alt') !== run.image.alt) {
+      span.setAttribute('alt', run.image.alt);
+    }
+    return;
+  }
 
   const content = lineText.slice(run.startInLine, run.endInLine);
   const textNode = span.firstChild as Text;

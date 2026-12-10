@@ -17,6 +17,8 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
   return @"400";
 }
 
+static const CGFloat kENRMDefaultInlineImageSize = 20.0;
+
 @implementation ENRMInputLinkVariantStyle
 @end
 
@@ -35,6 +37,7 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
     _baseFont = [UIFont systemFontOfSize:16.0];
     _baseTextColor = [RCTUIColor labelColor];
     _linkVariants = @[];
+    _inlineImageSize = kENRMDefaultInlineImageSize;
     _fontCache = [NSMutableDictionary dictionary];
     for (NSInteger level = 0; level <= 6; level++) {
       _headingFontSizes[level] = 0.0;
@@ -64,6 +67,7 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
   copy.blockquoteBorderWidth = _blockquoteBorderWidth;
   copy.blockquoteGapWidth = _blockquoteGapWidth;
   copy.blockquoteColor = _blockquoteColor;
+  copy.inlineImageSize = _inlineImageSize;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];
     [copy setHeadingFontWeight:_headingFontWeights[level] forLevel:level];

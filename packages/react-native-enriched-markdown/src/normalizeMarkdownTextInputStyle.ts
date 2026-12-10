@@ -9,6 +9,7 @@ import {
   DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
   DEFAULT_BLOCKQUOTE_COLOR,
   DEFAULT_BLOCKQUOTE_GAP_WIDTH,
+  DEFAULT_INLINE_IMAGE_SIZE,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
@@ -67,6 +68,9 @@ interface MarkdownTextInputStyleInternal {
     gapWidth: number;
     color: ColorValue;
   };
+  inlineImage: {
+    size: number;
+  };
 }
 
 // Defaults shared with the read-only renderer via headingDefaults; consumers
@@ -111,6 +115,9 @@ const defaultInternal: MarkdownTextInputStyleInternal = Object.freeze({
     borderWidth: DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
     gapWidth: DEFAULT_BLOCKQUOTE_GAP_WIDTH,
     color: processColor(DEFAULT_BLOCKQUOTE_COLOR)!,
+  },
+  inlineImage: {
+    size: DEFAULT_INLINE_IMAGE_SIZE,
   },
 });
 
@@ -198,6 +205,9 @@ export const normalizeMarkdownTextInputStyle = (
       color:
         normalizeColor(style.blockquote?.color) ??
         defaultInternal.blockquote.color,
+    },
+    inlineImage: {
+      size: style.inlineImage?.size ?? defaultInternal.inlineImage.size,
     },
   };
 

@@ -26,8 +26,9 @@ export interface ModelSnapshot {
 interface PackedSnapshot {
   // [type, start, end] per range.
   formatting: Int32Array;
-  // Link urls by range index; most ranges have none.
+  // Link and image urls by range index; most ranges have none.
   urls: Map<number, string> | null;
+  alts: Map<number, string> | null;
   // [type, start, end, level] per range. `ordinal` is left out: the store
   // recomputes it on the way back in.
   blocks: Int32Array;
@@ -70,6 +71,7 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
   const { formatting, blocks } = snapshot;
   const packedFormatting = new Int32Array(formatting.length * 3);
   let urls: Map<number, string> | null = null;
+  let alts: Map<number, string> | null = null;
   formatting.forEach((range, i) => {
     packedFormatting[i * 3] = INPUT_STYLE_TYPES.indexOf(range.type);
     packedFormatting[i * 3 + 1] = range.start;
@@ -77,6 +79,10 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
     if (range.url !== undefined) {
       urls ??= new Map();
       urls.set(i, range.url);
+    }
+    if (range.alt !== undefined) {
+      alts ??= new Map();
+      alts.set(i, range.alt);
     }
   });
   const packedBlocks = new Int32Array(blocks.length * 4);
@@ -89,6 +95,7 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
   return {
     formatting: packedFormatting,
     urls,
+    alts,
     blocks: packedBlocks,
     selection: { ...snapshot.selection },
     backward: snapshot.backward,
@@ -103,7 +110,8 @@ function unpack(packed: PackedSnapshot): ModelSnapshot {
         INPUT_STYLE_TYPES[packed.formatting[i * 3]!]!,
         packed.formatting[i * 3 + 1]!,
         packed.formatting[i * 3 + 2]!,
-        packed.urls?.get(i)
+        packed.urls?.get(i),
+        packed.alts?.get(i)
       )
     );
   }

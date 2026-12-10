@@ -22,6 +22,7 @@ data class InputFormatterStyle(
   val blockquoteBorderWidth: Float = 0f,
   val blockquoteGapWidth: Float = 0f,
   val blockquoteColor: Int? = null,
+  val inlineImageSize: Float = 20f,
 ) {
   /**
    * Resolves the heading style for an H-level (1-6), clamping out-of-range levels

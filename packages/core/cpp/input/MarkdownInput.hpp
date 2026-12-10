@@ -11,8 +11,19 @@
 namespace Markdown::Input {
 
 // Values are stable: hosts pass the type as an integer.
-enum class StyleType : uint8_t { Strong = 0, Em = 1, Underline = 2, Strikethrough = 3, Link = 4, Spoiler = 5 };
-inline constexpr size_t kStyleTypeCount = 6;
+enum class StyleType : uint8_t {
+  Strong = 0,
+  Em = 1,
+  Underline = 2,
+  Strikethrough = 3,
+  Link = 4,
+  Spoiler = 5,
+  Image = 6
+};
+inline constexpr size_t kStyleTypeCount = 7;
+
+// The one character an image takes in the plain text, under its Image range.
+inline constexpr char16_t kImagePlaceholder = u'\uFFFC';
 
 // Line-scoped block types. Every line is a paragraph until a block claims it.
 enum class BlockType : uint8_t {
@@ -35,7 +46,8 @@ struct FormattingRange {
   StyleType type = StyleType::Strong;
   uint32_t start = 0; // UTF-16 offsets into the plain text, end exclusive
   uint32_t end = 0;
-  std::u16string url; // links only
+  std::u16string url; // links and images
+  std::u16string alt; // images only
 };
 
 // `level`: a heading's level (1-6) or a list item's depth (0-based).
@@ -54,10 +66,15 @@ struct ParseResult {
   std::vector<BlockRange> blockRanges;           // in line order, one per line, list metadata settled
 };
 
+struct ParseOptions {
+  // Off, an image loads as its alt text.
+  bool images = false;
+};
+
 // Markdown to plain text and ranges. Unclosed delimiters stay literal; syntax
 // the input can't model (code, tables, rules) keeps only its content.
 // On failure, returns the markdown as plain text.
-ParseResult parse(std::u16string_view markdown);
+ParseResult parse(std::u16string_view markdown, const ParseOptions &options = {});
 
 // Plain text and ranges to markdown. Blocks are one per line, sorted by start.
 // Text that would read as markup is escaped. On failure, returns the plain text.

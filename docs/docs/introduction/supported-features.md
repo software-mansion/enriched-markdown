@@ -200,6 +200,7 @@ the input - for those, render with [`EnrichedMarkdownText`](/react-native/api-re
 | Headings                    |     Yes      |   Yes   |
 | Bold / italic               |     Yes      |   Yes   |
 | Links                       |     Yes      | Partial |
+| Images                      |     Yes      |   Yes   |
 | Lists (ordered / unordered) |     Yes      |   Yes   |
 | Inline code                 |      No      |   No    |
 | Blockquotes                 |     Yes      |   Yes   |

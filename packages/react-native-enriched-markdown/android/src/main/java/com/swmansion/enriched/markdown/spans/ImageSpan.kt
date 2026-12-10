@@ -27,11 +27,11 @@ import com.swmansion.enriched.markdown.utils.common.findEnrichedMarkdownAncestor
 import com.swmansion.enriched.markdown.utils.text.ImageCache
 import com.swmansion.enriched.markdown.utils.text.ImageDownloader
 import com.swmansion.enriched.markdown.utils.text.LocalImageLoader
+import com.swmansion.enriched.markdown.utils.text.span.growLineToFitInlineImage
+import com.swmansion.enriched.markdown.utils.text.span.inlineImageTop
 import com.swmansion.enriched.markdown.utils.text.view.repaintSpan
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 import android.text.style.ImageSpan as AndroidImageSpan
 import android.text.style.LineHeightSpan as AndroidLineHeightSpan
@@ -377,21 +377,9 @@ class ImageSpan(
     fm: Paint.FontMetricsInt?,
   ): Int {
     if (isInline && fm != null) {
-      // The line grows to fit a tall image, as iOS grows it for an attachment.
-      paint.getFontMetricsInt(fm)
-      val imageTop = inlineImageTop(paint)
-      fm.ascent = minOf(fm.ascent, floor(imageTop).toInt())
-      fm.top = minOf(fm.top, fm.ascent)
-      fm.descent = maxOf(fm.descent, ceil(imageTop + height).toInt())
-      fm.bottom = maxOf(fm.bottom, fm.descent)
+      growLineToFitInlineImage(paint, fm, capBounds, height)
     }
     return getDrawable().bounds.right
-  }
-
-  /** The inline image's top relative to the baseline: centered on the cap height, as iOS places inline attachments. */
-  private fun inlineImageTop(paint: Paint): Float {
-    paint.getTextBounds("H", 0, 1, capBounds)
-    return -(capBounds.height() + height) / 2f
   }
 
   override fun chooseHeight(
@@ -437,12 +425,9 @@ class ImageSpan(
     val visibility = (text as? Spanned)?.spoilerTextAlpha(start, end) ?: 1f
     if (visibility <= 0f) return
     val drawable = getDrawable()
+    val drawTop = if (isInline) y + inlineImageTop(paint, capBounds, height) else top.toFloat()
     canvas.withSave {
-      if (isInline) {
-        translate(x, y + inlineImageTop(paint))
-      } else {
-        translate(x, top.toFloat())
-      }
+      translate(x, drawTop)
       if (visibility < 1f) {
         val bounds = drawable.bounds
         saveLayerAlpha(

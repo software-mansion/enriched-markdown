@@ -308,6 +308,7 @@ export const EnrichedMarkdownTextInput = forwardRef<
 
       setLink: notImplemented('setLink'),
       insertLink: notImplemented('insertLink'),
+      insertImage: (url, alt = '') => run(() => live()?.insertImage(url, alt)),
       removeLink: notImplemented('removeLink'),
       insertMention: notImplemented('insertMention'),
       startMention: notImplemented('startMention'),
