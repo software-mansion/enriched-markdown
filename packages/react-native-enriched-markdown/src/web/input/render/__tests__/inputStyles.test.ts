@@ -98,6 +98,9 @@ describe('input stylesheet', () => {
       '--enrm-code-block-padding'
     );
     expect(every!.style.getPropertyValue('padding-top')).toBe('');
+    expect(every!.style.getPropertyValue('line-height')).toBe(
+      'max(1lh, 1.5em)'
+    );
 
     const [first] = rulesFor(
       `${line}:first-child, .${ENRM_INPUT_CLASS} > :not([data-block="code-block"]) + [data-block="code-block"]`

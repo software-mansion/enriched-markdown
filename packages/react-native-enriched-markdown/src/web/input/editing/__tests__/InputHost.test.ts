@@ -778,6 +778,47 @@ describe('InputHost', () => {
       expect(host.getMarkdown()).toBe('```\ncox\nld\n```');
     });
 
+    it('takes a lone line break as text on its empty last line', async () => {
+      const pasted = codeLines('a', '');
+      await pasteText(pasted.root, '\n');
+      expect(pasted.host.value).toBe('a\n\n');
+      expect(lastState(pasted.states).codeBlock.isActive).toBe(true);
+
+      const inserted = codeLines('a', '');
+      await inserted.host.insertText('\n');
+      expect(inserted.host.getMarkdown()).toBe('```\na\n\n\n```');
+    });
+
+    it('drops the styles of a line that Enter moves into the block', async () => {
+      const { root, host, states } = mount();
+      await host.setValue('```\na\n```\n**bc**');
+      selectRangeFocused(root, 1, 3);
+
+      sendInput(root, 'insertParagraph');
+
+      expect(host.value).toBe('a\nc');
+      expect(styledText(root, 'strong')).toEqual([]);
+      expect(lastState(states).bold.isActive).toBe(false);
+      host.toggleCodeBlock();
+      expect(host.getMarkdown()).toBe('```\na\n```\nc');
+    });
+
+    it('drops a style turned on at the caret when an insert lands in a block', async () => {
+      const inserted = mount();
+      inserted.root.focus();
+      inserted.host.toggleBold();
+      await inserted.host.insertText('```js\na\n```');
+      expect(lastState(inserted.states).bold.isActive).toBe(false);
+      expect(lastState(inserted.states).codeBlock.isActive).toBe(true);
+
+      const joined = codeLines('a', '');
+      sendInput(joined.root, 'insertParagraph');
+      joined.host.toggleBold();
+      sendInput(joined.root, 'deleteContentBackward');
+      expect(joined.host.value).toBe('a');
+      expect(lastState(joined.states).bold.isActive).toBe(false);
+    });
+
     it('pastes the plain text of a copy, not its markdown', async () => {
       const { root, host } = codeLines('a');
       const event = new Event('paste', { bubbles: true, cancelable: true });

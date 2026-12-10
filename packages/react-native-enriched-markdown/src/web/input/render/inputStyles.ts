@@ -148,6 +148,7 @@ const INPUT_CSS = `
 ${CODE_LINE} {
   font-family: var(${inputStyleVar.codeBlockFontFamily}, ${defaults.codeBlock.fontFamily});
   font-size: var(${inputStyleVar.codeBlockFontSize}, ${DEFAULT_CODE_BLOCK_FONT_SIZE}px);
+  line-height: max(1lh, 1.5em);
   color: var(${inputStyleVar.codeBlockColor}, ${DEFAULT_CODE_BLOCK_COLOR});
   background: var(${inputStyleVar.codeBlockBackground}, ${DEFAULT_CODE_BLOCK_BG_COLOR});
   border: 0 solid var(${inputStyleVar.codeBlockBorderColor}, ${DEFAULT_CODE_BLOCK_BORDER_COLOR});
