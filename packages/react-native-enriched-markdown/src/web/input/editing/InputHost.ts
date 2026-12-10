@@ -68,6 +68,11 @@ import {
 // standard one, so other editors can read it too.
 const MARKDOWN_MIME_TYPE = 'text/markdown';
 
+// How long after a keyboard undo or redo a history event from the browser
+// counts as its echo (see `handleNativeHistory`) rather than a command of its
+// own. The echo has been seen to follow within the same few tasks.
+const HISTORY_ECHO_MS = 300;
+
 // A paste is an event: nothing awaits its parse to take a failure.
 function reportPasteError(error: unknown): void {
   console.error('[EnrichedMarkdown - InputHost] paste failed', error);
@@ -150,6 +155,14 @@ export class InputHost {
   // Undo command once a scripted render has split that stack, so only the
   // first history input in a task is a step the user asked for.
   private historyInputPending = false;
+  // The step a keyboard undo or redo just took, so a history event the
+  // browser raises for the same keypress (see `handleNativeHistory`) is not
+  // taken as a second one. Spent by the first matching event, or once
+  // `HISTORY_ECHO_MS` has passed.
+  private historyEcho: {
+    inputType: 'historyUndo' | 'historyRedo';
+    until: number;
+  } | null = null;
 
   constructor(
     root: HTMLElement,
@@ -744,7 +757,7 @@ export class InputHost {
   };
 
   private historyInput(inputType: 'historyUndo' | 'historyRedo'): void {
-    if (this.historyInputPending) {
+    if (this.takeHistoryEcho(inputType) || this.historyInputPending) {
       return;
     }
     this.historyInputPending = true;
@@ -875,7 +888,8 @@ export class InputHost {
 
   // Tab never reaches beforeinput (the browser moves focus). The history
   // shortcuts do as `historyUndo`/`historyRedo`, but not cancelably in every
-  // engine, so they are taken here before the browser undoes anything itself.
+  // engine, so they are taken here. Cancelling keydown does not stop every
+  // host from undoing anyway (see `handleNativeHistory`).
   // On a list line Tab / Shift+Tab change the depth; elsewhere Tab types a
   // tab character, and Shift+Tab is left to the browser, so focus can always
   // move backwards out of the editor. A modified Tab (Ctrl/Cmd/Alt) is never
@@ -927,16 +941,26 @@ export class InputHost {
       return;
     }
     event.preventDefault();
+    if (shortcut === 'undo' || shortcut === 'redo') {
+      if (this.pendingImports === 0) {
+        if (shortcut === 'undo') {
+          this.undo();
+        } else {
+          this.redo();
+        }
+      }
+      // Armed even while an import is pending: the keypress may still be
+      // echoed after the import lands.
+      this.historyEcho = {
+        inputType: shortcut === 'undo' ? 'historyUndo' : 'historyRedo',
+        until: performance.now() + HISTORY_ECHO_MS,
+      };
+      return;
+    }
     if (this.pendingImports > 0) {
       return;
     }
     switch (shortcut) {
-      case 'undo':
-        this.undo();
-        break;
-      case 'redo':
-        this.redo();
-        break;
       case 'bold':
         this.toggleBold();
         break;
@@ -988,6 +1012,11 @@ export class InputHost {
     if (this.destroyed) {
       return;
     }
+    const { inputType } = event as InputEvent;
+    if (inputType === 'historyUndo' || inputType === 'historyRedo') {
+      this.handleNativeHistory(inputType);
+      return;
+    }
     const composing =
       (event as InputEvent).isComposing || this.session.isComposing;
     if (!composing && this.pendingNativeEdit !== null) {
@@ -1012,6 +1041,52 @@ export class InputHost {
     }
     this.recoverComposition('other');
   };
+
+  // The browser undid or redid from its own stack and reports it only after
+  // the fact, with no cancelable `beforeinput` first. Seen in Electron, where
+  // Cmd+Z ran Chromium's undo even though keydown had cancelled it. That stack
+  // holds only the native-edit fast path's keystrokes, so reading its result
+  // back would replay stale edits as new ones: after typing, Cmd+B and more
+  // typing, Cmd+Z cut the earlier word down to its first letter.
+  //
+  // The model owns history, so the lines are rebuilt from it, and the step is
+  // taken here unless the keypress it echoes already took it. An Edit menu
+  // command reaches this only while the browser's own stack has an entry to
+  // undo, so an Electron app that wants a dependable menu item wires it to
+  // `undo()`/`redo()` instead of the built-in roles.
+  private handleNativeHistory(inputType: 'historyUndo' | 'historyRedo'): void {
+    if (this.session.isComposing) {
+      // The IME owns the DOM until it ends, and a command would wait for that
+      // anyway; a history event inside a composition is the IME's business.
+      return;
+    }
+    this.settleNativeEdit();
+    this.renderer.invalidate();
+    this.render();
+    if (this.editable && this.pendingImports === 0) {
+      this.historyInput(inputType);
+    } else {
+      this.takeHistoryEcho(inputType);
+    }
+  }
+
+  // Whether a history event is the echo of the keypress that just took its
+  // step. Spends the echo either way once it is matched or stale.
+  private takeHistoryEcho(inputType: 'historyUndo' | 'historyRedo'): boolean {
+    const echo = this.historyEcho;
+    if (echo === null) {
+      return false;
+    }
+    if (performance.now() > echo.until) {
+      this.historyEcho = null;
+      return false;
+    }
+    if (echo.inputType !== inputType) {
+      return false;
+    }
+    this.historyEcho = null;
+    return true;
+  }
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
     this.pointerSelecting = event.isPrimary && event.button === 0;
