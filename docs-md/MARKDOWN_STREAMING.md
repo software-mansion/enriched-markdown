@@ -1,6 +1,6 @@
 # Markdown Streaming
 
-`EnrichedMarkdownText` renders markdown while it streams, token by token from an LLM for example: new text fades in, incomplete blocks are held back and half-written inline syntax is repaired, all in native code.
+`EnrichedMarkdownText` renders markdown while it streams, token by token from an LLM for example: new text fades in, incomplete blocks are held back and half-written inline syntax is repaired, all in native code. On web the same core holds back and repairs the text, but new text appears without the fade.
 
 ## Migrating from react-native-streamdown
 
@@ -50,7 +50,7 @@ socket.onclose = () => stream.end();
 <EnrichedMarkdownText stream={stream} flavor="github" />;
 ```
 
-Keep the stream outside the component, so a list row that unmounts and mounts again shows the same text, and call `dispose()` when the message is gone. On web a stream shows its text as it grows, but `onStreamingEnd` does not fire.
+Keep the stream outside the component, so a list row that unmounts and mounts again shows the same text, and call `dispose()` when the message is gone. On web the view also streams until `end()`, but `onStreamingEnd` does not fire.
 
 ## Incomplete Blocks
 
@@ -80,8 +80,6 @@ While a block's closing fence (```` ``` ````) has not arrived, its content is st
 |---|---|
 | `'progressive'` (default) | The code streams in line-by-line; with `flavor="github"` its header (language label + copy button) is visible but non-interactive — copying is disabled until the block completes. Syntax highlighting is deferred so it applies once when the closing fence arrives instead of flickering per token. |
 | `'hidden'` | The entire code block is hidden until its closing fence arrives, then it appears complete (the same all-or-nothing behavior block math uses). |
-
-Web has no `streamingConfig`; a code block streaming in through `stream` there shows its text as it grows and is highlighted once its closing fence arrives or the stream ends.
 
 ### Images, Videos and Links (`mediaMode`)
 

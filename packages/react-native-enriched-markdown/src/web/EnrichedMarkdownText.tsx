@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from 'react';
 import type { EnrichedMarkdownTextProps } from '../types/MarkdownTextProps.web';
-import { useMarkdownStreamSnapshot } from '../markdownStream';
+import {
+  useMarkdownStreamEnded,
+  useMarkdownStreamSnapshot,
+} from '../markdownStream';
 import { normalizeMarkdownStyle } from '../normalizeMarkdownStyle.web';
 import { useAdmonitionTitles } from '../admonitionDefaults';
 import {
@@ -17,10 +20,10 @@ import {
   buildStyles,
 } from './styles';
 import {
-  endsInsideOpenCodeFence,
   isParserReady,
   loadParser,
   parseMarkdownSync,
+  parseStreamingMarkdownSync,
   subscribeParserReady,
 } from './parseMarkdown';
 import { recognizeTextLinks } from './recognizeTextLinks';
@@ -46,6 +49,7 @@ const EMPTY: CollectedBlocks = { blocks: [], images: [], links: [] };
 interface ParseResult {
   ast: ASTNode | null;
   collected: CollectedBlocks;
+  openCodeBlock?: ASTNode;
   error: unknown;
 }
 
@@ -55,6 +59,8 @@ const isParserReadyOnServer = () => false;
 export const EnrichedMarkdownText = ({
   markdown: markdownProp = '',
   stream,
+  streaming: streamingProp,
+  streamingConfig,
   markdownStyle = {},
   admonitionTitles,
   md4cFlags = {},
@@ -85,6 +91,11 @@ export const EnrichedMarkdownText = ({
 }: EnrichedMarkdownTextProps) => {
   const streamSnapshot = useMarkdownStreamSnapshot(stream);
   const markdown = streamSnapshot?.text ?? markdownProp;
+  const streamEnded = useMarkdownStreamEnded(stream);
+  const streaming = streamingProp ?? (streamEnded != null && !streamEnded);
+  const tableMode = streamingConfig?.tableMode ?? 'progressive';
+  const codeBlockMode = streamingConfig?.codeBlockMode ?? 'progressive';
+  const mediaMode = streamingConfig?.mediaMode ?? 'progressive';
   const normalizedStyle = useMemo(
     () => normalizeMarkdownStyle(markdownStyle),
     [markdownStyle]
@@ -142,7 +153,7 @@ export const EnrichedMarkdownText = ({
   const parsed = useMemo<ParseResult | null>(() => {
     if (!parserReady) return null;
     try {
-      const result = parseMarkdownSync(markdown, {
+      const flags = {
         underline,
         latexMath,
         superscript,
@@ -151,12 +162,32 @@ export const EnrichedMarkdownText = ({
         hardSoftBreaks,
         preserveBlankLines,
         admonitions,
-      });
+      };
+      const { ast: result, endsInsideOpenCodeFence } = streaming
+        ? parseStreamingMarkdownSync(markdown, flags, {
+            tableMode,
+            codeBlockMode,
+            mediaMode,
+          })
+        : {
+            ast: parseMarkdownSync(markdown, flags),
+            endsInsideOpenCodeFence: false,
+          };
       indexTaskItems(result);
       markInlineImages(result);
+      const ast = recognizeTextLinks(
+        result,
+        textLinkRegex,
+        inlineCodeLinkRegex
+      );
       return {
-        collected: collectEnabled ? collectBlocks(result) : EMPTY,
-        ast: recognizeTextLinks(result, textLinkRegex, inlineCodeLinkRegex),
+        collected: collectEnabled
+          ? collectBlocks(result, endsInsideOpenCodeFence)
+          : EMPTY,
+        ast,
+        openCodeBlock: endsInsideOpenCodeFence
+          ? trailingCodeBlock(ast)
+          : undefined,
         error: null,
       };
     } catch (error) {
@@ -167,6 +198,10 @@ export const EnrichedMarkdownText = ({
   }, [
     parserReady,
     markdown,
+    streaming,
+    tableMode,
+    codeBlockMode,
+    mediaMode,
     underline,
     latexMath,
     superscript,
@@ -243,14 +278,7 @@ export const EnrichedMarkdownText = ({
   // Nothing is known before the first parse.
   useLinksChange(collected.links, onLinksChange, collected !== EMPTY);
 
-  const streaming = streamSnapshot != null && !streamSnapshot.ended;
-  const openCodeBlock = useMemo(
-    () =>
-      ast && streaming && endsInsideOpenCodeFence(markdown, latexMath)
-        ? trailingCodeBlock(ast)
-        : undefined,
-    [ast, streaming, markdown, latexMath]
-  );
+  const openCodeBlock = parsed?.openCodeBlock;
 
   const codeBlockWrap = useCodeBlockWrap(
     ast,

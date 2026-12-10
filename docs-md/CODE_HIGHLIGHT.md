@@ -123,10 +123,9 @@ puts each in its own chunk, loaded the first time a block needs it, one that inl
 11 MB to the bundle. A chunk that fails to download is fetched again three times within about 10 s,
 and after that only when a block that needs it mounts or its code changes, its blocks stay plain until it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
 modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Only the
-default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
-streaming in through `stream` stays plain until its closing fence arrives or the stream ends, as
-natively with `flavor="github"`. Web ignores the `streaming` prop, so with a growing `markdown` an
-unclosed block is colored while it grows and highlighted again on every update.
+default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. While
+`streaming` is on, or a `stream` has not ended, a block stays plain until its closing fence arrives,
+as natively with `flavor="github"`.
 
 ## How it works
 
