@@ -266,7 +266,7 @@ CI first works out which checks your diff can affect, and runs only those. Every
 | `packages/enriched-markdown-android/**`, `apps/android-example/**` | `android-build`, `android-unit-tests`, `android-kotlin-lint` |
 | `packages/enriched-markdown-ios/**`, `apps/ios-example/**` | `ios-build-and-tests`, `ios-swift-lint` |
 | `packages/core/cpp/**` | `core-parser`, `core-tests`, `rn-build-library` and every native check above |
-| any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, and the two web example apps | `rn-lint` |
+| any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, the `package.json` of every workspace, and the two web example apps | `rn-lint` |
 | `vendor/**` | `rn-build-library`, plus `core-tests` and every native check for the grammar files, or the iOS checks for the RaTeX files |
 | `package.json`, `yarn.lock`, `.yarnrc.yml`, `.nvmrc`, `.gitattributes`, `turbo.json`, `.github/workflows/ci.yml` | every check |
 
