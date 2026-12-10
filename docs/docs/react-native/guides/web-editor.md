@@ -77,7 +77,7 @@ rather than acting on an empty document.
 | `editable`                             |                                                                                                                             |
 | `autoFocus`                            | First mount only.                                                                                                           |
 | `spellCheck`                           | Read once, on first mount.                                                                                                  |
-| `markdownShortcuts`                    | Typed `# `, `- `, `1. ` and `> ` convert as on native, including when the space ends an IME composition. Unlike native, pasting `# Title` always makes a heading, shortcuts or not, because web paste is parsed as Markdown. |
+| `markdownShortcuts`                    | Typed `# `, `- `, `1. ` and `> ` convert as on native, including when the space ends an IME composition. As on native, pasting `# Title` makes a heading even with shortcuts off, because pasted text is parsed as Markdown. |
 | `style`                                | React `CSSProperties`, applied to the editor `<div>`. React Native shorthands such as `paddingHorizontal` do not apply. |
 | `className`                            | Added next to the editor's own class.                                                                                       |
 | `markdownStyle`                        | Everything except `linkVariants` - see [Styling](#styling).                                                                 |

@@ -88,6 +88,33 @@ describe('InputHost markdown shortcuts', () => {
     expect(host.getMarkdown()).toBe('# Title');
   });
 
+  it('converts when the composition was already read back before it ended', () => {
+    const { root, host } = mountWithShortcuts();
+    typeKeys(root, '#');
+    compose(root, '# ', { withUpdate: true });
+
+    expect(host.value).toBe('');
+    typeKeys(root, 'Title');
+    expect(host.getMarkdown()).toBe('# Title');
+  });
+
+  it('does not convert while the composition is still running', () => {
+    const { root, host } = mountWithShortcuts();
+    typeKeys(root, '#');
+    root.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+    const text = root.firstElementChild!.firstChild!.firstChild as Text;
+    text.nodeValue = '# ';
+    root.dispatchEvent(
+      new InputEvent('input', {
+        inputType: 'insertCompositionText',
+        isComposing: true,
+        bubbles: true,
+      })
+    );
+
+    expect(host.value).toBe('# ');
+  });
+
   it('leaves the caret where the typed text continues', () => {
     const { root, host, selections } = mountWithShortcuts();
     typeKeys(root, '- ');

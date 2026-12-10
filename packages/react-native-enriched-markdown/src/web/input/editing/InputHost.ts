@@ -137,6 +137,10 @@ export class InputHost {
   // the model and waiting for its `input` to be checked and rendered.
   private pendingNativeEdit: { edit: NativeEdit; runCount: number } | null =
     null;
+  // Where the text the current composition put in the model starts. Read
+  // back without rendering while it runs, it is checked for a shortcut once
+  // the composition ends, even when nothing changes at the end.
+  private composedStart: number | null = null;
   private destroyed = false;
   private attached = false;
   // Lets an import still parsing tell that a later one has overtaken it. Only
@@ -970,6 +974,7 @@ export class InputHost {
       this.syncSelectionFromDom();
     }
     this.session.beginComposition();
+    this.composedStart = null;
     // A composition is an undo step of its own.
     this.history.breakGroup();
     // Rewrite the IME's lines when it ends, even if the text matches.
@@ -988,6 +993,11 @@ export class InputHost {
   private endComposition(): void {
     this.session.endComposition();
     this.recoverComposition('composition');
+    // The composition was read back while it ran and its end changed
+    // nothing, so `applyEdit` did not see it.
+    if (this.composedStart !== null && this.convertComposedShortcut()) {
+      this.renderEdit();
+    }
     this.history.breakGroup();
     this.runDeferredCommands();
   }
@@ -1655,8 +1665,16 @@ export class InputHost {
     // A composition converts once it ends (`render`), never mid-way, while the
     // IME still owns the DOM: mobile keyboards and dead keys compose, and the
     // space after `#` can be the last character of a composition.
-    if (kind === 'typing' || (kind === 'composition' && render)) {
+    if (kind === 'typing') {
       this.convertMarkdownShortcut(edit);
+    } else if (kind === 'composition') {
+      this.composedStart = Math.min(
+        this.composedStart ?? edit.editStart,
+        edit.editStart
+      );
+      if (render) {
+        this.convertComposedShortcut();
+      }
     }
     if (render) {
       this.renderEdit();
@@ -1731,6 +1749,22 @@ export class InputHost {
       )
     );
     return true;
+  }
+
+  // Checks everything the composition put in, as one typed insert, then
+  // forgets it.
+  private convertComposedShortcut(): boolean {
+    const start = this.composedStart;
+    this.composedStart = null;
+    const end = this.selection.start;
+    if (start === null || !this.editable || end <= start) {
+      return false;
+    }
+    return this.convertMarkdownShortcut({
+      editStart: start,
+      deletedText: '',
+      insertedText: this.text.slice(start, end),
+    });
   }
 
   private renderEdit(): void {
