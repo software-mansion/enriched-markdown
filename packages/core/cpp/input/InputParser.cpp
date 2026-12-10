@@ -20,6 +20,9 @@ using Markdown::NodeType;
 // Past this depth the walk gives up rather than overflow the stack.
 constexpr int kMaxWalkDepth = 512;
 
+// Every code line holds a copy of its block's language, so a longer info word is dropped.
+constexpr size_t kMaxLanguageBytes = 256;
+
 // The BMP private-use area, where the whitespace stand-ins come from.
 constexpr char16_t kPrivateUseFirst = 0xE000;
 constexpr char16_t kPrivateUseLast = 0xF8FF;
@@ -328,7 +331,8 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
   if (isCode) {
     BlockRange code;
     code.type = BlockType::CodeBlock;
-    if (const std::string *language = attributeOf(node, "language")) {
+    if (const std::string *language = attributeOf(node, "language");
+        language != nullptr && language->size() <= kMaxLanguageBytes) {
       code.language = Markdown::toUtf16(*language);
     }
     addLineBlocks(state, blockStartPosition, code);
