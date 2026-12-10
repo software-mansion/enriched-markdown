@@ -162,7 +162,7 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
       for (jsize i = 0; i < count; i++) {
         jint type = data[i * kBlockStride];
         if (type < static_cast<jint>(Markdown::Input::BlockType::Paragraph) ||
-            type > static_cast<jint>(Markdown::Input::BlockType::OrderedListItem))
+            type > static_cast<jint>(Markdown::Input::BlockType::Blockquote))
           continue;
         Markdown::Input::BlockRange block;
         block.type = static_cast<Markdown::Input::BlockType>(type);

@@ -5,6 +5,10 @@ import type {
   MarkdownTextInputStyle,
 } from './types/MarkdownTextInputStyle';
 import {
+  DEFAULT_BLOCKQUOTE_BORDER_COLOR,
+  DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
+  DEFAULT_BLOCKQUOTE_COLOR,
+  DEFAULT_BLOCKQUOTE_GAP_WIDTH,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
@@ -57,6 +61,12 @@ interface MarkdownTextInputStyleInternal {
   list: {
     itemSpacing: number;
   };
+  blockquote: {
+    borderColor: ColorValue;
+    borderWidth: number;
+    gapWidth: number;
+    color: ColorValue;
+  };
 }
 
 // Defaults shared with the read-only renderer via headingDefaults; consumers
@@ -95,6 +105,12 @@ const defaultInternal: MarkdownTextInputStyleInternal = Object.freeze({
   h6: defaultHeadingInternal('h6'),
   list: {
     itemSpacing: 0,
+  },
+  blockquote: {
+    borderColor: processColor(DEFAULT_BLOCKQUOTE_BORDER_COLOR)!,
+    borderWidth: DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
+    gapWidth: DEFAULT_BLOCKQUOTE_GAP_WIDTH,
+    color: processColor(DEFAULT_BLOCKQUOTE_COLOR)!,
   },
 });
 
@@ -170,6 +186,18 @@ export const normalizeMarkdownTextInputStyle = (
     h6: normalizeHeadingStyle('h6', style.h6),
     list: {
       itemSpacing: style.list?.itemSpacing ?? defaultInternal.list.itemSpacing,
+    },
+    blockquote: {
+      borderColor:
+        normalizeColor(style.blockquote?.borderColor) ??
+        defaultInternal.blockquote.borderColor,
+      borderWidth:
+        style.blockquote?.borderWidth ?? defaultInternal.blockquote.borderWidth,
+      gapWidth:
+        style.blockquote?.gapWidth ?? defaultInternal.blockquote.gapWidth,
+      color:
+        normalizeColor(style.blockquote?.color) ??
+        defaultInternal.blockquote.color,
     },
   };
 

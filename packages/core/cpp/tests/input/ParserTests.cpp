@@ -38,7 +38,7 @@ std::string utf8(std::u16string_view s) {
 
 // One line per range, e.g. "ul:0-5/0" and "strong:6-10".
 std::string describe(const std::vector<BlockRange> &blocks) {
-  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol"};
+  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote"};
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
     out << names[static_cast<int>(b.type)] << ":" << b.start << "-" << b.end << "/" << int(b.level) << " ";
@@ -351,9 +351,6 @@ TEST_CASE("parse: blank lines are empty lines") {
 }
 
 TEST_CASE("parse: syntax the input has no model for loses its markers") {
-  CHECK(textOf("> quote") == "quote");
-  CHECK(textOf("> quote\n> more") == "quote\nmore");
-  CHECK(textOf("# Title\n> [!WARNING]\n> Careful") == "Title\nCareful");
   CHECK(textOf("| a | b |\n| - | - |\n| 1 | 2 |") == "ab12");
   CHECK(textOf("---") == "");
   CHECK(textOf("a\n\n---\n\nb") == "a\n\n\n\nb");
@@ -365,6 +362,50 @@ TEST_CASE("parse: syntax the input has no model for loses its markers") {
   CHECK(textOf("$$x^2$$") == "$$x^2$$"); // latexMath is off
   CHECK(textOf("![alt](u)") == "alt");
   CHECK(textOf("bare https://git-scm.com stays plain text") == "bare https://git-scm.com stays plain text");
+}
+
+TEST_CASE("parse: a quote is a block on each of its lines, empty ones included") {
+  ParseResult result = parseUtf8(">\n> a\n>\n> > b\n>");
+  CHECK(result.plainText == u"\na\n\nb\n");
+  CHECK(describe(result.blockRanges) == "quote:0-0/0 quote:1-2/0 quote:3-3/0 quote:4-5/0 quote:6-6/0 ");
+  CHECK(describe(parseUtf8(">").blockRanges) == "quote:0-0/0 ");
+  CHECK(describe(parseUtf8("a\n>").blockRanges) == "quote:2-2/0 ");
+}
+
+TEST_CASE("parse: an admonition is a quote without its type line") {
+  ParseResult result = parseUtf8("> [!NOTE]\n> x\n> y");
+  CHECK(result.plainText == u"x\ny");
+  CHECK(describe(result.blockRanges) == "quote:0-1/0 quote:2-3/0 ");
+  CHECK(describe(parseUtf8("> [!TIP]").blockRanges) == "quote:0-0/0 ");
+}
+
+TEST_CASE("parse: list items and headings keep their lines inside a quote") {
+  const ParseResult result = parseUtf8("> # h\n> a\n> - b");
+  CHECK(result.plainText == u"h\na\nb");
+  CHECK(describe(result.blockRanges) == "h1:0-1/1 quote:2-3/0 ul:4-5/0 ");
+}
+
+TEST_CASE("parse: one blank line between a quote and a paragraph below it only separates them") {
+  CHECK(textOf("> a\n\nb") == "a\nb");
+  CHECK(textOf("> a\n\n\nb") == "a\n\nb");
+  CHECK(textOf(">\n\nb") == "\nb");
+  CHECK(textOf("- a\n  > b\n\nc") == "a\nb\nc");
+  CHECK(textOf("> a\n\n# b") == "a\n\nb");
+  CHECK(textOf("> a\n\n- b") == "a\n\nb");
+  CHECK(textOf("> a\n\n> b") == "a\n\nb");
+  CHECK(textOf("> > a\n>\n> b") == "a\n\nb");
+  CHECK(textOf("> - a\n\nb") == "a\n\nb");
+  CHECK(textOf("> a\n> b\n> ===\n\nc") == "a\nb\n\nc");
+  CHECK(textOf("- > a\n\nb") == "a\n\nb");
+}
+
+TEST_CASE("parse: whitespace after a quote marker is kept as text") {
+  ParseResult result = parseUtf8(">   a\n>     b\n> >  c");
+  CHECK(result.plainText == u"  a\n    b\n c");
+  CHECK(describe(result.blockRanges) == "quote:0-3/0 quote:4-9/0 quote:10-12/0 ");
+  result = parseUtf8(">   - a\n> #  h");
+  CHECK(result.plainText == u"a\n h");
+  CHECK(describe(result.blockRanges) == "ul:0-1/0 h1:2-4/1 ");
 }
 
 TEST_CASE("parse: leading whitespace is kept as text") {
@@ -449,11 +490,15 @@ TEST_CASE("normalizeBlockRanges: a zero-length anchor stays on its empty line") 
   CHECK(describe(result) == "ul:2-2/0 ");
 }
 
-TEST_CASE("normalizeBlockRanges: a list item wins over a heading over a paragraph on one line") {
-  const auto result =
-      normalizeBlockRanges(u"ab", {block(BlockType::Paragraph, 0, 2), block(BlockType::H1, 0, 2, 1),
-                                   block(BlockType::OrderedListItem, 0, 2), block(BlockType::H3, 0, 2, 3)});
+TEST_CASE("normalizeBlockRanges: a list item wins over a heading over a quote over a paragraph on one line") {
+  const auto result = normalizeBlockRanges(
+      u"ab", {block(BlockType::Paragraph, 0, 2), block(BlockType::Blockquote, 0, 2), block(BlockType::H1, 0, 2, 1),
+              block(BlockType::OrderedListItem, 0, 2), block(BlockType::H3, 0, 2, 3)});
   CHECK(describe(result) == "ol:0-2/0 ");
+  CHECK(describe(normalizeBlockRanges(u"ab", {block(BlockType::Blockquote, 0, 2), block(BlockType::H2, 0, 2, 2)})) ==
+        "h2:0-2/2 ");
+  CHECK(describe(normalizeBlockRanges(
+            u"ab", {block(BlockType::Paragraph, 0, 2), block(BlockType::Blockquote, 0, 2)})) == "quote:0-2/0 ");
 }
 
 TEST_CASE("normalizeFormattingRanges: merges overlapping and touching same-type ranges, sorted by start") {

@@ -116,6 +116,13 @@ const GROUPS: Button[][] = [
       run: (i) => i.toggleOrderedList(),
     },
     {
+      key: 'quote',
+      title: 'Quote',
+      icon: 'format-quote',
+      active: (s) => !!s?.blockquote.isActive,
+      run: (i) => i.toggleBlockquote(),
+    },
+    {
       key: 'outdent',
       title: 'Outdent',
       icon: 'format-indent-decrease',

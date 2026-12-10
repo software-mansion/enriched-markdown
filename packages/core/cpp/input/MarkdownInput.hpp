@@ -25,6 +25,7 @@ enum class BlockType : uint8_t {
   H6 = 6,
   UnorderedListItem = 7,
   OrderedListItem = 8,
+  Blockquote = 9,
 };
 
 // Deepest list nesting a block can carry (0-based).
@@ -54,7 +55,7 @@ struct ParseResult {
 };
 
 // Markdown to plain text and ranges. Unclosed delimiters stay literal; syntax
-// the input can't model (quotes, code, tables, rules) keeps only its content.
+// the input can't model (code, tables, rules) keeps only its content.
 // On failure, returns the markdown as plain text.
 ParseResult parse(std::u16string_view markdown);
 

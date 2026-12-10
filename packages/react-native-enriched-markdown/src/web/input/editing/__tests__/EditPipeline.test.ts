@@ -249,6 +249,21 @@ describe('EditPipeline on enter', () => {
     ]);
   });
 
+  it('continues a quote onto the new line', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('blockquote', 0, 5)]);
+
+    new EditPipeline(new FormattingStore(), blocks).processTextChange(
+      'stack\n',
+      context({ editStart: 5, insertedText: '\n' })
+    );
+
+    expect(blocks.allRanges.map((b) => [b.type, b.start, b.end])).toEqual([
+      ['blockquote', 0, 5],
+      ['blockquote', 6, 6],
+    ]);
+  });
+
   it('keeps both halves in the list when an item is split mid-word', () => {
     // "- stack\n   - review": press Enter inside "review".
     const blocks = new BlockStore();

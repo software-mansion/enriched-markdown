@@ -326,6 +326,24 @@ describe('EditHistory', () => {
       ]);
     });
 
+    it('keep every block type', () => {
+      const blocks: BlockRange[] = [
+        createBlockRange('h2', 0, 1, 2),
+        createBlockRange('unordered-list-item', 2, 3),
+        createBlockRange('ordered-list-item', 4, 5),
+        createBlockRange('blockquote', 6, 7),
+        createBlockRange('blockquote', 8, 8),
+      ];
+      const { history } = setup();
+      history.record(insert(0, 'a'), 'typing', () => ({
+        formatting: [],
+        blocks,
+        selection: { start: 0, end: 0 },
+        backward: false,
+      }));
+      expect(history.undo(() => snapshot())?.target.blocks).toEqual(blocks);
+    });
+
     it('hand out fresh ranges on every restore', () => {
       const { history } = setup();
       history.record(insert(0, 'a'), 'typing', () => ({

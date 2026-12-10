@@ -204,6 +204,17 @@ describe('buildInputState', () => {
     expect(ordered.unorderedList).toEqual({ isActive: false, depth: 0 });
   });
 
+  it('reports a quote on the line', () => {
+    const quoted = build(
+      { blocks: [block('blockquote', 0, 5)] },
+      { start: 2, end: 2 }
+    );
+    expect(quoted.blockquote).toEqual({ isActive: true });
+    expect(build({}, { start: 2, end: 2 }).blockquote).toEqual({
+      isActive: false,
+    });
+  });
+
   // The block state follows the line the selection starts on, the same line
   // every block command decides from.
   it('takes the block from the line the selection starts on', () => {

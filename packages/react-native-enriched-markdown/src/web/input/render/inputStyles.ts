@@ -1,5 +1,9 @@
 import { DEFAULT_NORMALIZED_STYLE } from '../../../normalizeMarkdownStyle.web';
 import {
+  DEFAULT_BLOCKQUOTE_BORDER_COLOR,
+  DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
+  DEFAULT_BLOCKQUOTE_COLOR,
+  DEFAULT_BLOCKQUOTE_GAP_WIDTH,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
@@ -112,6 +116,19 @@ const INPUT_CSS = `
   white-space: nowrap;
   color: ${defaults.list.markerColor};
   font-weight: ${defaults.list.markerFontWeight};
+}
+.${ENRM_INPUT_CLASS} [data-block="blockquote"] {
+  padding-inline-start: calc(var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px) + var(${inputStyleVar.blockquoteGapWidth}, ${DEFAULT_BLOCKQUOTE_GAP_WIDTH}px));
+  color: var(${inputStyleVar.blockquoteColor}, ${DEFAULT_BLOCKQUOTE_COLOR});
+}
+.${ENRM_INPUT_CLASS} [data-block="blockquote"]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px);
+  background: var(${inputStyleVar.blockquoteBorderColor}, ${DEFAULT_BLOCKQUOTE_BORDER_COLOR});
 }
 ${headingRules()}
 ${listRules()}

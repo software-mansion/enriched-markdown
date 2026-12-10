@@ -1,12 +1,22 @@
 /**
  * The native side receives a complete object — Android's `ReadableMap.getBoolean`
  * throws on a missing or non-boolean field — so every public shorthand has to
- * normalize to three real booleans here.
+ * normalize to four real booleans here.
  */
 import { normalizeMarkdownShortcuts } from '../src/normalizeMarkdownShortcuts';
 
-const ALL_OFF = { heading: false, unorderedList: false, orderedList: false };
-const ALL_ON = { heading: true, unorderedList: true, orderedList: true };
+const ALL_OFF = {
+  heading: false,
+  unorderedList: false,
+  orderedList: false,
+  blockquote: false,
+};
+const ALL_ON = {
+  heading: true,
+  unorderedList: true,
+  orderedList: true,
+  blockquote: true,
+};
 
 describe('normalizeMarkdownShortcuts', () => {
   it('defaults to off when the prop is omitted', () => {
@@ -25,7 +35,11 @@ describe('normalizeMarkdownShortcuts', () => {
     });
     expect(
       normalizeMarkdownShortcuts({ unorderedList: true, orderedList: true })
-    ).toEqual({ ...ALL_ON, heading: false });
+    ).toEqual({ ...ALL_OFF, unorderedList: true, orderedList: true });
+    expect(normalizeMarkdownShortcuts({ blockquote: true })).toEqual({
+      ...ALL_OFF,
+      blockquote: true,
+    });
   });
 
   it('honors an explicit false alongside an enabled family', () => {

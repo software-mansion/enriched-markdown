@@ -2,9 +2,9 @@
 import { getLoadedModule } from '../../parseMarkdown';
 import type { Md4cModule } from '../../wasm/md4c';
 import {
+  BLOCK_TYPES,
   createBlockRange,
   type BlockRange,
-  type BlockType,
 } from '../model/blocks';
 import {
   createFormattingRange,
@@ -17,19 +17,6 @@ import type { ParseResult } from './InputParser';
 // web through the md4c WASM module. Data crosses as plain heap memory: text and
 // link URLs as UTF-16 code units, ranges as int32 records, no JSON. The record
 // layouts are documented where the module is written, cpp/wasm/md4c_wasm.cpp.
-
-// The numeric values of the C++ `BlockType`.
-const BLOCK_TYPES: readonly BlockType[] = [
-  'paragraph',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'unordered-list-item',
-  'ordered-list-item',
-];
 
 const FORMATTING_INTS = 5;
 const BLOCK_INTS = 5;

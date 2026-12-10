@@ -486,6 +486,8 @@ std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColu
     case BlockType::H6:
       // The level comes from the type, not from `level`.
       return std::u16string(static_cast<size_t>(block.type) - static_cast<size_t>(BlockType::H1) + 1, u'#') + u" ";
+    case BlockType::Blockquote:
+      return u"> ";
   }
   return {};
 }
@@ -508,8 +510,10 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     const size_t lineCount = lineStarts.size();
     const auto lineEnd = [&](size_t line) { return lineEndOf(text, lineStarts, line); };
     std::vector<std::u16string> linePrefixes(lineCount);
-    // Per line: its item's depth, INT_MAX for a heading, -1 for a paragraph.
+    // Per line: its item's depth, INT_MAX for a heading or a quote, -1 for a
+    // paragraph.
     std::vector<int> lineDepths(lineCount, -1);
+    std::vector<char> quoteLines(lineCount, 0);
     // A marker-only line is an empty item unless it continues paragraph text
     // above it ("a\n-" is a setext underline).
     const auto startsEmptyItem = [&](size_t line, int depth) {
@@ -524,6 +528,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
 
     for (const BlockRange &block : blockRanges) {
       const bool item = isListItem(block.type);
+      const bool quote = block.type == BlockType::Blockquote;
       const int depth = item ? std::min<int>(block.level, kMaxListDepth) : 0;
       const std::u16string prefix = markdownLinePrefix(block, depth == 0 ? 0 : listContentColumns[depth - 1]);
       if (item) {
@@ -562,7 +567,30 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
         if (item && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
           continue;
         }
-        linePrefixes[line] = prefix + linePrefixes[line];
+        quoteLines[line] = quoteLines[line] || quote;
+        const bool emptyQuoteLine = quote && lineEnd(line) == lineStart;
+        linePrefixes[line] = (emptyQuoteLine ? std::u16string(u">") : prefix) + linePrefixes[line];
+      }
+    }
+
+    const auto isBlankLine = [&](size_t line) {
+      for (size_t i = lineStarts[line]; i < lineEnd(line); i++) {
+        if (text[i] != u' ' && text[i] != u'\t') {
+          return false;
+        }
+      }
+      return true;
+    };
+    for (size_t line = 1; line < lineCount; line++) {
+      if (!quoteLines[line - 1] || quoteLines[line]) {
+        continue;
+      }
+      size_t next = line;
+      while (next < lineCount && linePrefixes[next].empty() && isBlankLine(next)) {
+        next++;
+      }
+      if (next < lineCount && linePrefixes[next].empty()) {
+        linePrefixes[line] = u"\n";
       }
     }
 

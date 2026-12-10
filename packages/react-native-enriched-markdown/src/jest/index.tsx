@@ -125,6 +125,7 @@ export const EnrichedMarkdownTextInput = ({
       toggleHeading: spy((_level) => {}),
       toggleUnorderedList: spy(() => {}),
       toggleOrderedList: spy(() => {}),
+      toggleBlockquote: spy(() => {}),
       indentList: spy(() => {}),
       outdentList: spy(() => {}),
       setLink: spy((_url: string) => {}),

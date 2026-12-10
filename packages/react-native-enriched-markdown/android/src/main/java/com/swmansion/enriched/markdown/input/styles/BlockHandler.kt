@@ -33,6 +33,10 @@ interface BlockHandler {
   val continuesOnNewline: Boolean
     get() = false
 
+  /** Span priority for this block's spans; a higher one lets inline spans override them. */
+  val spanPriority: Int
+    get() = 0
+
   /**
    * Spans to apply over the block's line range. Returned spans are tagged with
    * [com.swmansion.enriched.markdown.input.formatting.MarkdownSpan] so the

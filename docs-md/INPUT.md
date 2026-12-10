@@ -110,6 +110,23 @@ Whether the cursor's paragraph is a list item, and its nesting depth, are report
 
 Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle) to add vertical spacing between list items (bullet and numbered alike) so they read as separate rows.
 
+## Quotes
+
+Quote lines are saved as `> ` lines and drawn with a bar at their start. Like list items, a quote applies to whole paragraphs. Toggle it through the component ref:
+
+- [`toggleBlockquote()`](API_REFERENCE.md#toggleblockquote) — turns the cursor's paragraph(s) into quote lines, or back into regular paragraphs if they already are. A heading or list item on those lines becomes a quote line.
+
+Behavior notes:
+
+- **Return continues the quote.** Pressing Return on an empty quote line ends the quote.
+- **Backspace at the start of a quote line** ends the quote on that line.
+- An emptied quote line stays in the quote (its bar keeps showing), so text you type next continues it.
+- Quotes are one level deep. A nested quote loads as one quote, and a heading or list item inside a quote keeps its heading or list and loses the quote. An alert (`> [!NOTE]`) loads as a plain quote.
+
+Whether the cursor's paragraph is a quote line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `blockquote` (`{ isActive }`).
+
+Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle) to change the bar, the gap before the text and the text color.
+
 ## Links
 
 Links are a piece of text with a URL attributed to it. They can be managed by calling methods on the input ref:
@@ -175,6 +192,7 @@ With `markdownShortcuts` enabled, typing a markdown block prefix at the start of
 | `# ` … `###### ` | Heading 1 … 6 |
 | `- `, `* `, `+ ` | Bullet list item |
 | `1. `, `1) ` (any number) | Numbered list item |
+| `> ` | Quote |
 
 ```tsx
 <EnrichedMarkdownTextInput markdownShortcuts />
@@ -303,7 +321,7 @@ No setup is required. Both platforms autodetect direction per paragraph out of t
 
 - **Placeholder** follows the host view's layout direction, not the prop. If you need an RTL placeholder, wrap the input in `<View style={{ direction: 'rtl' }}>` or set `I18nManager.forceRTL(true)`.
 - **Mixed paragraphs while typing** — newly inserted characters in an empty paragraph briefly inherit the previous paragraph's direction; the first-strong pass corrects this on the next input event.
-- **Code blocks, tables, blockquotes** are not supported in the input. Headings and bullet and numbered lists are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
+- **Code blocks and tables** are not supported in the input. Headings, bullet and numbered lists, and quotes are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
 
 See [RTL Support](RTL.md) for the full per-element behavior on the rendered output side.
 
@@ -334,3 +352,6 @@ Available style properties:
 - `spoiler.backgroundColor` — background color for spoiler text (defaults to `#E5E7EB`).
 - `h1`–`h6` — per-level heading styling, each accepting `fontSize`, `fontWeight`, and `color`. Defaults match the read-only `EnrichedMarkdownText` renderer (sizes `30/24/20/18/16/14`, bold) so headings look the same in the editor and a rendered preview. Omitted levels (or fields) fall back to those defaults.
 - `list.itemSpacing` — vertical spacing (points) added above each list item, bullet and numbered alike (defaults to `0`).
+- `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines (defaults to `#D1D5DB` and `3`).
+- `blockquote.gapWidth` — space between the bar and the text (defaults to `16`).
+- `blockquote.color` — text color in quotes (defaults to `#4B5563`). Text that has its own color, like a link, keeps it.

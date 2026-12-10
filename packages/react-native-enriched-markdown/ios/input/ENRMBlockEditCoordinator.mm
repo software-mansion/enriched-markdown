@@ -2,6 +2,12 @@
 #import "ENRMBlockRange.h"
 #import "ENRMBlockStore.h"
 
+static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
+{
+  return selection.length > 0 && NSMaxRange(selection) == text.length &&
+         [text characterAtIndex:text.length - 1] == '\n';
+}
+
 @implementation ENRMBlockEditCoordinator {
   ENRMBlockStore *_blockStore;
 }
@@ -65,6 +71,9 @@
 
   if (alreadyActive) {
     [_blockStore removeBlockInParagraphRange:paragraphRange inText:text];
+    if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
+      [_blockStore removeBlockInParagraphRange:NSMakeRange(text.length, 0) inText:text];
+    }
   } else if (paragraphRange.length == 0) {
     NSInteger resolvedLevel = level;
     if (ENRMBlockTypeIsListItem(type) && current != nil && ENRMBlockTypeIsListItem(current.type)) {

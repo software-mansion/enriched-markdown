@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.input.formatting
 
 import android.text.Spannable
+import android.text.Spanned
 import android.text.style.CharacterStyle
 import com.facebook.react.views.text.TextAttributes
 import com.swmansion.enriched.markdown.input.model.BlockRange
@@ -10,6 +11,7 @@ import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
 import com.swmansion.enriched.markdown.input.spans.InputListItemSpacingSpan
 import com.swmansion.enriched.markdown.input.styles.BlockHandler
+import com.swmansion.enriched.markdown.input.styles.BlockquoteBlockHandler
 import com.swmansion.enriched.markdown.input.styles.BoldStyleHandler
 import com.swmansion.enriched.markdown.input.styles.HeadingBlockHandler
 import com.swmansion.enriched.markdown.input.styles.ItalicStyleHandler
@@ -58,6 +60,7 @@ class InputFormatter(
       for (type in BlockType.HEADINGS) put(type, heading)
       put(BlockType.UNORDERED_LIST_ITEM, UnorderedListBlockHandler(displayDensity))
       put(BlockType.ORDERED_LIST_ITEM, OrderedListBlockHandler(displayDensity))
+      put(BlockType.BLOCKQUOTE, BlockquoteBlockHandler(displayDensity))
     }
 
   fun handlerForBlock(type: BlockType): BlockHandler? = blockHandlers[type]
@@ -204,7 +207,9 @@ class InputFormatter(
       // text the span stays zero-length; the view-level paint override handles
       // cursor height for that edge case.
       val anchorEnd = if (isAnchor && range.start < spannable.length) range.start + 1 else range.end
-      val flags = if (isAnchor) Spannable.SPAN_INCLUSIVE_INCLUSIVE else Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+      val flags =
+        (if (isAnchor) Spannable.SPAN_INCLUSIVE_INCLUSIVE else Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) or
+          (handler.spanPriority shl Spanned.SPAN_PRIORITY_SHIFT)
       for (span in handler.createSpans(range, currentStyle, bodyTextAttributes)) {
         // A LineHeightSpan (list-item spacing) must cover only the item's first
         // character so it spaces just the first visual line, not wrapped lines.
