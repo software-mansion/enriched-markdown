@@ -11,8 +11,8 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.1ea8be10.js" defer="defer"></script>
-<script src="/enriched-markdown/assets/js/main.3ce68801.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.02238bbf.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/main.6ac727ff.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
 <svg style="display: none;"><defs>
@@ -87,8 +87,10 @@ defaults and leaves theming to you, exactly like React Native&#x27;s <code>Text<
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="the-editor">The editor<a href="#the-editor" class="hash-link" aria-label="Direct link to The editor" title="Direct link to The editor" translate="no">​</a></h3>
 <ul>
 <li class=""><strong>Block elements are limited.</strong> <a class="" href="/enriched-markdown/react-native/api-reference/enriched-markdown-text-input"><code>EnrichedMarkdownTextInput</code></a>
-supports headings and lists; anything else - code blocks, blockquotes, tables -
-needs the read-only renderer.</li>
+supports headings, lists and one-level quotes; anything else - code blocks,
+tables - needs the read-only renderer. Nested quotes load as one level, an
+alert (<code>&gt; [!NOTE]</code>) loads as a plain quote, and a heading or list inside a
+quote loses the quote.</li>
 <li class=""><strong>The input is uncontrolled by design.</strong> The value lives in the native
 component rather than in React state - read it through <code>onChangeMarkdown</code> or
 <code>getMarkdown()</code>, and write it with <code>setValue()</code>. There is no <code>value</code> prop to
