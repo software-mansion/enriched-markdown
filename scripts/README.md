@@ -66,7 +66,7 @@ It fails when a path list in `changes` has no output, when a job does not depend
 
 ## check-ci-filters.mjs
 
-Checks that the path lists in the `changes` job of `.github/workflows/ci.yml` agree with the `inputs` of the turbo tasks in `turbo.json`. The `rn-lint` job runs it. It calls `yarn turbo`, so it needs the dependencies installed.
+Checks that the path lists in the `changes` job of `.github/workflows/ci.yml` agree with the `inputs` of the turbo tasks in `turbo.json`. The `rn-lint` job runs it. The path list of that job has the `package.json` of every workspace, because those files decide which tasks turbo runs. The script calls `yarn turbo`, so it needs the dependencies installed.
 
 ```sh
 node scripts/check-ci-filters.mjs
@@ -79,6 +79,6 @@ A job that runs a turbo task depends on both. The path list decides whether the 
 
 The second case leaves out files that turbo does not hash by design: everything under `.github/`, the files on the `shared-toolchain` list, symbolic links, and files that a task excludes with a `!` pattern in its `inputs`. It compares a path list with all of its tasks together, so it does not notice a file that one task reads but only another task behind the same list hashes.
 
-A job names its tasks in a `turbo run` call or through a root `package.json` script that wraps one, such as `yarn test:ios`. The script fails when a job runs turbo and names no task from `turbo.json`. It does not see a turbo call that sits inside a script file.
+A job names its tasks in a `turbo run` call or through a root `package.json` script that wraps one, such as `yarn test:ios`. The script fails when a job runs turbo and names no task from `turbo.json`. It also reads the `--filter` values of each call and fails when a task does not exist in any of the packages the call selects, because turbo would run nothing there and still succeed. A `--filter` value has to be the name of a workspace package. The script does not see a turbo call that sits inside a script file.
 
 The script evaluates the path patterns itself and supports `*`, `**` and `{a,b}`. It fails on any other syntax. `ci-workflow.mjs` is the reader for `ci.yml` that this script shares with `check-ci-gate.mjs`.

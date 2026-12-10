@@ -109,6 +109,7 @@ jobs:
               - 'scripts/check-ci-filters.mjs'
               - 'scripts/ci-workflow.mjs'
               - '{packages,apps}/**/tsconfig*.json'
+              - '{packages,apps}/*/package.json'
               - 'packages/react-native-enriched-markdown/**'
               - 'packages/core/cpp/tests/fixtures/**'
               - 'apps/react-native-web-example/**'
