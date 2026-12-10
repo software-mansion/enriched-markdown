@@ -325,3 +325,163 @@ describe('toggleBlock with a quote', () => {
     ]);
   });
 });
+
+describe('task lists', () => {
+  function task(start: number, end: number, level = 0, checked = false) {
+    return block('task-list-item', start, end, level, undefined, checked);
+  }
+
+  function rows(store: BlockStore) {
+    return store.allRanges.map((b) => [
+      b.type,
+      b.start,
+      b.level,
+      b.checked === true,
+    ]);
+  }
+
+  it('turns paragraphs and list items into unticked task items, keeping depth', () => {
+    const store = new BlockStore();
+    store.setRanges([
+      block('ordered-list-item', 0, 5),
+      block('unordered-list-item', 6, 12, 1),
+    ]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleListType('task-list-item', { start: 0, end: 18 }, text);
+
+    expect(rows(store)).toEqual([
+      ['task-list-item', 0, 0, false],
+      ['task-list-item', 6, 1, false],
+      ['task-list-item', 13, 0, false],
+    ]);
+  });
+
+  it('keeps a ticked item ticked when the toggle turns its lines on', () => {
+    const store = new BlockStore();
+    store.setRanges([task(6, 12, 0, true)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleListType('task-list-item', { start: 0, end: 18 }, text);
+
+    expect(rows(store)).toEqual([
+      ['task-list-item', 0, 0, false],
+      ['task-list-item', 6, 0, true],
+      ['task-list-item', 13, 0, false],
+    ]);
+  });
+
+  it('turns every touched line into a paragraph from a task item', () => {
+    const store = new BlockStore();
+    store.setRanges([task(0, 5, 0, true), block('unordered-list-item', 6, 12)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleListType('task-list-item', { start: 0, end: 12 }, text);
+
+    expect(store.allRanges).toEqual([]);
+  });
+
+  it('drops the checkbox when a ticked item becomes a bullet', () => {
+    const store = new BlockStore();
+    store.setRanges([task(0, 5, 0, true)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleListType('unordered-list-item', caret(2), text);
+
+    expect(store.allRanges).toEqual([block('unordered-list-item', 0, 5)]);
+  });
+
+  it('keeps the checkbox through indent and outdent', () => {
+    const store = new BlockStore();
+    store.setRanges([task(0, 5), task(6, 12, 0, true)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    expect(coordinator.changeListDepthBy(1, caret(8), text)).toBe(true);
+    expect(rows(store)).toEqual([
+      ['task-list-item', 0, 0, false],
+      ['task-list-item', 6, 1, true],
+    ]);
+
+    expect(coordinator.changeListDepthBy(-1, caret(8), text)).toBe(true);
+    expect(rows(store)).toEqual([
+      ['task-list-item', 0, 0, false],
+      ['task-list-item', 6, 0, true],
+    ]);
+  });
+
+  it('ticks every touched task item when the first is unticked, and back', () => {
+    const store = new BlockStore();
+    store.setRanges([
+      block('unordered-list-item', 0, 5),
+      task(6, 12),
+      task(13, 18, 0, true),
+    ]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    expect(
+      coordinator.toggleTaskListItemChecked({ start: 0, end: 18 }, text)
+    ).toBe(true);
+    expect(rows(store)).toEqual([
+      ['unordered-list-item', 0, 0, false],
+      ['task-list-item', 6, 0, true],
+      ['task-list-item', 13, 0, true],
+    ]);
+
+    expect(
+      coordinator.toggleTaskListItemChecked({ start: 0, end: 18 }, text)
+    ).toBe(true);
+    expect(rows(store)).toEqual([
+      ['unordered-list-item', 0, 0, false],
+      ['task-list-item', 6, 0, false],
+      ['task-list-item', 13, 0, false],
+    ]);
+  });
+
+  it('unticks every touched task item when the first is ticked', () => {
+    const store = new BlockStore();
+    store.setRanges([task(0, 5, 0, true), task(6, 12)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleTaskListItemChecked({ start: 2, end: 8 }, text);
+
+    expect(rows(store)).toEqual([
+      ['task-list-item', 0, 0, false],
+      ['task-list-item', 6, 0, false],
+    ]);
+  });
+
+  it('ticks only the item at a caret', () => {
+    const store = new BlockStore();
+    store.setRanges([task(0, 5), task(6, 12)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleTaskListItemChecked(caret(8), text);
+
+    expect(rows(store)).toEqual([
+      ['task-list-item', 0, 0, false],
+      ['task-list-item', 6, 0, true],
+    ]);
+  });
+
+  it('ticks an empty last task item the selection reaches', () => {
+    const store = new BlockStore();
+    store.setRanges([task(0, 1), task(2, 2)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleTaskListItemChecked({ start: 0, end: 2 }, 'a\n');
+
+    expect(rows(store)).toEqual([
+      ['task-list-item', 0, 0, true],
+      ['task-list-item', 2, 0, true],
+    ]);
+  });
+
+  it('changes nothing when no task item is touched', () => {
+    const store = new BlockStore();
+    store.setRanges([block('unordered-list-item', 0, 5)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    expect(coordinator.toggleTaskListItemChecked(caret(2), text)).toBe(false);
+    expect(store.allRanges).toEqual([block('unordered-list-item', 0, 5)]);
+  });
+});

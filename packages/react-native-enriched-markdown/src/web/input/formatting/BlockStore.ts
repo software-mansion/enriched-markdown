@@ -76,7 +76,10 @@ export function linesTouching(
 
 // What `rewriteLines` puts on a line: a block (the existing one, returned as
 // is, stays untouched), or `null` for a plain paragraph.
-export type LineBlock = Pick<BlockRange, 'type' | 'level' | 'language'> | null;
+export type LineBlock = Pick<
+  BlockRange,
+  'type' | 'level' | 'language' | 'checked'
+> | null;
 
 // The writes available inside `BlockStore.edit`, all against the text that
 // call was given.
@@ -86,7 +89,8 @@ export interface BlockWriter {
     level: number,
     paragraphStart: number,
     paragraphEnd: number,
-    language?: string
+    language?: string,
+    checked?: boolean
   ): void;
   removeBlock(paragraphStart: number, paragraphEnd: number): void;
   rewriteLines(
@@ -143,15 +147,7 @@ export class BlockStore {
   // throws, the normalize is skipped.
   edit(text: string, writes: (writer: BlockWriter) => void): void {
     writes({
-      setBlock: (type, level, paragraphStart, paragraphEnd, language) =>
-        this.setBlock(
-          type,
-          level,
-          paragraphStart,
-          paragraphEnd,
-          text,
-          language
-        ),
+      setBlock: (...args) => this.setBlock(text, ...args),
       removeBlock: (paragraphStart, paragraphEnd) =>
         this.removeBlock(paragraphStart, paragraphEnd, text),
       rewriteLines: (lines, blockFor) => this.rewriteLines(lines, blockFor),
@@ -163,12 +159,13 @@ export class BlockStore {
   }
 
   private setBlock(
+    text: string,
     type: BlockType,
     level: number,
     paragraphStart: number,
     paragraphEnd: number,
-    text: string,
-    language?: string
+    language?: string,
+    checked?: boolean
   ): void {
     const { start, end } = paragraphBounds(paragraphStart, paragraphEnd, text);
     const [from, to] = this.overlapWindow(start, end);
@@ -179,7 +176,7 @@ export class BlockStore {
       this.ranges.splice(
         from,
         to - from,
-        createBlockRange(type, start, end, level, language)
+        createBlockRange(type, start, end, level, language, checked)
       );
     } else {
       this.ranges.splice(from, to - from);
@@ -233,7 +230,8 @@ export class BlockStore {
             line.start,
             line.end,
             block.level,
-            block.language
+            block.language,
+            block.checked
           )
         );
       }
@@ -426,14 +424,9 @@ export class BlockStore {
     }
 
     if (collapsed !== null && !ranges.includes(collapsed)) {
-      const anchor = createBlockRange(
-        collapsed.type,
-        editLocation,
-        editLocation,
-        collapsed.level,
-        collapsed.language
-      );
-      ranges.splice(sortedInsertionIndex(ranges, editLocation), 0, anchor);
+      collapsed.start = editLocation;
+      collapsed.end = editLocation;
+      ranges.splice(sortedInsertionIndex(ranges, editLocation), 0, collapsed);
     }
 
     this.ranges = ranges;

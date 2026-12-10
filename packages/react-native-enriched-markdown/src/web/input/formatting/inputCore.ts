@@ -20,7 +20,7 @@ import type { ParseResult } from './InputParser';
 // is written, cpp/wasm/md4c_wasm.cpp.
 
 const FORMATTING_INTS = 7;
-const BLOCK_INTS = 7;
+const BLOCK_INTS = 8;
 // Code units per String.fromCharCode call: spreading a whole document into the
 // arguments would overflow the stack.
 const DECODE_CHUNK = 8192;
@@ -119,7 +119,8 @@ export function parseWithCore(markdown: string): ParseResult {
         ints[record + 1]!,
         ints[record + 2]!,
         ints[record + 3]!,
-        pooled(record + 5)
+        pooled(record + 5),
+        ints[record + 7] === 1
       );
       block.ordinal = ints[record + 4]!;
       blockRanges.push(block);
@@ -187,6 +188,7 @@ export function serializeWithCore(
       ints[record + 4] = block.ordinal;
       ints[record + 5] = languageOffsets[index]!;
       ints[record + 6] = block.language?.length ?? 0;
+      ints[record + 7] = block.checked === true ? 1 : 0;
     });
 
     const header =

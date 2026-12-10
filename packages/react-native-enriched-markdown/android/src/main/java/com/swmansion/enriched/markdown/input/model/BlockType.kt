@@ -22,6 +22,7 @@ enum class BlockType {
   ORDERED_LIST_ITEM,
   BLOCKQUOTE,
   CODE_BLOCK,
+  TASK_LIST_ITEM,
   ;
 
   companion object {
@@ -30,7 +31,7 @@ enum class BlockType {
       listOf(HEADING_1, HEADING_2, HEADING_3, HEADING_4, HEADING_5, HEADING_6)
 
     /** List-item block types; nesting depth rides in the range's level payload. */
-    val LIST_ITEMS: Set<BlockType> = setOf(UNORDERED_LIST_ITEM, ORDERED_LIST_ITEM)
+    val LIST_ITEMS: Set<BlockType> = setOf(UNORDERED_LIST_ITEM, ORDERED_LIST_ITEM, TASK_LIST_ITEM)
 
     /**
      * Block types whose emptied line persists as a zero-length anchor (an emptied

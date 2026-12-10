@@ -38,6 +38,7 @@ enum class BlockType : uint8_t {
   OrderedListItem = 8,
   Blockquote = 9,
   CodeBlock = 10,
+  TaskListItem = 11,
 };
 
 // Deepest list nesting a block can carry (0-based).
@@ -55,6 +56,7 @@ struct FormattingRange {
 // `ordinal`: 1-based position among adjacent same-depth ordered items.
 // `language`: the word after a code block's opening fence. Adjacent code lines
 // are one block, which takes the first language set on them.
+// `checked`: whether a task list item is ticked.
 struct BlockRange {
   BlockType type = BlockType::Paragraph;
   uint32_t start = 0;
@@ -62,6 +64,7 @@ struct BlockRange {
   uint8_t level = 0;
   uint32_t ordinal = 1;
   std::u16string language;
+  bool checked = false;
 };
 
 struct ParseResult {

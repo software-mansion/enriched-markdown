@@ -25,12 +25,12 @@ static std::string g_resultBuffer;
 // Formatting record (kFormattingInts): type, start, end, url offset, url
 // length, alt offset, alt length (offsets and lengths index the string pool).
 // Block record (kBlockInts): type, start, end, level, ordinal, language offset,
-// language length. `type` is the numeric value of the C++ enum.
+// language length, checked (0 or 1). `type` is the numeric value of the C++ enum.
 namespace {
 
 constexpr int kHeaderInts = 8;
 constexpr int kFormattingInts = 7;
-constexpr int kBlockInts = 7;
+constexpr int kBlockInts = 8;
 
 struct InputResult {
   int32_t header[kHeaderInts] = {0};
@@ -103,6 +103,7 @@ const int32_t *parseInput(const char16_t *markdown, int length, int images) {
     result.blocks.push_back(static_cast<int32_t>(block.ordinal));
     result.blocks.push_back(static_cast<int32_t>(result.strings.size()));
     result.blocks.push_back(static_cast<int32_t>(block.language.size()));
+    result.blocks.push_back(block.checked ? 1 : 0);
     result.strings += block.language;
   }
   publish(result);
@@ -141,6 +142,7 @@ const int32_t *serializeInput(const char16_t *text, int textLength, const int32_
     range.level = static_cast<uint8_t>(record[3]);
     range.ordinal = static_cast<uint32_t>(record[4]);
     range.language = pooled(strings, stringsLength, record[5], record[6]);
+    range.checked = record[7] != 0;
     blockRanges.push_back(std::move(range));
   }
 

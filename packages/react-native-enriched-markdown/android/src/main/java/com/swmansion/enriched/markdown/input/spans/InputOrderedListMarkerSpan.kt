@@ -19,9 +19,9 @@ class InputOrderedListMarkerSpan(
   density: Float,
 ) : LeadingMarginSpan,
   MarkdownSpan {
-  private val indentPerDepth = INDENT_PER_DEPTH_DP * density
-  private val markerWidth = MARKER_WIDTH_DP * density
-  private val markerGap = MARKER_GAP_DP * density
+  private val indentPerDepth = LIST_INDENT_PER_DEPTH_DP * density
+  private val markerWidth = LIST_MARKER_WIDTH_DP * density
+  private val markerGap = LIST_MARKER_GAP_DP * density
 
   override fun getLeadingMargin(first: Boolean): Int = (depth * indentPerDepth + markerWidth).toInt()
 
@@ -52,12 +52,5 @@ class InputOrderedListMarkerSpan(
     val markerEdge = x + (depth * indentPerDepth + markerWidth - markerGap) * dir
     canvas.drawText(label, markerEdge, baseline.toFloat(), paint)
     paint.textAlign = originalAlign
-  }
-
-  companion object {
-    // Geometry mirrors InputBulletSpan so ordered and bullet items align.
-    private const val INDENT_PER_DEPTH_DP = 18f
-    private const val MARKER_WIDTH_DP = 18f
-    private const val MARKER_GAP_DP = 4f
   }
 }

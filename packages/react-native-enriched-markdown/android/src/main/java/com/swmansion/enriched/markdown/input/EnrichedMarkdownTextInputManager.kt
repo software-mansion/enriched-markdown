@@ -175,6 +175,7 @@ class EnrichedMarkdownTextInputManager :
           orderedList = value.getBoolean("orderedList"),
           blockquote = value.getBoolean("blockquote"),
           codeBlock = value.getBoolean("codeBlock"),
+          taskList = value.getBoolean("taskList"),
         )
       }
   }
@@ -461,6 +462,14 @@ class EnrichedMarkdownTextInputManager :
 
   override fun toggleCodeBlock(view: EnrichedMarkdownTextInputView?) {
     view?.toggleCodeBlock()
+  }
+
+  override fun toggleTaskList(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleTaskList()
+  }
+
+  override fun toggleTaskListItemChecked(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleTaskListItemChecked()
   }
 
   override fun indentList(view: EnrichedMarkdownTextInputView?) {

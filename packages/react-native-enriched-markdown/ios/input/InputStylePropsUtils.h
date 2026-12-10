@@ -245,6 +245,38 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     changed = YES;
   }
 
+  const auto &newTask = newProps.markdownStyle.taskList;
+  const auto &oldTask = oldProps.markdownStyle.taskList;
+  if (newTask.checkedColor != oldTask.checkedColor) {
+    style.taskListCheckedColor = RCTUIColorFromSharedColor(newTask.checkedColor);
+    changed = YES;
+  }
+  if (newTask.borderColor != oldTask.borderColor) {
+    style.taskListBorderColor = RCTUIColorFromSharedColor(newTask.borderColor);
+    changed = YES;
+  }
+  if (newTask.checkmarkColor != oldTask.checkmarkColor) {
+    style.taskListCheckmarkColor = RCTUIColorFromSharedColor(newTask.checkmarkColor);
+    changed = YES;
+  }
+  if (newTask.checkboxSize != oldTask.checkboxSize) {
+    style.taskListCheckboxSize = newTask.checkboxSize;
+    changed = YES;
+  }
+  if (newTask.checkboxBorderRadius != oldTask.checkboxBorderRadius) {
+    style.taskListCheckboxBorderRadius = newTask.checkboxBorderRadius;
+    changed = YES;
+  }
+  if (newTask.checkedTextColor != oldTask.checkedTextColor) {
+    style.taskListCheckedTextColor =
+        isColorMeaningful(newTask.checkedTextColor) ? RCTUIColorFromSharedColor(newTask.checkedTextColor) : nil;
+    changed = YES;
+  }
+  if (newTask.checkedStrikethrough != oldTask.checkedStrikethrough) {
+    style.taskListCheckedStrikethrough = newTask.checkedStrikethrough;
+    changed = YES;
+  }
+
   if (newProps.markdownStyle.inlineImage.size != oldProps.markdownStyle.inlineImage.size) {
     style.inlineImageSize = newProps.markdownStyle.inlineImage.size;
     changed = YES;

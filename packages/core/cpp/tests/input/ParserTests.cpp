@@ -38,10 +38,11 @@ std::string utf8(std::u16string_view s) {
 
 // One line per range, e.g. "ul:0-5/0" and "strong:6-10".
 std::string describe(const std::vector<BlockRange> &blocks) {
-  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote", "code"};
+  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote", "code", "task"};
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
-    out << names[static_cast<int>(b.type)] << ":" << b.start << "-" << b.end << "/" << int(b.level);
+    out << names[static_cast<int>(b.type)] << (b.checked ? "[x]" : "") << ":" << b.start << "-" << b.end << "/"
+        << int(b.level);
     if (!b.language.empty()) {
       out << "(" << utf8(b.language) << ")";
     }
@@ -432,6 +433,46 @@ TEST_CASE("parse: an empty line keeps two code blocks in a row apart") {
     CHECK(describe(result.blockRanges) == "code:0-1/0 code:3-4/0 ");
   }
   CHECK(textOf("```\na\n```\n\n```\nb\n```") == "a\n\nb");
+}
+
+TEST_CASE("parse: a task item is a list item with its checkbox") {
+  ParseResult result = parseUtf8("- [ ] a\n- [x] b\n* [X] c\n- d");
+  CHECK(result.plainText == u"a\nb\nc\nd");
+  CHECK(describe(result.blockRanges) == "task:0-1/0 task[x]:2-3/0 task[x]:4-5/0 ul:6-7/0 ");
+  result = parseUtf8("- [ ] a\n  - b\n    - [x] c");
+  CHECK(describe(result.blockRanges) == "task:0-1/0 ul:2-3/1 task[x]:4-5/2 ");
+}
+
+TEST_CASE("parse: a numbered task item loads as a task item") {
+  const ParseResult result = parseUtf8("1. [x] a\n2. b");
+  CHECK(result.plainText == u"a\nb");
+  CHECK(describe(result.blockRanges) == "task[x]:0-1/0 ol:2-3/0 ");
+  CHECK(result.blockRanges[1].ordinal == 1);
+}
+
+TEST_CASE("parse: an empty task item is a zero-length task item") {
+  for (const char *markdown : {"- [ ]", "- [ ] ", "- [ ]  "}) {
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(result.plainText.empty());
+    CHECK(describe(result.blockRanges) == "task:0-0/0 ");
+  }
+  CHECK(describe(parseUtf8("a\n- [x]").blockRanges) == "task[x]:2-2/0 ");
+  CHECK(describe(parseUtf8("- [ ] \nfoo").blockRanges) == "task:0-0/0 ");
+}
+
+TEST_CASE("parse: whitespace after a task mark's one blank is kept as text") {
+  CHECK(textOf("- [ ]   a") == "  a");
+  CHECK(textOf("- [x]\t\ta") == "\ta");
+  CHECK(textOf("- [ ]\ta") == "a");
+}
+
+TEST_CASE("parse: a task mark that is not followed by a blank is text") {
+  ParseResult result = parseUtf8("- [ ]a");
+  CHECK(result.plainText == u"[ ]a");
+  CHECK(describe(result.blockRanges) == "ul:0-4/0 ");
+  CHECK(textOf("- [] a") == "[] a");
+  CHECK(textOf("- [ ] ```js\n      x") == "```js\n      x");
+  CHECK(describe(parseUtf8("- [ ] ```js\n      x").blockRanges) == "task:0-5/0 ");
 }
 
 TEST_CASE("parse: an admonition is a quote without its type line") {

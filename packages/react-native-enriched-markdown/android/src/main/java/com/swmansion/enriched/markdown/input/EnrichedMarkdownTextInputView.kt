@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.os.Build
 import android.text.Editable
 import android.text.InputType
+import android.text.Layout
 import android.text.SpannableString
 import android.text.TextPaint
 import android.util.Log
@@ -16,6 +17,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View.OnFocusChangeListener
+import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
@@ -57,15 +59,19 @@ import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.model.TaskListState
 import com.swmansion.enriched.markdown.input.spans.InputImage
 import com.swmansion.enriched.markdown.input.spans.InputImageLoader
 import com.swmansion.enriched.markdown.input.spans.InputImageSpan
+import com.swmansion.enriched.markdown.input.spans.InputTaskListMarkerSpan
 import com.swmansion.enriched.markdown.input.spans.applyBodyLineHeightSpan
 import com.swmansion.enriched.markdown.input.spans.bodyLineMinimumFontMetrics
 import com.swmansion.enriched.markdown.input.toolbar.InputContextMenu
 import com.swmansion.enriched.markdown.utils.common.LinkRegexConfig
 import com.swmansion.enriched.markdown.utils.input.AutoCapitalizeUtils
+import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForCheckboxTap
 import com.swmansion.enriched.markdown.utils.text.view.repaintSpan
+import kotlin.math.abs
 import kotlin.math.ceil
 
 class EnrichedMarkdownTextInputView(
@@ -157,6 +163,8 @@ class EnrichedMarkdownTextInputView(
       InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
   private var keyboardSyncPending = false
   private var detectScrollMovement = false
+  private var checkboxPress: MotionEvent? = null
+  private var checkboxPressLineStart = 0
   var scrollEnabled: Boolean = true
 
   /** Typed `# `, `- `, `1. ` become blocks (opt-in per family from JS). */
@@ -356,7 +364,52 @@ class EnrichedMarkdownTextInputView(
         }
       }
     }
+    if (handleCheckboxTouch(ev)) return true
     return super.onTouchEvent(ev)
+  }
+
+  private fun handleCheckboxTouch(ev: MotionEvent): Boolean {
+    if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+      checkboxPress?.recycle()
+      checkboxPress = null
+      checkboxPressLineStart = checkboxLineStartAt(ev.x, ev.y) ?: return false
+      checkboxPress = MotionEvent.obtain(ev)
+      cancelJSTouchForCheckboxTap(ev)
+      return true
+    }
+    val press = checkboxPress ?: return false
+    val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    val isTap = abs(ev.x - press.x) <= touchSlop && abs(ev.y - press.y) <= touchSlop
+    when (ev.actionMasked) {
+      MotionEvent.ACTION_MOVE -> if (isTap) return true else super.onTouchEvent(press)
+      MotionEvent.ACTION_UP -> if (isTap) toggleTaskItemsChecked(checkboxPressLineStart, checkboxPressLineStart)
+      MotionEvent.ACTION_CANCEL -> Unit
+      else -> return true
+    }
+    checkboxPress = null
+    press.recycle()
+    return ev.actionMasked != MotionEvent.ACTION_MOVE
+  }
+
+  private fun checkboxLineStartAt(
+    x: Float,
+    y: Float,
+  ): Int? {
+    if (!isEnabled) return null
+    val textLayout = layout ?: return null
+    val editable = text ?: return null
+    val layoutY = y.toInt() - totalPaddingTop + scrollY
+    if (layoutY < 0 || layoutY >= textLayout.height) return null
+    val line = textLayout.getLineForVertical(layoutY)
+    val lineStart = textLayout.getLineStart(line)
+    if (blockStore.blockStartingAt(lineStart)?.type != BlockType.TASK_LIST_ITEM) return null
+    val marker =
+      editable
+        .getSpans(lineStart, lineStart, InputTaskListMarkerSpan::class.java)
+        .firstOrNull { editable.getSpanStart(it) == lineStart } ?: return null
+    val layoutX = x - totalPaddingLeft + scrollX
+    val rtl = textLayout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT
+    return lineStart.takeIf { marker.isInCheckboxTapArea(if (rtl) textLayout.width - layoutX else layoutX) }
   }
 
   override fun performClick(): Boolean = super.performClick()
@@ -762,6 +815,26 @@ class EnrichedMarkdownTextInputView(
 
   fun codeBlockAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.CODE_BLOCK
 
+  fun toggleTaskList() = toggleListType(BlockType.TASK_LIST_ITEM)
+
+  fun toggleTaskListItemChecked() = toggleTaskItemsChecked(selectionStart, selectionEnd)
+
+  fun taskListStateAtCursor(): TaskListState {
+    val block = blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.TASK_LIST_ITEM } ?: return TaskListState()
+    return TaskListState(isActive = true, depth = block.level, checked = block.checked)
+  }
+
+  private fun toggleTaskItemsChecked(
+    start: Int,
+    end: Int,
+  ) {
+    val editable = text ?: return
+    if (!blockCoordinator.toggleTaskItemsChecked(editable, start, end)) return
+    applyFormatting()
+    if (emitMarkdown) eventEmitter.emitChangeMarkdown()
+    eventEmitter.emitState()
+  }
+
   private fun toggleListType(type: BlockType) {
     val editable = text ?: return
     blockCoordinator.toggleList(editable, type, selectionStart, selectionStart, selectionEnd)
@@ -1014,7 +1087,15 @@ class EnrichedMarkdownTextInputView(
         formattingStore.addRange(range.withBounds(range.start + contentStart, range.end + contentStart))
       }
       for (block in parsed.blockRanges) {
-        blockStore.setBlock(block.type, block.level, block.start + contentStart, block.end + contentStart, editable, block.language)
+        blockStore.setBlock(
+          block.type,
+          block.level,
+          block.start + contentStart,
+          block.end + contentStart,
+          editable,
+          block.language,
+          block.checked,
+        )
       }
       // Empty list items arrive with their ZWSP anchor already seeded.
       zwspAnchorCount += parsed.plainText.count { it == ZWSP }

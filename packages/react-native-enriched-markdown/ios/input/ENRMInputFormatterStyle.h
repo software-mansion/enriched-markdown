@@ -61,6 +61,15 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) UIFont *codeBlockFont;
 @property (nonatomic, readonly) CGFloat codeBlockInset;
 
+@property (nonatomic, strong, nullable) RCTUIColor *taskListCheckedColor;
+@property (nonatomic, strong, nullable) RCTUIColor *taskListBorderColor;
+@property (nonatomic, strong, nullable) RCTUIColor *taskListCheckmarkColor;
+@property (nonatomic, assign) CGFloat taskListCheckboxSize;
+@property (nonatomic, assign) CGFloat taskListCheckboxBorderRadius;
+@property (nonatomic, strong, nullable) RCTUIColor *taskListCheckedTextColor;
+@property (nonatomic, assign) BOOL taskListCheckedStrikethrough;
+@property (nonatomic, readonly) CGFloat effectiveTaskListCheckboxSize;
+
 @property (nonatomic, assign) CGFloat inlineImageSize;
 
 /// Per-level heading config, indexed by level 1-6. A nil/0 entry means the level

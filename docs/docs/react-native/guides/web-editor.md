@@ -65,7 +65,7 @@ rather than acting on an empty document.
 | Kind   | On web                                                                                                                                             |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inline | Bold, italic, underline, strikethrough, spoiler                                                                                                    |
-| Block  | Headings (H1-H6), bullet lists, numbered lists, nested lists                                                                                       |
+| Block  | Headings (H1-H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks                                                      |
 | Links  | Links that arrive through `defaultValue`, `setValue`, `insertText` or paste are kept and rendered; they cannot be created or edited on web yet |
 
 ### Props
@@ -111,6 +111,7 @@ when you need it. Without it nothing is serialized until you call
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()`         |                                                             |
 | `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`              |                                                             |
 | `toggleCodeBlock()`, `indentList()`, `outdentList()`                                                      |                                                             |
+| `toggleTaskList()`, `toggleTaskListItemChecked()`                                                         |                                                             |
 | `undo()`, `redo()`                                                                                        | See [Undo and redo](#undo-and-redo).                        |
 | `measure()`, `measureInWindow()`, `measureLayout()`                                                       | Same contract as the React Native host-component methods.   |
 

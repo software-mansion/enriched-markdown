@@ -142,7 +142,7 @@ class BlockEditCoordinator(
     } else {
       forEachLine(text, selStart, selEnd) { ls, le ->
         val existing = listBlockAtLineStart(ls)
-        blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
+        if (existing?.type != type) blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
       }
     }
     blockStore.normalizeToLineBounds(text)
@@ -192,13 +192,24 @@ class BlockEditCoordinator(
 
     forEachLine(text, selStart, selEnd) { ls, _ ->
       val block = listBlockAtLineStart(ls)
-      if (block != null) {
-        val newDepth = (block.level + delta).coerceIn(0, MAX_LIST_DEPTH)
-        blockStore.setBlock(block.type, newDepth, ls, ls, text)
-      }
+      if (block != null) block.level = (block.level + delta).coerceIn(0, MAX_LIST_DEPTH)
     }
     blockStore.normalizeToLineBounds(text)
     return DepthChangeResult.CHANGED
+  }
+
+  fun toggleTaskItemsChecked(
+    text: CharSequence,
+    selStart: Int,
+    selEnd: Int,
+  ): Boolean {
+    val items = mutableListOf<BlockRange>()
+    forEachLine(text, minOf(selStart, selEnd), maxOf(selStart, selEnd)) { ls, _ ->
+      blockStore.blockStartingAt(ls)?.takeIf { it.type == BlockType.TASK_LIST_ITEM }?.let { items.add(it) }
+    }
+    val checked = !(items.firstOrNull() ?: return false).checked
+    for (item in items) item.checked = checked
+    return true
   }
 
   // ── Line utilities ───────────────────────────────────────────────────

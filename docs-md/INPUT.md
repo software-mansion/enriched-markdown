@@ -108,7 +108,26 @@ Behavior notes:
 
 Whether the cursor's paragraph is a list item, and its nesting depth, are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `unorderedList` / `orderedList` (`{ isActive, depth }`), so you can highlight the list buttons in your toolbar.
 
-Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle) to add vertical spacing between list items (bullet and numbered alike) so they read as separate rows.
+Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle) to add vertical spacing between list items (bullet, numbered and task items alike) so they read as separate rows.
+
+## Task Lists
+
+Task items are saved as `- [ ] ` and `- [x] ` lines and drawn with a checkbox in place of the bullet. A task item is a list item: it nests with bullet and numbered items, and Tab, Return and Backspace work as they do for bullets. Manage them through the component ref:
+
+- [`toggleTaskList()`](API_REFERENCE.md#toggletasklist) — turns the cursor's paragraph(s) into task items, or back into regular paragraphs if they already are. A bullet or numbered item becomes a task item at the same depth.
+- [`toggleTaskListItemChecked()`](API_REFERENCE.md#toggletasklistitemchecked) — ticks or unticks the task items the selection touches. If the first one is not ticked, all of them are ticked; otherwise all are unticked.
+
+Tapping a checkbox (clicking it on macOS and web) ticks or unticks its item. The caret does not move and the keyboard does not open. A tap on the item's text places the caret as usual. Checkboxes do nothing while `editable` is `false`.
+
+Behavior notes:
+
+- Return adds a new, unticked item. The item you were in keeps its tick.
+- A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`.
+- Plain text, such as `onChangeText` and text pasted into other apps, has no checkbox, the same way it has no bullet.
+
+Whether the cursor's paragraph is a task item, its depth and whether it is ticked are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `taskList` (`{ isActive, depth, checked }`).
+
+Use [`markdownStyle.taskList`](API_REFERENCE.md#markdownstyle) to change the checkbox and how ticked items look.
 
 ## Quotes
 
@@ -230,6 +249,7 @@ With `markdownShortcuts` enabled, typing a markdown block prefix at the start of
 | `1. `, `1) ` (any number) | Numbered list item |
 | `> ` | Quote |
 | ```` ``` ```` + space | Code block |
+| `[ ] `, `[x] `, `- [ ] `, `- [x] ` | Task list item, ticked for `[x]` |
 
 ```tsx
 <EnrichedMarkdownTextInput markdownShortcuts />
@@ -243,7 +263,7 @@ It is **off by default**: an app that treats `#` or `-` as literal text (tags, c
 
 Behavior notes:
 
-- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone.
+- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone. The one exception is `[ ] ` or `[x] ` at the start of a bullet or numbered item, which turns it into a task item at the same depth.
 - It is a **typing** affordance: it converts only text that was inserted, so pasting `# Title`, typing over a selection or committing an autocorrection never reformats a line. Markdown that is loaded into the input is parsed as markdown already.
 - The conversion goes through the same block pipeline as [`toggleHeading`](#headings) and the [list commands](#lists), so `onChangeState`, serialization and Return-continues-the-list behave exactly as if the block had been toggled from a toolbar.
 - Backspace at the start of a freshly converted **list item** removes the marker again (the existing list Backspace rule). A converted heading is turned off with `toggleHeading` or by deleting the line.
@@ -358,7 +378,7 @@ No setup is required. Both platforms autodetect direction per paragraph out of t
 
 - **Placeholder** follows the host view's layout direction, not the prop. If you need an RTL placeholder, wrap the input in `<View style={{ direction: 'rtl' }}>` or set `I18nManager.forceRTL(true)`.
 - **Mixed paragraphs while typing** — newly inserted characters in an empty paragraph briefly inherit the previous paragraph's direction; the first-strong pass corrects this on the next input event.
-- **Tables** are not supported in the input. Headings, bullet and numbered lists, quotes and code blocks are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
+- **Tables** are not supported in the input. Headings, bullet, numbered and task lists, quotes and code blocks are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
 
 See [RTL Support](RTL.md) for the full per-element behavior on the rendered output side.
 
@@ -388,7 +408,7 @@ Available style properties:
 - `spoiler.color` — text color for spoiler text (defaults to `#374151`).
 - `spoiler.backgroundColor` — background color for spoiler text (defaults to `#E5E7EB`).
 - `h1`–`h6` — per-level heading styling, each accepting `fontSize`, `fontWeight`, and `color`. Defaults match the read-only `EnrichedMarkdownText` renderer (sizes `30/24/20/18/16/14`, bold) so headings look the same in the editor and a rendered preview. Omitted levels (or fields) fall back to those defaults.
-- `list.itemSpacing` — vertical spacing (points) added above each list item, bullet and numbered alike (defaults to `0`).
+- `list.itemSpacing` — vertical spacing (points) added above each bullet, numbered and task item (defaults to `0`).
 - `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines (defaults to `#D1D5DB` and `3`).
 - `blockquote.gapWidth` — space between the bar and the text (defaults to `16`).
 - `blockquote.color` — text color in quotes (defaults to `#4B5563`). Text that has its own color, like a link, keeps it.
@@ -397,3 +417,9 @@ Available style properties:
 - `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box (defaults to `#374151`, `1` and `8`).
 - `codeBlock.padding` — space between the box and the code (defaults to `16`).
 - `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code (defaults to the platform's monospaced font and `14`).
+- `taskList.checkedColor` — fill of a ticked checkbox (defaults to `#2196F3` on Android and `#007AFF` elsewhere).
+- `taskList.borderColor` — border of an unticked checkbox (defaults to `#9E9E9E`).
+- `taskList.checkmarkColor` — color of the checkmark (defaults to `#FFFFFF`).
+- `taskList.checkboxSize`, `taskList.checkboxBorderRadius` — size and corner radius of the checkbox (defaults to 90% of the font size and `3`).
+- `taskList.checkedTextColor` — text color of ticked items (defaults to the input's text color). Text that has its own color, like a link, keeps it.
+- `taskList.checkedStrikethrough` — draws a line through the text of ticked items (defaults to `false`).

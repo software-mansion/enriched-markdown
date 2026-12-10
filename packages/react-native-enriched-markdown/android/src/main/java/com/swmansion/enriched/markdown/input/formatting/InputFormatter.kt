@@ -23,6 +23,7 @@ import com.swmansion.enriched.markdown.input.styles.OrderedListBlockHandler
 import com.swmansion.enriched.markdown.input.styles.SpoilerStyleHandler
 import com.swmansion.enriched.markdown.input.styles.StrikethroughStyleHandler
 import com.swmansion.enriched.markdown.input.styles.StyleHandler
+import com.swmansion.enriched.markdown.input.styles.TaskListBlockHandler
 import com.swmansion.enriched.markdown.input.styles.UnderlineStyleHandler
 import com.swmansion.enriched.markdown.input.styles.UnorderedListBlockHandler
 
@@ -69,6 +70,7 @@ class InputFormatter(
       put(BlockType.ORDERED_LIST_ITEM, OrderedListBlockHandler(displayDensity))
       put(BlockType.BLOCKQUOTE, BlockquoteBlockHandler(displayDensity))
       put(BlockType.CODE_BLOCK, CodeBlockHandler(displayDensity))
+      put(BlockType.TASK_LIST_ITEM, TaskListBlockHandler(displayDensity))
     }
 
   fun handlerForBlock(type: BlockType): BlockHandler? = blockHandlers[type]

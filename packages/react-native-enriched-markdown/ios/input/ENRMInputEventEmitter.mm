@@ -16,6 +16,9 @@ static EnrichedMarkdownTextInputEventEmitter::OnChangeState ENRMFabricChangeStat
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
       .blockquote = {.isActive = s.blockquote},
       .codeBlock = {.isActive = s.codeBlock},
+      .taskList = {.isActive = s.taskList,
+                   .depth = static_cast<int>(s.taskList ? s.listDepth : 0),
+                   .checked = s.taskListChecked},
   };
 }
 
@@ -34,6 +37,9 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
       .blockquote = {.isActive = s.blockquote},
       .codeBlock = {.isActive = s.codeBlock},
+      .taskList = {.isActive = s.taskList,
+                   .depth = static_cast<int>(s.taskList ? s.listDepth : 0),
+                   .checked = s.taskListChecked},
   };
 }
 
@@ -51,11 +57,12 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
     std::string linkDestination;
     NSInteger headingLevel;
     BOOL unorderedList;
-    NSInteger unorderedListDepth;
     BOOL orderedList;
-    NSInteger orderedListDepth;
+    NSInteger listDepth;
     BOOL blockquote;
     BOOL codeBlock;
+    BOOL taskList;
+    BOOL taskListChecked;
   } _prevState;
 
   std::optional<CGRect> _prevCaretRect;
@@ -187,9 +194,10 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       _prevState.underline == snapshot.underline && _prevState.strikethrough == snapshot.strikethrough &&
       _prevState.spoiler == snapshot.spoiler && _prevState.link == snapshot.link &&
       _prevState.linkDestination == snapshot.linkDestination && _prevState.headingLevel == snapshot.headingLevel &&
-      _prevState.unorderedList == snapshot.unorderedList && _prevState.unorderedListDepth == snapshot.listDepth &&
-      _prevState.orderedList == snapshot.orderedList && _prevState.orderedListDepth == snapshot.listDepth &&
-      _prevState.blockquote == snapshot.blockquote && _prevState.codeBlock == snapshot.codeBlock) {
+      _prevState.unorderedList == snapshot.unorderedList && _prevState.orderedList == snapshot.orderedList &&
+      _prevState.listDepth == snapshot.listDepth && _prevState.blockquote == snapshot.blockquote &&
+      _prevState.codeBlock == snapshot.codeBlock && _prevState.taskList == snapshot.taskList &&
+      _prevState.taskListChecked == snapshot.taskListChecked) {
     return;
   }
 
@@ -202,11 +210,12 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
   _prevState.linkDestination = snapshot.linkDestination;
   _prevState.headingLevel = snapshot.headingLevel;
   _prevState.unorderedList = snapshot.unorderedList;
-  _prevState.unorderedListDepth = snapshot.listDepth;
   _prevState.orderedList = snapshot.orderedList;
-  _prevState.orderedListDepth = snapshot.listDepth;
+  _prevState.listDepth = snapshot.listDepth;
   _prevState.blockquote = snapshot.blockquote;
   _prevState.codeBlock = snapshot.codeBlock;
+  _prevState.taskList = snapshot.taskList;
+  _prevState.taskListChecked = snapshot.taskListChecked;
   _prevState.initialized = YES;
 
   emitter->onChangeState(ENRMFabricChangeState(snapshot));

@@ -93,7 +93,14 @@ describe('projectParagraphs', () => {
   it('projects an empty document as a single empty paragraph', () => {
     expect(projectParagraphs('', [], [])).toEqual({
       paragraphs: [
-        { text: '', blockType: 'paragraph', level: 0, ordinal: 1, runs: [] },
+        {
+          text: '',
+          blockType: 'paragraph',
+          level: 0,
+          ordinal: 1,
+          checked: false,
+          runs: [],
+        },
       ],
       lineStarts: [0],
     });
@@ -108,6 +115,7 @@ describe('projectParagraphs', () => {
           blockType: 'paragraph',
           level: 0,
           ordinal: 1,
+          checked: false,
           runs: [{ startInLine: 0, endInLine: 9, styles: [] }],
         },
         {
@@ -115,6 +123,7 @@ describe('projectParagraphs', () => {
           blockType: 'paragraph',
           level: 0,
           ordinal: 1,
+          checked: false,
           runs: [{ startInLine: 0, endInLine: 6, styles: [] }],
         },
       ],
@@ -130,6 +139,7 @@ describe('projectParagraphs', () => {
       blockType: 'paragraph',
       level: 0,
       ordinal: 1,
+      checked: false,
       runs: [],
     });
     expect(lineStarts).toEqual([0, 4]);

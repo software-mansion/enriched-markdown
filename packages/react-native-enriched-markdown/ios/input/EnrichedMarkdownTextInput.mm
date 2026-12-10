@@ -56,8 +56,8 @@ using namespace facebook::react;
 
 #if !TARGET_OS_OSX
 @interface EnrichedMarkdownTextInput () <RCTEnrichedMarkdownTextInputViewProtocol, UITextViewDelegate,
-                                         ENRMEditPipelineHost, ENRMInputEventEmitterDataSource,
-                                         ENRMInputTypingAttributesDataSource>
+                                         UIGestureRecognizerDelegate, ENRMEditPipelineHost,
+                                         ENRMInputEventEmitterDataSource, ENRMInputTypingAttributesDataSource>
 #else
 @interface EnrichedMarkdownTextInput () <RCTEnrichedMarkdownTextInputViewProtocol, RCTBackedTextInputDelegate,
                                          ENRMEditPipelineHost, ENRMInputEventEmitterDataSource,
@@ -185,6 +185,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [self setupTextView];
     _layoutManager.blockquoteDrawer.style = _formatterStyle;
     _layoutManager.codeBlockDrawer.style = _formatterStyle;
+    _layoutManager.listMarkerDrawer.style = _formatterStyle;
     _editSession = [[ENRMEditSession alloc] initWithTextView:_textView];
     _typingController = [[ENRMInputTypingAttributesController alloc] initWithTextView:_textView
                                                                        formatterStyle:_formatterStyle
@@ -255,6 +256,10 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   _textView.adjustsFontForContentSizeCategory = YES;
   _textView.delegate = self;
   _proseAutocapitalizationType = _textView.autocapitalizationType;
+  UITapGestureRecognizer *checkboxTap = [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                                                action:@selector(handleCheckboxTap:)];
+  checkboxTap.delegate = self;
+  [self addGestureRecognizer:checkboxTap];
 #else
   _textView.textInputDelegate = self;
 #endif
@@ -427,6 +432,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
       .orderedList = newViewProps.markdownShortcuts.orderedList,
       .blockquote = newViewProps.markdownShortcuts.blockquote,
       .codeBlock = newViewProps.markdownShortcuts.codeBlock,
+      .taskList = newViewProps.markdownShortcuts.taskList,
   };
 
 #if !TARGET_OS_OSX
@@ -672,7 +678,21 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
 {
   UIView *hitView = [super hitTest:point withEvent:event];
+  if ((hitView == self || [hitView isDescendantOfView:_textView]) &&
+      [self taskItemWithCheckboxAtPoint:[self convertPoint:point toView:_textView]] != nil) {
+    return self;
+  }
   return hitView == self ? _textView : hitView;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
+{
+  return touch.view == self;
+}
+
+- (void)handleCheckboxTap:(UITapGestureRecognizer *)recognizer
+{
+  [self toggleTaskItemCheckboxAtPoint:[recognizer locationInView:_textView]];
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
@@ -795,6 +815,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [_blockStore setBlockType:block.type
                         level:block.level
                      language:block.language
+                      checked:block.checked
             forParagraphRange:shifted
                        inText:plainText];
   }
@@ -1192,6 +1213,55 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   [self toggleBlockType:ENRMInputBlockTypeCodeBlock level:0];
 }
 
+- (void)toggleTaskList
+{
+  [self toggleBlockType:ENRMInputBlockTypeTaskListItem level:0];
+}
+
+- (void)toggleTaskListItemChecked
+{
+  if ([_blockCoordinator toggleTaskItemsCheckedInSelection:_textView.selectedRange
+                                                    inText:ENRMGetPlainText(_textView)]) {
+    [self applyListItemChange];
+  }
+}
+
+- (nullable ENRMBlockRange *)taskItemWithCheckboxAtPoint:(CGPoint)point
+{
+  if (!_textView.editable) {
+    return nil;
+  }
+#if !TARGET_OS_OSX
+  CGPoint containerOrigin = CGPointMake(_textView.textContainerInset.left, _textView.textContainerInset.top);
+#else
+  CGPoint containerOrigin = _textView.textContainerOrigin;
+#endif
+  CGPoint pointInContainer = CGPointMake(point.x - containerOrigin.x, point.y - containerOrigin.y);
+  NSUInteger location = [_layoutManager.listMarkerDrawer taskItemLocationWithCheckboxAtPoint:pointInContainer
+                                                                               layoutManager:_layoutManager];
+  ENRMBlockRange *block = [_blockStore blockStartingAtLocation:location];
+  return block.type == ENRMInputBlockTypeTaskListItem ? block : nil;
+}
+
+- (BOOL)toggleTaskItemCheckboxAtPoint:(CGPoint)point
+{
+  ENRMBlockRange *item = [self taskItemWithCheckboxAtPoint:point];
+  if (item == nil) {
+    return NO;
+  }
+  item.checked = !item.checked;
+  [self applyListItemChange];
+  return YES;
+}
+
+- (void)applyListItemChange
+{
+  [self applyFormatting];
+  [_typingController syncWithCursorBlock];
+  [self updateEmptyBulletMarker];
+  [_inputEventEmitter emitFormattingChanged];
+}
+
 - (void)indentList
 {
   [self changeListDepthBy:1];
@@ -1212,10 +1282,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if (result == ENRMDepthChangeResultNoOp) {
     return;
   }
-  [self applyFormatting];
-  [_typingController syncWithCursorBlock];
-  [self updateEmptyBulletMarker];
-  [_inputEventEmitter emitFormattingChanged];
+  [self applyListItemChange];
 }
 
 - (nullable ENRMBlockRange *)listBlockForCursorParagraph
@@ -1358,35 +1425,28 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   NSRange selection = _textView.selectedRange;
   BOOL show = NO;
   NSUInteger location = 0;
-  NSInteger depth = 0;
 
-  BOOL ordered = NO;
-  NSInteger ordinal = 1;
   ENRMBlockRange *cursorListBlock = selection.length == 0 ? [self listBlockForCursorParagraph] : nil;
 
   ENRMInputListMarkerDrawer *listDrawer = _layoutManager.listMarkerDrawer;
-  BOOL wasShown = listDrawer.emptyBulletDepth >= 0;
+  BOOL wasShown = listDrawer.emptyBullet != nil;
   if (cursorListBlock == nil && !wasShown) {
     return;
   }
 
   if (cursorListBlock != nil) {
-    NSInteger cursorDepth = cursorListBlock.level;
-    ordered = cursorListBlock.type == ENRMInputBlockTypeOrderedListItem;
-    ordinal = cursorListBlock.ordinal;
     NSRange paragraphRange = text.length == 0 ? NSMakeRange(0, 0) : [text paragraphRangeForRange:selection];
     NSString *paragraphText = text.length == 0 ? @"" : [text substringWithRange:paragraphRange];
     BOOL empty = paragraphText.length == 0 || [paragraphText isEqualToString:@"\n"];
     if (empty) {
       show = YES;
       location = paragraphRange.location;
-      depth = cursorDepth;
 
       // A mid-document empty bullet line has no paragraph style and lays out
       // flush left; stamp the list style so caret and marker indent immediately.
       // (A trailing empty line uses the extra line fragment instead.)
       if (paragraphRange.length > 0) {
-        CGFloat indent = (depth + 1) * kENRMListIndentPerDepth;
+        CGFloat indent = (cursorListBlock.level + 1) * kENRMListIndentPerDepth;
         NSTextStorage *storage = _textView.textStorage;
         NSParagraphStyle *existing = [storage attribute:NSParagraphStyleAttributeName
                                                 atIndex:paragraphRange.location
@@ -1409,10 +1469,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     return;
   }
 
-  listDrawer.emptyBulletDepth = show ? depth : -1;
-  listDrawer.emptyBulletOrdered = ordered;
-  listDrawer.emptyBulletOrdinal = ordinal;
-  listDrawer.emptyBulletLocation = location;
+  listDrawer.emptyBullet = show ? cursorListBlock : nil;
   listDrawer.emptyBulletFont = _formatterStyle.baseFont;
   listDrawer.emptyBulletColor = _formatterStyle.baseTextColor;
   listDrawer.emptyBulletRTL = [self emptyListLineIsRTL];
@@ -1935,14 +1992,27 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   }
 
   NSUInteger lineStart = [text paragraphRangeForRange:NSMakeRange(spaceIndex, 0)].location;
-  if (spaceIndex == lineStart || [_blockCoordinator blockAtPosition:lineStart inText:text] != nil) {
+  ENRMBlockRange *lineBlock = [_blockCoordinator blockAtPosition:lineStart inText:text];
+  BOOL onListItem =
+      lineBlock.type == ENRMInputBlockTypeUnorderedListItem || lineBlock.type == ENRMInputBlockTypeOrderedListItem;
+  if (spaceIndex == lineStart || (lineBlock != nil && !onListItem)) {
     return NO;
   }
 
   NSString *prefix = [text substringWithRange:NSMakeRange(lineStart, spaceIndex - lineStart)];
   ENRMInputBlockType type = ENRMInputBlockTypeParagraph;
   NSInteger level = 0;
-  if (![ENRMMarkdownShortcutMatcher matchPrefix:prefix config:_markdownShortcutsConfig outType:&type outLevel:&level]) {
+  BOOL checked = NO;
+  if ([ENRMMarkdownShortcutMatcher matchTaskPrefix:prefix
+                                allowingListMarker:!onListItem
+                                            config:_markdownShortcutsConfig
+                                        outChecked:&checked]) {
+    type = ENRMInputBlockTypeTaskListItem;
+    level = lineBlock.level;
+  } else if (onListItem || ![ENRMMarkdownShortcutMatcher matchPrefix:prefix
+                                                              config:_markdownShortcutsConfig
+                                                             outType:&type
+                                                            outLevel:&level]) {
     return NO;
   }
 
@@ -1952,6 +2022,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   // A zero-length range at the line start: the store expands it to the whole
   // paragraph, and on an emptied line it persists as the block's anchor.
   ENRMBlockRange *block = [ENRMBlockRange rangeWithType:type range:NSMakeRange(0, 0) level:level];
+  block.checked = checked;
   [self replaceTextInRange:prefixRange withText:@"" formattingRanges:@[] blockRanges:@[ block ]];
 
   if (caretBefore.location >= NSMaxRange(prefixRange)) {

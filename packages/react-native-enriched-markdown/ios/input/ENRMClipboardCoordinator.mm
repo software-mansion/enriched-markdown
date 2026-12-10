@@ -90,10 +90,9 @@
     NSUInteger clippedStart = MAX(rangeStart, selection.location);
     NSUInteger clippedEnd = MIN(rangeEnd, selEnd);
     NSRange shifted = NSMakeRange(clippedStart - selection.location, clippedEnd - clippedStart);
-    ENRMBlockRange *clipped = [ENRMBlockRange rangeWithType:blockRange.type range:shifted level:blockRange.level];
     // The core writes the ordinal it is given, so a copy of items 3 and 4 keeps "3." and "4.".
-    clipped.ordinal = blockRange.ordinal;
-    clipped.language = blockRange.language;
+    ENRMBlockRange *clipped = [blockRange copy];
+    clipped.range = shifted;
     [clippedBlockRanges addObject:clipped];
   }
 
