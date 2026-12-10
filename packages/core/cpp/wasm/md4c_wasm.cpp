@@ -1,8 +1,8 @@
 #include "../highlight/CodeBlockLanguages.hpp"
 #include "../input/MarkdownInput.hpp"
 #include "../parser/MD4CParser.hpp"
-#include "../parser/StreamingFilter.hpp"
 #include "ASTSerializer.hpp"
+#include "StreamingParse.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -65,6 +65,25 @@ void publish(InputResult &result) {
   header[5] = static_cast<int32_t>(result.blocks.size() / kBlockInts);
   header[6] = pointerValue(result.strings.data());
   header[7] = static_cast<int32_t>(result.strings.size());
+}
+
+Markdown::Md4cFlags md4cFlags(int underline, int latexMath, int superscript, int subscript, int highlight,
+                              int hardSoftBreaks, int preserveBlankLines, int admonitions, int permissiveAutolinks) {
+  Markdown::Md4cFlags flags;
+  flags.underline = (underline != 0);
+  flags.latexMath = (latexMath != 0);
+  flags.superscript = (superscript != 0);
+  flags.subscript = (subscript != 0);
+  flags.highlight = (highlight != 0);
+  flags.hardSoftBreaks = (hardSoftBreaks != 0);
+  flags.preserveBlankLines = (preserveBlankLines != 0);
+  flags.admonitions = (admonitions != 0);
+  flags.permissiveAutolinks = (permissiveAutolinks != 0);
+  return flags;
+}
+
+Markdown::StreamingBlockMode blockMode(int hidden) {
+  return hidden != 0 ? Markdown::StreamingBlockMode::Hidden : Markdown::StreamingBlockMode::Progressive;
 }
 
 } // namespace
@@ -172,33 +191,25 @@ const char *parseMarkdown(const char *markdown, int underline, int latexMath, in
     return g_resultBuffer.c_str();
   }
 
-  Markdown::Md4cFlags flags;
-  flags.underline = (underline != 0);
-  flags.latexMath = (latexMath != 0);
-  flags.superscript = (superscript != 0);
-  flags.subscript = (subscript != 0);
-  flags.highlight = (highlight != 0);
-  flags.hardSoftBreaks = (hardSoftBreaks != 0);
-  flags.preserveBlankLines = (preserveBlankLines != 0);
-  flags.admonitions = (admonitions != 0);
-  flags.permissiveAutolinks = (permissiveAutolinks != 0);
-
   Markdown::MD4CParser parser;
-  auto root = parser.parse(std::string(markdown), flags);
+  auto root = parser.parse(std::string(markdown),
+                           md4cFlags(underline, latexMath, superscript, subscript, highlight, hardSoftBreaks,
+                                     preserveBlankLines, admonitions, permissiveAutolinks));
   g_resultBuffer = Markdown::ASTSerializer::serialize(*root);
   return g_resultBuffer.c_str();
 }
 
-/**
- * Whether streamed `markdown` ends inside a fenced code block whose closing
- * fence has not arrived: the block native renderers leave unhighlighted
- * (Markdown::renderableMarkdownForStreaming).
- */
-int endsInsideOpenCodeFence(const char *markdown, int latexMath) {
-  if (!markdown) {
-    return 0;
-  }
-  return Markdown::renderableMarkdownForStreaming(markdown, {}, latexMath != 0).endsInsideOpenCodeFence ? 1 : 0;
+const char *parseStreamingMarkdown(const char *markdown, int underline, int latexMath, int superscript, int subscript,
+                                   int highlight, int hardSoftBreaks, int preserveBlankLines, int admonitions,
+                                   int permissiveAutolinks, int hideTables, int hideCodeBlocks, int hideMedia) {
+  Markdown::StreamingOptions options;
+  options.flags = md4cFlags(underline, latexMath, superscript, subscript, highlight, hardSoftBreaks, preserveBlankLines,
+                            admonitions, permissiveAutolinks);
+  options.blocks.tableMode = blockMode(hideTables);
+  options.blocks.codeBlockMode = blockMode(hideCodeBlocks);
+  options.blocks.mediaMode = blockMode(hideMedia);
+  g_resultBuffer = Markdown::parseStreamingMarkdownToJson(markdown ? markdown : "", options);
+  return g_resultBuffer.c_str();
 }
 
 const char *displayLanguageName(const char *language) {

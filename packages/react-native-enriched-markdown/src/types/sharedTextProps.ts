@@ -107,7 +107,7 @@ export interface StreamingConfig<Color = string> {
    * Only effective while streaming (`streaming`, or a `stream` that hasn't
    * ended).
    * @default 'progressive'
-   * @platform ios, android
+   * @platform ios, android, web
    */
   tableMode?: 'hidden' | 'progressive';
   /**
@@ -120,7 +120,7 @@ export interface StreamingConfig<Color = string> {
    * Only effective while streaming (`streaming`, or a `stream` that hasn't
    * ended).
    * @default 'progressive'
-   * @platform ios, android
+   * @platform ios, android, web
    */
   codeBlockMode?: 'hidden' | 'progressive';
   /**
@@ -134,7 +134,7 @@ export interface StreamingConfig<Color = string> {
    * Only effective while streaming (`streaming`, or a `stream` that hasn't
    * ended).
    * @default 'progressive'
-   * @platform ios, android
+   * @platform ios, android, web
    */
   mediaMode?: 'hidden' | 'progressive';
   /**
