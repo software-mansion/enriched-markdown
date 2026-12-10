@@ -9,6 +9,20 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
          [text characterAtIndex:text.length - 1] == '\n';
 }
 
+static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(NSRange line))
+{
+  NSRange paragraphRange = [text paragraphRangeForRange:selection];
+  if (paragraphRange.length == 0) {
+    visit(paragraphRange);
+    return;
+  }
+  [text enumerateSubstringsInRange:paragraphRange
+                           options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
+                        usingBlock:^(NSString *substring, NSRange line, NSRange enclosingRange, BOOL *stop) {
+                          visit(line);
+                        }];
+}
+
 @implementation ENRMBlockEditCoordinator {
   ENRMBlockStore *_blockStore;
 }
@@ -163,36 +177,27 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
     if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
       [_blockStore removeBlockInParagraphRange:NSMakeRange(text.length, 0) inText:text];
     }
-  } else if (paragraphRange.length == 0) {
-    NSInteger resolvedLevel = level;
-    if (ENRMBlockTypeIsListItem(type) && current != nil && ENRMBlockTypeIsListItem(current.type)) {
-      resolvedLevel = current.level;
-    }
-    [_blockStore setBlockType:type level:resolvedLevel forParagraphRange:paragraphRange inText:text];
   } else {
-    [text
-        enumerateSubstringsInRange:paragraphRange
-                           options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
-                        usingBlock:^(NSString *substring, NSRange substringRange, NSRange enclosingRange, BOOL *stop) {
-                          NSInteger paragraphLevel = level;
-                          if (ENRMBlockTypeIsListItem(type)) {
-                            ENRMBlockRange *existing = [self listBlockAtPosition:substringRange.location inText:text];
-                            if (existing.type == type) {
-                              return;
-                            }
-                            if (existing != nil) {
-                              paragraphLevel = existing.level;
-                            }
-                          }
-                          ENRMBlockRange *lineBlock = [self blockAtPosition:substringRange.location inText:text];
-                          NSString *language = lineBlock.type == type ? lineBlock.language : nil;
-                          [self->_blockStore setBlockType:type
-                                                    level:paragraphLevel
-                                                 language:language
-                                                  checked:NO
-                                        forParagraphRange:substringRange
-                                                   inText:text];
-                        }];
+    ENRMEnumerateLines(selection, text, ^(NSRange line) {
+      NSInteger lineLevel = level;
+      if (ENRMBlockTypeIsListItem(type)) {
+        ENRMBlockRange *existing = [self listBlockAtPosition:line.location inText:text];
+        if (existing.type == type) {
+          return;
+        }
+        if (existing != nil) {
+          lineLevel = existing.level;
+        }
+      }
+      ENRMBlockRange *lineBlock = [self blockAtPosition:line.location inText:text];
+      NSString *language = lineBlock.type == type ? lineBlock.language : nil;
+      [self->_blockStore setBlockType:type
+                                level:lineLevel
+                             language:language
+                              checked:NO
+                    forParagraphRange:line
+                               inText:text];
+    });
   }
 
   [_blockStore normalizeToLineBoundsInText:text];
@@ -206,44 +211,15 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
 {
   ENRMBlockRange *cursorBlock = [self listBlockAtPosition:cursorPos inText:text];
   BOOL turningOff = cursorBlock != nil && cursorBlock.type == type;
-  NSRange paragraphRange = [text paragraphRangeForRange:selection];
 
-  if (turningOff) {
-    if (paragraphRange.length == 0) {
-      [_blockStore removeBlockInParagraphRange:paragraphRange inText:text];
+  ENRMEnumerateLines(selection, text, ^(NSRange line) {
+    if (turningOff) {
+      [self->_blockStore removeBlockInParagraphRange:line inText:text];
     } else {
-      [text enumerateSubstringsInRange:paragraphRange
-                               options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
-                            usingBlock:^(NSString *substring, NSRange substringRange, NSRange enclosingRange,
-                                         BOOL *stop) {
-                              [self->_blockStore removeBlockInParagraphRange:substringRange inText:text];
-                            }];
+      ENRMBlockRange *existing = [self listBlockAtPosition:line.location inText:text];
+      [self->_blockStore setBlockType:type level:existing.level forParagraphRange:line inText:text];
     }
-  } else {
-    if (paragraphRange.length == 0) {
-      NSInteger existingLevel = 0;
-      ENRMBlockRange *existing = [self listBlockAtPosition:paragraphRange.location inText:text];
-      if (existing != nil) {
-        existingLevel = existing.level;
-      }
-      [_blockStore setBlockType:type level:existingLevel forParagraphRange:paragraphRange inText:text];
-    } else {
-      [text enumerateSubstringsInRange:paragraphRange
-                               options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
-                            usingBlock:^(NSString *substring, NSRange substringRange, NSRange enclosingRange,
-                                         BOOL *stop) {
-                              NSInteger existingLevel = 0;
-                              ENRMBlockRange *existing = [self listBlockAtPosition:substringRange.location inText:text];
-                              if (existing != nil) {
-                                existingLevel = existing.level;
-                              }
-                              [self->_blockStore setBlockType:type
-                                                        level:existingLevel
-                                            forParagraphRange:substringRange
-                                                       inText:text];
-                            }];
-    }
-  }
+  });
 
   [_blockStore normalizeToLineBoundsInText:text];
   return turningOff;
@@ -252,32 +228,21 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
 - (BOOL)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text
 {
   NSMutableArray<ENRMBlockRange *> *items = [NSMutableArray array];
-  void (^collectTaskItemAt)(NSUInteger) = ^(NSUInteger lineStart) {
-    ENRMBlockRange *block = [self->_blockStore blockStartingAtLocation:lineStart];
+  void (^collectTaskItem)(NSRange) = ^(NSRange line) {
+    ENRMBlockRange *block = [self->_blockStore blockStartingAtLocation:line.location];
     if (block.type == ENRMInputBlockTypeTaskListItem) {
       [items addObject:block];
     }
   };
-  NSRange paragraphRange = [text paragraphRangeForRange:selection];
-  if (paragraphRange.length == 0) {
-    collectTaskItemAt(paragraphRange.location);
-  } else {
-    [text enumerateSubstringsInRange:paragraphRange
-                             options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
-                          usingBlock:^(NSString *substring, NSRange substringRange, NSRange enclosingRange,
-                                       BOOL *stop) { collectTaskItemAt(substringRange.location); }];
-  }
+  ENRMEnumerateLines(selection, text, collectTaskItem);
   if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
-    collectTaskItemAt(text.length);
-  }
-  if (items.count == 0) {
-    return NO;
+    collectTaskItem(NSMakeRange(text.length, 0));
   }
   BOOL checked = !items.firstObject.checked;
   for (ENRMBlockRange *item in items) {
     item.checked = checked;
   }
-  return YES;
+  return items.count > 0;
 }
 
 - (ENRMDepthChangeResult)changeDepthBy:(NSInteger)delta
@@ -302,19 +267,10 @@ static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
     return ENRMDepthChangeResultExitedList;
   }
 
-  NSRange paragraphRange = [text paragraphRangeForRange:selection];
-
-  if (paragraphRange.length == 0) {
-    cursorBlock.level = MIN(MAX(cursorBlock.level + delta, (NSInteger)0), kENRMMaxListDepth);
-  } else {
-    [text
-        enumerateSubstringsInRange:paragraphRange
-                           options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
-                        usingBlock:^(NSString *substring, NSRange substringRange, NSRange enclosingRange, BOOL *stop) {
-                          ENRMBlockRange *block = [self listBlockAtPosition:substringRange.location inText:text];
-                          block.level = MIN(MAX(block.level + delta, (NSInteger)0), kENRMMaxListDepth);
-                        }];
-  }
+  ENRMEnumerateLines(selection, text, ^(NSRange line) {
+    ENRMBlockRange *block = [self listBlockAtPosition:line.location inText:text];
+    block.level = MIN(MAX(block.level + delta, (NSInteger)0), kENRMMaxListDepth);
+  });
 
   [_blockStore normalizeToLineBoundsInText:text];
   return ENRMDepthChangeResultChanged;

@@ -141,15 +141,7 @@ object InputParser {
       parsed.blockRanges.map { block ->
         val start = shifted(block.start)
         val isSeeded = block.type in BlockType.LINE_ANCHORED && block.length == 0
-        BlockRange(
-          block.type,
-          start,
-          if (isSeeded) start + 1 else shifted(block.end),
-          block.level,
-          block.ordinal,
-          block.language,
-          block.checked,
-        )
+        block.withBounds(start, if (isSeeded) start + 1 else shifted(block.end))
       }
     return ParseResult(text.toString(), formattingRanges, blockRanges)
   }

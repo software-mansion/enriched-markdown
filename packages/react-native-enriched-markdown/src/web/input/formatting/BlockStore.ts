@@ -147,23 +147,7 @@ export class BlockStore {
   // throws, the normalize is skipped.
   edit(text: string, writes: (writer: BlockWriter) => void): void {
     writes({
-      setBlock: (
-        type,
-        level,
-        paragraphStart,
-        paragraphEnd,
-        language,
-        checked
-      ) =>
-        this.setBlock(
-          type,
-          level,
-          paragraphStart,
-          paragraphEnd,
-          text,
-          language,
-          checked
-        ),
+      setBlock: (...args) => this.setBlock(text, ...args),
       removeBlock: (paragraphStart, paragraphEnd) =>
         this.removeBlock(paragraphStart, paragraphEnd, text),
       rewriteLines: (lines, blockFor) => this.rewriteLines(lines, blockFor),
@@ -175,11 +159,11 @@ export class BlockStore {
   }
 
   private setBlock(
+    text: string,
     type: BlockType,
     level: number,
     paragraphStart: number,
     paragraphEnd: number,
-    text: string,
     language?: string,
     checked?: boolean
   ): void {
@@ -440,15 +424,9 @@ export class BlockStore {
     }
 
     if (collapsed !== null && !ranges.includes(collapsed)) {
-      const anchor = createBlockRange(
-        collapsed.type,
-        editLocation,
-        editLocation,
-        collapsed.level,
-        collapsed.language,
-        collapsed.checked
-      );
-      ranges.splice(sortedInsertionIndex(ranges, editLocation), 0, anchor);
+      collapsed.start = editLocation;
+      collapsed.end = editLocation;
+      ranges.splice(sortedInsertionIndex(ranges, editLocation), 0, collapsed);
     }
 
     this.ranges = ranges;

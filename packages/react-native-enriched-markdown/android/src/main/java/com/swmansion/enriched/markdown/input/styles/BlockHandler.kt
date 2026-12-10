@@ -4,6 +4,7 @@ import com.facebook.react.views.text.TextAttributes
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
+import com.swmansion.enriched.markdown.input.spans.InputListItemSpacingSpan
 
 /**
  * A block handler owns how its [BlockType] styles its paragraph. Its markdown
@@ -59,4 +60,13 @@ interface BlockHandler {
 
   /** Span classes this handler produces, for cleanup/identity (mirrors [StyleHandler.spanClasses]). */
   fun spanClasses(): List<Class<*>>
+}
+
+internal fun listItemSpans(
+  marker: Any,
+  style: InputFormatterStyle,
+  density: Float,
+): List<Any> {
+  val spacingPx = (style.listItemSpacing * density).toInt()
+  return if (spacingPx > 0) listOf(marker, InputListItemSpacingSpan(spacingPx)) else listOf(marker)
 }

@@ -371,6 +371,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     attributes[ENRMBlockTypeAttributeName] = @(blockRange.type);
     attributes[ENRMBlockLevelAttributeName] = @(blockRange.level);
     attributes[ENRMBlockOrdinalAttributeName] = @(blockRange.ordinal);
+    attributes[ENRMBlockCheckedAttributeName] = @(blockRange.checked);
 
     // For a zero-length anchor on an empty line, stamp onto the line terminator
     // so the paragraph style (heading font size, list indent) takes effect.

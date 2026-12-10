@@ -23,7 +23,7 @@
   snapshot->blockquote = type == ENRMInputBlockTypeBlockquote;
   snapshot->codeBlock = type == ENRMInputBlockTypeCodeBlock;
   snapshot->taskList = type == ENRMInputBlockTypeTaskListItem;
-  snapshot->taskListChecked = snapshot->taskList && block.checked;
+  snapshot->taskListChecked = block.checked;
 }
 
 + (ENRMInputStyleSnapshot)snapshotAtCurrentCursor:(id<ENRMInputStyleStateDataSource>)dataSource

@@ -63,9 +63,8 @@ export class BlockEditCoordinator {
       blocks.rewriteLines(lines, (_line, existing) =>
         isListItem(existing)
           ? {
-              type: existing.type,
+              ...existing,
               level: clamp(existing.level + delta, 0, MAX_LIST_DEPTH),
-              checked: existing.checked,
             }
           : existing
       )
@@ -151,9 +150,7 @@ export class BlockEditCoordinator {
     const checked = first.checked !== true;
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) =>
-        isTaskListItem(existing)
-          ? { type: existing.type, level: existing.level, checked }
-          : existing
+        isTaskListItem(existing) ? { ...existing, checked } : existing
       )
     );
     return true;
