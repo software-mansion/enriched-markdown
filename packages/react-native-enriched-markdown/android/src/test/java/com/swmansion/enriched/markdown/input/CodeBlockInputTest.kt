@@ -8,7 +8,9 @@ import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.TextPaint
 import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
 import com.facebook.react.common.ReactConstants
+import com.swmansion.enriched.markdown.input.autolink.AutoDetectedLinkMarkerSpan
 import com.swmansion.enriched.markdown.input.editing.MarkdownShortcutsConfig
 import com.swmansion.enriched.markdown.input.editing.ZWSP
 import com.swmansion.enriched.markdown.input.formatting.InputFormatter
@@ -414,6 +416,70 @@ class CodeBlockInputTest {
     assertEquals(IMAGE_PLACEHOLDER.toString(), view.text.toString())
     assertEquals("```\n![alt](u)\n```", markdown())
   }
+
+  @Test
+  fun dropsTheLinksOfALineJoinedOntoACodeLine() {
+    view.toggleCodeBlock()
+    type("x\n\n")
+    type("www.a.com www.b.com ")
+    assertEquals(2, autoLinkCount())
+    view.setSelection(2)
+
+    backspace()
+
+    assertEquals("xwww.a.com www.b.com ", view.text.toString())
+    assertEquals(0, autoLinkCount())
+  }
+
+  @Test
+  fun endsAMentionWhenItsLineBecomesCode() {
+    view.setMentionIndicators(listOf("@"))
+    type("@al")
+
+    view.toggleCodeBlock()
+    view.insertMention("Alice", "u://1")
+
+    assertEquals("@al", view.text.toString())
+  }
+
+  @Test
+  fun copiesBlankCodeLinesWithoutTheirAnchor() {
+    view.setValueFromJS("```\na\n\nb\n```")
+    view.setSelection(0, view.text!!.length)
+
+    assertTrue(view.onTextContextMenuItem(android.R.id.copy))
+
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val item = clipboard.primaryClip!!.getItemAt(0)
+    assertEquals("a\n\nb", item.text.toString())
+  }
+
+  @Test
+  fun redrawsTheRunWhenBackspaceJoinsTwoBlocks() {
+    view.setMarkdownStyleFromProps(style())
+    view.afterUpdateTransaction()
+    view.setValueFromJS("```\na\n```\nxy\n```\nb\n```")
+    view.setSelection(2)
+
+    backspace()
+
+    val text = view.text!!
+    val spans = text.getSpans(0, text.length, InputCodeBlockSpan::class.java).sortedBy { text.getSpanStart(it) }
+    assertEquals("axy\nb", text.toString())
+    assertEquals(listOf(true to false, false to true), spans.map { it.startsRun to it.endsRun })
+  }
+
+  @Test
+  fun keepsEveryLineOfAMultiLineCommitInTheBlock() {
+    view.setValueFromJS("```js\nab\n```")
+    view.setSelection(1)
+
+    view.onCreateInputConnection(EditorInfo())!!.commitText("x\ny\nz", 1)
+
+    assertEquals("```js\nax\ny\nzb\n```", markdown())
+  }
+
+  private fun autoLinkCount(): Int = view.text!!.getSpans(0, view.text!!.length, AutoDetectedLinkMarkerSpan::class.java).size
 
   private fun style() =
     InputFormatterStyle(
