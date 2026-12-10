@@ -1524,12 +1524,12 @@ export class InputHost {
       return;
     }
     const source = normalizeLineEndings(markdown);
-    if (source === '\n') {
-      this.command(() => this.insertNewline());
-      return;
-    }
     if (this.isCodeLineAt(this.selection.start)) {
       this.command(() => this.insertCode(source));
+      return;
+    }
+    if (source === '\n') {
+      this.command(() => this.insertNewline());
       return;
     }
     const parsed = await this.parseInert(source);
@@ -1783,6 +1783,9 @@ export class InputHost {
   }
 
   private renderEdit(): void {
+    if (this.isCodeLineAt(this.selection.start)) {
+      this.typing.resetForSelectionChange(this.selection);
+    }
     this.render();
     this.scrollCaretIntoView();
     this.emitTextEdited();

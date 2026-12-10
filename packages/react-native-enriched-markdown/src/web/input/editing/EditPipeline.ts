@@ -70,7 +70,7 @@ export class EditPipeline {
     this.clearStylesOnCodeLines(
       text,
       editStart,
-      editStart + insertedText.length
+      lineAtPosition(editStart + insertedText.length, text).end
     );
   }
 
