@@ -1,15 +1,13 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  GATE,
+  WORKFLOW,
+  field,
+  readFilters,
+  readJobs,
+} from './ci-workflow.mjs';
 
-const WORKFLOW =
-  process.argv[2] ??
-  join(dirname(fileURLToPath(import.meta.url)), '../.github/workflows/ci.yml');
-const GATE = 'changes';
 const AGGREGATOR = 'ci-success';
-const NAME = '[\\w-]+';
-
 const gateOutput = (filter) =>
   `\${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.${filter} == 'true' }}`;
 const gated = (filter) =>
@@ -20,42 +18,8 @@ const gatedAndCached = (filter, cacheJob, job) =>
     ` && needs.${cacheJob}.outputs.${job} != 'HIT' }}`
   );
 
-const COMMENT = '(\\s+#.*)?\\s*$';
+const { jobs, errors } = readJobs(process.argv[2] ?? WORKFLOW);
 
-const errors = [];
-const jobs = new Map();
-let body = null;
-let inJobs = false;
-for (const line of readFileSync(WORKFLOW, 'utf8').split('\n')) {
-  if (/^\S/.test(line) && !line.startsWith('#')) {
-    inJobs = new RegExp(`^jobs:${COMMENT}`).test(line);
-    continue;
-  }
-  if (!inJobs) continue;
-  if (/^ {2}[^\s#]/.test(line)) {
-    const header = line.match(new RegExp(`^ {2}(${NAME}):${COMMENT}`));
-    if (header) {
-      body = [];
-      jobs.set(header[1], body);
-    } else {
-      body = null;
-      errors.push(`cannot read the job header "${line.trim()}"`);
-    }
-  } else if (body) {
-    body.push(line);
-  }
-}
-
-const field = (lines, key) => {
-  const at = lines.findIndex((line) => line.startsWith(`    ${key}:`));
-  if (at === -1) return { inline: null, block: [] };
-  const block = [];
-  for (const line of lines.slice(at + 1)) {
-    if (!/^ {6}\S/.test(line)) break;
-    if (!line.trim().startsWith('#')) block.push(line.trim());
-  }
-  return { inline: lines[at].slice(key.length + 5).trim(), block };
-};
 const needsOf = (lines) => {
   const { inline, block } = field(lines, 'needs');
   if (inline === null) return [];
@@ -77,18 +41,11 @@ const missing = [GATE, AGGREGATOR].filter((name) => !jobs.has(name));
 for (const name of missing) errors.push(`job "${name}" is missing`);
 if (missing.length === 0) {
   const gate = jobs.get(GATE);
-  const filtersAt = gate.findIndex((line) => /^\s+filters: \|\s*$/.test(line));
-  const filters = [];
-  if (filtersAt === -1) {
-    errors.push(`${GATE}: no "filters: |" block`);
-  } else {
-    const indent = gate[filtersAt].search(/\S/) + 2;
-    for (const line of gate.slice(filtersAt + 1)) {
-      if (line.trim() !== '' && line.search(/\S/) < indent) break;
-      const key = line.match(new RegExp(`^ {${indent}}(${NAME}):`));
-      if (key && !key[1].startsWith('shared-')) filters.push(key[1]);
-    }
-  }
+  const lists = readFilters(gate);
+  errors.push(...lists.errors);
+  const filters = [...lists.filters.keys()].filter(
+    (name) => !name.startsWith('shared-')
+  );
 
   const outputs = outputsOf(gate);
   for (const filter of filters) {
