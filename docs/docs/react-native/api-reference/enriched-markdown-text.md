@@ -342,15 +342,15 @@ Whether to preserve the bottom margin of the last block element. When `false` (d
 
 ### `streaming`
 
-Set to `true` while `markdown` is still arriving, for example an LLM answer streaming in. Incomplete syntax at the end of the document is held back or repaired instead of rendering as raw markdown (see [`streamingConfig`](#streamingconfig)), and new content fades in. Set it back to `false` when the stream ends: the final render shows everything, including content that was held back. On web the same syntax is held back and repaired, but new content appears without the fade.
+Set to `true` while `markdown` is still arriving, for example an LLM answer streaming in. Incomplete syntax at the end of the document is held back or repaired instead of rendering as raw markdown (see [`streamingConfig`](#streamingconfig)), and new content fades in. Set it back to `false` when the stream ends: the final render shows everything, including content that was held back. Web holds back and repairs the same syntax. On macOS and web new content appears without the fade.
 
 New content is found by **length**, not by diffing: everything past the previous content's length counts as new. Streaming therefore assumes append-only updates - replacing `markdown` wholesale (a retry or a regeneration) will not fade correctly.
 
-`streamingAnimation` is the previous name of this prop. It still works, but is deprecated; when both are set, `streaming` wins.
+`streamingAnimation` is the previous name of this prop. It still works on native, but is deprecated, and web ignores it. When both are set, `streaming` wins.
 
 <PropInfo type="boolean" default="false" />
 
-<LivePreview src={StreamingSrc} unavailable unavailableReason={<>The fade-in is iOS and Android only. On macOS and web new words appear at once.</>} />
+<LivePreview src={StreamingSrc} />
 
 ### `streamingConfig`
 

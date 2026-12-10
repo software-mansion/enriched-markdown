@@ -61,7 +61,7 @@ warnings.
 | `flavor` | The web renderer always uses full GFM capabilities. On native, `flavor` controls whether a single `TextView` (CommonMark) or container-based renderer (GitHub) is used; the DOM has no such constraint. |
 | `enableLinkPreview` | iOS-only feature (native link preview on long press). |
 | `allowFontScaling` / `maxFontSizeMultiplier` | React Native text scaling props. Browsers handle font scaling natively via OS accessibility settings. |
-| `streamingAnimation` | Deprecated name of `streaming`, which works on web. Use `streaming` instead. |
+| `streamingAnimation` | Deprecated name of `streaming`, kept only on native. Use `streaming`, which works on web. |
 | `numberOfLines` / `ellipsizeMode` | Native text truncation. Not yet implemented on web. |
 | `contextMenuItems` | Not supported - browsers don't allow extending the native context menu. |
 | `selectionMenuConfig` | Not supported - native-only built-in selection menu actions. |

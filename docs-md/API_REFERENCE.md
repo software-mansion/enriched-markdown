@@ -543,7 +543,7 @@ Markdown flavor. Set to `'github'` to enable GitHub Flavored Markdown features: 
 
 ### `streaming`
 
-Set to `true` while `markdown` is still arriving (an LLM answer streaming in). Incomplete syntax at the end is held back or repaired instead of rendering as raw markdown, and new content fades in. Set it back to `false` when the stream ends: the final render shows everything. Replaces `streamingAnimation`, which still works but is deprecated; when both are set, `streaming` wins. On web the same syntax is held back and repaired, but new content appears without the fade.
+Set to `true` while `markdown` is still arriving (an LLM answer streaming in). Incomplete syntax at the end is held back or repaired instead of rendering as raw markdown, and new content fades in. Set it back to `false` when the stream ends: the final render shows everything. Replaces `streamingAnimation`, which still works on native but is deprecated, and web ignores it. When both are set, `streaming` wins. On web the same syntax is held back and repaired, but new content appears without the fade.
 
 | Type      | Default Value | Platform  |
 | --------- | ------------- | --------- |
