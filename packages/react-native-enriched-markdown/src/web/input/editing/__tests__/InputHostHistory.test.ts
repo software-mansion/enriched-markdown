@@ -451,14 +451,34 @@ describe('InputHost history', () => {
     });
 
     it('spends the echo once', () => {
+      jest.useFakeTimers();
       const { root, host } = mountFocused();
       typeTwoSteps(root);
 
       pressKey(root, 'z', { ctrlKey: true });
       browserHistory(root, 'historyUndo');
       expect(host.value).toBe('ab\n');
+      jest.runAllTimers();
       browserHistory(root, 'historyUndo');
       expect(host.value).toBe('ab');
+      jest.useRealTimers();
+    });
+
+    // A non-cancelable `beforeinput` is followed by its `input`: one command,
+    // already taken by the keypress.
+    it('ignores both events of an echo that reports twice', () => {
+      const { root, host } = mountFocused();
+      typeTwoSteps(root);
+
+      pressKey(root, 'z', { ctrlKey: true });
+      root.dispatchEvent(
+        new InputEvent('beforeinput', {
+          inputType: 'historyUndo',
+          bubbles: true,
+        })
+      );
+      browserHistory(root, 'historyUndo');
+      expect(host.value).toBe('ab\n');
     });
 
     it('takes a browser undo once the echo has expired', () => {
@@ -511,13 +531,20 @@ describe('InputHost history', () => {
       expect(root.textContent).toBe('ab');
     });
 
-    it('takes no step from a browser undo inside a composition', () => {
+    it('follows a browser undo inside a composition as the IME result', () => {
       const { root, host } = mountFocused();
       typeText(root, 'ab');
 
       root.dispatchEvent(new Event('compositionstart', { bubbles: true }));
-      browserHistory(root, 'historyUndo');
+      browserHistory(root, 'historyUndo', (text) => {
+        text.data = text.data.replace('ab', 'a');
+      });
+      // Live while the IME still composes, as for any composition update.
+      expect(host.value).toBe('a');
       root.dispatchEvent(new Event('compositionend', { bubbles: true }));
+      expect(host.value).toBe('a');
+      // Recorded as the composition's own step, not taken from the model's.
+      host.undo();
       expect(host.value).toBe('ab');
     });
 

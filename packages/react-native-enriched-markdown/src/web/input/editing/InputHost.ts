@@ -757,13 +757,19 @@ export class InputHost {
   };
 
   private historyInput(inputType: 'historyUndo' | 'historyRedo'): void {
-    if (this.takeHistoryEcho(inputType) || this.historyInputPending) {
+    const echoed = this.takeHistoryEcho(inputType);
+    const pending = this.historyInputPending;
+    // Armed by an echo as well, so the `input` that can follow a
+    // non-cancelable `beforeinput` for the same command takes no step either.
+    if (!pending) {
+      this.historyInputPending = true;
+      setTimeout(() => {
+        this.historyInputPending = false;
+      }, 0);
+    }
+    if (echoed || pending) {
       return;
     }
-    this.historyInputPending = true;
-    setTimeout(() => {
-      this.historyInputPending = false;
-    }, 0);
     if (inputType === 'historyUndo') {
       this.undo();
     } else {
@@ -1013,12 +1019,17 @@ export class InputHost {
       return;
     }
     const { inputType } = event as InputEvent;
-    if (inputType === 'historyUndo' || inputType === 'historyRedo') {
+    const composing =
+      (event as InputEvent).isComposing || this.session.isComposing;
+    // Inside a composition the IME owns the DOM and its history, so its
+    // result is followed like any other composition update.
+    if (
+      !composing &&
+      (inputType === 'historyUndo' || inputType === 'historyRedo')
+    ) {
       this.handleNativeHistory(inputType);
       return;
     }
-    const composing =
-      (event as InputEvent).isComposing || this.session.isComposing;
     if (!composing && this.pendingNativeEdit !== null) {
       this.settleNativeEdit();
       return;
@@ -1055,11 +1066,6 @@ export class InputHost {
   // undo, so an Electron app that wants a dependable menu item wires it to
   // `undo()`/`redo()` instead of the built-in roles.
   private handleNativeHistory(inputType: 'historyUndo' | 'historyRedo'): void {
-    if (this.session.isComposing) {
-      // The IME owns the DOM until it ends, and a command would wait for that
-      // anyway; a history event inside a composition is the IME's business.
-      return;
-    }
     this.settleNativeEdit();
     this.renderer.invalidate();
     this.render();
