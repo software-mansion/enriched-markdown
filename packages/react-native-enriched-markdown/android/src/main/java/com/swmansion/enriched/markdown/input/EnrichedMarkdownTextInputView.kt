@@ -453,7 +453,7 @@ class EnrichedMarkdownTextInputView(
           editStart = editStart,
           deletedLength = deletedLength,
           insertedLength = insertedLength,
-          preEditText = currentText,
+          preEditText = lastProcessedText,
           preEditSelectionStart = preEditSelectionStart,
           preEditSelectionEnd = preEditSelectionEnd,
           pendingStyles = pendingStyles.toSet(),
@@ -465,7 +465,10 @@ class EnrichedMarkdownTextInputView(
       layoutManager.invalidateLayout()
       editSession.isTextChanging = false
       editSession.didTextChangeRecently = true
-      if (codeBlockAtCursor()) clearPendingStyles()
+      blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.CODE_BLOCK }?.let { codeLine ->
+        clearPendingStyles()
+        text?.let { autoLinkDetector.clearAutoLinkInRange(it, codeLine.start, codeLine.end) }
+      }
       lastProcessedText = text?.toString() ?: currentText
     }
     emitSelectionIfChanged()
@@ -765,6 +768,7 @@ class EnrichedMarkdownTextInputView(
     syncEmptyListAnchor(restamp = false)
     syncCursorSizeWithBlock()
     applyFormattingAndEmit()
+    dispatchMentionUpdate()
   }
 
   /** Increases the nesting depth of the selected list item(s). QoL: indenting a plain paragraph starts a list. */
@@ -1068,6 +1072,7 @@ class EnrichedMarkdownTextInputView(
     // from the paint's text size.
     syncCursorSizeWithBlock()
     applyFormattingAndEmit()
+    dispatchMentionUpdate()
   }
 
   private fun blockOnParagraphAt(pos: Int): BlockRange? {

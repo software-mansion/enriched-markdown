@@ -32,7 +32,7 @@ class ClipboardCoordinator(
     end: Int,
   ): String {
     val images = formattingStore.allRanges.filter { it.type == StyleType.IMAGE && it.start >= start && it.end <= end }
-    if (images.isEmpty()) return text.substring(start, end)
+    if (images.isEmpty()) return MarkdownSerializer.stripZwsp(text.substring(start, end))
 
     val plainText = StringBuilder(end - start)
     var copied = start
@@ -40,7 +40,7 @@ class ClipboardCoordinator(
       plainText.append(text, copied, image.start).append(image.alt.orEmpty())
       copied = image.end
     }
-    return plainText.append(text, copied, end).toString()
+    return MarkdownSerializer.stripZwsp(plainText.append(text, copied, end).toString())
   }
 
   fun serializeSelectedRange(

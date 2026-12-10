@@ -199,7 +199,13 @@ class EditPipeline(
       return null
     }
 
-    blockStore.setBlock(prevBlock.type, prevBlock.level, newLineStart, newLineStart, editable, prevBlock.language)
+    if (prevBlock.type == BlockType.CODE_BLOCK) {
+      for (index in context.editStart until insertedEnd) {
+        if (editable[index] == '\n') blockStore.setBlock(prevBlock.type, 0, index + 1, index + 1, editable, prevBlock.language)
+      }
+    } else {
+      blockStore.setBlock(prevBlock.type, prevBlock.level, newLineStart, newLineStart, editable, prevBlock.language)
+    }
     return if (prevContentLength == 0) prevLineStart else null
   }
 
