@@ -39,7 +39,7 @@ What changes in how markdown is read:
     the quote (`> [!NOTE]` above `> x` loads as `> x`).
   - A table loses its markers and the text of its cells runs together (`| a | b |` above `| 1 | 2 |` loads as
     `ab12`).
-  - An image keeps only its alt text (`![logo](a.png)` loads as `logo`).
+  - An image stays an image. It loses its title (`![logo](a.png "Home")` loads as `![logo](a.png)`).
   - An HTML block is dropped. HTML inside a line stays as text.
   - A task list item loses its checkbox (`- [x] done` loads as `- done`).
 - A list item with no text is kept (`- a`, `- `, `- c` loads as three items) instead of being dropped.
