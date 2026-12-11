@@ -47,7 +47,7 @@ The parser is warmed up when the module loads, so the first `defaultValue` is re
 | Kind | Supported on web |
 |---|---|
 | Inline | Bold, italic, underline, strikethrough, spoiler |
-| Block | Headings (H1–H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks |
+| Block | Headings (H1–H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks, tables |
 | Links | Links that come in through `defaultValue`, `setValue`, `insertText` or paste are kept and rendered; they cannot be created or edited from the web editor yet |
 
 ### Props
@@ -83,6 +83,7 @@ Any other DOM attribute (`id`, `aria-*`, `data-*`, DOM event handlers) is forwar
 | `getMarkdown()` | Still answers after unmount, with the last document. |
 | `insertText(text)` | Parsed as Markdown, as on native. |
 | `insertImage(url, alt?)` | |
+| `insertTable(rows?, columns?)`, `insertTableRow()`, `insertTableColumn()`, `removeTableRow()`, `removeTableColumn()`, `setTableColumnAlignment(alignment)` | |
 | `setSelection(start, end)` | |
 | `getCaretRect()` | Rejects with `Error('Component unmounted')` after unmount. |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()` | |

@@ -12,6 +12,7 @@ import {
   EnrichedMarkdownText,
   type EnrichedMarkdownTextInputInstance,
   type StyleState,
+  type TableColumnAlignment,
 } from 'react-native-enriched-markdown';
 
 interface Message {
@@ -52,6 +53,27 @@ const INITIAL_MESSAGES: Message[] = [
 ];
 
 const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
+
+const TABLE_ACTIONS = [
+  { key: 'row-add', label: '+R', action: 'insertTableRow' },
+  { key: 'column-add', label: '+C', action: 'insertTableColumn' },
+  { key: 'row-remove', label: '−R', action: 'removeTableRow' },
+  { key: 'column-remove', label: '−C', action: 'removeTableColumn' },
+] as const;
+
+const NEXT_ALIGNMENT: Record<TableColumnAlignment, TableColumnAlignment> = {
+  none: 'left',
+  left: 'center',
+  center: 'right',
+  right: 'none',
+};
+
+const ALIGNMENT_LABELS: Record<TableColumnAlignment, string> = {
+  none: '≡',
+  left: '≡L',
+  center: '≡C',
+  right: '≡R',
+};
 
 const MARKDOWN_STYLE = {
   link: { color: '#2563EB', underline: true },
@@ -400,6 +422,47 @@ export default function InputScreen() {
           >
             <Text style={styles.toolbarButtonText}>▣</Text>
           </Pressable>
+          <Pressable
+            style={[
+              styles.toolbarButton,
+              state?.table.isActive && styles.toolbarButtonActive,
+            ]}
+            onPress={() => inputRef.current?.insertTable()}
+          >
+            <Text
+              style={[
+                styles.toolbarButtonText,
+                state?.table.isActive && styles.toolbarButtonTextActive,
+              ]}
+            >
+              ▦
+            </Text>
+          </Pressable>
+          {state?.table.isActive && (
+            <>
+              {TABLE_ACTIONS.map(({ key, label, action }) => (
+                <Pressable
+                  key={key}
+                  style={styles.toolbarButton}
+                  onPress={() => inputRef.current?.[action]()}
+                >
+                  <Text style={styles.toolbarButtonText}>{label}</Text>
+                </Pressable>
+              ))}
+              <Pressable
+                style={styles.toolbarButton}
+                onPress={() =>
+                  inputRef.current?.setTableColumnAlignment(
+                    NEXT_ALIGNMENT[state.table.alignment]
+                  )
+                }
+              >
+                <Text style={styles.toolbarButtonText}>
+                  {ALIGNMENT_LABELS[state.table.alignment]}
+                </Text>
+              </Pressable>
+            </>
+          )}
         </ScrollView>
 
         {/* Input row */}

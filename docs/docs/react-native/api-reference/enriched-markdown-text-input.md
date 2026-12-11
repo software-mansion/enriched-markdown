@@ -58,6 +58,7 @@ import SetLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-referen
 import InsertLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertLink';
 import RemoveLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/RemoveLink';
 import InsertImageSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertImage';
+import InsertTableSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertTable';
 import StartMentionSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/StartMention';
 
 # EnrichedMarkdownTextInput
@@ -265,7 +266,7 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, tables, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
@@ -438,7 +439,7 @@ Fires when the selection changes. Useful when applying [links](#setlinkurl-strin
 
 ### `onChangeState`
 
-Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
+Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `table` carries the `row` and `column` of the cell at the start of the selection, both starting at `0` (row `0` is the header), and the `alignment` of its column. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
 
 <PropInfo type="(state: StyleState) => void" />
 
@@ -460,6 +461,12 @@ interface StyleState {
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
   taskList: { isActive: boolean; depth: number; checked: boolean };
+  table: {
+    isActive: boolean;
+    row: number;
+    column: number;
+    alignment: 'left' | 'center' | 'right' | 'none';
+  };
 }
 ```
 
@@ -765,6 +772,34 @@ Inserts an image at the cursor, replacing the selection if there is one. The ima
 Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. Backspace removes an image. Set the size of the box an image is drawn in with [`markdownStyle.inlineImage.size`](/react-native/api-reference/style-properties#editor-styles).
 
 <LivePreview src={InsertImageSrc} />
+
+### `insertTable(rows?: number, columns?: number)`
+
+Inserts an empty table and puts the cursor in its first cell. `rows` and `columns` default to `2` and are limited to 1-64. The first row is the header. On an empty paragraph the table takes that line, otherwise it goes below the cursor's line. It does nothing when the cursor is already in a table.
+
+Each row is one line of the input and is saved as a GFM table row. Return and Tab move to the next cell and add a row after the last one; Return on an empty last row ends the table. Backspace at the start of a cell moves to the previous cell, and on a row with no text it removes the row. A cell holds one line of text with inline styles; the block commands leave table rows alone.
+
+<LivePreview src={InsertTableSrc} />
+
+### `insertTableRow()`
+
+Adds an empty row below the cursor's row and puts the cursor in its first cell. Does nothing outside a table.
+
+### `insertTableColumn()`
+
+Adds an empty column to the right of the cursor's column and puts the cursor in the new cell of its row. Does nothing outside a table.
+
+### `removeTableRow()`
+
+Removes the cursor's row. Removing the only row removes the table and leaves an empty paragraph. Does nothing outside a table.
+
+### `removeTableColumn()`
+
+Removes the cursor's column from every row. Removing the only column removes the table and leaves an empty paragraph. Does nothing outside a table.
+
+### `setTableColumnAlignment(alignment: TableColumnAlignment)`
+
+Aligns the cursor's column. `alignment` is `'left'`, `'center'`, `'right'` or `'none'`, saved as `:--`, `:-:`, `--:` and `---`. Does nothing outside a table. The [`insertTable()` example](#inserttablerows-number-columns-number) above includes a button for it.
 
 ### `startMention(indicator: string)`
 

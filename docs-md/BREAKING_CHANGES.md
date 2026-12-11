@@ -39,8 +39,7 @@ What changes in how markdown is read:
     list item it loses the quote or list.
   - A quote stays a quote, one level deep. It loses its alert type, and a heading or list item inside it loses
     the quote (`> [!NOTE]` above `> x` loads as `> x`).
-  - A table loses its markers and the text of its cells runs together (`| a | b |` above `| 1 | 2 |` loads as
-    `ab12`).
+  - A table stays a table. Inside a quote or list item it loses the quote or list.
   - An image stays an image. It loses its title (`![logo](a.png "Home")` loads as `![logo](a.png)`).
   - An HTML block is dropped. HTML inside a line stays as text.
   - A task list item stays a task list item and keeps its tick. A numbered one loses its number

@@ -168,6 +168,34 @@ Whether the cursor's paragraph is a code line is reported through the [`onChange
 
 Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle) to change the colors, the border, the padding and the font.
 
+## Tables
+
+Tables are saved as GFM tables and drawn as a grid. Each row is one line of the input, and the first row is the header. Manage them through the component ref:
+
+- [`insertTable(rows?, columns?)`](API_REFERENCE.md#inserttablerows-number-columns-number) — inserts an empty table, 2 by 2 unless you pass a size, and puts the cursor in its first cell.
+- [`insertTableRow()`](API_REFERENCE.md#inserttablerow) — adds an empty row below the cursor's row.
+- [`insertTableColumn()`](API_REFERENCE.md#inserttablecolumn) — adds an empty column to the right of the cursor's column.
+- [`removeTableRow()`](API_REFERENCE.md#removetablerow), [`removeTableColumn()`](API_REFERENCE.md#removetablecolumn) — remove the cursor's row or column. Removing the only one removes the table.
+- [`setTableColumnAlignment(alignment)`](API_REFERENCE.md#settablecolumnalignmentalignment-tablecolumnalignment) — aligns the cursor's column: `'left'`, `'center'`, `'right'` or `'none'`.
+
+Behavior notes:
+
+- **Return and Tab move to the next cell.** In the last cell they add a row. Pressing Return on an empty last row ends the table. Shift+Tab moves to the previous cell.
+- **Backspace at the start of a cell** moves to the previous cell and deletes nothing. On a row with no text it removes the row.
+- A cell holds one line of text. Line breaks and tabs that are typed or pasted into a cell become spaces.
+- Bold, italic, links and the other inline styles work in cells. Headings, lists, quotes and code blocks do not: those commands and the [markdown shortcuts](#markdown-shortcuts) leave table rows alone. Markdown pasted into a cell keeps its inline styles and loses its blocks.
+- Deleting a selection that covers several cells of one row empties those cells and keeps them.
+- Copying part of a row copies its text. Copying whole rows copies a table.
+- A row with fewer cells than the table has columns is saved with empty cells at its end.
+- **A table wider than the input** is not clipped and does not scroll. On iOS, Android and macOS its rows wrap like text, with a line between cells in place of the column grid. On web the text wraps inside the cells.
+- A table inside a quote or list item loads as a table and loses the quote or list.
+- Two tables in a row load with an empty line between them, so they stay two tables.
+- In the text from `onChangeText`, the cells of a row are separated by a tab character.
+
+Whether the cursor is in a table, and in which cell, is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `table` (`{ isActive, row, column, alignment }`). `row` and `column` start at `0`, and row `0` is the header.
+
+Use [`markdownStyle.table`](API_REFERENCE.md#markdownstyle) to change the borders, the header and the cell padding.
+
 ## Links
 
 Links are a piece of text with a URL attributed to it. They can be managed by calling methods on the input ref:
@@ -378,7 +406,6 @@ No setup is required. Both platforms autodetect direction per paragraph out of t
 
 - **Placeholder** follows the host view's layout direction, not the prop. If you need an RTL placeholder, wrap the input in `<View style={{ direction: 'rtl' }}>` or set `I18nManager.forceRTL(true)`.
 - **Mixed paragraphs while typing** — newly inserted characters in an empty paragraph briefly inherit the previous paragraph's direction; the first-strong pass corrects this on the next input event.
-- **Tables** are not supported in the input. Headings, bullet, numbered and task lists, quotes and code blocks are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
 
 See [RTL Support](RTL.md) for the full per-element behavior on the rendered output side.
 
@@ -423,3 +450,7 @@ Available style properties:
 - `taskList.checkboxSize`, `taskList.checkboxBorderRadius` — size and corner radius of the checkbox (defaults to 90% of the font size and `3`).
 - `taskList.checkedTextColor` — text color of ticked items (defaults to the input's text color). Text that has its own color, like a link, keeps it.
 - `taskList.checkedStrikethrough` — draws a line through the text of ticked items (defaults to `false`).
+- `table.borderColor`, `table.borderWidth` — the lines between and around cells (defaults to `#E5E7EB` and `1`).
+- `table.headerBackgroundColor` — background of the header row (defaults to `#F3F4F6`).
+- `table.headerTextColor` — text color of the header row (defaults to the input's text color). Text that has its own color, like a link, keeps it.
+- `table.cellPaddingHorizontal`, `table.cellPaddingVertical` — space between a cell's border and its text (defaults to `12` and `8`).

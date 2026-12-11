@@ -588,7 +588,7 @@ Android uses a slightly smaller default `fontScale` (`0.65`) compared to iOS (`0
 
 ## Editor styles (`EnrichedMarkdownTextInput`) {#editor-styles}
 
-The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks and the size of images, so only those elements are styleable - there is no `paragraph`, `code`, `table`, and so on. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
+The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, tables and the size of images, so only those elements are styleable - there is no `paragraph`, `code`, and so on. The editor's `table` has its own, shorter set of fields. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
 
 The base text appearance (font size, family, color) comes from the input's [`style`](/react-native/api-reference/enriched-markdown-text-input#style) prop, not from `markdownStyle`.
 
@@ -624,4 +624,10 @@ The base text appearance (font size, family, color) comes from the input's [`sty
 | `taskList.checkboxBorderRadius` | `number`                             | `3`                | Corner radius (points) of the checkbox                                                                                                           |
 | `taskList.checkedTextColor` | `string`                             | Input text color   | Text color of ticked items; text that has its own color, like a link, keeps it                                                                   |
 | `taskList.checkedStrikethrough` | `boolean`                            | `false`            | Draws a line through the text of ticked items                                                                                                    |
+| `table.borderColor`       | `string`                             | `#E5E7EB`          | Color of the lines between and around cells                                                                                                      |
+| `table.borderWidth`       | `number`                             | `1`                | Width (points) of those lines                                                                                                                    |
+| `table.headerBackgroundColor` | `string`                             | `#F3F4F6`          | Background of the header row                                                                                                                     |
+| `table.headerTextColor`   | `string`                             | Input text color   | Text color of the header row; text that has its own color, like a link, keeps it                                                                 |
+| `table.cellPaddingHorizontal` | `number`                             | `12`               | Space (points) between a cell's left and right borders and its text                                                                              |
+| `table.cellPaddingVertical` | `number`                             | `8`                | Space (points) between a cell's top and bottom borders and its text                                                                              |
 
