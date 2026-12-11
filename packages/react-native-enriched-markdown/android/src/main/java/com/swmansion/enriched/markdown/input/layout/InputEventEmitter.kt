@@ -24,6 +24,7 @@ import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.CaretRect
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.model.TableState
 import com.swmansion.enriched.markdown.input.model.TaskListState
 
 class InputEventEmitter(
@@ -37,6 +38,7 @@ class InputEventEmitter(
   private var prevBlockquote: Boolean = false
   private var prevCodeBlock: Boolean = false
   private var prevTaskList: TaskListState = TaskListState()
+  private var prevTable: TableState = TableState()
   private var prevCaretRect: CaretRect? = null
 
   @VisibleForTesting
@@ -74,10 +76,11 @@ class InputEventEmitter(
     val blockquote = view.blockquoteAtCursor()
     val codeBlock = view.codeBlockAtCursor()
     val taskList = view.taskListStateAtCursor()
+    val table = view.tableStateAtCursor()
 
     if (current == prevState && headingLevel == prevHeadingLevel && unorderedList == prevUnorderedList &&
       orderedList == prevOrderedList && blockquote == prevBlockquote && codeBlock == prevCodeBlock &&
-      taskList == prevTaskList && link == prevLink
+      taskList == prevTaskList && table == prevTable && link == prevLink
     ) {
       return
     }
@@ -89,6 +92,7 @@ class InputEventEmitter(
     prevBlockquote = blockquote
     prevCodeBlock = codeBlock
     prevTaskList = taskList
+    prevTable = table
 
     dispatch(
       OnChangeStateEvent(
@@ -109,6 +113,7 @@ class InputEventEmitter(
         blockquote,
         codeBlock,
         taskList,
+        table,
       ),
     )
   }
@@ -230,6 +235,7 @@ class InputEventEmitter(
         isBlockquote = view.blockquoteAtCursor(),
         isCodeBlock = view.codeBlockAtCursor(),
         taskList = view.taskListStateAtCursor(),
+        table = view.tableStateAtCursor(),
       ),
     )
   }

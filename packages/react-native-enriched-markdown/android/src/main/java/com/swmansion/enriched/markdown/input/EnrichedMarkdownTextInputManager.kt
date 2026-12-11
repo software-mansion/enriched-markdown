@@ -518,6 +518,37 @@ class EnrichedMarkdownTextInputManager :
     }
   }
 
+  override fun insertTable(
+    view: EnrichedMarkdownTextInputView?,
+    rows: Int,
+    columns: Int,
+  ) {
+    view?.insertTable(rows, columns)
+  }
+
+  override fun insertTableRow(view: EnrichedMarkdownTextInputView?) {
+    view?.insertTableRow()
+  }
+
+  override fun insertTableColumn(view: EnrichedMarkdownTextInputView?) {
+    view?.insertTableColumn()
+  }
+
+  override fun removeTableRow(view: EnrichedMarkdownTextInputView?) {
+    view?.removeTableRow()
+  }
+
+  override fun removeTableColumn(view: EnrichedMarkdownTextInputView?) {
+    view?.removeTableColumn()
+  }
+
+  override fun setTableColumnAlignment(
+    view: EnrichedMarkdownTextInputView?,
+    alignment: String?,
+  ) {
+    view?.setTableColumnAlignment(alignment)
+  }
+
   override fun insertMention(
     view: EnrichedMarkdownTextInputView?,
     displayText: String?,

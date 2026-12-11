@@ -130,7 +130,8 @@ class EditPipeline(
     for (orphan in orphans) {
       var lineStart = orphan.start
       while (lineStart > 0 && editable[lineStart - 1] != '\n') lineStart--
-      if (blockStore.blockStartingAt(lineStart)?.type == BlockType.CODE_BLOCK) {
+      val mergedInto = blockStore.blockStartingAt(lineStart)?.type
+      if (mergedInto == BlockType.CODE_BLOCK || mergedInto == BlockType.TABLE_ROW) {
         blockStore.removeRange(orphan)
       } else {
         blockStore.removeBlock(orphan.start, orphan.start, editable)

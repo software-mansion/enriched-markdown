@@ -44,7 +44,11 @@ import com.swmansion.enriched.markdown.input.editing.MarkdownShortcutsConfig
 import com.swmansion.enriched.markdown.input.editing.MarkdownTextWatcher
 import com.swmansion.enriched.markdown.input.editing.MentionCoordinator
 import com.swmansion.enriched.markdown.input.editing.MentionEvent
+import com.swmansion.enriched.markdown.input.editing.TableAction
+import com.swmansion.enriched.markdown.input.editing.TableEditCoordinator
+import com.swmansion.enriched.markdown.input.editing.TablePosition
 import com.swmansion.enriched.markdown.input.editing.ZWSP
+import com.swmansion.enriched.markdown.input.editing.isLineBreak
 import com.swmansion.enriched.markdown.input.formatting.BlockStore
 import com.swmansion.enriched.markdown.input.formatting.FormattingStore
 import com.swmansion.enriched.markdown.input.formatting.InputFormatter
@@ -59,10 +63,21 @@ import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.model.TABLE_CELL_SEPARATOR
+import com.swmansion.enriched.markdown.input.model.TableAlignment
+import com.swmansion.enriched.markdown.input.model.TableLine
+import com.swmansion.enriched.markdown.input.model.TableState
 import com.swmansion.enriched.markdown.input.model.TaskListState
+import com.swmansion.enriched.markdown.input.model.breaksCell
+import com.swmansion.enriched.markdown.input.model.cellByIndex
+import com.swmansion.enriched.markdown.input.model.isAtCellEnd
+import com.swmansion.enriched.markdown.input.model.isAtCellStart
+import com.swmansion.enriched.markdown.input.model.lastCell
+import com.swmansion.enriched.markdown.input.model.withoutCellBreaks
 import com.swmansion.enriched.markdown.input.spans.InputImage
 import com.swmansion.enriched.markdown.input.spans.InputImageLoader
 import com.swmansion.enriched.markdown.input.spans.InputImageSpan
+import com.swmansion.enriched.markdown.input.spans.InputTableRowSpan
 import com.swmansion.enriched.markdown.input.spans.InputTaskListMarkerSpan
 import com.swmansion.enriched.markdown.input.spans.applyBodyLineHeightSpan
 import com.swmansion.enriched.markdown.input.spans.bodyLineMinimumFontMetrics
@@ -90,6 +105,7 @@ class EnrichedMarkdownTextInputView(
 
   val editSession = EditSession()
   val blockCoordinator = BlockEditCoordinator(blockStore)
+  private val tableCoordinator = TableEditCoordinator(blockStore)
 
   private var lastProcessedText: String = ""
   private var preEditSelectionStart = 0
@@ -217,6 +233,7 @@ class EnrichedMarkdownTextInputView(
     }
 
     setEditableFactory(MarkdownEditableFactory(this))
+    formatter.textPaint = paint
     setPadding(0, 0, 0, 0)
     // Line height comes from InputLineHeightSpan, so there is no extra line
     // spacing, as in React Native's text layout:
@@ -265,7 +282,7 @@ class EnrichedMarkdownTextInputView(
 
   // Plain Tab is consumed before the platform's focus navigation so it inserts
   // a tab character and emits onKeyPress, matching iOS. Shift/Ctrl+Tab still
-  // navigate focus.
+  // navigate focus. In a table Tab and Shift+Tab move between the cells.
   override fun onKeyDown(
     keyCode: Int,
     event: KeyEvent?,
@@ -274,7 +291,16 @@ class EnrichedMarkdownTextInputView(
       eventEmitter.emitKeyPress("Tab")
       val start = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
       val end = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
-      text?.replace(start, end, "\t")
+      val editable = text
+      val table = editable?.let { tableCoordinator.tableAt(it, start) }
+      if (editable != null && table != null) {
+        performTableAction(tableCoordinator.moveForward(editable, table, endsOnEmptyRow = false))
+      } else {
+        editable?.replace(start, end, "\t")
+      }
+      return true
+    }
+    if (handleTableKey(keyCode, event)) {
       return true
     }
     if (keyCode == KeyEvent.KEYCODE_DEL && deleteLinkBeforeCursor()) {
@@ -283,7 +309,83 @@ class EnrichedMarkdownTextInputView(
     if (handleBlockKey(keyCode, event)) {
       return true
     }
+    if (keyCode == KeyEvent.KEYCODE_DEL && keepsLineOutOfTable(forward = false)) {
+      return true
+    }
+    if (keyCode == KeyEvent.KEYCODE_FORWARD_DEL && keepsLineOutOfTable(forward = true)) {
+      return true
+    }
     return super.onKeyDown(keyCode, event)
+  }
+
+  private fun handleTableKey(
+    keyCode: Int,
+    event: KeyEvent?,
+  ): Boolean {
+    val editable = text ?: return false
+    return when (keyCode) {
+      KeyEvent.KEYCODE_TAB -> {
+        if (event?.isShiftPressed != true) return false
+        val table = tableCoordinator.tableAt(editable, selectionMin) ?: return false
+        val action = tableCoordinator.moveBackward(table) ?: return false
+        performTableAction(action)
+        true
+      }
+
+      KeyEvent.KEYCODE_DEL -> {
+        leaveTableCell(forward = false)
+      }
+
+      KeyEvent.KEYCODE_FORWARD_DEL -> {
+        leaveTableCell(forward = true)
+      }
+
+      else -> {
+        false
+      }
+    }
+  }
+
+  private fun leaveTableCell(forward: Boolean): Boolean {
+    val editable = text ?: return false
+    if (selectionStart != selectionEnd) return false
+    val caret = selectionStart
+    val table = tableCoordinator.tableAt(editable, caret) ?: return false
+    if (forward) return isAtCellEnd(editable, table.cell, caret)
+    if (!isAtCellStart(editable, table.cell, caret)) return false
+    performTableAction(tableCoordinator.leaveCellBackward(editable, table))
+    return true
+  }
+
+  private fun keepsLineOutOfTable(forward: Boolean): Boolean {
+    val editable = text ?: return false
+    if (selectionStart != selectionEnd) return false
+    val caret = selectionStart
+    if (!tableCoordinator.staysOutOfTable(editable, caret, if (forward) 1 else -1)) return false
+    if (!forward) setSelection(caret - 1)
+    return true
+  }
+
+  internal fun deleteLengthsKeepingTableCells(
+    beforeLength: Int,
+    afterLength: Int,
+    inCodePoints: Boolean,
+  ): Pair<Int, Int>? {
+    val unchanged = beforeLength to afterLength
+    val editable = text ?: return unchanged
+    if (selectionStart != selectionEnd) return unchanged
+    val caret = selectionStart
+    val backward = beforeLength > 0 && afterLength == 0
+    val forward = afterLength > 0 && beforeLength == 0
+    if (backward && (leaveTableCell(forward = false) || keepsLineOutOfTable(forward = false))) return null
+    if (forward && (leaveTableCell(forward = true) || keepsLineOutOfTable(forward = true))) return null
+    val cell = tableCoordinator.tableAt(editable, caret)?.cell ?: return unchanged
+
+    fun available(
+      start: Int,
+      end: Int,
+    ) = if (inCodePoints) Character.codePointCount(editable, start, end) else end - start
+    return minOf(beforeLength, available(cell.start, caret)) to minOf(afterLength, available(caret, cell.end))
   }
 
   /**
@@ -296,7 +398,8 @@ class EnrichedMarkdownTextInputView(
     keyCode: Int,
     event: KeyEvent?,
   ): Boolean {
-    val block = blockOnParagraphAt(selectionStart)?.takeIf { it.type in BlockType.LINE_ANCHORED } ?: return false
+    val block =
+      blockOnParagraphAt(selectionStart)?.takeIf { it.type in BlockType.LINE_ANCHORED && it.type != BlockType.TABLE_ROW } ?: return false
     val isListItem = block.type in BlockType.LIST_ITEMS
     when (keyCode) {
       KeyEvent.KEYCODE_TAB -> {
@@ -452,6 +555,46 @@ class EnrichedMarkdownTextInputView(
     super.scrollTo(x, if (textFitsMaxHeight) 0 else y)
   }
 
+  override fun onMeasure(
+    widthMeasureSpec: Int,
+    heightMeasureSpec: Int,
+  ) {
+    fitTablesTo(MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight)
+    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+  }
+
+  private fun fitTablesTo(width: Int) {
+    if (width <= 0 || width == formatter.contentWidth) return
+    formatter.contentWidth = width
+    if (blockStore.hasTableRows) text?.let { formatter.applyBlockFormatting(it, blockStore.allRanges) }
+  }
+
+  override fun getOffsetForPosition(
+    x: Float,
+    y: Float,
+  ): Int {
+    val offset = super.getOffsetForPosition(x, y)
+    return offsetInTableCellAt(x, offset) ?: offset
+  }
+
+  private fun offsetInTableCellAt(
+    x: Float,
+    offset: Int,
+  ): Int? {
+    val editable = text ?: return null
+    val textLayout = layout ?: return null
+    if (offset < 0) return null
+    val row = blockOnParagraphAt(offset)?.takeIf { it.type == BlockType.TABLE_ROW } ?: return null
+    val rowSpan =
+      editable
+        .getSpans(row.start, row.start, InputTableRowSpan::class.java)
+        .firstOrNull { editable.getSpanStart(it) == row.start } ?: return null
+    val column = rowSpan.columnAt(x - totalPaddingLeft + scrollX, textLayout.width) ?: return null
+    val line = TableLine(row.start, row.end)
+    val cell = cellByIndex(editable, line, column) ?: lastCell(editable, line)
+    return offset.coerceIn(cell.start, cell.end)
+  }
+
   override fun onLayout(
     changed: Boolean,
     left: Int,
@@ -499,14 +642,21 @@ class EnrichedMarkdownTextInputView(
 
     val currentText = text?.toString() ?: ""
     if (currentText == lastProcessedText) return
+    if (takesReturnInTable(editStart, deletedLength, insertedLength)) return
 
     editSession.scoped(EditPhase.Processing) {
+      val edit = editKeepingTableCells(editStart, deletedLength, insertedLength)
+      if (edit == null) {
+        applyFormatting()
+        editSession.isTextChanging = false
+        return@scoped
+      }
       val context =
         EditContext(
-          editStart = editStart,
-          deletedLength = deletedLength,
+          editStart = edit.start,
+          deletedLength = edit.deletedLength,
           insertedLength = insertedLength,
-          preEditText = lastProcessedText,
+          preEditText = edit.preEditText,
           preEditSelectionStart = preEditSelectionStart,
           preEditSelectionEnd = preEditSelectionEnd,
           pendingStyles = pendingStyles.toSet(),
@@ -527,6 +677,70 @@ class EnrichedMarkdownTextInputView(
     emitSelectionIfChanged()
     eventEmitter.emitState()
     syncKeyboardWithCodeLine()
+  }
+
+  private fun takesReturnInTable(
+    editStart: Int,
+    deletedLength: Int,
+    insertedLength: Int,
+  ): Boolean {
+    val editable = text ?: return false
+    if (insertedLength != 1 || editStart >= editable.length || !editable[editStart].isLineBreak()) return false
+    if (!tableCoordinator.isTableRowAt(lastProcessedText, editStart)) return false
+
+    editSession.scoped(EditPhase.Processing) {
+      editable.replace(editStart, editStart + 1, lastProcessedText.substring(editStart, editStart + deletedLength))
+      if (deletedLength > 0) applyFormatting()
+    }
+    editSession.isTextChanging = false
+    tableCoordinator.tableAt(editable, editStart)?.let {
+      performTableAction(tableCoordinator.moveForward(editable, it, endsOnEmptyRow = true))
+    }
+    emitSelectionIfChanged()
+    return true
+  }
+
+  private class CellEdit(
+    val start: Int,
+    val deletedLength: Int,
+    val preEditText: String,
+  )
+
+  private fun editKeepingTableCells(
+    editStart: Int,
+    deletedLength: Int,
+    insertedLength: Int,
+  ): CellEdit? {
+    val preEditText = lastProcessedText
+    val whole = CellEdit(editStart, deletedLength, preEditText)
+    val editable = text ?: return whole
+    if (!tableCoordinator.isTableRowAt(preEditText, editStart)) return whole
+
+    for (index in editStart until editStart + insertedLength) {
+      if (editable[index].breaksCell()) editable.replace(index, index + 1, " ")
+    }
+    val editEnd = editStart + deletedLength
+    val pieces = tableCoordinator.cellPieces(preEditText, editStart, editEnd) ?: return whole
+
+    if (insertedLength == 0 && preEditSelectionStart == preEditSelectionEnd) {
+      val deleted = pieces.firstOrNull { preEditSelectionStart <= it.end } ?: pieces.last()
+      editable.insert(editStart, preEditText.substring(deleted.end, editEnd))
+      editable.insert(editStart, preEditText.substring(editStart, deleted.start))
+      setSelection(if (deleted.length == 0 && deleted.start == editEnd) deleted.start - 1 else deleted.start)
+      return if (deleted.length == 0) null else CellEdit(deleted.start, deleted.length, preEditText)
+    }
+
+    val emptied = StringBuilder(preEditText)
+    for (piece in pieces.drop(1).asReversed()) {
+      if (piece.length == 0) continue
+      emptied.delete(piece.start, piece.end)
+      formattingStore.adjustForEdit(piece.start, piece.length, 0, emptied)
+      blockStore.adjustForEdit(piece.start, piece.length, 0)
+    }
+    editable.insert(editStart + insertedLength, TABLE_CELL_SEPARATOR.toString().repeat(pieces.size - 1))
+    setSelection(editStart + insertedLength)
+    val changesNothing = insertedLength == 0 && pieces.all { it.length == 0 }
+    return if (changesNothing) null else CellEdit(editStart, pieces.first().length, emptied.toString())
   }
 
   override fun onSelectionChanged(
@@ -659,8 +873,7 @@ class EnrichedMarkdownTextInputView(
   ) {
     val editable = text ?: return
     editSession.scoped(EditPhase.Processing) {
-      editable.replace(start, end, newText)
-      adjustStoresForEdit(start, end - start, newText.length)
+      replaceKeepingTableCells(editable, start, end, newText)
       postAdjust(editable)
       lastProcessedText = editable.toString()
       applyFormattingAndEmit()
@@ -673,6 +886,24 @@ class EnrichedMarkdownTextInputView(
     // Editor.selectCurrentWordAndStartDrag, which crashes — same as setValue.
     syncHintVisibility()
     emitSelectionIfChanged()
+  }
+
+  private fun replaceKeepingTableCells(
+    editable: Editable,
+    start: Int,
+    end: Int,
+    newText: String,
+  ) {
+    val inserted = if (tableCoordinator.isTableRowAt(editable, start)) withoutCellBreaks(newText) else newText
+    val pieces = tableCoordinator.cellPieces(editable, start, end)
+    for (piece in pieces.orEmpty().drop(1).asReversed()) {
+      if (piece.length == 0) continue
+      editable.delete(piece.start, piece.end)
+      adjustStoresForEdit(piece.start, piece.length, 0)
+    }
+    val replacedEnd = pieces?.first()?.end ?: end
+    editable.replace(start, replacedEnd, inserted)
+    adjustStoresForEdit(start, replacedEnd - start, inserted.length)
   }
 
   fun applyFormatting() {
@@ -773,7 +1004,7 @@ class EnrichedMarkdownTextInputView(
     val selEnd = selectionEnd
 
     val editable = text ?: return
-    val selections = blockCoordinator.rangesOutsideCodeLines(editable, selStart, selEnd)
+    val selections = blockCoordinator.inlineStyleRanges(editable, selStart, selEnd)
     val toggleStart = selections.firstOrNull()?.first ?: return
     if (formattingStore.isToggleBlocked(styleType, toggleStart, mergingConfig.blockingStyles)) return
 
@@ -835,8 +1066,75 @@ class EnrichedMarkdownTextInputView(
     eventEmitter.emitState()
   }
 
+  fun tableStateAtCursor(): TableState {
+    val editable = text ?: return TableState()
+    val position = selectionMin
+    val row = blockOnParagraphAt(position)?.takeIf { it.type == BlockType.TABLE_ROW } ?: return TableState()
+    val column = (row.start until position.coerceAtMost(row.end)).count { editable[it] == TABLE_CELL_SEPARATOR }
+    return TableState(true, row.ordinal - 1, column, TableAlignment.fromCode(row.alignments.getOrNull(column)).jsName)
+  }
+
+  fun insertTable(
+    rows: Int,
+    columns: Int,
+  ) {
+    val editable = text ?: return
+    performTableAction(tableCoordinator.insertTable(editable, selectionMin, rows, columns))
+  }
+
+  fun insertTableRow() = changeTableAtCursor { _, table -> tableCoordinator.insertRowBelow(table) }
+
+  fun insertTableColumn() = changeTableAtCursor(tableCoordinator::insertColumn)
+
+  fun removeTableRow() = changeTableAtCursor(tableCoordinator::removeRow)
+
+  fun removeTableColumn() = changeTableAtCursor(tableCoordinator::removeColumn)
+
+  fun setTableColumnAlignment(alignment: String?) =
+    changeTableAtCursor { editable, table ->
+      tableCoordinator.setColumnAlignment(editable, table, TableAlignment.fromName(alignment))
+    }
+
+  private val selectionMin: Int get() = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
+
+  private fun changeTableAtCursor(action: (CharSequence, TablePosition) -> TableAction?) {
+    val editable = text ?: return
+    val table = tableCoordinator.tableAt(editable, selectionMin) ?: return
+    performTableAction(action(editable, table))
+  }
+
+  private fun performTableAction(action: TableAction?) {
+    when (action) {
+      null -> Unit
+      is TableAction.MoveCaret -> setSelection(action.offset)
+      is TableAction.Change -> changeTable(action)
+    }
+  }
+
+  private fun changeTable(change: TableAction.Change) {
+    val editable = text ?: return
+    editSession.scoped(EditPhase.Processing) {
+      change.cleared?.let { blockStore.removeBlock(it.start, it.end, editable) }
+      for (edit in change.edits) {
+        editable.replace(edit.start, edit.end, edit.text)
+        adjustStoresForEdit(edit.start, edit.end - edit.start, edit.text.length)
+      }
+      val caret = change.finish(editable)
+      blockStore.normalizeToLineBounds(editable)
+      caret?.let { setSelection(it.coerceIn(0, editable.length)) }
+      for (rowStart in blockStore.emptyTableRowStarts().asReversed()) insertEmptyListAnchor(editable, rowStart)
+      lastProcessedText = editable.toString()
+      syncEmptyListAnchor(restamp = false)
+      applyFormattingAndEmit()
+      if (change.edits.isNotEmpty()) eventEmitter.emitChangeText()
+    }
+    emitSelectionIfChanged()
+    dispatchMentionUpdate()
+  }
+
   private fun toggleListType(type: BlockType) {
     val editable = text ?: return
+    if (tableCoordinator.touchesOnlyTableRows(editable, selectionMin, maxOf(selectionStart, selectionEnd))) return
     blockCoordinator.toggleList(editable, type, selectionStart, selectionStart, selectionEnd)
     syncEmptyListAnchor(restamp = false)
     syncCursorSizeWithBlock()
@@ -1079,14 +1377,15 @@ class EnrichedMarkdownTextInputView(
     val selStart = selectionStart.coerceIn(0, editable.length)
     val selEnd = selectionEnd.coerceIn(selStart, editable.length)
 
-    val plainText = prefix + parsed.plainText + suffix
-    val contentStart = selStart + prefix.length
+    val intoCell = tableCoordinator.isTableRowAt(editable, selStart)
+    val plainText = if (intoCell) parsed.plainText else prefix + parsed.plainText + suffix
+    val contentStart = if (intoCell) selStart else selStart + prefix.length
 
     replaceTextInRange(selStart, selEnd, plainText) { editable ->
       for (range in parsed.formattingRanges) {
         formattingStore.addRange(range.withBounds(range.start + contentStart, range.end + contentStart))
       }
-      for (block in parsed.blockRanges) {
+      for (block in if (intoCell) emptyList() else parsed.blockRanges) {
         blockStore.setBlock(
           block.type,
           block.level,
@@ -1095,6 +1394,7 @@ class EnrichedMarkdownTextInputView(
           editable,
           block.language,
           block.checked,
+          block.alignments,
         )
       }
       // Empty list items arrive with their ZWSP anchor already seeded.
@@ -1138,6 +1438,7 @@ class EnrichedMarkdownTextInputView(
     val editable = text ?: return
     val selStart = selectionStart.coerceIn(0, editable.length)
     val selEnd = selectionEnd.coerceIn(selStart, editable.length)
+    if (tableCoordinator.touchesOnlyTableRows(editable, selStart, selEnd)) return
     val turnedOff = blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
     if (type == BlockType.CODE_BLOCK) {
       if (turnedOff) {
@@ -1472,7 +1773,7 @@ class EnrichedMarkdownTextInputView(
     val typefaceChanged = updateTypeface()
     // Props that affect formatting only mark it dirty, so a transaction that
     // changes several of them restamps spans and re-measures once.
-    if (formattingDirty) {
+    if (formattingDirty || (typefaceChanged && blockStore.hasTableRows)) {
       applyFormatting()
     } else if (typefaceChanged) {
       layoutManager.invalidateLayout()
@@ -1499,7 +1800,7 @@ class EnrichedMarkdownTextInputView(
     if (start >= end) return
     val handler = formatter.handlers[styleType] ?: return
     val editable = text ?: return
-    val selections = blockCoordinator.rangesOutsideCodeLines(editable, start, end)
+    val selections = blockCoordinator.inlineStyleRanges(editable, start, end)
     if (selections.isEmpty()) return
     formattingStore.toggleStyle(styleType, selections, handler.mergingConfig.conflictingStyles)
     applyFormattingAndEmit()

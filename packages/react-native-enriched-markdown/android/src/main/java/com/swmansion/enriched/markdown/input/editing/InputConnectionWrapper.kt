@@ -99,10 +99,19 @@ class InputConnectionWrapper(
     afterLength: Int,
   ): Boolean {
     dispatchKeyPress(BACKSPACE_KEY_VALUE)
-    if (beforeLength == 1 && afterLength == 0 && editText.deleteLinkBeforeCursor()) {
+    val (before, after) = editText.deleteLengthsKeepingTableCells(beforeLength, afterLength, inCodePoints = false) ?: return true
+    if (before == 1 && after == 0 && editText.deleteLinkBeforeCursor()) {
       return true
     }
-    return super.deleteSurroundingText(beforeLength, afterLength)
+    return super.deleteSurroundingText(before, after)
+  }
+
+  override fun deleteSurroundingTextInCodePoints(
+    beforeLength: Int,
+    afterLength: Int,
+  ): Boolean {
+    val (before, after) = editText.deleteLengthsKeepingTableCells(beforeLength, afterLength, inCodePoints = true) ?: return true
+    return super.deleteSurroundingTextInCodePoints(before, after)
   }
 
   override fun sendKeyEvent(event: KeyEvent): Boolean {

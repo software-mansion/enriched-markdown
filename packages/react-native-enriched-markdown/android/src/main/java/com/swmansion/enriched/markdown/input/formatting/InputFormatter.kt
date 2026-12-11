@@ -2,6 +2,7 @@ package com.swmansion.enriched.markdown.input.formatting
 
 import android.text.Spannable
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.CharacterStyle
 import com.facebook.react.views.text.TextAttributes
 import com.swmansion.enriched.markdown.input.model.BlockRange
@@ -23,6 +24,7 @@ import com.swmansion.enriched.markdown.input.styles.OrderedListBlockHandler
 import com.swmansion.enriched.markdown.input.styles.SpoilerStyleHandler
 import com.swmansion.enriched.markdown.input.styles.StrikethroughStyleHandler
 import com.swmansion.enriched.markdown.input.styles.StyleHandler
+import com.swmansion.enriched.markdown.input.styles.TableBlockHandler
 import com.swmansion.enriched.markdown.input.styles.TaskListBlockHandler
 import com.swmansion.enriched.markdown.input.styles.UnderlineStyleHandler
 import com.swmansion.enriched.markdown.input.styles.UnorderedListBlockHandler
@@ -56,6 +58,8 @@ class InputFormatter(
       StyleType.IMAGE to ImageStyleHandler(displayDensity, imageLoader),
     )
 
+  private val tableHandler = TableBlockHandler(displayDensity)
+
   /**
    * Block handlers, keyed by block type. A single [HeadingBlockHandler] serves all
    * six heading levels — it reads the level from the [BlockRange] — so it is mapped
@@ -71,6 +75,7 @@ class InputFormatter(
       put(BlockType.BLOCKQUOTE, BlockquoteBlockHandler(displayDensity))
       put(BlockType.CODE_BLOCK, CodeBlockHandler(displayDensity))
       put(BlockType.TASK_LIST_ITEM, TaskListBlockHandler(displayDensity))
+      put(BlockType.TABLE_ROW, tableHandler)
     }
 
   fun handlerForBlock(type: BlockType): BlockHandler? = blockHandlers[type]
@@ -79,6 +84,11 @@ class InputFormatter(
 
   /** Body TextInput fontSize/lineHeight (SP) for derived heading line heights. */
   var bodyTextAttributes: TextAttributes = TextAttributes()
+
+  var textPaint: TextPaint? = null
+  var contentWidth: Int = 0
+
+  private var keepsTableMeasurements = false
 
   fun updateStyle(newStyle: InputFormatterStyle): Boolean {
     if (newStyle == style) return false
@@ -173,7 +183,11 @@ class InputFormatter(
     val start = scopeStart.coerceIn(0, spannable.length)
     val end = scopeEnd.coerceIn(start, spannable.length)
 
-    val blockSpanClasses = blockHandlers.values.flatMap { it.spanClasses() }.toSet()
+    val blockSpanClasses =
+      blockHandlers.values
+        .filter { it !== tableHandler }
+        .flatMap { it.spanClasses() }
+        .toSet()
 
     val existingBlockSpans =
       spannable
@@ -181,6 +195,10 @@ class InputFormatter(
         .filter { span -> span is MarkdownSpan && blockSpanClasses.any { it.isInstance(span) } }
     for (span in existingBlockSpans) {
       spannable.removeSpan(span)
+    }
+
+    tableHandler.stampTables(spannable, blockRanges, start, end, currentStyle, textPaint ?: TextPaint(), contentWidth) { row ->
+      !keepsTableMeasurements && row.start <= end && row.end >= start
     }
 
     for ((index, range) in blockRanges.withIndex()) {
@@ -229,6 +247,18 @@ class InputFormatter(
     InputFormatter(displayDensity).also {
       it.style = style
       it.bodyTextAttributes = bodyTextAttributes
+      it.textPaint = textPaint
+      it.contentWidth = contentWidth
+    }
+
+  internal fun measuring(
+    paint: TextPaint,
+    contentWidth: Int,
+  ): InputFormatter =
+    copy().also {
+      it.textPaint = paint
+      it.contentWidth = contentWidth
+      it.keepsTableMeasurements = true
     }
 
   private fun descriptor(
