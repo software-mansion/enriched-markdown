@@ -228,6 +228,8 @@ export function toTableStyle(
     cellPaddingHorizontal: controls.cellPaddingHorizontal,
     cellPaddingVertical: controls.cellPaddingVertical,
     horizontalOverflow: controls.horizontalOverflow,
+    minColumnWidth: controls.minColumnWidth,
+    maxColumnWidth: controls.maxColumnWidth,
     ...(controls.align ? { align: controls.align } : {}),
   };
 }
