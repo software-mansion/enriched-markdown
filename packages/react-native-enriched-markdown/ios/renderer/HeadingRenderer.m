@@ -71,7 +71,7 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
 
   // Skip marginTop for the first block — already handled by applyBlockSpacingBefore above
   if (contentStart != 1) {
-    NSUInteger inserted = applyParagraphSpacingBefore(output, range, style.marginTop);
+    NSUInteger inserted = applyBlockSpacingBefore(output, range.location, style.marginTop);
     start += inserted;
   }
   applyParagraphSpacingAfter(output, start, style.marginBottom);
