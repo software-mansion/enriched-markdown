@@ -58,9 +58,7 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
   if (range.length == 0)
     return;
 
-  // Register heading for accessibility
   NSString *headingText = ENRMStringByExpandingLinkPills([output attributedSubstringFromRange:range]);
-  [context registerHeadingRange:range level:level text:headingText];
 
   // Metadata attribute used for post-processing (e.g., Export to Markdown/HTML)
   [output addAttribute:MarkdownTypeAttributeName value:kHeadingTypes[level] range:range];
@@ -73,7 +71,11 @@ static NSString *const kHeadingTypes[] = {nil,          @"heading-1", @"heading-
   if (contentStart != 1) {
     NSUInteger inserted = applyBlockSpacingBefore(output, range.location, style.marginTop);
     start += inserted;
+    range.location += inserted;
   }
+
+  // Register heading for accessibility, after the spacer has shifted its text
+  [context registerHeadingRange:range level:level text:headingText];
   applyParagraphSpacingAfter(output, start, style.marginBottom);
 }
 
