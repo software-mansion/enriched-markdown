@@ -2384,6 +2384,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 - (nullable NSString *)textInputShouldChangeText:(NSString *)text inRange:(NSRange)range
 {
+  if (_editSession.shouldSuppressFormatting) {
+    return text;
+  }
   [_inputEventEmitter emitOnKeyPress:text];
   if ([self deleteLinkForReplacementRange:range replacementText:text]) {
     return nil;
