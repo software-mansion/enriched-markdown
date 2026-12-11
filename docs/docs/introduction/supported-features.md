@@ -141,15 +141,16 @@ Each has its own page - under **Rich text formatting**, or under the React Nativ
 | LaTeX math              |     Yes      | Yes |   Yes   | Yes | [LaTeX math](/rich-text-formatting/latex-math)                     |
 | Mentions                |     Yes      | Yes |   No    | Yes | [Mentions](/rich-text-formatting/mentions)                         |
 | Code-block highlighting |     Yes      | Yes |   Yes   | No  | [Code-block highlighting](/rich-text-formatting/code-highlighting) |
-| Markdown streaming      |     Yes      | No  |   No    | No  | [Markdown streaming](/rich-text-formatting/markdown-streaming)     |
+| Markdown streaming      |     Yes      | No  |   No    | Yes | [Markdown streaming](/rich-text-formatting/markdown-streaming)     |
 | Link pills              |     Yes      | No  |   No    | Yes | [Link pills](/react-native/guides/link-pills)                      |
 | Link menus              |     Yes      | No  |   No    | No  | [Link menus](/react-native/guides/link-menus)                      |
 
 LaTeX math on web needs the optional `katex` peer dependency, passed to
 `registerKaTeX` with bundlers other than Metro; without it the formula falls back to
 its raw `$...$` source. Code-block highlighting on web
-renders a plain, uncolored `<pre><code>`. `streaming` and `streamingConfig` are
-stripped on web; a `stream` still shows its text as it grows. Link pills render
+renders a plain, uncolored `<pre><code>`. Streaming on web holds back and
+repairs the unfinished end as on native, but new content appears without the
+fade. Link pills render
 on web, where plain-text copy gets the pill's label and a tinted icon needs a
 same-origin, `data:` or CORS-enabled source; custom link menus are an
 iOS 17+ feature, and a long press on web is the `contextmenu` event delivered

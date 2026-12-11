@@ -44,12 +44,14 @@ echo "Building md4c WASM…"
 emcc \
   -I "$CPP_ROOT" \
   -O2 \
+  -ffile-prefix-map="$REPO_ROOT=." \
   -c "$CPP_ROOT/enrmrkd/enrmrkd.c" \
   -o "$WORK/enrmrkd.o"
 
 emcc \
   -I "$CPP_ROOT" \
   -O2 \
+  -ffile-prefix-map="$REPO_ROOT=." \
   -c "$CPP_ROOT/enrmrkd/enrmrkd-entity.c" \
   -o "$WORK/enrmrkd-entity.o"
 
@@ -58,21 +60,28 @@ emcc \
 em++ \
   "$SCRIPT_DIR/md4c_wasm.cpp" \
   "$SCRIPT_DIR/ASTSerializer.cpp" \
+  "$SCRIPT_DIR/StreamingParse.cpp" \
   "$CPP_ROOT/parser/MD4CParser.cpp" \
+  "$CPP_ROOT/parser/StreamingSession.cpp" \
+  "$CPP_ROOT/parser/StreamingFilter.cpp" \
+  "$CPP_ROOT/parser/BlockKinds.cpp" \
+  "$CPP_ROOT"/repair/*.cpp \
   "$CPP_ROOT"/input/*.cpp \
   "$WORK/enrmrkd.o" \
   "$WORK/enrmrkd-entity.o" \
   -I "$CPP_ROOT" \
   -I "$CPP_ROOT/enrmrkd" \
   -I "$CPP_ROOT/parser" \
+  -I "$CPP_ROOT/repair" \
   -I "$CPP_ROOT/input" \
   -I "$SCRIPT_DIR" \
   -O2 \
+  -ffile-prefix-map="$REPO_ROOT=." \
   -std=c++17 \
   -Wswitch \
   -s WASM=1 \
   -s SINGLE_FILE=1 \
-  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_parseInput","_serializeInput","_malloc","_free"]' \
+  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_parseStreamingMarkdown","_parseInput","_serializeInput","_malloc","_free"]' \
   -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAP16","HEAPU16","HEAP32"]' \
   -s ENVIRONMENT='web' \
   -s MODULARIZE=1 \

@@ -24,6 +24,11 @@ const BUNDLE = join(
 );
 const FIXTURES = join(REPO_ROOT, 'packages/core/cpp/tests/fixtures');
 const GOLDEN = join(REPO_ROOT, 'packages/core/cpp/tests/golden/ast.txt');
+const STREAMING_FIXTURES = join(FIXTURES, 'streaming');
+const STREAMING_GOLDEN = join(
+  REPO_ROOT,
+  'packages/core/cpp/tests/golden/streaming.txt'
+);
 
 // parseMarkdown() in md4c_wasm.cpp exposes nine of the parser's flags; isGFM
 // keeps its default (true). That reaches the golden dump's three -gfm
@@ -37,8 +42,17 @@ const VARIANTS = {
   'extensions-on-gfm': [1, 1, 1, 1, 1, 1, 1, 1, 1],
 };
 
-function readGolden() {
-  const lines = readFileSync(GOLDEN, 'utf8').split('\n');
+const STREAMING_VARIANTS = {
+  'progressive': [...VARIANTS['defaults-gfm'], 0, 0, 0],
+  'hidden-tables': [...VARIANTS['defaults-gfm'], 1, 0, 0],
+  'hidden-code-blocks': [...VARIANTS['defaults-gfm'], 0, 1, 0],
+  'hidden-media': [...VARIANTS['defaults-gfm'], 0, 0, 1],
+  'extensions-off': [...VARIANTS['extensions-off-gfm'], 0, 0, 0],
+  'extensions-on': [...VARIANTS['extensions-on-gfm'], 0, 0, 0],
+};
+
+function readGolden(path) {
+  const lines = readFileSync(path, 'utf8').split('\n');
   const sections = new Map();
   for (let i = 0; i < lines.length - 1; i++) {
     const header = lines[i].match(/^=== (\S+) \[(\S+)\] ===$/);
@@ -78,12 +92,48 @@ function fail(message) {
   process.exit(1);
 }
 
-const golden = readGolden();
-const fixtures = readdirSync(FIXTURES)
-  .filter((name) => name.endsWith('.md'))
-  .sort();
-if (fixtures.length === 0) {
-  fail(`no fixtures in ${FIXTURES}`);
+function compareWithGolden({
+  fixturesDir,
+  goldenPath,
+  variants,
+  parse,
+  document = (file) => file,
+}) {
+  const golden = readGolden(goldenPath);
+  const fixtures = readdirSync(fixturesDir)
+    .filter((name) => name.endsWith('.md'))
+    .sort();
+  if (fixtures.length === 0) {
+    fail(`no fixtures in ${fixturesDir}`);
+  }
+
+  let compared = 0;
+  for (const fixture of fixtures) {
+    const markdown = document(readFileSync(join(fixturesDir, fixture), 'utf8'));
+    for (const [variant, flags] of Object.entries(variants)) {
+      const section = `${fixture} [${variant}]`;
+      const expected = golden.get(section);
+      if (expected === undefined) {
+        fail(
+          `the golden dump has no "${section}" section. Re-record it with ` +
+            './scripts/test-core-parser.sh --update, or update the variants here.'
+        );
+      }
+      const actual = parse(markdown, ...flags);
+      if (actual !== expected) {
+        const diff = firstDifference(actual, expected);
+        console.error(`FAIL: the bundle disagrees with the C++ parser on`);
+        console.error(`      ${section}, at character ${diff.at}:`);
+        console.error();
+        console.error(`  bundle: …${diff.actual}…`);
+        console.error(`  golden: …${diff.expected}…`);
+        console.error();
+        fail(`${section} does not match the golden dump`);
+      }
+      compared++;
+    }
+  }
+  console.log(`    ${compared} fixture/flag combinations match`);
 }
 
 console.log('==> Loading the committed WASM bundle');
@@ -93,39 +143,34 @@ const module = await import(
   `data:text/javascript;base64,${readFileSync(BUNDLE).toString('base64')}`
 );
 const instance = await module.default();
-const parse = instance.cwrap('parseMarkdown', 'string', [
-  'string',
-  ...Array(9).fill('number'),
-]);
 
 console.log('==> Comparing its AST against the golden dump');
-let compared = 0;
-for (const fixture of fixtures) {
-  const markdown = readFileSync(join(FIXTURES, fixture), 'utf8');
-  for (const [variant, flags] of Object.entries(VARIANTS)) {
-    const section = `${fixture} [${variant}]`;
-    const expected = golden.get(section);
-    if (expected === undefined) {
-      fail(
-        `the golden dump has no "${section}" section. Re-record it with ` +
-          './scripts/test-core-parser.sh --update, or update VARIANTS here.'
-      );
-    }
-    const actual = parse(markdown, ...flags);
-    if (actual !== expected) {
-      const diff = firstDifference(actual, expected);
-      console.error(`FAIL: the bundle disagrees with the C++ parser on`);
-      console.error(`      ${section}, at character ${diff.at}:`);
-      console.error();
-      console.error(`  bundle: …${diff.actual}…`);
-      console.error(`  golden: …${diff.expected}…`);
-      console.error();
-      fail(`${section} does not match the golden dump`);
-    }
-    compared++;
-  }
-}
+compareWithGolden({
+  fixturesDir: FIXTURES,
+  goldenPath: GOLDEN,
+  variants: VARIANTS,
+  parse: instance.cwrap('parseMarkdown', 'string', [
+    'string',
+    ...Array(9).fill('number'),
+  ]),
+});
 
-console.log(`    ${compared} fixture/flag combinations match`);
+console.log(
+  '==> Comparing its AST of unfinished documents against the streaming golden dump'
+);
+if (typeof instance._parseStreamingMarkdown !== 'function') {
+  fail('the bundle has no parseStreamingMarkdown export');
+}
+compareWithGolden({
+  fixturesDir: STREAMING_FIXTURES,
+  goldenPath: STREAMING_GOLDEN,
+  variants: STREAMING_VARIANTS,
+  parse: instance.cwrap('parseStreamingMarkdown', 'string', [
+    'string',
+    ...Array(12).fill('number'),
+  ]),
+  document: (file) => file.replace(/\n$/, ''),
+});
+
 console.log();
 console.log('PASS');

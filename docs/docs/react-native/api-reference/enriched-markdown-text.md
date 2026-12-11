@@ -342,19 +342,19 @@ Whether to preserve the bottom margin of the last block element. When `false` (d
 
 ### `streaming`
 
-Set to `true` while `markdown` is still arriving, for example an LLM answer streaming in. Incomplete syntax at the end of the document is held back or repaired instead of rendering as raw markdown (see [`streamingConfig`](#streamingconfig)), and new content fades in. Set it back to `false` when the stream ends: the final render shows everything, including content that was held back.
+Set to `true` while `markdown` is still arriving, for example an LLM answer streaming in. Incomplete syntax at the end of the document is held back or repaired instead of rendering as raw markdown (see [`streamingConfig`](#streamingconfig)), and new content fades in. Set it back to `false` when the stream ends: the final render shows everything, including content that was held back. Web holds back and repairs the same syntax. On macOS and web new content appears without the fade.
 
 New content is found by **length**, not by diffing: everything past the previous content's length counts as new. Streaming therefore assumes append-only updates - replacing `markdown` wholesale (a retry or a regeneration) will not fade correctly.
 
-`streamingAnimation` is the previous name of this prop. It still works, but is deprecated; when both are set, `streaming` wins.
+`streamingAnimation` is the previous name of this prop. It still works on native, but is deprecated, and web ignores it. When both are set, `streaming` wins.
 
 <PropInfo type="boolean" default="false" />
 
-<LivePreview src={StreamingSrc} unavailable unavailableReason={<>iOS, Android, and macOS only - streaming is native. On macOS the fade-in degrades to an instant reveal.</>} />
+<LivePreview src={StreamingSrc} />
 
 ### `streamingConfig`
 
-Fine-grained control over streaming: how incomplete tables, fenced code blocks and media blocks are handled, and how new content appears. Only takes effect while [`streaming`](#streaming) is `true`, in both flavors.
+Fine-grained control over streaming: how incomplete tables, fenced code blocks and media blocks are handled, and how new content appears. Only takes effect while [`streaming`](#streaming) is `true`, in both flavors. Web reads `tableMode`, `codeBlockMode` and `mediaMode` and ignores `animation` and `smooth`.
 
 <PropInfo type="StreamingConfig" default="{ tableMode: 'progressive', codeBlockMode: 'progressive', mediaMode: 'progressive', animation: 'fade', smooth: false }" />
 
@@ -375,7 +375,7 @@ type StreamingAnimation =
   | { type: 'gradient'; length?: number; startColor?: ColorValue; endColor?: ColorValue };
 ```
 
-<LivePreview src={StreamingConfigSrc} unavailable unavailableReason={<>iOS and Android only - streaming block handling is native.</>} />
+<LivePreview src={StreamingConfigSrc} />
 
 - `tableMode`
   - `'progressive'` **(default)** renders the table row-by-row as content arrives (incomplete trailing rows are trimmed).
@@ -470,7 +470,7 @@ interface MarkdownCodeBlock {
   id: string; // depends on the language only, so it holds while the code streams in
   language: string; // the fence language; "" for an indented block or a fence without one
   code: string; // without trailing newlines
-  isComplete: boolean; // false while the closing fence has not streamed in yet; always true on web
+  isComplete: boolean; // false while the closing fence has not streamed in yet
   placement: MarkdownBlockPlacement;
 }
 
@@ -947,7 +947,7 @@ interface LatexErrorEvent {
 
 ### `onStreamingEnd`
 
-Callback fired when the view stops [`streaming`](#streaming): once `streaming` turns `false` or the [`stream`](#stream) ends, and with [`smooth`](#streamingconfig) pacing, once the last words have appeared. It fires after the final render shows the whole text, so a handler can scroll to the end or measure. Use it to save the finished message or show actions under it. It fires once per stream, and not when the view unmounts while streaming. iOS and Android only, like `streaming`.
+Callback fired when the view stops [`streaming`](#streaming): once `streaming` turns `false` or the [`stream`](#stream) ends, and with [`smooth`](#streamingconfig) pacing, once the last words have appeared. It fires after the final render shows the whole text, so a handler can scroll to the end or measure. Use it to save the finished message or show actions under it. It fires once per stream, and not when the view unmounts while streaming. iOS and Android only.
 
 <PropInfo type="() => void" />
 

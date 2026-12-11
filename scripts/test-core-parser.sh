@@ -11,7 +11,7 @@
 #
 # Usage:
 #   scripts/test-core-parser.sh             verify
-#   scripts/test-core-parser.sh --update    rewrite the golden AST dump
+#   scripts/test-core-parser.sh --update    rewrite the golden AST dumps
 #
 # The last check downloads upstream MD4C, and a failed download fails the run.
 # Outside CI, ENRM_SKIP_COEXISTENCE_CHECK=1 lets an offline run skip just that.
@@ -26,6 +26,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CPP_ROOT="$REPO_ROOT/packages/core/cpp"
 TESTS_DIR="$CPP_ROOT/tests"
 GOLDEN="$TESTS_DIR/golden/ast.txt"
+STREAMING_GOLDEN="$TESTS_DIR/golden/streaming.txt"
 
 # Pinned: the coexistence check must not depend on upstream's moving master.
 UPSTREAM_MD4C_REF="v0.6.0"
@@ -45,10 +46,15 @@ trap 'rm -rf "$WORK"' EXIT
 echo "==> Building the vendored parser and the AST dumper"
 "$CC_BIN" -O1 -std=c99 -DENRMRKD_USE_UTF8=1 -c "$CPP_ROOT/enrmrkd/enrmrkd.c" -o "$WORK/enrmrkd.o"
 "$CC_BIN" -O1 -std=c99 -c "$CPP_ROOT/enrmrkd/enrmrkd-entity.c" -o "$WORK/enrmrkd-entity.o"
-"$CXX_BIN" -O1 -std=c++17 -Wall -I "$CPP_ROOT/enrmrkd" -I "$CPP_ROOT/parser" -I "$CPP_ROOT/wasm" \
+"$CXX_BIN" -O1 -std=c++17 -Wall -I "$CPP_ROOT/enrmrkd" -I "$CPP_ROOT/parser" -I "$CPP_ROOT/repair" -I "$CPP_ROOT/wasm" \
   "$TESTS_DIR/ast_dump.cpp" \
   "$CPP_ROOT/parser/MD4CParser.cpp" \
+  "$CPP_ROOT/parser/StreamingSession.cpp" \
+  "$CPP_ROOT/parser/StreamingFilter.cpp" \
+  "$CPP_ROOT/parser/BlockKinds.cpp" \
+  "$CPP_ROOT"/repair/*.cpp \
   "$CPP_ROOT/wasm/ASTSerializer.cpp" \
+  "$CPP_ROOT/wasm/StreamingParse.cpp" \
   "$WORK/enrmrkd.o" "$WORK/enrmrkd-entity.o" -o "$WORK/ast-dump"
 
 echo "==> Checking the block slot collector"
@@ -186,28 +192,39 @@ else
   echo "    nm not available, skipped"
 fi
 
+compare_golden() {
+  local fixtures_dir="$1" golden="$2" subject="$3" intended="$4"
+  shift 4
+  local fixtures
+  shopt -s nullglob
+  fixtures=("$fixtures_dir"/*.md)
+  shopt -u nullglob
+  if [ "${#fixtures[@]}" -eq 0 ]; then
+    echo "FAIL: no fixtures in ${fixtures_dir#"$REPO_ROOT"/}" >&2
+    exit 1
+  fi
+  "$WORK/ast-dump" "$@" "${fixtures[@]}" > "$WORK/dump.txt"
+  if [ "$update" -eq 1 ]; then
+    mv "$WORK/dump.txt" "$golden"
+    echo "    golden dump updated: ${golden#"$REPO_ROOT"/}"
+  elif ! diff -u "$golden" "$WORK/dump.txt" > "$WORK/dump.diff"; then
+    echo "FAIL: $subject changed for the fixture corpus:" >&2
+    head -40 "$WORK/dump.diff" | cut -c1-200 >&2
+    echo >&2
+    echo "If the change is intended ($intended), review" >&2
+    echo "it and re-record with: scripts/test-core-parser.sh --update" >&2
+    exit 1
+  else
+    echo "    $(grep -c '^=== ' "$golden") fixture/flag combinations unchanged"
+  fi
+}
+
 echo "==> Comparing the parsed AST against the golden dump"
-shopt -s nullglob
-fixtures=("$TESTS_DIR"/fixtures/*.md)
-shopt -u nullglob
-if [ "${#fixtures[@]}" -eq 0 ]; then
-  echo "FAIL: no fixtures in ${TESTS_DIR#"$REPO_ROOT"/}/fixtures" >&2
-  exit 1
-fi
-"$WORK/ast-dump" "${fixtures[@]}" > "$WORK/ast.txt"
-if [ "$update" -eq 1 ]; then
-  mv "$WORK/ast.txt" "$GOLDEN"
-  echo "    golden dump updated: ${GOLDEN#"$REPO_ROOT"/}"
-elif ! diff -u "$GOLDEN" "$WORK/ast.txt" > "$WORK/ast.diff"; then
-  echo "FAIL: the AST changed for the fixture corpus:" >&2
-  head -40 "$WORK/ast.diff" | cut -c1-200 >&2
-  echo >&2
-  echo "If the change is intended (a parser sync, or a MD4CParser change), review" >&2
-  echo "it and re-record with: scripts/test-core-parser.sh --update" >&2
-  exit 1
-else
-  echo "    $(grep -c '^=== ' "$GOLDEN") fixture/flag combinations unchanged"
-fi
+compare_golden "$TESTS_DIR/fixtures" "$GOLDEN" "the AST" "a parser sync, or a MD4CParser change"
+
+echo "==> Comparing the AST of unfinished documents against the streaming golden dump"
+compare_golden "$TESTS_DIR/fixtures/streaming" "$STREAMING_GOLDEN" "the streamed AST" \
+  "a change to the streaming session or repair" --streaming
 
 echo "==> Linking beside another embedded MD4C copy (mity/md4c $UPSTREAM_MD4C_REF)"
 mkdir -p "$WORK/other"

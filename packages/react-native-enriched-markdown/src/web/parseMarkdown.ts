@@ -1,9 +1,9 @@
 import type { ASTNode } from './types';
 import type { Md4cModule } from './wasm/md4c';
 import type { Md4cFlags } from '../types/MarkdownStyle';
+import type { StreamingConfig } from '../types/sharedTextProps';
 
-type ParseFn = (
-  markdown: string,
+type FlagArguments = [
   underline: number,
   latexMath: number,
   superscript: number,
@@ -12,7 +12,19 @@ type ParseFn = (
   hardSoftBreaks: number,
   preserveBlankLines: number,
   admonitions: number,
-  permissiveAutolinks: number
+  permissiveAutolinks: number,
+];
+
+type ParseFn = (markdown: string, ...flags: FlagArguments) => string;
+
+type StreamingParseFn = (
+  markdown: string,
+  ...args: [
+    ...flags: FlagArguments,
+    hideTables: number,
+    hideCodeBlocks: number,
+    hideMedia: number,
+  ]
 ) => string;
 
 /**
@@ -41,6 +53,7 @@ export type WebMd4cFlags = Md4cFlags & {
 let parserPromise: Promise<ParseFn> | null = null;
 // Set once the WASM is up, so later parses can run synchronously in render.
 let loadedParser: ParseFn | null = null;
+let loadedStreamingParser: StreamingParseFn | null = null;
 // The module the parser came from, for the exports that are not the parser
 // (the input's markdown import and export).
 let loadedModule: Md4cModule | null = null;
@@ -56,6 +69,11 @@ function initializeParser(): Promise<ParseFn> {
       .then((module) => module.default())
       .then((wasmModule) => {
         loadedModule = wasmModule;
+        loadedStreamingParser = wasmModule.cwrap(
+          'parseStreamingMarkdown',
+          'string',
+          ['string', ...Array<string>(12).fill('number')]
+        ) as StreamingParseFn;
         return wasmModule.cwrap('parseMarkdown', 'string', [
           'string',
           'number',
@@ -146,35 +164,79 @@ export function parseMarkdownSync(
   return runParser(loadedParser, markdown, flags);
 }
 
+export type StreamingBlockModes = Pick<
+  StreamingConfig,
+  'tableMode' | 'codeBlockMode' | 'mediaMode'
+>;
+
+export interface StreamingParseResult {
+  ast: ASTNode;
+  endsInsideOpenCodeFence: boolean;
+}
+
+export function parseStreamingMarkdownSync(
+  markdown: string,
+  flags: WebMd4cFlags = {},
+  { tableMode, codeBlockMode, mediaMode }: StreamingBlockModes = {}
+): StreamingParseResult {
+  if (!loadedStreamingParser) {
+    throw new Error('WASM parser is not loaded');
+  }
+  const result: unknown = JSON.parse(
+    loadedStreamingParser(
+      markdown,
+      ...flagArguments(flags),
+      tableMode === 'hidden' ? 1 : 0,
+      codeBlockMode === 'hidden' ? 1 : 0,
+      mediaMode === 'hidden' ? 1 : 0
+    )
+  );
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    !('ast' in result) ||
+    !isASTNode(result.ast)
+  ) {
+    throw new Error('WASM parser returned invalid AST');
+  }
+  return {
+    ast: result.ast,
+    endsInsideOpenCodeFence:
+      'endsInsideOpenCodeFence' in result &&
+      result.endsInsideOpenCodeFence === true,
+  };
+}
+
+function flagArguments({
+  underline = false,
+  latexMath = true,
+  superscript = false,
+  subscript = false,
+  highlight = false,
+  hardSoftBreaks = false,
+  preserveBlankLines = false,
+  admonitions = true,
+  permissiveAutolinks = true,
+}: WebMd4cFlags): FlagArguments {
+  return [
+    underline ? 1 : 0,
+    latexMath ? 1 : 0,
+    superscript ? 1 : 0,
+    subscript ? 1 : 0,
+    highlight ? 1 : 0,
+    hardSoftBreaks ? 1 : 0,
+    preserveBlankLines ? 1 : 0,
+    admonitions ? 1 : 0,
+    permissiveAutolinks ? 1 : 0,
+  ];
+}
+
 function runParser(
   parse: ParseFn,
   markdown: string,
-  {
-    underline = false,
-    latexMath = true,
-    superscript = false,
-    subscript = false,
-    highlight = false,
-    hardSoftBreaks = false,
-    preserveBlankLines = false,
-    admonitions = true,
-    permissiveAutolinks = true,
-  }: WebMd4cFlags
+  flags: WebMd4cFlags
 ): ASTNode {
-  const result: unknown = JSON.parse(
-    parse(
-      markdown,
-      underline ? 1 : 0,
-      latexMath ? 1 : 0,
-      superscript ? 1 : 0,
-      subscript ? 1 : 0,
-      highlight ? 1 : 0,
-      hardSoftBreaks ? 1 : 0,
-      preserveBlankLines ? 1 : 0,
-      admonitions ? 1 : 0,
-      permissiveAutolinks ? 1 : 0
-    )
-  );
+  const result: unknown = JSON.parse(parse(markdown, ...flagArguments(flags)));
 
   if (!isASTNode(result)) {
     throw new Error('WASM parser returned invalid AST');

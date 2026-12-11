@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from 'react';
 import type { EnrichedMarkdownTextProps } from '../types/MarkdownTextProps.web';
-import { useMarkdownStreamSnapshot } from '../markdownStream';
+import {
+  useMarkdownStreamEnded,
+  useMarkdownStreamSnapshot,
+} from '../markdownStream';
 import { normalizeMarkdownStyle } from '../normalizeMarkdownStyle.web';
 import { useAdmonitionTitles } from '../admonitionDefaults';
 import {
@@ -20,6 +23,7 @@ import {
   isParserReady,
   loadParser,
   parseMarkdownSync,
+  parseStreamingMarkdownSync,
   subscribeParserReady,
 } from './parseMarkdown';
 import { recognizeTextLinks } from './recognizeTextLinks';
@@ -52,6 +56,8 @@ const isParserReadyOnServer = () => false;
 export const EnrichedMarkdownText = ({
   markdown: markdownProp = '',
   stream,
+  streaming: streamingProp,
+  streamingConfig,
   markdownStyle = {},
   admonitionTitles,
   md4cFlags = {},
@@ -79,6 +85,11 @@ export const EnrichedMarkdownText = ({
 }: EnrichedMarkdownTextProps) => {
   const streamSnapshot = useMarkdownStreamSnapshot(stream);
   const markdown = streamSnapshot?.text ?? markdownProp;
+  const streamEnded = useMarkdownStreamEnded(stream);
+  const streaming = streamingProp ?? (streamEnded != null && !streamEnded);
+  const tableMode = streamingConfig?.tableMode ?? 'progressive';
+  const codeBlockMode = streamingConfig?.codeBlockMode ?? 'progressive';
+  const mediaMode = streamingConfig?.mediaMode ?? 'progressive';
   const normalizedStyle = useMemo(
     () => normalizeMarkdownStyle(markdownStyle),
     [markdownStyle]
@@ -136,7 +147,7 @@ export const EnrichedMarkdownText = ({
   const parsed = useMemo<ParseResult | null>(() => {
     if (!parserReady) return null;
     try {
-      const result = parseMarkdownSync(markdown, {
+      const flags = {
         underline,
         latexMath,
         superscript,
@@ -145,11 +156,23 @@ export const EnrichedMarkdownText = ({
         hardSoftBreaks,
         preserveBlankLines,
         admonitions,
-      });
+      };
+      const { ast: result, endsInsideOpenCodeFence } = streaming
+        ? parseStreamingMarkdownSync(markdown, flags, {
+            tableMode,
+            codeBlockMode,
+            mediaMode,
+          })
+        : {
+            ast: parseMarkdownSync(markdown, flags),
+            endsInsideOpenCodeFence: false,
+          };
       indexTaskItems(result);
       markInlineImages(result);
       return {
-        collected: collectEnabled ? collectBlocks(result) : EMPTY,
+        collected: collectEnabled
+          ? collectBlocks(result, endsInsideOpenCodeFence)
+          : EMPTY,
         ast: recognizeTextLinks(result, textLinkRegex, inlineCodeLinkRegex),
         error: null,
       };
@@ -161,6 +184,10 @@ export const EnrichedMarkdownText = ({
   }, [
     parserReady,
     markdown,
+    streaming,
+    tableMode,
+    codeBlockMode,
+    mediaMode,
     underline,
     latexMath,
     superscript,
