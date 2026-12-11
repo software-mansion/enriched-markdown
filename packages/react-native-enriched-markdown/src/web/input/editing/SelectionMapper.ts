@@ -1,4 +1,5 @@
 import { IMAGE_PLACEHOLDER } from '../model/inlineStyles';
+import { isTableCell, isTableCellSeparator } from '../render/DomRenderer';
 import { firstIndexReachingTarget } from '../utils';
 import { isDev } from '../../../utils/isDev';
 
@@ -45,6 +46,9 @@ function reportDesync(message: string): void {
 // directions count text, not nodes, so split text nodes, element-addressed
 // points and foreign wrappers all map by what the line shows. An image counts
 // as its one placeholder character. A run-boundary offset maps to the start of the following run.
+// A table row's cells are elements of their own with the tab between two of
+// them in an element that is not displayed, so an offset there resolves
+// inside the cell it belongs to.
 export class SelectionMapper {
   private readonly root: HTMLElement;
   private readonly lines: RenderedLines;
@@ -106,7 +110,7 @@ export class SelectionMapper {
       Math.max(clamped - start, 0),
       this.lines.lineEnd(index) - start
     );
-    return positionInLine(element, within);
+    return positionInRow(element, within) ?? positionInLine(element, within);
   }
 
   // The rendered line holding model `offset`; an offset at a line's end
@@ -270,6 +274,28 @@ function pointBeside(node: Node, after: boolean): DomPosition {
   const parent = node.parentNode!;
   const index = Array.prototype.indexOf.call(parent.childNodes, node);
   return { node: parent, offset: after ? index + 1 : index };
+}
+
+// The DOM position `offset` units into a table row, inside the cell holding
+// it: the end of a cell and the start of the next are one tab apart. Null for
+// a line that is not made of cells.
+function positionInRow(row: Element, offset: number): DomPosition | null {
+  let remaining = offset;
+  for (const child of row.children) {
+    if (isTableCellSeparator(child)) {
+      remaining -= 1;
+      continue;
+    }
+    if (!isTableCell(child)) {
+      continue;
+    }
+    const length = shownText(child).length;
+    if (remaining <= length) {
+      return positionInLine(child, remaining);
+    }
+    remaining -= length;
+  }
+  return null;
 }
 
 // The DOM position `offset` units into a line; null when the line holds less

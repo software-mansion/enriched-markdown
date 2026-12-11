@@ -3,6 +3,7 @@ import { getLoadedModule } from '../../parseMarkdown';
 import type { Md4cModule } from '../../wasm/md4c';
 import {
   BLOCK_TYPES,
+  blockWord,
   createBlockRange,
   type BlockRange,
 } from '../model/blocks';
@@ -15,7 +16,8 @@ import type { ParseResult } from './InputParser';
 
 // The input's markdown import and export live in C++ (cpp/input) and reach the
 // web through the md4c WASM module. Data crosses as plain heap memory: text,
-// URLs, image alt texts and code languages as UTF-16 code units, ranges as
+// URLs, image alt texts and block words (a code block's language, a table
+// row's alignments) as UTF-16 code units, ranges as
 // int32 records, no JSON. The record layouts are documented where the module
 // is written, cpp/wasm/md4c_wasm.cpp.
 
@@ -153,9 +155,10 @@ export function serializeWithCore(
       altOffsets.push(strings.length);
       strings += range.alt ?? '';
     }
-    const languageOffsets = blockRanges.map((block) => {
+    const words = blockRanges.map((block) => blockWord(block) ?? '');
+    const wordOffsets = words.map((word) => {
       const offset = strings.length;
-      strings += block.language ?? '';
+      strings += word;
       return offset;
     });
     const textPointer = track(writeUnits(module, text));
@@ -186,8 +189,8 @@ export function serializeWithCore(
       ints[record + 2] = block.end;
       ints[record + 3] = block.level;
       ints[record + 4] = block.ordinal;
-      ints[record + 5] = languageOffsets[index]!;
-      ints[record + 6] = block.language?.length ?? 0;
+      ints[record + 5] = wordOffsets[index]!;
+      ints[record + 6] = words[index]!.length;
       ints[record + 7] = block.checked === true ? 1 : 0;
     });
 

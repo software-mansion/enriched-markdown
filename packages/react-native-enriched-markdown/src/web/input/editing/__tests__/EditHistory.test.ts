@@ -54,6 +54,30 @@ function depth(history: EditHistory): number {
 }
 
 describe('EditHistory', () => {
+  it('takes more edits into the step just opened', () => {
+    const { history, capture, captures } = setup();
+    history.record(insert(4, '\t'), 'other', capture);
+    history.append(insert(1, '\t'), 2);
+    history.moveCaret(5);
+
+    expect(captures()).toBe(1);
+    const undone = history.undo(() => snapshot());
+    expect(undone?.edits).toEqual([insert(4, '\t'), insert(1, '\t')]);
+    expect(history.undo(() => snapshot())).toBeNull();
+    expect(history.redo()?.target.selection).toEqual({ start: 5, end: 5 });
+  });
+
+  it('brings the alignments of table rows back', () => {
+    const { history } = setup();
+    const blocks = [createBlockRange('table-row', 0, 3, 0, 'lr')];
+    history.record(insert(0, 'a'), 'other', () => ({
+      ...snapshot(),
+      blocks,
+    }));
+
+    expect(history.undo(() => snapshot())?.target.blocks).toEqual(blocks);
+  });
+
   it('starts with nothing to undo or redo', () => {
     const { history } = setup();
     expect(history.state).toEqual({ canUndo: false, canRedo: false });

@@ -63,6 +63,51 @@ describe('SelectionMapper', () => {
     ]);
   });
 
+  it('round-trips every offset of table rows, empty cells included', () => {
+    expectRoundTrip('ab\t\tc\n\t\n\nx', undefined, [
+      block('table-row', 0, 5),
+      block('table-row', 6, 7),
+      block('table-row', 8, 8),
+    ]);
+  });
+
+  it('round-trips every offset of styled table cells', () => {
+    expectRoundTrip(
+      'ab\tcd',
+      [range('strong', 1, 4)],
+      [block('table-row', 0, 5)]
+    );
+  });
+
+  it('resolves the two sides of a cell break to the two cells', () => {
+    const { root, mapper } = mount('a\tb', undefined, [
+      block('table-row', 0, 3),
+    ]);
+    const [first, separator, second] = root.firstElementChild!.children;
+
+    expect(mapper.domPositionFromModelOffset(1)).toEqual({
+      node: first!.firstChild!.firstChild,
+      offset: 1,
+    });
+    expect(mapper.domPositionFromModelOffset(2)).toEqual({
+      node: second!.firstChild!.firstChild,
+      offset: 0,
+    });
+    expect(mapper.modelOffsetFromDom(separator!.firstChild!, 0)).toBe(1);
+    expect(mapper.modelOffsetFromDom(separator!.firstChild!, 1)).toBe(2);
+  });
+
+  it('maps a point in a filler cell to the end of the row', () => {
+    const { root, mapper } = mount('a\tb\nc', undefined, [
+      block('table-row', 0, 3),
+      block('table-row', 4, 5),
+    ]);
+    const filler = root.children[1]!.lastElementChild!;
+
+    expect(filler.className).toBe('enrm-cell-filler');
+    expect(mapper.modelOffsetFromDom(filler, 0)).toBe(5);
+  });
+
   it('round-trips every offset of a link run carrying a url', () => {
     expectRoundTrip('see here', [range('link', 4, 8, 'https://x.test')]);
   });
