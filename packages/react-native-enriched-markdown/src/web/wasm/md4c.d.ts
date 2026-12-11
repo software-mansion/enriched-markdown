@@ -17,9 +17,61 @@ export interface Md4cModule {
     blocks: number,
     blockCount: number
   ): number;
+  _streamingEffectsCreate(): number;
+  _streamingEffectsDestroy(effects: number): void;
+  _streamingEffectsConfigure(
+    effects: number,
+    type: number,
+    duration: number,
+    length: number,
+    hasStartColor: number,
+    startRed: number,
+    startGreen: number,
+    startBlue: number,
+    startAlpha: number,
+    hasEndColor: number,
+    endRed: number,
+    endGreen: number,
+    endBlue: number,
+    endAlpha: number
+  ): void;
+  _streamingEffectsNoteArrival(
+    effects: number,
+    start: number,
+    end: number,
+    time: number,
+    added: number,
+    addedLength: number,
+    previous: number
+  ): void;
+  _streamingEffectsFinish(effects: number, time: number): void;
+  _streamingEffectsReset(effects: number): void;
+  _streamingEffectsChangesOverTime(effects: number, time: number): number;
+  _streamingEffectsAnimatedRange(effects: number, time: number): number;
+  _streamingEffectsLookEnd(effects: number, index: number): number;
+  _streamingEffectsLooks(
+    effects: number,
+    start: number,
+    count: number,
+    time: number
+  ): number;
+  _streamingPacerCreate(): number;
+  _streamingPacerDestroy(pacer: number): void;
+  _streamingPacerUpdate(
+    pacer: number,
+    text: number,
+    length: number,
+    streaming: number,
+    smooth: number,
+    time: number
+  ): number;
+  _streamingPacerDrained(pacer: number, time: number): number;
+  _streamingPacerRevealed(pacer: number, time: number): number;
+  _streamingPacerWaiting(pacer: number, time: number): number;
   // Re-created when the heap grows: read them after every call into the module.
   HEAPU16: Uint16Array;
   HEAP32: Int32Array;
+  HEAPF32: Float32Array;
   cwrap(
     name: string,
     returnType: string,
