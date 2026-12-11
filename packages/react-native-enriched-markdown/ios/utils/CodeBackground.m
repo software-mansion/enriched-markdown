@@ -5,8 +5,9 @@
 
 NSString *const CodeAttributeName = @"Code";
 
-static const CGFloat kCodeBackgroundCornerRadius = 2.0;
+static const CGFloat kCodeBackgroundCornerRadius = 4.0;
 static const CGFloat kCodeBackgroundBorderWidth = 0.5;
+static const CGFloat kCodeBackgroundPaddingH = 2.0;
 
 void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange range, void (^block)(NSRange run))
 {
@@ -108,6 +109,18 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
                                  // Ensure consistent height and no gaps
                                  if (finalRect.size.height < referenceHeight) {
                                    finalRect.size.height = referenceHeight;
+                                 }
+
+                                 // Closed ends stand kCodeBackgroundPaddingH off the text, within the line.
+                                 if (isFirst) {
+                                   CGFloat newX = MAX(origin.x, finalRect.origin.x - kCodeBackgroundPaddingH);
+                                   finalRect.size.width += (finalRect.origin.x - newX);
+                                   finalRect.origin.x = newX;
+                                 }
+                                 if (isLast) {
+                                   CGFloat maxX = origin.x + textContainer.size.width;
+                                   CGFloat newMaxX = MIN(maxX, CGRectGetMaxX(finalRect) + kCodeBackgroundPaddingH);
+                                   finalRect.size.width = MAX(0, newMaxX - finalRect.origin.x);
                                  }
 
                                  // A streaming effect's characters take their box with them.
