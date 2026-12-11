@@ -54,6 +54,12 @@ import type {
 } from 'react-native';
 import { Platform } from 'react-native';
 import { toHeadingLevel } from './headingLevel';
+import {
+  DEFAULT_TABLE_COLUMNS,
+  DEFAULT_TABLE_ROWS,
+  toTableColumnAlignment,
+  toTableSize,
+} from './tableAlignment';
 import { normalizeMarkdownShortcuts } from './normalizeMarkdownShortcuts';
 import { normalizeMarkdownTextInputStyle } from './normalizeMarkdownTextInputStyle';
 import { normalizeMenuItem } from './normalizeMenuItem';
@@ -67,6 +73,7 @@ import type {
   HistoryState,
   MarkdownTextInputInstance,
   StyleState,
+  TableColumnAlignment,
 } from './types/MarkdownTextInputInstance';
 import type {
   HeadingStyle,
@@ -76,7 +83,13 @@ import type {
 
 type NativeRef = HostInstance;
 
-export type { HeadingLevel, HistoryState, StyleState, CaretRect };
+export type {
+  HeadingLevel,
+  HistoryState,
+  StyleState,
+  CaretRect,
+  TableColumnAlignment,
+};
 export type { HeadingStyle, LinkStyle, MarkdownTextInputStyle };
 export type EnrichedMarkdownTextInputInstance =
   MarkdownTextInputInstance<HostInstance>;
@@ -399,6 +412,7 @@ export const EnrichedMarkdownTextInput = ({
         blockquote,
         codeBlock,
         taskList,
+        table,
       } = e.nativeEvent;
       onChangeState?.({
         bold,
@@ -413,6 +427,10 @@ export const EnrichedMarkdownTextInput = ({
         blockquote,
         codeBlock,
         taskList,
+        table: {
+          ...table,
+          alignment: toTableColumnAlignment(table.alignment),
+        },
       });
     },
     [onChangeState]
@@ -553,6 +571,10 @@ export const EnrichedMarkdownTextInput = ({
             ...styleState.heading,
             level: toHeadingLevel(styleState.heading.level),
           },
+          table: {
+            ...styleState.table,
+            alignment: toTableColumnAlignment(styleState.table.alignment),
+          },
         },
       });
     },
@@ -594,6 +616,21 @@ export const EnrichedMarkdownTextInput = ({
       insertText: (text) => Commands.insertText(commandRef, text),
       insertImage: (url, alt = '') =>
         Commands.insertImage(commandRef, url, alt),
+      insertTable: (rows, columns) =>
+        Commands.insertTable(
+          commandRef,
+          toTableSize(rows, DEFAULT_TABLE_ROWS),
+          toTableSize(columns, DEFAULT_TABLE_COLUMNS)
+        ),
+      insertTableRow: () => Commands.insertTableRow(commandRef),
+      insertTableColumn: () => Commands.insertTableColumn(commandRef),
+      removeTableRow: () => Commands.removeTableRow(commandRef),
+      removeTableColumn: () => Commands.removeTableColumn(commandRef),
+      setTableColumnAlignment: (alignment) =>
+        Commands.setTableColumnAlignment(
+          commandRef,
+          toTableColumnAlignment(alignment)
+        ),
       insertMention: (displayText, url) =>
         Commands.insertMention(commandRef, displayText, url),
       startMention: (indicator) => Commands.startMention(commandRef, indicator),

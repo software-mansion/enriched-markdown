@@ -15,6 +15,7 @@ export const BLOCK_TYPES = [
   'blockquote',
   'code-block',
   'task-list-item',
+  'table-row',
 ] as const;
 
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -41,6 +42,7 @@ export const ANCHORED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
   ...LIST_ITEM_BLOCK_TYPES,
   'blockquote',
   'code-block',
+  'table-row',
 ]);
 
 export function isListItem(block: BlockRange | null): block is BlockRange {
@@ -57,6 +59,10 @@ export function isBlockquote(block: BlockRange | null): block is BlockRange {
 
 export function isCodeBlock(block: BlockRange | null): block is BlockRange {
   return block !== null && block.type === 'code-block';
+}
+
+export function isTableRow(block: BlockRange | null): block is BlockRange {
+  return block !== null && block.type === 'table-row';
 }
 
 // Enter carries these onto the new line; on an empty line it ends them.
@@ -90,12 +96,24 @@ export const LIST_INDENT_PER_DEPTH = 18;
 // item among adjacent siblings at the same depth, recomputed by the store.
 // `language` is the word after a code block's opening fence. `checked` is
 // set on a ticked task list item.
+//
+// A table row is one line with a tab between its cells, and adjacent rows are
+// one table. `ordinal` is the row's 1-based position in it, so 1 is the
+// header. `alignments` has one character per column (`l`, `c`, `r`, or `-`
+// for none) and the store keeps it the same on every row of a table.
 export interface BlockRange extends RangeBounds {
   type: BlockType;
   level: number;
   ordinal: number;
   language?: string;
   checked?: boolean;
+  alignments?: string;
+}
+
+// The one string a block carries, as the core's records do: a table row's
+// alignments, any other block's language.
+export function blockWord(block: BlockRange): string | undefined {
+  return block.type === 'table-row' ? block.alignments : block.language;
 }
 
 export function createBlockRange(
@@ -103,12 +121,16 @@ export function createBlockRange(
   start: number,
   end: number,
   level = 0,
-  language?: string,
+  word?: string,
   checked = false
 ): BlockRange {
   const block: BlockRange = { type, start, end, level, ordinal: 1 };
-  if (language !== undefined && language.length > 0) {
-    block.language = language;
+  if (word !== undefined && word.length > 0) {
+    if (type === 'table-row') {
+      block.alignments = word;
+    } else {
+      block.language = word;
+    }
   }
   if (checked && type === 'task-list-item') {
     block.checked = true;

@@ -6,7 +6,10 @@ import { projectParagraphs } from '../InputProjection';
 import { BlockStore } from '../../formatting/BlockStore';
 import { createBlockRange as block } from '../../model/blocks';
 import type { BlockType } from '../../model/blocks';
-import { createImageRange as image } from '../../model/inlineStyles';
+import {
+  createFormattingRange as range,
+  createImageRange as image,
+} from '../../model/inlineStyles';
 
 type Line = string | [BlockType, string] | [BlockType, string, number];
 
@@ -261,6 +264,126 @@ describe('DomRenderer direction', () => {
 function dirs(root: HTMLElement): (string | null)[] {
   return [...root.children].map((line) => line.getAttribute('dir'));
 }
+
+describe('DomRenderer table rows', () => {
+  const row = (start: number, end: number, alignments?: string) =>
+    block('table-row', start, end, 0, alignments);
+
+  function mountRenderer() {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    return { root, renderer: new DomRenderer(root) };
+  }
+
+  function parts(line: Element): string[] {
+    return [...line.children].map(
+      (part) => `${part.className}:${part.textContent}`
+    );
+  }
+
+  it('draws each cell as an element with the tab between two hidden away', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(projectParagraphs('a\t\tc', [], [row(0, 4, 'l-r')]));
+
+    const line = root.firstElementChild as HTMLElement;
+    expect(line.dataset.block).toBe('table-row');
+    expect(line.textContent).toBe('a\t\tc');
+    expect(parts(line)).toEqual([
+      'enrm-cell:a',
+      'enrm-cell-separator:\t',
+      'enrm-cell:',
+      'enrm-cell-separator:\t',
+      'enrm-cell:c',
+    ]);
+    expect(line.children[2]!.firstChild!.nodeName).toBe('BR');
+    expect(
+      [0, 2, 4].map((at) => (line.children[at] as HTMLElement).dataset.align)
+    ).toEqual(['l', undefined, 'r']);
+  });
+
+  it('cuts a style run at the cell it crosses', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(
+      projectParagraphs('ab\tcd', [range('strong', 1, 4)], [row(0, 5)])
+    );
+
+    const [first, , second] = root.firstElementChild!.children;
+    expect(
+      [...first!.children].map((run) => `${run.className}:${run.textContent}`)
+    ).toEqual([':a', 'enrm-strong:b']);
+    expect(
+      [...second!.children].map((run) => `${run.className}:${run.textContent}`)
+    ).toEqual(['enrm-strong:c', ':d']);
+  });
+
+  it('keeps the cell elements when the text of one changes', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(projectParagraphs('a\tb', [], [row(0, 3)]));
+    const before = [...root.firstElementChild!.children];
+
+    renderer.render(projectParagraphs('ax\tb', [], [row(0, 4)]));
+
+    expect([...root.firstElementChild!.children]).toEqual(before);
+    expect(parts(root.firstElementChild!)).toEqual([
+      'enrm-cell:ax',
+      'enrm-cell-separator:\t',
+      'enrm-cell:b',
+    ]);
+  });
+
+  it('ends a short row with fillers up to the columns of its table', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(
+      projectParagraphs('a\tb\tc\nd', [], [row(0, 5), row(6, 7)])
+    );
+
+    const short = root.children[1]!;
+    expect(parts(short)).toEqual([
+      'enrm-cell:d',
+      'enrm-cell-filler:',
+      'enrm-cell-filler:',
+    ]);
+    expect(short.textContent).toBe('d');
+    expect((short.children[1] as HTMLElement).contentEditable).toBe('false');
+  });
+
+  it('turns a row into a paragraph and back', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(projectParagraphs('a\tb', [], [row(0, 3)]));
+
+    renderer.render(projectParagraphs('a\tb', [], []));
+
+    const line = root.firstElementChild as HTMLElement;
+    expect(line.dataset.block).toBeUndefined();
+    expect(line.textContent).toBe('a\tb');
+    expect(line.querySelector('.enrm-cell')).toBeNull();
+
+    renderer.render(projectParagraphs('a\tb', [], [row(0, 3)]));
+
+    expect(parts(root.firstElementChild!)).toEqual([
+      'enrm-cell:a',
+      'enrm-cell-separator:\t',
+      'enrm-cell:b',
+    ]);
+  });
+
+  it('rebuilds a row something else wrote into', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(projectParagraphs('a\tb', [], [row(0, 3)]));
+    const line = root.firstElementChild!;
+    line.insertBefore(document.createTextNode('x'), line.firstChild);
+    renderer.markLinesDirty(0, 0);
+
+    renderer.render(projectParagraphs('a\tb', [], [row(0, 3)]));
+
+    expect(line.textContent).toBe('a\tb');
+    expect(parts(line)).toEqual([
+      'enrm-cell:a',
+      'enrm-cell-separator:\t',
+      'enrm-cell:b',
+    ]);
+  });
+});
 
 describe('DomRenderer images', () => {
   function mountRenderer() {
