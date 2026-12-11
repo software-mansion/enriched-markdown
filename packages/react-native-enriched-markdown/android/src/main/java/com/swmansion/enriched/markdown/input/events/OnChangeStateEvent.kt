@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.input.events
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.events.Event
+import com.swmansion.enriched.markdown.input.model.TableState
 import com.swmansion.enriched.markdown.input.model.TaskListState
 
 class OnChangeStateEvent(
@@ -23,6 +24,7 @@ class OnChangeStateEvent(
   private val isBlockquote: Boolean,
   private val isCodeBlock: Boolean,
   private val taskList: TaskListState,
+  private val table: TableState,
 ) : Event<OnChangeStateEvent>(surfaceId, viewId) {
   override fun getEventName(): String = EVENT_NAME
 
@@ -85,6 +87,7 @@ class OnChangeStateEvent(
         Arguments.createMap().apply { putBoolean("isActive", isCodeBlock) },
       )
       putMap("taskList", taskList.toWritableMap())
+      putMap("table", table.toWritableMap())
     }
 
   companion object {
@@ -97,4 +100,12 @@ internal fun TaskListState.toWritableMap(): WritableMap =
     putBoolean("isActive", isActive)
     putInt("depth", depth)
     putBoolean("checked", checked)
+  }
+
+internal fun TableState.toWritableMap(): WritableMap =
+  Arguments.createMap().apply {
+    putBoolean("isActive", isActive)
+    putInt("row", row)
+    putInt("column", column)
+    putString("alignment", alignment)
   }
