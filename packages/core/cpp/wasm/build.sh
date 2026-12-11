@@ -61,10 +61,13 @@ em++ \
   "$SCRIPT_DIR/md4c_wasm.cpp" \
   "$SCRIPT_DIR/ASTSerializer.cpp" \
   "$SCRIPT_DIR/StreamingParse.cpp" \
+  "$SCRIPT_DIR/StreamingAnimation.cpp" \
   "$CPP_ROOT/parser/MD4CParser.cpp" \
   "$CPP_ROOT/parser/StreamingSession.cpp" \
   "$CPP_ROOT/parser/StreamingFilter.cpp" \
   "$CPP_ROOT/parser/BlockKinds.cpp" \
+  "$CPP_ROOT/parser/StreamingEffects.cpp" \
+  "$CPP_ROOT/parser/StreamingPacer.cpp" \
   "$CPP_ROOT"/repair/*.cpp \
   "$CPP_ROOT"/input/*.cpp \
   "$WORK/enrmrkd.o" \
@@ -81,8 +84,8 @@ em++ \
   -Wswitch \
   -s WASM=1 \
   -s SINGLE_FILE=1 \
-  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_parseStreamingMarkdown","_parseInput","_serializeInput","_malloc","_free"]' \
-  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAP16","HEAPU16","HEAP32"]' \
+  -s EXPORTED_FUNCTIONS='["_parseMarkdown","_parseStreamingMarkdown","_parseInput","_serializeInput","_streamingEffectsCreate","_streamingEffectsDestroy","_streamingEffectsConfigure","_streamingEffectsNoteArrival","_streamingEffectsFinish","_streamingEffectsReset","_streamingEffectsChangesOverTime","_streamingEffectsAnimatedRange","_streamingEffectsLookEnd","_streamingEffectsLooks","_streamingPacerCreate","_streamingPacerDestroy","_streamingPacerUpdate","_streamingPacerDrained","_streamingPacerRevealed","_streamingPacerWaiting","_malloc","_free"]' \
+  -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAP16","HEAPU16","HEAP32","HEAPF32"]' \
   -s ENVIRONMENT='web' \
   -s MODULARIZE=1 \
   -s EXPORT_NAME='createMd4cModule' \
