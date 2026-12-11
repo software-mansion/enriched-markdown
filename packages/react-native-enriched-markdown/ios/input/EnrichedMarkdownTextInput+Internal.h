@@ -58,6 +58,7 @@ typedef struct {
 - (void)undo;
 - (void)redo;
 - (BOOL)handleBackspaceAtDocumentStart;
+- (BOOL)moveInTableBackward:(BOOL)backward;
 - (void)showLinkPrompt;
 
 - (NSArray<NSString *> *)contextMenuItemTexts;

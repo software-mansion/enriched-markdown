@@ -126,7 +126,10 @@
     if (lineStart == anchor) {
       continue;
     }
-    if ([_blockStore blockStartingAtLocation:lineStart].type == ENRMInputBlockTypeCodeBlock) {
+    ENRMInputBlockType lineType = [_blockStore blockStartingAtLocation:lineStart].type;
+    BOOL keepsLineBlock = lineType == ENRMInputBlockTypeCodeBlock || lineType == ENRMInputBlockTypeTableRow ||
+                          block.type == ENRMInputBlockTypeTableRow;
+    if (keepsLineBlock) {
       [_blockStore removeBlock:block];
     } else {
       [_blockStore removeBlockInParagraphRange:NSMakeRange(anchor, 0) inText:text];

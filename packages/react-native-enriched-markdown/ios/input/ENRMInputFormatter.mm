@@ -6,12 +6,14 @@
 #import "ENRMHeadingBlockHandler.h"
 #import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
+#import "ENRMInputTableLayout.h"
 #import "ENRMItalicStyleHandler.h"
 #import "ENRMLinkStyleHandler.h"
 #import "ENRMOrderedListBlockHandler.h"
 #import "ENRMSpoilerStyleHandler.h"
 #import "ENRMStrikethroughStyleHandler.h"
 #import "ENRMStyleHandler.h"
+#import "ENRMTableRowBlockHandler.h"
 #import "ENRMTaskListBlockHandler.h"
 #import "ENRMUnderlineStyleHandler.h"
 #import "ENRMUnorderedListBlockHandler.h"
@@ -65,6 +67,8 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   }
 }
 
+static const CGFloat kENRMUnboundedTableWidth = 100000;
+
 @implementation ENRMInputFormatter {
   NSDictionary<NSNumber *, id<ENRMStyleHandler>> *_styleHandlers;
   NSDictionary<NSNumber *, id<ENRMBlockHandler>> *_blockHandlers;
@@ -98,6 +102,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     blockMap[@(ENRMInputBlockTypeBlockquote)] = [[ENRMBlockquoteBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeCodeBlock)] = [[ENRMCodeBlockBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeTaskListItem)] = [[ENRMTaskListBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeTableRow)] = [[ENRMTableRowBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;
@@ -315,6 +320,8 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     [textStorage removeAttribute:ENRMBlockCheckedAttributeName range:range];
     [textStorage removeAttribute:NSParagraphStyleAttributeName range:range];
     [textStorage removeAttribute:NSBaselineOffsetAttributeName range:range];
+    [textStorage removeAttribute:ENRMTableRowLayoutAttributeName range:range];
+    [textStorage removeAttribute:NSKernAttributeName range:range];
   }
 
   NSString *string = textStorage.string;
@@ -325,8 +332,9 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     // stamped on the line terminator like a heading anchor, so its marker or bar
     // and indent show wherever the caret is. An empty last line has no
     // terminator; updateEmptyBulletMarker draws that one.
-    BOOL isLineAnchor = blockRange.range.length == 0 && ENRMBlockTypeIsIndented(blockRange.type) &&
-                        location < textLength && [string characterAtIndex:location] == '\n' &&
+    BOOL anchorsOnLineBreak = ENRMBlockTypeIsIndented(blockRange.type) || blockRange.type == ENRMInputBlockTypeTableRow;
+    BOOL isLineAnchor = blockRange.range.length == 0 && anchorsOnLineBreak && location < textLength &&
+                        [string characterAtIndex:location] == '\n' &&
                         (location == 0 || [string characterAtIndex:location - 1] == '\n');
     BOOL isAnchor = isHeadingAnchor || isLineAnchor;
 
@@ -402,6 +410,14 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   // Default body line height on lists and plain paragraphs after block styles
   // (indent, heading override) are reconciled.
   [self applyBaseLineHeight:style.baseLineHeight toNonHeadingParagraphsInTextStorage:textStorage range:scopeRange];
+
+  NSTextContainer *container = textView.textContainer;
+  CGFloat availableWidth = container.size.width - 2 * container.lineFragmentPadding;
+  [ENRMInputTableLayout applyToTextStorage:textStorage
+                               blockRanges:blockRanges
+                                     style:style
+                                     scope:scopeRange
+                            availableWidth:availableWidth < kENRMUnboundedTableWidth ? availableWidth : 0];
 
   [textStorage endEditing];
 

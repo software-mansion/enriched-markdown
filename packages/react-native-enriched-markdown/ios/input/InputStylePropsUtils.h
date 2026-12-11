@@ -277,6 +277,34 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     changed = YES;
   }
 
+  const auto &newTable = newProps.markdownStyle.table;
+  const auto &oldTable = oldProps.markdownStyle.table;
+  if (newTable.borderColor != oldTable.borderColor) {
+    style.tableBorderColor = RCTUIColorFromSharedColor(newTable.borderColor);
+    changed = YES;
+  }
+  if (newTable.headerBackgroundColor != oldTable.headerBackgroundColor) {
+    style.tableHeaderBackgroundColor = RCTUIColorFromSharedColor(newTable.headerBackgroundColor);
+    changed = YES;
+  }
+  if (newTable.headerTextColor != oldTable.headerTextColor) {
+    style.tableHeaderTextColor =
+        isColorMeaningful(newTable.headerTextColor) ? RCTUIColorFromSharedColor(newTable.headerTextColor) : nil;
+    changed = YES;
+  }
+  if (newTable.borderWidth != style.tableBorderWidth) {
+    style.tableBorderWidth = newTable.borderWidth;
+    changed = YES;
+  }
+  if (newTable.cellPaddingHorizontal != style.tableCellPaddingHorizontal) {
+    style.tableCellPaddingHorizontal = newTable.cellPaddingHorizontal;
+    changed = YES;
+  }
+  if (newTable.cellPaddingVertical != style.tableCellPaddingVertical) {
+    style.tableCellPaddingVertical = newTable.cellPaddingVertical;
+    changed = YES;
+  }
+
   if (newProps.markdownStyle.inlineImage.size != oldProps.markdownStyle.inlineImage.size) {
     style.inlineImageSize = newProps.markdownStyle.inlineImage.size;
     changed = YES;

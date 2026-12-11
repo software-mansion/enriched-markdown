@@ -19,6 +19,10 @@ static EnrichedMarkdownTextInputEventEmitter::OnChangeState ENRMFabricChangeStat
       .taskList = {.isActive = s.taskList,
                    .depth = static_cast<int>(s.taskList ? s.listDepth : 0),
                    .checked = s.taskListChecked},
+      .table = {.isActive = s.table,
+                .row = static_cast<int>(s.tableRow),
+                .column = static_cast<int>(s.tableColumn),
+                .alignment = s.tableAlignment},
   };
 }
 
@@ -40,6 +44,10 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       .taskList = {.isActive = s.taskList,
                    .depth = static_cast<int>(s.taskList ? s.listDepth : 0),
                    .checked = s.taskListChecked},
+      .table = {.isActive = s.table,
+                .row = static_cast<int>(s.tableRow),
+                .column = static_cast<int>(s.tableColumn),
+                .alignment = s.tableAlignment},
   };
 }
 
@@ -63,6 +71,10 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
     BOOL codeBlock;
     BOOL taskList;
     BOOL taskListChecked;
+    BOOL table;
+    NSInteger tableRow;
+    NSInteger tableColumn;
+    std::string tableAlignment;
   } _prevState;
 
   std::optional<CGRect> _prevCaretRect;
@@ -197,7 +209,9 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       _prevState.unorderedList == snapshot.unorderedList && _prevState.orderedList == snapshot.orderedList &&
       _prevState.listDepth == snapshot.listDepth && _prevState.blockquote == snapshot.blockquote &&
       _prevState.codeBlock == snapshot.codeBlock && _prevState.taskList == snapshot.taskList &&
-      _prevState.taskListChecked == snapshot.taskListChecked) {
+      _prevState.taskListChecked == snapshot.taskListChecked && _prevState.table == snapshot.table &&
+      _prevState.tableRow == snapshot.tableRow && _prevState.tableColumn == snapshot.tableColumn &&
+      _prevState.tableAlignment == snapshot.tableAlignment) {
     return;
   }
 
@@ -216,6 +230,10 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
   _prevState.codeBlock = snapshot.codeBlock;
   _prevState.taskList = snapshot.taskList;
   _prevState.taskListChecked = snapshot.taskListChecked;
+  _prevState.table = snapshot.table;
+  _prevState.tableRow = snapshot.tableRow;
+  _prevState.tableColumn = snapshot.tableColumn;
+  _prevState.tableAlignment = snapshot.tableAlignment;
   _prevState.initialized = YES;
 
   emitter->onChangeState(ENRMFabricChangeState(snapshot));

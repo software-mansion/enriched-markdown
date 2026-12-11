@@ -1,5 +1,6 @@
 #import "ENRMInputTypingAttributesController.h"
 #import "ENRMInputBlockType.h"
+#import "ENRMInputTableLayout.h"
 #import "InputStylePropsUtils.h"
 
 @implementation ENRMInputTypingAttributesController {
@@ -99,6 +100,11 @@
   ENRMBlockRange *block = [_dataSource blockForCursorParagraph];
   ENRMInputBlockType blockType = block != nil ? block.type : ENRMInputBlockTypeParagraph;
   NSInteger headingLevel = ENRMHeadingLevelForBlockType(blockType);
+  BOOL tableRow = blockType == ENRMInputBlockTypeTableRow;
+  BOOL tableHeader = tableRow && block.ordinal == 1;
+  if (tableHeader) {
+    traits |= UIFontDescriptorTraitBold;
+  }
 
   BOOL code = blockType == ENRMInputBlockTypeCodeBlock;
   if (code) {
@@ -125,8 +131,13 @@
   RCTUIColor *quoteColor = quote ? _formatterStyle.blockquoteColor : nil;
   RCTUIColor *codeColor = code ? _formatterStyle.codeBlockColor : nil;
   RCTUIColor *checkedTaskColor = block.checked ? _formatterStyle.taskListCheckedTextColor : nil;
-  attrs[NSForegroundColorAttributeName] =
-      headingColor ?: quoteColor ?: codeColor ?: checkedTaskColor ?: _formatterStyle.baseTextColor;
+  RCTUIColor *tableHeaderColor = tableHeader ? _formatterStyle.tableHeaderTextColor : nil;
+  attrs[NSForegroundColorAttributeName] = headingColor
+                                              ?: quoteColor
+                                              ?: codeColor
+                                              ?: checkedTaskColor
+                                              ?: tableHeaderColor
+                                              ?: _formatterStyle.baseTextColor;
 
   if (listItem || quote || code) {
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
@@ -142,8 +153,14 @@
     paragraph.paragraphSpacingBefore = listItem ? _formatterStyle.listItemSpacing : 0;
     ENRMApplyLineHeightToParagraphStyle(paragraph, _formatterStyle.baseLineHeight);
     attrs[NSParagraphStyleAttributeName] = paragraph;
+  } else if (tableRow) {
+    [self setCursorTableRowLayoutInAttributes:attrs];
   } else {
     [self setNonListParagraphStyleInAttributes:attrs headingLevel:headingLevel];
+  }
+  [attrs removeObjectForKey:NSKernAttributeName];
+  if (!tableRow) {
+    [attrs removeObjectForKey:ENRMTableRowLayoutAttributeName];
   }
 
   if (![attrs isEqualToDictionary:_textView.typingAttributes]) {
@@ -179,6 +196,19 @@
   }
 }
 
+- (void)syncTableRowLayout
+{
+  if ([_dataSource selectedRange].length > 0 ||
+      [_dataSource blockForCursorParagraph].type != ENRMInputBlockTypeTableRow) {
+    return;
+  }
+  NSMutableDictionary *attrs = [_textView.typingAttributes mutableCopy];
+  [self setCursorTableRowLayoutInAttributes:attrs];
+  if (![attrs isEqualToDictionary:_textView.typingAttributes]) {
+    _textView.typingAttributes = attrs;
+  }
+}
+
 - (void)clearListParagraphStyle
 {
   if (_textView.typingAttributes[NSParagraphStyleAttributeName] == nil) {
@@ -194,6 +224,25 @@
 }
 
 #pragma mark - Private
+
+- (void)setCursorTableRowLayoutInAttributes:(NSMutableDictionary *)attrs
+{
+  NSTextStorage *storage = _textView.textStorage;
+  NSUInteger cursor = MIN([_dataSource selectedRange].location, storage.length);
+  NSUInteger lineStart = [storage.string paragraphRangeForRange:NSMakeRange(cursor, 0)].location;
+  ENRMInputTableRowLayout *layout = nil;
+  NSParagraphStyle *paragraphStyle = nil;
+  if (lineStart < storage.length) {
+    layout = [storage attribute:ENRMTableRowLayoutAttributeName atIndex:lineStart effectiveRange:NULL];
+    paragraphStyle = [storage attribute:NSParagraphStyleAttributeName atIndex:lineStart effectiveRange:NULL];
+  }
+  if (layout == nil || paragraphStyle == nil) {
+    layout = [ENRMInputTableLayout layoutForEmptyLastRowBelow:nil style:_formatterStyle];
+    paragraphStyle = [ENRMInputTableLayout paragraphStyleForEmptyRowWithStyle:_formatterStyle];
+  }
+  attrs[ENRMTableRowLayoutAttributeName] = layout;
+  attrs[NSParagraphStyleAttributeName] = paragraphStyle;
+}
 
 /// Paragraph style for a non-list paragraph: the heading's derived line height,
 /// or the base line height, or none when no line height is set.

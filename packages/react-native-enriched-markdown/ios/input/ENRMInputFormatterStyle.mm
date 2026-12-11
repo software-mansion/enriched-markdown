@@ -40,6 +40,11 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
     _baseTextColor = [RCTUIColor labelColor];
     _linkVariants = @[];
     _inlineImageSize = kENRMDefaultInlineImageSize;
+    _tableBorderColor = [RCTUIColor colorWithRed:0xE5 / 255.0 green:0xE7 / 255.0 blue:0xEB / 255.0 alpha:1];
+    _tableBorderWidth = 1;
+    _tableHeaderBackgroundColor = [RCTUIColor colorWithRed:0xF3 / 255.0 green:0xF4 / 255.0 blue:0xF6 / 255.0 alpha:1];
+    _tableCellPaddingHorizontal = 12;
+    _tableCellPaddingVertical = 8;
     _fontCache = [NSMutableDictionary dictionary];
     for (NSInteger level = 0; level <= 6; level++) {
       _headingFontSizes[level] = 0.0;
@@ -84,6 +89,12 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   copy.taskListCheckboxBorderRadius = _taskListCheckboxBorderRadius;
   copy.taskListCheckedTextColor = _taskListCheckedTextColor;
   copy.taskListCheckedStrikethrough = _taskListCheckedStrikethrough;
+  copy.tableBorderColor = _tableBorderColor;
+  copy.tableBorderWidth = _tableBorderWidth;
+  copy.tableHeaderBackgroundColor = _tableHeaderBackgroundColor;
+  copy.tableHeaderTextColor = _tableHeaderTextColor;
+  copy.tableCellPaddingHorizontal = _tableCellPaddingHorizontal;
+  copy.tableCellPaddingVertical = _tableCellPaddingVertical;
   copy.inlineImageSize = _inlineImageSize;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];

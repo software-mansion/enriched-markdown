@@ -31,6 +31,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)removeBlock:(ENRMBlockRange *)block;
 
+- (void)setBlock:(ENRMBlockRange *)block forParagraphRange:(NSRange)range inText:(NSString *)text;
+
 - (void)setBlockType:(ENRMInputBlockType)type
                 level:(NSInteger)level
              language:(nullable NSString *)language

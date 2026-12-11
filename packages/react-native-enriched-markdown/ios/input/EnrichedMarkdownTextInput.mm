@@ -18,6 +18,8 @@
 #import "ENRMInputLinkPrompt.h"
 #import "ENRMInputListMarkerDrawer.h"
 #import "ENRMInputParser.h"
+#import "ENRMInputTableDrawer.h"
+#import "ENRMInputTableLayout.h"
 #import "ENRMInputTextView.h"
 #import "ENRMInputTypingAttributesController.h"
 #import "ENRMLinkCoordinator.h"
@@ -26,6 +28,7 @@
 #import "ENRMMentionCoordinator.h"
 #import "ENRMStyleHandler.h"
 #import "ENRMStyleMergingConfig.h"
+#import "ENRMTableEditCoordinator.h"
 #import "ENRMUIKit.h"
 #import "ENRMViewFreeMeasurement.h"
 #import "EnrichedMarkdownTextInput+Internal.h"
@@ -55,13 +58,13 @@
 using namespace facebook::react;
 
 #if !TARGET_OS_OSX
-@interface EnrichedMarkdownTextInput () <RCTEnrichedMarkdownTextInputViewProtocol, UITextViewDelegate,
-                                         UIGestureRecognizerDelegate, ENRMEditPipelineHost,
-                                         ENRMInputEventEmitterDataSource, ENRMInputTypingAttributesDataSource>
+@interface EnrichedMarkdownTextInput () <
+    RCTEnrichedMarkdownTextInputViewProtocol, UITextViewDelegate, UIGestureRecognizerDelegate, ENRMEditPipelineHost,
+    ENRMInputEventEmitterDataSource, ENRMInputTypingAttributesDataSource, ENRMTableEditHost>
 #else
 @interface EnrichedMarkdownTextInput () <RCTEnrichedMarkdownTextInputViewProtocol, RCTBackedTextInputDelegate,
                                          ENRMEditPipelineHost, ENRMInputEventEmitterDataSource,
-                                         ENRMInputTypingAttributesDataSource>
+                                         ENRMInputTypingAttributesDataSource, ENRMTableEditHost>
 #endif
 - (void)setupTextView;
 - (void)applyFormatting;
@@ -121,6 +124,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   ENRMDetectorPipeline *_detectorPipeline;
   ENRMEditPipeline *_editPipeline;
   ENRMBlockEditCoordinator *_blockCoordinator;
+  ENRMTableEditCoordinator *_tableCoordinator;
   ENRMMentionCoordinator *_mentionCoordinator;
   ENRMLinkCoordinator *_linkCoordinator;
   ENRMClipboardCoordinator *_clipboardCoordinator;
@@ -186,6 +190,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     _layoutManager.blockquoteDrawer.style = _formatterStyle;
     _layoutManager.codeBlockDrawer.style = _formatterStyle;
     _layoutManager.listMarkerDrawer.style = _formatterStyle;
+    _layoutManager.tableDrawer.style = _formatterStyle;
     _editSession = [[ENRMEditSession alloc] initWithTextView:_textView];
     _typingController = [[ENRMInputTypingAttributesController alloc] initWithTextView:_textView
                                                                        formatterStyle:_formatterStyle
@@ -201,6 +206,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
                                                      detectorPipeline:_detectorPipeline
                                                                  host:self];
     _blockCoordinator = [[ENRMBlockEditCoordinator alloc] initWithBlockStore:_blockStore];
+    _tableCoordinator = [[ENRMTableEditCoordinator alloc] initWithBlockStore:_blockStore host:self];
     _linkCoordinator = [[ENRMLinkCoordinator alloc] initWithFormattingStore:_formattingStore
                                                            autoLinkDetector:_autoLinkDetector];
     _clipboardCoordinator = [[ENRMClipboardCoordinator alloc] initWithFormattingStore:_formattingStore
@@ -403,6 +409,16 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
                                                                          attributes:_textView.typingAttributes]];
   }
 
+  if (_textView.textStorage.length > 0 && [_tableCoordinator rowCount] > 0) {
+    NSTextStorage *tablesAtWidth = [[NSTextStorage alloc] initWithAttributedString:measuredText];
+    [ENRMInputTableLayout applyToTextStorage:tablesAtWidth
+                                 blockRanges:_blockStore.allRanges
+                                       style:_formatterStyle
+                                       scope:NSMakeRange(0, tablesAtWidth.length)
+                              availableWidth:maxWidth];
+    measuredText = tablesAtWidth;
+  }
+
   // Same TextKit path as the read-only view, with font leading off. The extra
   // line fragment after a trailing newline is kept so that blank line counts
   // toward the height, as in RN TextInput.
@@ -410,7 +426,18 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   CGSize size = ENRMMeasureAttributedTextViewFree(measuredText, maxWidth, config, NO, 0, RCTScreenScale(), 0,
                                                   NSLineBreakByWordWrapping, NO);
   CGFloat codeBlockInsets = 2 * _formatterStyle.codeBlockInset * [_blockCoordinator codeRunCount];
-  return CGSizeMake(maxWidth, size.height + codeBlockInsets);
+  return CGSizeMake(maxWidth, size.height + codeBlockInsets + [self tableRowInsets]);
+}
+
+- (CGFloat)tableRowInsets
+{
+  NSUInteger rows = [_tableCoordinator rowCount];
+  if (rows == 0) {
+    return 0;
+  }
+  CGFloat border = MAX(_formatterStyle.tableBorderWidth, 0);
+  CGFloat padding = MAX(_formatterStyle.tableCellPaddingVertical, 0);
+  return rows * (border + 2 * padding) + [_tableCoordinator tableCount] * border;
 }
 
 #pragma mark - Props
@@ -600,6 +627,10 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   NSUInteger textLength = _textView.textStorage.length;
   if (textLength == 0) {
     return;
+  }
+
+  if ([_tableCoordinator rowCount] > 0) {
+    [self applyFormatting];
   }
 
   NSRange wholeRange = NSMakeRange(0, textLength);
@@ -810,14 +841,16 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [_formattingStore addRange:[range rangeMovedTo:shifted]];
   }
 
+  BOOL startsLine = editLocation == 0 || [plainText characterAtIndex:editLocation - 1] == '\n';
   for (ENRMBlockRange *block in blockRanges) {
+    if (block.type == ENRMInputBlockTypeTableRow && block.range.location == 0 && !startsLine) {
+      continue;
+    }
     NSRange shifted = NSMakeRange(block.range.location + editLocation, block.range.length);
-    [_blockStore setBlockType:block.type
-                        level:block.level
-                     language:block.language
-                      checked:block.checked
-            forParagraphRange:shifted
-                       inText:plainText];
+    [_blockStore setBlock:block forParagraphRange:shifted inText:plainText];
+  }
+  if (blockRanges.count > 0) {
+    [_blockStore normalizeToLineBoundsInText:plainText];
   }
 
   _lastTextLength = plainText.length;
@@ -840,7 +873,43 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
                   withText:(NSString *)text
           formattingRanges:(NSArray<ENRMFormattingRange *> *)ranges
 {
+  if ([_tableCoordinator isRowAtPosition:selection.location]) {
+    [self replaceRowTextInRange:selection withText:text formattingRanges:ranges];
+    return;
+  }
   [self replaceTextInRange:selection withText:text formattingRanges:ranges blockRanges:@[]];
+}
+
+- (void)replaceRowTextInRange:(NSRange)range
+                     withText:(NSString *)text
+             formattingRanges:(NSArray<ENRMFormattingRange *> *)ranges
+{
+  NSString *replaced = [ENRMGetPlainText(_textView) substringWithRange:range];
+  NSString *inserted = ENRMTableTextWithoutCellBreaks(text);
+  NSUInteger keptSeparators =
+      [replaced containsString:@"\n"] ? 0 : ENRMTableSeparatorCount(replaced, NSMakeRange(0, replaced.length));
+  [self replaceTextInRange:range
+                  withText:[inserted stringByAppendingString:ENRMTableSeparators(keptSeparators)]
+          formattingRanges:ranges
+               blockRanges:@[]];
+  [self moveCaretTo:range.location + inserted.length];
+}
+
+- (void)moveCaretTo:(NSUInteger)caret
+{
+  NSRange target = NSMakeRange(MIN(caret, ENRMGetPlainText(_textView).length), 0);
+  if (NSEqualRanges(_textView.selectedRange, target)) {
+    return;
+  }
+  _textView.selectedRange = target;
+  if (NSEqualRanges(_lastSelectedRange, target)) {
+    return;
+  }
+#if !TARGET_OS_OSX
+  [self textViewDidChangeSelection:_textView];
+#else
+  [self textInputDidChangeSelection];
+#endif
 }
 
 - (void)replaceSelectedTextWith:(NSString *)text formattingRanges:(NSArray<ENRMFormattingRange *> *)ranges
@@ -860,7 +929,6 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [self insertCodeText:markdown];
     return;
   }
-
   NSUInteger lead = 0;
   while (lead < markdown.length && [markdown characterAtIndex:lead] == '\n') {
     lead++;
@@ -875,10 +943,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   ENRMParseResult *parsed = [parser parseToPlainTextAndRanges:core];
 
   if (lead == 0 && trail == 0) {
-    [self replaceTextInRange:_textView.selectedRange
-                    withText:parsed.plainText
-            formattingRanges:parsed.formattingRanges
-                 blockRanges:parsed.blockRanges];
+    [self insertParsedText:parsed.plainText formattingRanges:parsed.formattingRanges blockRanges:parsed.blockRanges];
     return;
   }
 
@@ -898,10 +963,19 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     moved.range = NSMakeRange(block.range.location + lead, block.range.length);
     [blockRanges addObject:moved];
   }
-  [self replaceTextInRange:_textView.selectedRange
-                  withText:plainText
-          formattingRanges:formattingRanges
-               blockRanges:blockRanges];
+  [self insertParsedText:plainText formattingRanges:formattingRanges blockRanges:blockRanges];
+}
+
+- (void)insertParsedText:(NSString *)text
+        formattingRanges:(NSArray<ENRMFormattingRange *> *)formattingRanges
+             blockRanges:(NSArray<ENRMBlockRange *> *)blockRanges
+{
+  NSRange selection = _textView.selectedRange;
+  if ([_tableCoordinator isRowAtPosition:selection.location]) {
+    [self replaceRowTextInRange:selection withText:text formattingRanges:formattingRanges];
+    return;
+  }
+  [self replaceTextInRange:selection withText:text formattingRanges:formattingRanges blockRanges:blockRanges];
 }
 
 - (BOOL)selectionStartsOnCodeLine
@@ -1161,6 +1235,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 - (void)toggleBlockType:(ENRMInputBlockType)type level:(NSInteger)level
 {
+  if ([_tableCoordinator touchesOnlyRowsInRange:_textView.selectedRange]) {
+    return;
+  }
   NSString *text = ENRMGetPlainText(_textView);
   BOOL alreadyActive = [_blockCoordinator toggleBlockType:type
                                                     level:level
@@ -1274,6 +1351,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 
 - (void)changeListDepthBy:(NSInteger)delta
 {
+  if ([_tableCoordinator touchesOnlyRowsInRange:_textView.selectedRange]) {
+    return;
+  }
   NSString *text = ENRMGetPlainText(_textView);
   ENRMDepthChangeResult result = [_blockCoordinator changeDepthBy:delta
                                                    cursorPosition:_textView.selectedRange.location
@@ -1379,10 +1459,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   return YES;
 }
 
-/// Backspace at the start of a list item outdents it, or un-lists it at depth 0,
-/// and at the start of a quote line it ends the quote, instead of merging the
-/// line into the one above. Returns YES when handled.
-- (BOOL)leaveBlockAtLineStart:(NSUInteger)caret
+- (BOOL)canLeaveBlockAtLineStart:(NSUInteger)caret
 {
   ENRMBlockRange *block = [self blockForParagraphAtPosition:caret];
   NSString *text = ENRMGetPlainText(_textView);
@@ -1390,10 +1467,19 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
       [text paragraphRangeForRange:NSMakeRange(caret, 0)].location != caret) {
     return NO;
   }
-  if (block.type == ENRMInputBlockTypeCodeBlock && [_blockCoordinator isCodeLineAboveLineAtPosition:caret
-                                                                                             inText:text]) {
+  return block.type != ENRMInputBlockTypeCodeBlock || ![_blockCoordinator isCodeLineAboveLineAtPosition:caret
+                                                                                                 inText:text];
+}
+
+/// Backspace at the start of a list item outdents it, or un-lists it at depth 0,
+/// and at the start of a quote line it ends the quote, instead of merging the
+/// line into the one above. Returns YES when handled.
+- (BOOL)leaveBlockAtLineStart:(NSUInteger)caret
+{
+  if (![self canLeaveBlockAtLineStart:caret]) {
     return NO;
   }
+  ENRMBlockRange *block = [self blockForParagraphAtPosition:caret];
   if (ENRMBlockTypeIsListItem(block.type) && block.level > 0) {
     [self outdentList];
   } else {
@@ -1408,7 +1494,13 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 - (BOOL)handleBackspaceAtDocumentStart
 {
   NSRange selection = _textView.selectedRange;
-  return selection.location == 0 && selection.length == 0 && [self leaveBlockAtLineStart:0];
+  if (selection.location != 0 || selection.length != 0) {
+    return NO;
+  }
+  if ([_tableCoordinator isRowAtPosition:0]) {
+    return !_editSession.isComposing && [self applyTableStep:[_tableCoordinator leaveCellBackwardAtPosition:0]];
+  }
+  return [self leaveBlockAtLineStart:0];
 }
 
 /// Drives the layout manager's empty-line bullet: an empty bullet line has no
@@ -1562,8 +1654,46 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 }
 #endif
 
+- (void)updateTrailingTableRow
+{
+  ENRMInputTableDrawer *drawer = _layoutManager.tableDrawer;
+  NSString *text = ENRMGetPlainText(_textView);
+  BOOL emptyLastLine = text.length == 0 || [text characterAtIndex:text.length - 1] == '\n';
+  BOOL show = emptyLastLine && [_tableCoordinator isRowAtPosition:text.length];
+  if (!show && drawer.trailingRow == nil) {
+    return;
+  }
+  ENRMInputTableRowLayout *layout = nil;
+  if (show) {
+    ENRMInputTableRowLayout *rowAbove = nil;
+    if (text.length > 0) {
+      NSUInteger lineAbove = [text paragraphRangeForRange:NSMakeRange(text.length - 1, 0)].location;
+      rowAbove = [_textView.textStorage attribute:ENRMTableRowLayoutAttributeName
+                                          atIndex:lineAbove
+                                   effectiveRange:NULL];
+    }
+    layout = [ENRMInputTableLayout layoutForEmptyLastRowBelow:rowAbove style:_formatterStyle];
+  }
+  if (drawer.trailingRow != layout && ![drawer.trailingRow isEqual:layout]) {
+    drawer.trailingRow = layout;
+    [_layoutManager textContainerChangedGeometry:_textView.textContainer];
+  }
+#if !TARGET_OS_OSX
+  if (show && text.length > 0) {
+    [_layoutManager ensureLayoutForTextContainer:_textView.textContainer];
+  }
+  if (show && text.length > 0 && _layoutManager.extraLineFragmentTextContainer != nil) {
+    [drawer showTrailingRowInTextView:_textView layoutManager:_layoutManager];
+  } else {
+    [drawer hideTrailingRow];
+  }
+#endif
+  ENRMSetNeedsDisplay(_textView);
+}
+
 - (void)updateTrailingCodeBlock
 {
+  [self updateTrailingTableRow];
 #if !TARGET_OS_OSX
   [self updateKeyboardForCodeLine];
 #endif
@@ -1756,6 +1886,171 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     items[kENRMMarkdownPasteboardType] = markdown;
   }
   copyItemsToPasteboard(items);
+}
+
+#pragma mark - Tables
+
+- (void)replaceTableTextInRange:(NSRange)range withText:(NSString *)text
+{
+  [_editSession enterPhase:ENRMEditPhaseFormatting];
+  ENRMReplaceTextInRange(_textView, text, range);
+  [_editSession exitPhase];
+  [self adjustStoresForEditAtLocation:range.location deletedLength:range.length insertedLength:text.length];
+}
+
+- (BOOL)applyTableStep:(ENRMTableStep)step
+{
+  if (!step.handled) {
+    return NO;
+  }
+  if (step.changed) {
+    _lastTextLength = ENRMGetPlainText(_textView).length;
+    [self applyFormatting];
+  }
+  if (step.caret != NSNotFound) {
+    [self moveCaretTo:step.caret];
+  }
+  _lastSelectedRange = _textView.selectedRange;
+  if (!step.changed) {
+    return YES;
+  }
+
+  [_typingController syncWithCursorBlock];
+  [self updatePlaceholderVisibility];
+  if (step.textChanged) {
+    [_inputEventEmitter emitOnChangeText];
+  }
+  [_inputEventEmitter emitOnChangeSelection];
+  [_inputEventEmitter emitFormattingChanged];
+  [self updateActiveMention];
+  [self requestHeightUpdate];
+  [self scheduleRelayoutIfNeeded];
+  [self updateEmptyBulletMarker];
+  return YES;
+}
+
+- (BOOL)moveInTableBackward:(BOOL)backward
+{
+  return [self applyTableStep:[_tableCoordinator moveFromPosition:_textView.selectedRange.location
+                                                        direction:backward ? -1 : 1
+                                                   endsOnEmptyRow:NO]];
+}
+
+- (BOOL)handleTableKeyForReplacementRange:(NSRange)range replacementText:(NSString *)text
+{
+  if (_editSession.shouldSuppressFormatting || _editSession.isComposing) {
+    return NO;
+  }
+  BOOL isReturn = [text isEqualToString:@"\n"];
+  if (isReturn || [text isEqualToString:@"\t"]) {
+    return [self applyTableStep:[_tableCoordinator moveFromPosition:range.location
+                                                          direction:1
+                                                     endsOnEmptyRow:isReturn]];
+  }
+
+  NSRange selection = _textView.selectedRange;
+  if (text.length > 0 || range.length == 0 || selection.length > 0) {
+    return NO;
+  }
+  NSUInteger caret = selection.location;
+  ENRMTablePosition *table = [_tableCoordinator tableAtPosition:caret];
+  if (NSMaxRange(range) == caret) {
+    if (table != nil) {
+      return caret == table.cell.range.location &&
+             [self applyTableStep:[_tableCoordinator leaveCellBackwardAtPosition:caret]];
+    }
+    if ([self canLeaveBlockAtLineStart:caret] || ![_tableCoordinator staysOutOfTableAtCaret:caret direction:-1]) {
+      return NO;
+    }
+    [self moveCaretTo:caret - 1];
+    return YES;
+  }
+  if (range.location == caret) {
+    return table != nil ? caret == NSMaxRange(table.cell.range)
+                        : [_tableCoordinator staysOutOfTableAtCaret:caret direction:1];
+  }
+  return NO;
+}
+
+- (BOOL)replaceKeepingCellsInRange:(NSRange)range withText:(NSString *)text
+{
+  NSString *plainText = ENRMGetPlainText(_textView);
+  if (_editSession.shouldSuppressFormatting || _editSession.isComposing || NSMaxRange(range) > plainText.length) {
+    return NO;
+  }
+
+  NSRange selection = _textView.selectedRange;
+  BOOL deletesFromCaret = text.length == 0 && selection.length == 0 && range.length > 0 &&
+                          (NSMaxRange(range) == selection.location || range.location == selection.location);
+  ENRMTablePosition *table = deletesFromCaret ? [_tableCoordinator tableAtPosition:selection.location] : nil;
+  if (table != nil) {
+    NSRange inCell = NSIntersectionRange(range, table.cell.range);
+    if (NSEqualRanges(inCell, range)) {
+      return NO;
+    }
+    if (inCell.length > 0) {
+      [self replaceRowTextInRange:inCell withText:@"" formattingRanges:@[]];
+    }
+    return YES;
+  }
+
+  if (![_tableCoordinator isRowAtPosition:range.location]) {
+    return NO;
+  }
+  NSString *replaced = [plainText substringWithRange:range];
+  BOOL keepsCells = [replaced containsString:@"\t"] && ![replaced containsString:@"\n"];
+  if (!keepsCells && [ENRMTableTextWithoutCellBreaks(text) isEqualToString:text]) {
+    return NO;
+  }
+  [self replaceRowTextInRange:range withText:text formattingRanges:@[]];
+  return YES;
+}
+
+- (void)insertTable:(NSInteger)rows columns:(NSInteger)columns
+{
+  [self applyTableStep:[_tableCoordinator insertTableWithRows:rows
+                                                      columns:columns
+                                                   atPosition:_textView.selectedRange.location]];
+}
+
+- (void)insertTableRow
+{
+  [self applyTableStep:[_tableCoordinator insertRowAtPosition:_textView.selectedRange.location]];
+}
+
+- (void)insertTableColumn
+{
+  [self applyTableStep:[_tableCoordinator insertColumnAtPosition:_textView.selectedRange.location]];
+}
+
+- (void)removeTableRow
+{
+  [self applyTableStep:[_tableCoordinator removeRowAtPosition:_textView.selectedRange.location]];
+}
+
+- (void)removeTableColumn
+{
+  [self applyTableStep:[_tableCoordinator removeColumnAtPosition:_textView.selectedRange.location]];
+}
+
+- (void)setTableColumnAlignment:(NSString *)alignment
+{
+  [self applyTableStep:[_tableCoordinator setColumnAlignment:alignment atPosition:_textView.selectedRange.location]];
+}
+
+- (BOOL)tableRow:(NSInteger *)row
+          column:(NSInteger *)column
+       alignment:(NSString *_Nonnull *_Nonnull)alignment
+      atPosition:(NSUInteger)position
+{
+  ENRMTablePosition *table = [_tableCoordinator tableAtPosition:position];
+  if (table == nil) {
+    return NO;
+  }
+  *row = (NSInteger)table.rowIndex;
+  *column = (NSInteger)table.cell.index;
+  *alignment = ENRMTableAlignmentName([table.alignments characterAtIndex:table.cell.index]);
+  return YES;
 }
 
 // TODO: model history (port of src/web/input/editing/EditHistory.ts). Until
@@ -2117,7 +2412,8 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [_typingController syncWithCursorBlock];
   }
 
-  if (ENRMBlockTypeIsIndented([self blockForCursorParagraph].type)) {
+  ENRMInputBlockType cursorBlockType = [self blockForCursorParagraph].type;
+  if (ENRMBlockTypeIsIndented(cursorBlockType) || cursorBlockType == ENRMInputBlockTypeTableRow) {
     [_typingController syncWithCursorBlock];
   } else if (_textView.typingAttributes[NSParagraphStyleAttributeName] != nil) {
     [_typingController clearListParagraphStyle];
@@ -2181,6 +2477,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 {
   [self stripLinkTypingAttributes];
   [self stripAttachmentTypingAttribute];
+  [_typingController syncTableRowLayout];
 
   if (_textView.selectedRange.length == 0 && _editSession.phase == ENRMEditPhaseIdle) {
     NSString *text = ENRMGetPlainText(_textView);
@@ -2205,10 +2502,16 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text
 {
   [_inputEventEmitter emitOnKeyPress:text];
+  if ([self handleTableKeyForReplacementRange:range replacementText:text]) {
+    return NO;
+  }
   if ([self deleteLinkForReplacementRange:range replacementText:text]) {
     return NO;
   }
   if ([self handleBlockKeyForReplacementRange:range replacementText:text]) {
+    return NO;
+  }
+  if ([self replaceKeepingCellsInRange:range withText:text]) {
     return NO;
   }
   _preEditSelectedRange = _lastSelectedRange;
@@ -2388,10 +2691,16 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     return text;
   }
   [_inputEventEmitter emitOnKeyPress:text];
+  if ([self handleTableKeyForReplacementRange:range replacementText:text]) {
+    return nil;
+  }
   if ([self deleteLinkForReplacementRange:range replacementText:text]) {
     return nil;
   }
   if ([self handleBlockKeyForReplacementRange:range replacementText:text]) {
+    return nil;
+  }
+  if ([self replaceKeepingCellsInRange:range withText:text]) {
     return nil;
   }
   _preEditSelectedRange = _lastSelectedRange;
@@ -2444,6 +2753,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     [_typingController resetForSelectionChange];
   }
   [self stripAttachmentTypingAttribute];
+  [_typingController syncTableRowLayout];
 
   [_inputEventEmitter emitOnChangeSelection];
   [self updateActiveMention];

@@ -24,6 +24,7 @@ typedef NS_ENUM(NSInteger, ENRMInputBlockType) {
   ENRMInputBlockTypeBlockquote = 9,
   ENRMInputBlockTypeCodeBlock = 10,
   ENRMInputBlockTypeTaskListItem = 11,
+  ENRMInputBlockTypeTableRow = 12,
 };
 
 /// Whether the type is a list item (nesting depth rides in the range's level).
@@ -79,7 +80,8 @@ static inline NSInteger ENRMHeadingLevelForBlockType(ENRMInputBlockType type)
 /// reverting to a plain paragraph.
 static inline BOOL ENRMBlockTypePersistsWhenEmpty(ENRMInputBlockType type)
 {
-  return (type >= ENRMInputBlockTypeHeading1 && type <= ENRMInputBlockTypeHeading6) || ENRMBlockTypeIsIndented(type);
+  return (type >= ENRMInputBlockTypeHeading1 && type <= ENRMInputBlockTypeHeading6) || ENRMBlockTypeIsIndented(type) ||
+         type == ENRMInputBlockTypeTableRow;
 }
 
 /// NSAttributedString attribute carrying the ENRMInputBlockType (boxed NSNumber)
