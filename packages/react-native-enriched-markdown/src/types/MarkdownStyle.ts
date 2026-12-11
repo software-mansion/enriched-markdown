@@ -263,6 +263,11 @@ interface ThematicBreakStyle {
 
 interface TableStyle extends BaseBlockStyle {
   headerFontFamily?: string;
+  /**
+   * Font weight of the header cells. When unset, header cells are bold, except on
+   * Android, where an explicit `headerFontFamily` is used at its own weight.
+   */
+  headerFontWeight?: string;
   headerBackgroundColor?: string;
   headerTextColor?: string;
   rowEvenBackgroundColor?: string;

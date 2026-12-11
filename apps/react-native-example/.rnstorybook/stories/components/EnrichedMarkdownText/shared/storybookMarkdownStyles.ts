@@ -218,6 +218,7 @@ export type TableStyleControls = {
   marginBottom: number;
   lineHeight: number;
   headerFontFamily: string;
+  headerFontWeight: string;
   headerBackgroundColor: string;
   headerTextColor: string;
   rowEvenBackgroundColor: string;
@@ -240,6 +241,7 @@ export const tableStyledDefaults: TableStyleControls = {
   marginBottom: 16,
   lineHeight: 22,
   headerFontFamily: '',
+  headerFontWeight: '',
   headerBackgroundColor: '#eef2ff',
   headerTextColor: '#312e81',
   rowEvenBackgroundColor: '#ffffff',

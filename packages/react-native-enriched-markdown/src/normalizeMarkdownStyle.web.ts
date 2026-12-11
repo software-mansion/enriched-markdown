@@ -202,6 +202,7 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     marginBottom: 16,
     lineHeight: 22,
     headerFontFamily: '',
+    headerFontWeight: '',
     headerBackgroundColor: '#F3F4F6',
     headerTextColor: '#111827',
     rowEvenBackgroundColor: '#FFFFFF',

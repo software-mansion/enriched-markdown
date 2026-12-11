@@ -422,6 +422,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (UIFont *)tableFont;
 - (NSString *)tableHeaderFontFamily;
 - (void)setTableHeaderFontFamily:(NSString *)newValue;
+/// The header cells' font weight; bold when markdownStyle.table.headerFontWeight is unset.
+- (NSString *)tableHeaderFontWeight;
+- (void)setTableHeaderFontWeight:(NSString *)newValue;
 - (UIFont *)tableHeaderFont;
 - (RCTUIColor *)tableHeaderBackgroundColor;
 - (void)setTableHeaderBackgroundColor:(RCTUIColor *)newValue;

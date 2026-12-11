@@ -218,6 +218,9 @@ export function toTableStyle(
     ...(controls.headerFontFamily
       ? { headerFontFamily: controls.headerFontFamily }
       : {}),
+    ...(controls.headerFontWeight
+      ? { headerFontWeight: controls.headerFontWeight }
+      : {}),
     headerBackgroundColor: controls.headerBackgroundColor,
     headerTextColor: controls.headerTextColor,
     rowEvenBackgroundColor: controls.rowEvenBackgroundColor,
