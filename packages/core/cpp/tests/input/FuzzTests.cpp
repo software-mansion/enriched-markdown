@@ -333,7 +333,7 @@ std::string describe(const std::vector<BlockRange> &blocks) {
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
     out << int(b.type) << (b.checked ? "x" : "") << ":" << b.start << "-" << b.end << "/" << int(b.level) << "#"
-        << b.ordinal << "(" << Markdown::toUtf8(b.language) << ") ";
+        << b.ordinal << "(" << Markdown::toUtf8(b.language) << ")(" << Markdown::toUtf8(b.alignments) << ") ";
   }
   return out.str();
 }
@@ -466,6 +466,74 @@ Model withTaskItems(Model model, uint32_t seed) {
     }
   }
   normalizeListMetadata(model.blocks);
+  return model;
+}
+
+bool isEdgeBlank(char16_t c) {
+  return c == u' ' || c == u'\t';
+}
+
+// Turns runs of lines into tables: every row of a run gets the same number of
+// cells, cut at single spaces, and no cell starts or ends with one. List items
+// stay, so the lists around them keep their shape.
+Model withTables(Model model, uint32_t seed) {
+  Rng rng(seed ^ 0x7AB1E5u);
+  const std::vector<size_t> lineStarts = lineStartsOf(model.text);
+  const size_t lineCount = lineStarts.size();
+  std::vector<std::vector<size_t>> cuts(lineCount);
+  std::vector<char> rows(lineCount, 0);
+  std::vector<const BlockRange *> lineBlocks(lineCount, nullptr);
+  size_t nextBlock = 0;
+  for (size_t line = 0; line < lineCount; line++) {
+    const size_t start = lineStarts[line];
+    const size_t end = lineEndOf(model.text, lineStarts, line);
+    if (nextBlock < model.blocks.size() && model.blocks[nextBlock].start == start) {
+      lineBlocks[line] = &model.blocks[nextBlock++];
+    }
+    const BlockType type = lineBlocks[line] != nullptr ? lineBlocks[line]->type : BlockType::Paragraph;
+    const bool item = type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem;
+    const std::u16string_view text = std::u16string_view(model.text).substr(start, end - start);
+    const bool edgeBlank = !text.empty() && (isEdgeBlank(text.front()) || isEdgeBlank(text.back()));
+    rows[line] = !item && !edgeBlank && text.find(u'\t') == std::u16string_view::npos && rng.chance(0.5);
+    for (size_t i = 1; i + 1 < text.size(); i++) {
+      if (text[i] == u' ' && !isEdgeBlank(text[i - 1]) && !isEdgeBlank(text[i + 1])) {
+        cuts[line].push_back(start + i);
+      }
+    }
+  }
+  std::vector<BlockRange> blocks;
+  for (size_t line = 0; line < lineCount;) {
+    if (!rows[line]) {
+      if (lineBlocks[line] != nullptr) {
+        blocks.push_back(*lineBlocks[line]);
+      }
+      line++;
+      continue;
+    }
+    size_t last = line;
+    size_t columns = cuts[line].size() + 1;
+    while (last + 1 < lineCount && rows[last + 1]) {
+      last++;
+      columns = std::min(columns, cuts[last].size() + 1);
+    }
+    columns = 1 + rng.pick(columns);
+    std::u16string alignments;
+    for (size_t column = 0; column < columns; column++) {
+      alignments.push_back(u"-lcr"[rng.pick(4)]);
+    }
+    for (; line <= last; line++) {
+      for (size_t cut = 0; cut + 1 < columns; cut++) {
+        model.text[cuts[line][cut]] = kTableCellSeparator;
+      }
+      BlockRange row;
+      row.type = BlockType::TableRow;
+      row.start = static_cast<uint32_t>(lineStarts[line]);
+      row.end = static_cast<uint32_t>(lineEndOf(model.text, lineStarts, line));
+      row.alignments = alignments;
+      blocks.push_back(std::move(row));
+    }
+  }
+  model.blocks = std::move(blocks);
   return model;
 }
 
@@ -609,6 +677,37 @@ TEST_CASE("fuzz: task items survive styles anywhere, which never change the text
   CHECK(skipped < kModelSeeds / 10);
 }
 
+TEST_CASE("fuzz: tables in a model come back, with its text, blocks and styles on whole words") {
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withTables(makeModel(seed, false), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(stylesPerCharacter(parsed.plainText, parsed.formattingRanges) ==
+            stylesPerCharacter(model.text, model.ranges));
+  }
+}
+
+TEST_CASE("fuzz: tables survive styles anywhere, which never change the text or blocks and never add a style") {
+  uint32_t skipped = 0;
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withTables(makeModel(seed, true), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    if (markdown.find(u"****") != std::u16string::npos) {
+      skipped++;
+      continue;
+    }
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(addsNoStyle(model.text, model.ranges, parsed.formattingRanges));
+  }
+  CHECK(skipped < kModelSeeds / 10);
+}
+
 namespace {
 
 // Pieces of markdown, including all that it reads as syntax.
@@ -712,6 +811,19 @@ std::u16string randomCodeMarkdown(uint32_t seed) {
   return markdown;
 }
 
+const std::u16string kTablePieces[] = {u"| ",  u" | ", u" |",     u" |\n", u"\n|-|-|\n", u"\n| :-- | --: |\n",
+                                       u"|-|", u"\\|", u"\n> | ", u"\n| ", u"\n- | a |", u"\t"};
+
+std::u16string randomTableMarkdown(uint32_t seed) {
+  Rng rng(seed);
+  std::u16string markdown;
+  for (size_t n = 1 + rng.pick(18); n > 0; n--) {
+    markdown += rng.chance(0.4) ? kTablePieces[rng.pick(std::size(kTablePieces))]
+                                : kSyntaxPieces[rng.pick(std::size(kSyntaxPieces))];
+  }
+  return markdown;
+}
+
 const std::u16string kTaskPieces[] = {u"- [ ] ", u"- [x] ",  u"* [X] ",     u"1. [ ] ", u"[ ] ",
                                       u"[x]",    u"\n- [ ]", u"\n  - [x] ", u"\n"};
 
@@ -802,6 +914,19 @@ TEST_CASE("fuzz: any markdown with code blocks settles within three round trips 
     REQUIRE(show(comparable(parse(settled).plainText)) == show(comparable(parse(markdown).plainText)));
   }
   CHECK(notFixedAfterOne < kMarkdownSeeds / 20);
+}
+
+TEST_CASE("fuzz: any markdown with tables settles within three round trips and keeps its text") {
+  for (uint32_t seed = 1; seed <= kMarkdownSeeds; seed++) {
+    const std::u16string markdown = randomTableMarkdown(seed);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    std::u16string settled = roundTrip(markdown);
+    INFO("once " << show(settled));
+    const size_t trips = tripsToFixedPoint(settled, 2);
+    REQUIRE(trips != std::u16string::npos);
+    INFO("settled " << show(settled));
+    REQUIRE(show(comparable(parse(settled).plainText)) == show(comparable(parse(markdown).plainText)));
+  }
 }
 
 TEST_CASE("fuzz: any markdown with task items settles within three round trips and keeps its text") {

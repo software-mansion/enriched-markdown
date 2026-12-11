@@ -37,6 +37,12 @@ BlockRange code(uint32_t start, uint32_t end, std::u16string language = {}) {
   return b;
 }
 
+BlockRange row(uint32_t start, uint32_t end, std::u16string alignments = {}) {
+  BlockRange b = block(BlockType::TableRow, start, end);
+  b.alignments = std::move(alignments);
+  return b;
+}
+
 std::u16string inlineOf(std::u16string_view text, const std::vector<FormattingRange> &ranges) {
   return serializeInline(text, ranges);
 }
@@ -313,6 +319,66 @@ TEST_CASE("blocks: a code block wins the line it shares with another block") {
   CHECK(serialize(u"x", {}, {code(0, 1), block(BlockType::UnorderedListItem, 0, 1)}) == u"```\nx\n```");
 }
 
+TEST_CASE("blocks: adjacent table rows are one table, with the delimiter row under the first") {
+  CHECK(serialize(u"a\tb\n1\t2", {}, {row(0, 3), row(4, 7)}) == u"| a | b |\n| --- | --- |\n| 1 | 2 |");
+  CHECK(serialize(u"a", {}, {row(0, 1)}) == u"| a |\n| --- |");
+}
+
+TEST_CASE("blocks: a table's alignments are written in its delimiter row") {
+  CHECK(serialize(u"a\tb\tc\td", {}, {row(0, 7, u"lcr-")}) == u"| a | b | c | d |\n| :-- | :-: | --: | --- |");
+  // Too few are filled up, an unknown one is none.
+  CHECK(serialize(u"a\tb\tc", {}, {row(0, 5, u"r?")}) == u"| a | b | c |\n| --: | --- | --- |");
+}
+
+TEST_CASE("blocks: a table takes the first alignments set on its rows") {
+  CHECK(serialize(u"a\n1\n2", {}, {row(0, 1), row(2, 3, u"c"), row(4, 5, u"r")}) == u"| a |\n| :-: |\n| 1 |\n| 2 |");
+}
+
+TEST_CASE("blocks: every row gets as many cells as the widest") {
+  CHECK(serialize(u"a\n1\t2\t3\n4\t5", {}, {row(0, 1), row(2, 7), row(8, 11)}) ==
+        u"| a |  |  |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 |  |");
+}
+
+TEST_CASE("blocks: an empty cell and an empty row are written") {
+  CHECK(serialize(u"\t\n\t", {}, {row(0, 1), row(2, 3)}) == u"|  |  |\n| --- | --- |\n|  |  |");
+  CHECK(serialize(u"a\n", {}, {row(0, 1), row(2, 2)}) == u"| a |\n| --- |\n|  |");
+  CHECK(serialize(u"", {}, {row(0, 0)}) == u"|  |\n| --- |");
+}
+
+TEST_CASE("blocks: a blank line goes between a table and the text next to it") {
+  CHECK(serialize(u"x\na\ny", {}, {row(2, 3)}) == u"x\n\n| a |\n| --- |\n\ny");
+  CHECK(serialize(u"x\n\na\n\ny", {}, {row(3, 4)}) == u"x\n\n\n| a |\n| --- |\n\n\ny");
+  CHECK(serialize(u"x\na", {}, {block(BlockType::UnorderedListItem, 0, 1), row(2, 3)}) == u"- x\n\n| a |\n| --- |");
+  // An empty item is not a blank line.
+  CHECK(serialize(u"\na\n", {}, {block(BlockType::Blockquote, 0, 0), row(1, 2), block(BlockType::H1, 3, 3)}) ==
+        u">\n\n| a |\n| --- |\n\n# ");
+}
+
+TEST_CASE("blocks: two tables keep the empty lines between them as they are") {
+  CHECK(serialize(u"a\n\nb", {}, {row(0, 1), row(3, 4)}) == u"| a |\n| --- |\n\n| b |\n| --- |");
+}
+
+TEST_CASE("blocks: a table under a code block follows its closing fence") {
+  CHECK(serialize(u"c\na\nd", {}, {code(0, 1), row(2, 3), code(4, 5)}) ==
+        u"```\nc\n```\n\n| a |\n| --- |\n\n```\nd\n```");
+}
+
+TEST_CASE("blocks: a style over two cells is written in each") {
+  CHECK(serialize(u"a\tb c", {range(Strong, 0, 5)}, {row(0, 5)}) == u"| **a** | **b c** |\n| --- | --- |");
+  CHECK(serialize(u"a \t b", {range(Em, 0, 5)}, {row(0, 5)}) == u"| *a*  |  *b* |\n| --- | --- |");
+}
+
+TEST_CASE("blocks: a pipe in a cell is escaped, also in a link's url") {
+  CHECK(serialize(u"a|b\tc", {range(Link, 4, 5, u"x|y")}, {row(0, 5)}) == u"| a\\|b | [c](x\\|y) |\n| --- | --- |");
+  // Outside a table a url keeps its pipe.
+  CHECK(serialize(u"c", {range(Link, 0, 1, u"x|y")}, {block(BlockType::H1, 0, 1)}) == u"# [c](x|y)");
+}
+
+TEST_CASE("blocks: a table row wins the line it shares with another block") {
+  CHECK(serialize(u"a", {}, {block(BlockType::UnorderedListItem, 0, 1), row(0, 1)}) == u"| a |\n| --- |");
+  CHECK(serialize(u"a", {}, {row(0, 1), block(BlockType::Blockquote, 0, 1)}) == u"| a |\n| --- |");
+}
+
 TEST_CASE("blocks: a first child is left bare when its parent has text") {
   // "- a\n  -" makes "a" a setext heading inside the item.
   const std::vector<BlockRange> blocks = {block(BlockType::UnorderedListItem, 0, 1, 0),
@@ -365,6 +431,10 @@ TEST_CASE("markdownLinePrefix: heading, bullet and numbered markers") {
   CHECK(markdownLinePrefix(task(0, 5)) == u"- [ ] ");
   CHECK(markdownLinePrefix(task(0, 5, true, 1)) == u"   - [x] ");
   CHECK(markdownLinePrefix(task(0, 5, false, 1), 2) == u"  - [ ] ");
+}
+
+TEST_CASE("markdownLinePrefix: a table row opens its first cell") {
+  CHECK(markdownLinePrefix(row(0, 1)) == u"| ");
 }
 
 TEST_CASE("markdownLinePrefix: a heading's level comes from its type") {

@@ -28,13 +28,9 @@ inline size_t lineEndOf(std::u16string_view text, const std::vector<size_t> &lin
 // with the same url), empty ranges dropped.
 std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRange> ranges);
 // One block per line, sorted. A multi-line block is copied onto each line; on
-// a conflict a code block beats a list item, which beats a heading, then a
-// quote, then a paragraph.
+// a conflict a table row beats a code block, which beats a list item, then a
+// heading, then a quote, then a paragraph.
 std::vector<BlockRange> normalizeBlockRanges(std::u16string_view text, const std::vector<BlockRange> &blocks);
-
-// Walks md4c's AST into `result`, leaving list metadata to
-// `normalizeListMetadata`. False when the AST nests too deep.
-bool parseResultFromAst(const Markdown::MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options = {});
 
 // md4c drops leading whitespace or reads it as an indented code block. To keep
 // it as text, each tab and space is swapped for a private-use stand-in before
@@ -43,6 +39,12 @@ struct WhitespaceStandIns {
   char16_t tab = 0xE000;
   char16_t space = 0xE001;
 };
+
+// Walks md4c's AST into `result`, leaving list metadata to
+// `normalizeListMetadata`. False when the AST nests too deep. `standIns` are
+// the ones the parsed markdown holds, if any: a table cell is trimmed of them.
+bool parseResultFromAst(const Markdown::MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options = {},
+                        const WhitespaceStandIns *standIns = nullptr);
 // The first two private-use characters absent from the markdown, also as
 // numeric references. nullopt when none are free.
 std::optional<WhitespaceStandIns> chooseWhitespaceStandIns(std::u16string_view markdown);

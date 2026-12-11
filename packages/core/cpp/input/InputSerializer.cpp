@@ -15,6 +15,8 @@ namespace {
 
 constexpr size_t kNone = static_cast<size_t>(-1);
 
+constexpr const char16_t *kTableRowPrefix = u"| ";
+
 const char16_t *openingDelimiter(StyleType type) {
   switch (type) {
     case StyleType::Strong:
@@ -181,7 +183,8 @@ size_t lineAt(const std::vector<size_t> &lineStarts, size_t position) {
 // Inline runs can't cross lines ("- **a\n- b**" is not one bold run), so each
 // range is split into one segment per line. Sorted by start.
 std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<FormattingRange> &ranges,
-                                  const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines) {
+                                  const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines,
+                                  const std::vector<char> &tableLines) {
   const auto lineEnd = [&](size_t line) { return lineEndOf(text, lineStarts, line); };
   std::vector<Segment> segments;
   bool sorted = true;
@@ -209,17 +212,24 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
         start = end + 1;
         continue;
       }
-      size_t from = start;
-      size_t to = end;
-      while (from < to && isWhitespaceAt(text, from)) {
-        from++;
-      }
-      while (to > from && isWhitespaceAt(text, to - 1)) {
-        to--;
-      }
-      if (from < to) {
-        sorted = sorted && (segments.empty() || segments.back().start <= from);
-        segments.push_back({range.type, &range, from, to});
+      // A run can't cross cells either.
+      const bool cells = line < tableLines.size() && tableLines[line];
+      for (size_t partStart = start; partStart < end;) {
+        const size_t separator = cells ? text.find(kTableCellSeparator, partStart) : std::u16string_view::npos;
+        const size_t partEnd = std::min(separator, end);
+        size_t from = partStart;
+        size_t to = partEnd;
+        while (from < to && isWhitespaceAt(text, from)) {
+          from++;
+        }
+        while (to > from && isWhitespaceAt(text, to - 1)) {
+          to--;
+        }
+        if (from < to) {
+          sorted = sorted && (segments.empty() || segments.back().start <= from);
+          segments.push_back({range.type, &range, from, to});
+        }
+        partStart = partEnd + 1;
       }
       start = end + 1;
     }
@@ -369,8 +379,8 @@ std::vector<char> unflankedSegments(std::u16string_view text, const std::vector<
 // a style beats leaving literal delimiters in the text.
 std::vector<Event> inlineEvents(std::u16string_view text, const std::vector<FormattingRange> &ranges,
                                 const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines,
-                                std::vector<Segment> &segments) {
-  segments = lineSegments(text, ranges, lineStarts, codeLines);
+                                const std::vector<char> &tableLines, std::vector<Segment> &segments) {
+  segments = lineSegments(text, ranges, lineStarts, codeLines, tableLines);
   while (true) {
     std::vector<Event> events = nestedEvents(text, segments);
     bool any = false;
@@ -436,11 +446,32 @@ std::vector<uint32_t> withoutEscapesOnCodeLines(const std::vector<uint32_t> &esc
   return kept;
 }
 
+// What a table row's line needs beyond its prefix, indexed like `lineStarts`:
+// whether the line is a row, and what closes it.
+struct TableLines {
+  std::vector<char> rows;
+  std::vector<std::u16string> suffixes;
+};
+
+std::u16string withEscapedPipes(std::u16string_view text) {
+  std::u16string escaped;
+  escaped.reserve(text.size());
+  for (size_t i = 0; i < text.size(); i++) {
+    if (text[i] == u'|' && (i == 0 || text[i - 1] != u'\\')) {
+      escaped.push_back(u'\\');
+    }
+    escaped.push_back(text[i]);
+  }
+  return escaped;
+}
+
 // `linePrefixes` and `codeLines` are indexed like `lineStarts`. A marker goes
-// before its line's first character, ahead of any delimiter opening there.
+// before its line's first character, ahead of any delimiter opening there. On a
+// table row each cell separator is written as " | ", and the row's suffix goes
+// after any delimiter closing at its end.
 std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> &events,
                              const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes,
-                             const std::vector<char> &codeLines) {
+                             const std::vector<char> &codeLines, const TableLines &table) {
   std::u16string markdown;
   markdown.reserve(text.size() + text.size() / 8 + 16);
   size_t written = 0;
@@ -449,27 +480,69 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
   if (!codeLines.empty()) {
     escapes = withoutEscapesOnCodeLines(escapes, lineStarts, codeLines);
   }
+  std::vector<size_t> cellBreaks;
+  for (size_t line = 0; line < table.rows.size(); line++) {
+    if (!table.rows[line]) {
+      continue;
+    }
+    const size_t end = lineEndOf(text, lineStarts, line);
+    for (size_t at = text.find(kTableCellSeparator, lineStarts[line]); at < end;
+         at = text.find(kTableCellSeparator, at + 1)) {
+      cellBreaks.push_back(at);
+    }
+  }
   size_t nextEscape = 0;
+  size_t nextBreak = 0;
   const auto copyText = [&](size_t end) {
-    for (; nextEscape < escapes.size() && escapes[nextEscape] < end; nextEscape++) {
-      const size_t at = escapes[nextEscape];
+    while (true) {
+      const size_t escapeAt = nextEscape < escapes.size() ? escapes[nextEscape] : kNone;
+      const size_t breakAt = nextBreak < cellBreaks.size() ? cellBreaks[nextBreak] : kNone;
+      const size_t at = std::min(escapeAt, breakAt);
+      if (at >= end) {
+        break;
+      }
       markdown.append(text.substr(written, at - written));
-      markdown.push_back(u'\\');
-      written = at;
+      if (at == breakAt) {
+        markdown.append(u" | ");
+        written = at + 1;
+        nextBreak++;
+      } else {
+        markdown.push_back(u'\\');
+        written = at;
+        nextEscape++;
+      }
     }
     if (end > written) {
       markdown.append(text.substr(written, end - written));
       written = end;
     }
   };
+  // The line whose suffix is still to write.
+  size_t openRow = kNone;
+  const auto closeRow = [&]() {
+    copyText(lineEndOf(text, lineStarts, openRow));
+    markdown.append(table.suffixes[openRow]);
+    openRow = kNone;
+  };
   const auto copyTo = [&](size_t position) {
     for (; nextLine < lineStarts.size() && lineStarts[nextLine] <= position; nextLine++) {
+      if (openRow != kNone) {
+        closeRow();
+      }
       if (nextLine < linePrefixes.size() && !linePrefixes[nextLine].empty()) {
         copyText(lineStarts[nextLine]);
         markdown.append(linePrefixes[nextLine]);
       }
+      if (nextLine < table.suffixes.size() && !table.suffixes[nextLine].empty()) {
+        openRow = nextLine;
+      }
     }
     copyText(position);
+  };
+  const auto destination = [&](std::u16string_view url) {
+    std::u16string written = linkDestination(url);
+    const bool inRow = nextLine > 0 && nextLine - 1 < table.rows.size() && table.rows[nextLine - 1];
+    return inRow ? withEscapedPipes(written) : written;
   };
 
   for (const Event &event : events) {
@@ -482,23 +555,52 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
       }
     } else if (event.type == StyleType::Link || event.type == StyleType::Image) {
       markdown.append(u"](");
-      markdown.append(linkDestination(event.range->url));
+      markdown.append(destination(event.range->url));
       markdown.push_back(u')');
     } else {
       markdown.append(openingDelimiter(event.type));
     }
   }
   copyTo(text.size());
+  if (openRow != kNone) {
+    closeRow();
+  }
   return markdown;
 }
 
 std::u16string serializeEvents(std::u16string_view text, const std::vector<FormattingRange> &ranges,
                                const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes,
-                               const std::vector<char> &codeLines) {
+                               const std::vector<char> &codeLines, const TableLines &table) {
   std::vector<Segment> segments;
   const std::vector<Event> events =
-      ranges.empty() ? std::vector<Event>() : inlineEvents(text, ranges, lineStarts, codeLines, segments);
-  return writeMarkdown(text, events, lineStarts, linePrefixes, codeLines);
+      ranges.empty() ? std::vector<Event>() : inlineEvents(text, ranges, lineStarts, codeLines, table.rows, segments);
+  return writeMarkdown(text, events, lineStarts, linePrefixes, codeLines, table);
+}
+
+size_t cellCount(std::u16string_view text, size_t lineStart, size_t lineEnd) {
+  const std::u16string_view line = text.substr(lineStart, lineEnd - lineStart);
+  return 1 + static_cast<size_t>(std::count(line.begin(), line.end(), kTableCellSeparator));
+}
+
+// The row under a table's header: one cell per column, with its alignment.
+std::u16string tableDelimiterRow(size_t columns, std::u16string_view alignments) {
+  std::u16string row = u"|";
+  for (size_t column = 0; column < columns; column++) {
+    switch (column < alignments.size() ? alignments[column] : u'-') {
+      case u'l':
+        row += u" :-- |";
+        break;
+      case u'c':
+        row += u" :-: |";
+        break;
+      case u'r':
+        row += u" --: |";
+        break;
+      default:
+        row += u" --- |";
+    }
+  }
+  return row;
 }
 
 std::u16string codeFence(std::u16string_view text, const std::vector<size_t> &lineStarts, size_t firstLine,
@@ -582,12 +684,14 @@ std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColu
       return u"> ";
     case BlockType::CodeBlock:
       return {};
+    case BlockType::TableRow:
+      return kTableRowPrefix;
   }
   return {};
 }
 
 std::u16string serializeInline(std::u16string_view text, const std::vector<FormattingRange> &ranges) {
-  return serializeEvents(text, ranges, ranges.empty() ? std::vector<size_t>() : lineStartsOf(text), {}, {});
+  return serializeEvents(text, ranges, ranges.empty() ? std::vector<size_t>() : lineStartsOf(text), {}, {}, {});
 }
 
 // Markers and delimiters are written in one sweep, which relies on no delimiter
@@ -610,6 +714,8 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     std::vector<char> quoteLines(lineCount, 0);
     std::vector<char> codeLines(lineCount, 0);
     std::vector<const std::u16string *> codeLanguages(lineCount, nullptr);
+    TableLines table;
+    std::vector<const std::u16string *> tableAlignments;
     // A marker-only line is an empty item unless it continues paragraph text
     // above it ("a\n-" is a setext underline).
     const auto startsEmptyItem = [&](size_t line, int depth) {
@@ -627,6 +733,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       const bool task = block.type == BlockType::TaskListItem;
       const bool quote = block.type == BlockType::Blockquote;
       const bool code = block.type == BlockType::CodeBlock;
+      const bool row = block.type == BlockType::TableRow;
       const int depth = item ? std::min<int>(block.level, kMaxListDepth) : 0;
       const std::u16string prefix = markdownLinePrefix(block, depth == 0 ? 0 : listContentColumns[depth - 1]);
       if (item) {
@@ -634,6 +741,11 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       }
       if (prefix.empty() && !code) {
         continue;
+      }
+      if (row && table.rows.empty()) {
+        table.rows.assign(lineCount, 0);
+        table.suffixes.resize(lineCount);
+        tableAlignments.assign(lineCount, nullptr);
       }
 
       const bool isZeroLength = block.end == block.start;
@@ -668,6 +780,11 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
           }
           continue;
         }
+        if (row) {
+          table.rows[line] = 1;
+          tableAlignments[line] = &block.alignments;
+          continue;
+        }
         // Leave bare an empty item md4c wouldn't read back as one.
         if (item && !task && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
           continue;
@@ -675,6 +792,16 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
         quoteLines[line] = quoteLines[line] || quote;
         const bool emptyQuoteLine = quote && lineEnd(line) == lineStart;
         linePrefixes[line] = (emptyQuoteLine ? std::u16string(u">") : prefix) + linePrefixes[line];
+      }
+    }
+
+    // A line is a row of one table or nothing else.
+    for (size_t line = 0; line < table.rows.size(); line++) {
+      if (codeLines[line]) {
+        table.rows[line] = 0;
+      } else if (table.rows[line]) {
+        linePrefixes[line].clear();
+        quoteLines[line] = 0;
       }
     }
 
@@ -711,6 +838,56 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       }
       return true;
     };
+
+    // Adjacent rows are one table: every row gets as many cells as the widest
+    // and the first is followed by the delimiter row. One more blank line goes
+    // between a table and the text next to it, since md4c reads any line under
+    // a table as another row and takes no table right under a paragraph. Two
+    // tables have a blank line between them already.
+    const auto isEmptyParagraph = [&](size_t line) { return lineDepths[line] == -1 && isBlankLine(line); };
+    for (size_t line = 0; line < table.rows.size(); line++) {
+      if (!table.rows[line]) {
+        continue;
+      }
+      const size_t first = line;
+      size_t columns = 0;
+      const std::u16string *alignments = tableAlignments[line];
+      for (;; line++) {
+        columns = std::max(columns, cellCount(text, lineStarts[line], lineEnd(line)));
+        if (alignments->empty()) {
+          alignments = tableAlignments[line];
+        }
+        if (line + 1 >= lineCount || !table.rows[line + 1]) {
+          break;
+        }
+      }
+      for (size_t rowLine = first; rowLine <= line; rowLine++) {
+        std::u16string &suffix = table.suffixes[rowLine];
+        for (size_t cells = cellCount(text, lineStarts[rowLine], lineEnd(rowLine)); cells < columns; cells++) {
+          suffix += u" | ";
+        }
+        suffix += u" |";
+        linePrefixes[rowLine] += kTableRowPrefix;
+      }
+      table.suffixes[first] += u"\n" + tableDelimiterRow(columns, *alignments);
+      size_t above = first;
+      while (above > 0 && isEmptyParagraph(above - 1)) {
+        above--;
+      }
+      if (above > 0 && !table.rows[above - 1]) {
+        // After a fence that closes a code block above.
+        linePrefixes[first].insert(linePrefixes[first].size() - std::char_traits<char16_t>::length(kTableRowPrefix),
+                                   u"\n");
+      }
+      size_t below = line + 1;
+      while (below < lineCount && isEmptyParagraph(below)) {
+        below++;
+      }
+      if (below < lineCount && !table.rows[below]) {
+        linePrefixes[line + 1] = u"\n" + linePrefixes[line + 1];
+      }
+    }
+
     for (size_t line = 1; line < lineCount; line++) {
       if (!quoteLines[line - 1] || quoteLines[line]) {
         continue;
@@ -724,7 +901,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       }
     }
 
-    return serializeEvents(text, formattingRanges, lineStarts, linePrefixes, codeLines) + closingFence;
+    return serializeEvents(text, formattingRanges, lineStarts, linePrefixes, codeLines, table) + closingFence;
   } catch (...) {
     return std::u16string(plainText);
   }
