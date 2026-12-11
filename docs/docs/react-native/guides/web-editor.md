@@ -77,6 +77,7 @@ rather than acting on an empty document.
 | `editable`                             |                                                                                                                             |
 | `autoFocus`                            | First mount only.                                                                                                           |
 | `spellCheck`                           | Read once, on first mount.                                                                                                  |
+| `markdownShortcuts`                    | Typed `# `, `- `, `1. ` and `> ` convert as on native, including when the space ends an IME composition. As on native, pasting `# Title` makes a heading even with shortcuts off, because pasted text is parsed as Markdown. |
 | `style`                                | React `CSSProperties`, applied to the editor `<div>`. React Native shorthands such as `paddingHorizontal` do not apply. |
 | `className`                            | Added next to the editor's own class.                                                                                       |
 | `markdownStyle`                        | Everything except `linkVariants` - see [Styling](#styling).                                                                 |
@@ -205,12 +206,11 @@ rejects with `Error('Component unmounted')`, and commands do nothing.
 These props are stripped before the editor `<div>` renders, so they never reach
 the DOM or trigger React unknown-prop warnings:
 
-`markdownShortcuts`, `multiline`, `scrollEnabled`,
-`writingDirection`, `linkRegex`, `onLinkDetected`, `mentionIndicators`,
-`onStartMention`, `onChangeMention`, `onEndMention`, `contextMenuItems`,
-`selectionMenuConfig`, `formatMenuConfig`, `onCaretRectChange`, and the React
-Native press props (`onPress`, `onPressIn`, `onPressOut`,
-`rejectResponderTermination`, `hitSlop`).
+`multiline`, `scrollEnabled`, `writingDirection`, `linkRegex`,
+`onLinkDetected`, `mentionIndicators`, `onStartMention`, `onChangeMention`,
+`onEndMention`, `contextMenuItems`, `selectionMenuConfig`, `formatMenuConfig`,
+`onCaretRectChange`, and the React Native press props (`onPress`, `onPressIn`,
+`onPressOut`, `rejectResponderTermination`, `hitSlop`).
 
 :::caution
 `onKeyPress` and `autoCapitalize` are **not** stripped: they share a name with
@@ -224,8 +224,6 @@ input, so it is no replacement for the native event.
 - **Link and mention commands** - `setLink`, `insertLink`, `removeLink`,
   `insertMention`, `startMention` and `copyToClipboard` warn once and do
   nothing.
-- **Markdown shortcuts** - typing `# ` or `- ` does not turn the line into a
-  heading or list.
 - **Auto-link detection** - `linkRegex` and `onLinkDetected` are ignored.
 - **Mentions** - there is no mention flow, and the mention events never fire.
 - **Custom menus** - `contextMenuItems`, `selectionMenuConfig` and

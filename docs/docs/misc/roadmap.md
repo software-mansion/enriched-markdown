@@ -103,8 +103,8 @@ The [web build](/react-native/guides/web-support) ships the renderer and the
 editor. Still to come:
 
 - **Editor parity.** The [web editor](/react-native/guides/web-editor) is still
-  missing Markdown shortcuts, link and mention commands, auto-link detection,
-  custom menus and `markdownStyle.linkVariants`.
+  missing link and mention commands, auto-link detection, custom menus and
+  `markdownStyle.linkVariants`.
 - **Code-block highlighting**, including the header and copy button.
 - **[Streaming](/rich-text-formatting/markdown-streaming)** and
   **[smart copy](/user-experience/copy-options)**, neither of which has a web
