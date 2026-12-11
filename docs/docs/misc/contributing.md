@@ -266,13 +266,13 @@ CI first works out which checks your diff can affect, and runs only those. Every
 | `packages/enriched-markdown-android/**`, `apps/android-example/**` | `android-build`, `android-unit-tests`, `android-kotlin-lint` |
 | `packages/enriched-markdown-ios/**`, `apps/ios-example/**` | `ios-build-and-tests`, `ios-swift-lint` |
 | `packages/core/cpp/**` | `core-parser`, `core-tests`, `rn-build-library` and every native check above |
-| any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, and the two web example apps | `rn-lint` |
+| any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, the `package.json` of every workspace, and the two web example apps | `rn-lint` |
 | `vendor/**` | `rn-build-library`, plus `core-tests` and every native check for the grammar files, or the iOS checks for the RaTeX files |
-| `package.json`, `yarn.lock`, `.yarnrc.yml`, `.nvmrc`, `turbo.json`, `.github/workflows/ci.yml` | every check |
+| `package.json`, `yarn.lock`, `.yarnrc.yml`, `.nvmrc`, `.gitattributes`, `turbo.json`, `.github/workflows/ci.yml` | every check |
 
 The rows add up: a Kotlin change in the React Native package runs the first two. A TypeScript-only change builds no native app, because the Debug builds do not bundle JavaScript and codegen reads only the spec files. A one-line change in the shared C++ core still has to pass every platform's checks.
 
-The exact lists live in the `changes` job of [`ci.yml`](https://github.com/software-mansion/enriched-markdown/blob/main/.github/workflows/ci.yml). A check that starts reading a new file needs that file on its list. A check that runs through turbo also needs it in the `inputs` of its task in `turbo.json`, because turbo replays the cached result when no input changed. A run started by hand from the Actions tab skips the matching and runs every check.
+The exact lists live in the `changes` job of [`ci.yml`](https://github.com/software-mansion/enriched-markdown/blob/main/.github/workflows/ci.yml). A check that starts reading a new file needs that file on its list. A check that runs through turbo also needs it in the `inputs` of its task in `turbo.json`, because turbo replays the cached result when no input changed. `rn-lint` runs `scripts/check-ci-filters.mjs`, which fails when a path list and the inputs of the turbo tasks behind it disagree. A run started by hand from the Actions tab skips the matching and runs every check.
 
 #### What each check does
 
@@ -280,7 +280,7 @@ The exact lists live in the `changes` job of [`ci.yml`](https://github.com/softw
 |---|---|---|
 | Core | `core-parser` | Checks the vendored parser and the committed WASM bundle against the recorded AST, and the formatting of the parser sources. |
 | Core | `core-tests` | Checks the formatting of the core's `input/`, `latex/`, `repair/` and `tests/` sources, then builds and runs the C++ core tests in three configurations, one of them with sanitizers. |
-| React Native | `rn-lint` | `yarn lint`, `yarn typecheck`, `yarn test` |
+| React Native | `rn-lint` | `yarn lint`, `yarn typecheck`, `yarn test`, `node scripts/check-ci-filters.mjs` |
 | React Native | `rn-build-library` | `yarn prepare` |
 | React Native | `rn-build-android` | Builds the React Native example app for Android. |
 | React Native | `rn-android-unit-tests` | Robolectric JVM unit tests for the package's Android sources. |

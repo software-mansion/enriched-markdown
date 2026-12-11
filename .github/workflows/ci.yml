@@ -61,6 +61,7 @@ jobs:
               - '.yarn/**'
               - '.yarnrc.yml'
               - '.nvmrc'
+              - '.gitattributes'
               - 'turbo.json'
             shared-core-cpp: &core-cpp
               - 'packages/core/cpp/**'
@@ -105,7 +106,10 @@ jobs:
               - '{packages,apps,scripts,vendor,.maestro}/**/*.{js,ts,tsx}'
               - 'scripts/generate-spm-header-paths.mjs'
               - 'scripts/add-dts-extensions.mjs'
+              - 'scripts/check-ci-filters.mjs'
+              - 'scripts/ci-workflow.mjs'
               - '{packages,apps}/**/tsconfig*.json'
+              - '{packages,apps}/*/package.json'
               - 'packages/react-native-enriched-markdown/**'
               - 'packages/core/cpp/tests/fixtures/**'
               - 'apps/react-native-web-example/**'
@@ -272,6 +276,9 @@ jobs:
 
       - name: Run unit tests
         run: yarn test
+
+      - name: Check that the path lists match the turbo inputs
+        run: node scripts/check-ci-filters.mjs
 
   rn-build-library:
     needs: changes
@@ -1079,6 +1086,7 @@ jobs:
           sparse-checkout: |
             .github/workflows/ci.yml
             scripts/check-ci-gate.mjs
+            scripts/ci-workflow.mjs
           sparse-checkout-cone-mode: false
 
       - name: Check that every job is wired to the gate

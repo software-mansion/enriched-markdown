@@ -62,4 +62,23 @@ Checks that the jobs in `.github/workflows/ci.yml` are wired to the `changes` jo
 node scripts/check-ci-gate.mjs
 ```
 
-It fails when a path list in `changes` has no output, when a job does not depend on `changes` with the standard `if`, or when `ci-success` does not wait for a job. It also fails on a job header it cannot read, such as a quoted job name, so no job is left unchecked. GitHub evaluates a reference to a missing output as an empty string, so without this check a renamed path list would switch a job off while CI stays green.
+It fails when a path list in `changes` has no output, when a job does not depend on `changes` with the standard `if`, or when `ci-success` does not wait for a job. It also fails on a job header or a path list line it cannot read, such as a quoted job name, so nothing is left unchecked. GitHub evaluates a reference to a missing output as an empty string, so without this check a renamed path list would switch a job off while CI stays green.
+
+## check-ci-filters.mjs
+
+Checks that the path lists in the `changes` job of `.github/workflows/ci.yml` agree with the `inputs` of the turbo tasks in `turbo.json`. The `rn-lint` job runs it. The path list of that job has the `package.json` of every workspace, because those files decide which tasks turbo runs. The script calls `yarn turbo`, so it needs the dependencies installed.
+
+```sh
+node scripts/check-ci-filters.mjs
+```
+
+A job that runs a turbo task depends on both. The path list decides whether the job starts, and turbo replays the cached result when none of the task's inputs changed. The script reads from `ci.yml` which turbo tasks the jobs behind each path list run, asks turbo with `--dry=json` which files those tasks hash, and fails in two cases:
+
+- A task hashes a file that its path list does not match. A change to that file would not start the job. This includes the files turbo hashes for every task, such as `.nvmrc`.
+- A path list matches a file that none of its tasks hashes. The job would start and turbo would replay the cached result.
+
+The second case leaves out files that turbo does not hash by design: everything under `.github/`, the files on the `shared-toolchain` list, symbolic links, and files that a task excludes with a `!` pattern in its `inputs`. It compares a path list with all of its tasks together, so it does not notice a file that one task reads but only another task behind the same list hashes.
+
+A job names its tasks in a `turbo run` call or through a root `package.json` script that wraps one, such as `yarn test:ios`. The script fails when a job runs turbo and names no task from `turbo.json`. It also reads the `--filter` values of each call and fails when a task does not exist in any of the packages the call selects, because turbo would run nothing there and still succeed. A `--filter` value has to be the name of a workspace package. The script does not see a turbo call that sits inside a script file.
+
+The script evaluates the path patterns itself and supports `*`, `**` and `{a,b}`. It fails on any other syntax. `ci-workflow.mjs` is the reader for `ci.yml` that this script shares with `check-ci-gate.mjs`.
