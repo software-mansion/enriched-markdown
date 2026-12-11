@@ -75,6 +75,7 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
     return;
 
   CGFloat referenceHeight = [self findReferenceHeightForRange:range textStorage:layoutManager.textStorage];
+  BOOL rightToLeft = [self isRightToLeftAtIndex:range.location textStorage:layoutManager.textStorage];
 
   [layoutManager
       enumerateLineFragmentsForGlyphRange:glyphRange
@@ -95,10 +96,17 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
                                    finalRect = CGRectMake(textRect.origin.x + origin.x, textRect.origin.y + origin.y,
                                                           textRect.size.width, textRect.size.height);
 
-                                   // For multi-line, extend the first line to the right edge of the fragment
+                                   // For multi-line, extend the first line to the edge the run wraps from: the
+                                   // right in left-to-right text, the left in right-to-left text.
                                    if (isFirst && !isLast) {
-                                     finalRect.size.width =
-                                         (usedRect.origin.x + usedRect.size.width + origin.x) - finalRect.origin.x;
+                                     if (rightToLeft) {
+                                       CGFloat lineMinX = usedRect.origin.x + origin.x;
+                                       finalRect.size.width += finalRect.origin.x - lineMinX;
+                                       finalRect.origin.x = lineMinX;
+                                     } else {
+                                       finalRect.size.width =
+                                           (usedRect.origin.x + usedRect.size.width + origin.x) - finalRect.origin.x;
+                                     }
                                    }
                                  } else {
                                    // OPTIMIZATION: Middle lines use the usedRect of the fragment directly
@@ -111,13 +119,18 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
                                    finalRect.size.height = referenceHeight;
                                  }
 
+                                 // The run starts on the right in right-to-left text, so its first fragment is
+                                 // closed there and its last fragment on the left.
+                                 BOOL closedLeft = rightToLeft ? isLast : isFirst;
+                                 BOOL closedRight = rightToLeft ? isFirst : isLast;
+
                                  // Closed ends stand kCodeBackgroundPaddingH off the text, within the line.
-                                 if (isFirst) {
+                                 if (closedLeft) {
                                    CGFloat newX = MAX(origin.x, finalRect.origin.x - kCodeBackgroundPaddingH);
                                    finalRect.size.width += (finalRect.origin.x - newX);
                                    finalRect.origin.x = newX;
                                  }
-                                 if (isLast) {
+                                 if (closedRight) {
                                    CGFloat maxX = origin.x + textContainer.size.width;
                                    CGFloat newMaxX = MIN(maxX, CGRectGetMaxX(finalRect) + kCodeBackgroundPaddingH);
                                    finalRect.size.width = MAX(0, newMaxX - finalRect.origin.x);
@@ -140,8 +153,8 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
                                  [self drawBackgroundAndBorders:finalRect
                                                 backgroundColor:backgroundColor
                                                     borderColor:borderColor
-                                                        isFirst:isFirst
-                                                         isLast:isLast];
+                                                     closedLeft:closedLeft
+                                                    closedRight:closedRight];
                                  CGContextRestoreGState(context);
                                }];
 }
@@ -151,30 +164,31 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
 - (void)drawBackgroundAndBorders:(CGRect)rect
                  backgroundColor:(RCTUIColor *)backgroundColor
                      borderColor:(RCTUIColor *)borderColor
-                         isFirst:(BOOL)isFirst
-                          isLast:(BOOL)isLast
+                      closedLeft:(BOOL)closedLeft
+                     closedRight:(BOOL)closedRight
 {
-  UIBezierPath *path = [self pathForRect:rect isFirst:isFirst isLast:isLast];
+  UIBezierPath *path = [self pathForRect:rect closedLeft:closedLeft closedRight:closedRight];
   [backgroundColor setFill];
   [path fill];
 
   if (borderColor) {
     [borderColor setStroke];
-    UIBezierPath *strokePath =
-        (isFirst && isLast) ? path : [self openBorderPathForRect:rect isFirst:isFirst isLast:isLast];
+    UIBezierPath *strokePath = (closedLeft && closedRight)
+                                   ? path
+                                   : [self openBorderPathForRect:rect closedLeft:closedLeft closedRight:closedRight];
     strokePath.lineWidth = kCodeBackgroundBorderWidth;
     BezierPathSetRoundStyle(strokePath);
     [strokePath stroke];
   }
 }
 
-- (UIBezierPath *)pathForRect:(CGRect)rect isFirst:(BOOL)isFirst isLast:(BOOL)isLast
+- (UIBezierPath *)pathForRect:(CGRect)rect closedLeft:(BOOL)closedLeft closedRight:(BOOL)closedRight
 {
 #if !TARGET_OS_OSX
   UIRectCorner corners = 0;
-  if (isFirst)
+  if (closedLeft)
     corners |= (UIRectCornerTopLeft | UIRectCornerBottomLeft);
-  if (isLast)
+  if (closedRight)
     corners |= (UIRectCornerTopRight | UIRectCornerBottomRight);
 
   return [UIBezierPath bezierPathWithRoundedRect:rect
@@ -182,19 +196,19 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
                                      cornerRadii:CGSizeMake(kCodeBackgroundCornerRadius, kCodeBackgroundCornerRadius)];
 #else
   // NSBezierPath doesn't support per-corner rounding — use uniform corner radius
-  CGFloat cornerRadius = (isFirst || isLast) ? kCodeBackgroundCornerRadius : 0;
+  CGFloat cornerRadius = (closedLeft || closedRight) ? kCodeBackgroundCornerRadius : 0;
   return UIBezierPathWithRoundedRect(rect, cornerRadius);
 #endif
 }
 
-- (UIBezierPath *)openBorderPathForRect:(CGRect)rect isFirst:(BOOL)isFirst isLast:(BOOL)isLast
+- (UIBezierPath *)openBorderPathForRect:(CGRect)rect closedLeft:(BOOL)closedLeft closedRight:(BOOL)closedRight
 {
   UIBezierPath *path = [UIBezierPath bezierPath];
   CGFloat r = kCodeBackgroundCornerRadius;
   CGFloat inset = kCodeBackgroundBorderWidth / 2.0;
   CGRect insetRect = CGRectInset(rect, inset, inset);
 
-  if (isFirst) {
+  if (closedLeft) {
     [path moveToPoint:CGPointMake(CGRectGetMaxX(rect), insetRect.origin.y)];
     BezierPathAddLine(path, CGPointMake(insetRect.origin.x + r, insetRect.origin.y));
     BezierPathAddQuadCurve(path, CGPointMake(insetRect.origin.x, insetRect.origin.y + r),
@@ -203,7 +217,7 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
     BezierPathAddQuadCurve(path, CGPointMake(insetRect.origin.x + r, CGRectGetMaxY(insetRect)),
                            CGPointMake(insetRect.origin.x, CGRectGetMaxY(insetRect)));
     BezierPathAddLine(path, CGPointMake(CGRectGetMaxX(rect), CGRectGetMaxY(insetRect)));
-  } else if (isLast) {
+  } else if (closedRight) {
     [path moveToPoint:CGPointMake(rect.origin.x, insetRect.origin.y)];
     BezierPathAddLine(path, CGPointMake(CGRectGetMaxX(insetRect) - r, insetRect.origin.y));
     BezierPathAddQuadCurve(path, CGPointMake(CGRectGetMaxX(insetRect), insetRect.origin.y + r),
@@ -222,6 +236,19 @@ void ENRMEnumerateWholeRuns(NSAttributedString *text, NSString *name, NSRange ra
 }
 
 #pragma mark - Helpers
+
+- (BOOL)isRightToLeftAtIndex:(NSUInteger)index textStorage:(NSTextStorage *)textStorage
+{
+  if (index >= textStorage.length) {
+    return NO;
+  }
+  NSParagraphStyle *style = [textStorage attribute:NSParagraphStyleAttributeName atIndex:index effectiveRange:NULL];
+  NSWritingDirection direction = style ? style.baseWritingDirection : NSWritingDirectionNatural;
+  if (direction == NSWritingDirectionNatural) {
+    direction = [NSParagraphStyle defaultWritingDirectionForLanguage:nil];
+  }
+  return direction == NSWritingDirectionRightToLeft;
+}
 
 - (CGFloat)findReferenceHeightForRange:(NSRange)range textStorage:(NSTextStorage *)textStorage
 {
