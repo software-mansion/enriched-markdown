@@ -11,6 +11,7 @@ export type {
   StyleState,
   HistoryState,
   HeadingLevel,
+  TableColumnAlignment,
   MeasureCallback,
   MeasureInWindowCallback,
   MeasureLayoutCallback,

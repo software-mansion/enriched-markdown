@@ -99,6 +99,8 @@ describe('projectParagraphs', () => {
           level: 0,
           ordinal: 1,
           checked: false,
+          alignments: '',
+          columns: 0,
           runs: [],
         },
       ],
@@ -116,6 +118,8 @@ describe('projectParagraphs', () => {
           level: 0,
           ordinal: 1,
           checked: false,
+          alignments: '',
+          columns: 0,
           runs: [{ startInLine: 0, endInLine: 9, styles: [] }],
         },
         {
@@ -124,6 +128,8 @@ describe('projectParagraphs', () => {
           level: 0,
           ordinal: 1,
           checked: false,
+          alignments: '',
+          columns: 0,
           runs: [{ startInLine: 0, endInLine: 6, styles: [] }],
         },
       ],
@@ -140,6 +146,8 @@ describe('projectParagraphs', () => {
       level: 0,
       ordinal: 1,
       checked: false,
+      alignments: '',
+      columns: 0,
       runs: [],
     });
     expect(lineStarts).toEqual([0, 4]);
@@ -189,6 +197,69 @@ describe('projectParagraphs', () => {
       { startInLine: 0, endInLine: 1, styles: ['strong'] },
       { startInLine: 1, endInLine: 2, styles: [] },
     ]);
+  });
+});
+
+describe('table rows', () => {
+  const row = (start: number, end: number, alignments?: string) =>
+    block('table-row', start, end, 0, alignments);
+
+  it('gives every row the column count of its table', () => {
+    // A table of 3 columns with a short row, a paragraph, a table of 1.
+    const text = 'a\tb\tc\nd\n\ne';
+    const { paragraphs } = projectParagraphs(
+      text,
+      [],
+      [row(0, 5, 'lcr'), row(6, 7, 'lcr'), row(9, 10)]
+    );
+
+    expect(
+      paragraphs.map(({ columns, alignments }) => [columns, alignments])
+    ).toEqual([
+      [3, 'lcr'],
+      [3, 'lcr'],
+      [0, ''],
+      [1, ''],
+    ]);
+  });
+
+  it('keeps the rows an edit elsewhere did not touch', () => {
+    const formatting = { allRanges: [], version: 0 };
+    const projector = new ParagraphProjector(formatting);
+    const blocks = [row(0, 3), row(4, 7)];
+    const first = projector.project('a\tb\nc\td\nx', blocks);
+
+    projector.textEdited(9, 0, 'y', 'a\tb\nc\td\nxy');
+    const second = projector.project('a\tb\nc\td\nxy', blocks);
+
+    expect(second.paragraphs[0]).toBe(first.paragraphs[0]);
+    expect(second.paragraphs[1]).toBe(first.paragraphs[1]);
+    expect(second.paragraphs[2]).not.toBe(first.paragraphs[2]);
+  });
+
+  it('updates the column count of every row when one of them grows', () => {
+    const formatting = { allRanges: [], version: 0 };
+    const projector = new ParagraphProjector(formatting);
+    projector.project('a\nb', [row(0, 1), row(2, 3)]);
+
+    projector.textEdited(3, 0, '\t', 'a\nb\t');
+    const { paragraphs } = projector.project('a\nb\t', [row(0, 1), row(2, 4)]);
+
+    expect(paragraphs.map(({ columns }) => columns)).toEqual([2, 2]);
+  });
+
+  it('drops the column count of a row that became a paragraph', () => {
+    const formatting = { allRanges: [], version: 0 };
+    const projector = new ParagraphProjector(formatting);
+    projector.project('a\tb', [row(0, 3, 'lr')]);
+
+    const { paragraphs } = projector.project('a\tb', []);
+
+    expect(paragraphs[0]).toMatchObject({
+      blockType: 'paragraph',
+      columns: 0,
+      alignments: '',
+    });
   });
 });
 

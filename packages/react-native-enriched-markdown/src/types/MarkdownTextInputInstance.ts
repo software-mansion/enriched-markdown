@@ -1,5 +1,7 @@
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
+export type TableColumnAlignment = 'left' | 'center' | 'right' | 'none';
+
 export interface StyleState {
   bold: { isActive: boolean };
   italic: { isActive: boolean };
@@ -21,6 +23,17 @@ export interface StyleState {
   codeBlock: { isActive: boolean };
   /** `checked` is the state of the task item at the start of the selection. */
   taskList: { isActive: boolean; depth: number; checked: boolean };
+  /**
+   * The table cell at the start of the selection. `row` and `column` count
+   * from 0 and row 0 is the header. Outside a table they are 0 and
+   * `alignment` is `'none'`.
+   */
+  table: {
+    isActive: boolean;
+    row: number;
+    column: number;
+    alignment: TableColumnAlignment;
+  };
 }
 
 /**
@@ -92,6 +105,21 @@ export interface MarkdownTextInputInstance<Node = unknown> {
   insertLink: (text: string, url: string) => void;
   insertText: (text: string) => void;
   insertImage: (url: string, alt?: string) => void;
+  /**
+   * Inserts an empty table. The first row is the header, so `rows` counts it.
+   * Does nothing when the selection is already in a table. @default 2 by 2
+   */
+  insertTable: (rows?: number, columns?: number) => void;
+  /** Adds an empty row below the one with the caret. */
+  insertTableRow: () => void;
+  /** Adds an empty column to the right of the one with the caret. */
+  insertTableColumn: () => void;
+  /** Removes the row with the caret. Removing the only row removes the table. */
+  removeTableRow: () => void;
+  /** Removes the column with the caret. Removing the only column removes the table. */
+  removeTableColumn: () => void;
+  /** Aligns the column with the caret. */
+  setTableColumnAlignment: (alignment: TableColumnAlignment) => void;
   insertMention: (displayText: string, url: string) => void;
   startMention: (indicator: string) => void;
   removeLink: () => void;

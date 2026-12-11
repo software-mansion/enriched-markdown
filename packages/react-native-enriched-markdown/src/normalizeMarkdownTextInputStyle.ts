@@ -21,6 +21,11 @@ import {
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
   DEFAULT_SPOILER_COLOR,
+  DEFAULT_TABLE_BORDER_COLOR,
+  DEFAULT_TABLE_BORDER_WIDTH,
+  DEFAULT_TABLE_CELL_PADDING_HORIZONTAL,
+  DEFAULT_TABLE_CELL_PADDING_VERTICAL,
+  DEFAULT_TABLE_HEADER_BG_COLOR,
   DEFAULT_TASK_LIST_BORDER_COLOR,
   DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
   DEFAULT_TASK_LIST_CHECKED_COLOR,
@@ -102,6 +107,14 @@ interface MarkdownTextInputStyleInternal {
     checkedTextColor?: ColorValue;
     checkedStrikethrough: boolean;
   };
+  table: {
+    borderColor: ColorValue;
+    borderWidth: number;
+    headerBackgroundColor: ColorValue;
+    headerTextColor?: ColorValue;
+    cellPaddingHorizontal: number;
+    cellPaddingVertical: number;
+  };
 }
 
 // Defaults shared with the read-only renderer via headingDefaults; consumers
@@ -172,6 +185,14 @@ const defaultInternal: MarkdownTextInputStyleInternal = Object.freeze({
     checkboxBorderRadius: DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
     checkedTextColor: undefined,
     checkedStrikethrough: false,
+  },
+  table: {
+    borderColor: processColor(DEFAULT_TABLE_BORDER_COLOR)!,
+    borderWidth: DEFAULT_TABLE_BORDER_WIDTH,
+    headerBackgroundColor: processColor(DEFAULT_TABLE_HEADER_BG_COLOR)!,
+    headerTextColor: undefined,
+    cellPaddingHorizontal: DEFAULT_TABLE_CELL_PADDING_HORIZONTAL,
+    cellPaddingVertical: DEFAULT_TABLE_CELL_PADDING_VERTICAL,
   },
 });
 
@@ -301,6 +322,23 @@ export const normalizeMarkdownTextInputStyle = (
       checkedStrikethrough:
         style.taskList?.checkedStrikethrough ??
         defaultInternal.taskList.checkedStrikethrough,
+    },
+    table: {
+      borderColor:
+        normalizeColor(style.table?.borderColor) ??
+        defaultInternal.table.borderColor,
+      borderWidth:
+        style.table?.borderWidth ?? defaultInternal.table.borderWidth,
+      headerBackgroundColor:
+        normalizeColor(style.table?.headerBackgroundColor) ??
+        defaultInternal.table.headerBackgroundColor,
+      headerTextColor: normalizeColor(style.table?.headerTextColor),
+      cellPaddingHorizontal:
+        style.table?.cellPaddingHorizontal ??
+        defaultInternal.table.cellPaddingHorizontal,
+      cellPaddingVertical:
+        style.table?.cellPaddingVertical ??
+        defaultInternal.table.cellPaddingVertical,
     },
   };
 

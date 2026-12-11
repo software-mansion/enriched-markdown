@@ -6,6 +6,7 @@ import {
 import {
   blockTypeForHeadingLevel,
   isListItem,
+  isTableRow,
   isTaskListItem,
   MAX_LIST_DEPTH,
   type BlockType,
@@ -30,6 +31,13 @@ export class BlockEditCoordinator {
 
   constructor(blockStore: BlockStore) {
     this.blockStore = blockStore;
+  }
+
+  // A table row stays a table row: the block commands leave it alone.
+  touchesOnlyTableRows(selection: RangeBounds, text: string): boolean {
+    return linesTouching(selection, text).every((line) =>
+      isTableRow(this.blockStore.blockStartingAt(line.start))
+    );
   }
 
   // Returns whether the model actually changed. The depth is clamped here and
@@ -108,6 +116,9 @@ export class BlockEditCoordinator {
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
+        if (existing?.type === 'table-row') {
+          return existing;
+        }
         if (turningOff) {
           return null;
         }
@@ -128,6 +139,9 @@ export class BlockEditCoordinator {
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
+        if (existing?.type === 'table-row') {
+          return existing;
+        }
         if (turningOff) {
           return null;
         }

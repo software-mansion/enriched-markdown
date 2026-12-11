@@ -1,5 +1,6 @@
 import {
   BLOCK_TYPES,
+  blockWord,
   createBlockRange,
   type BlockRange,
 } from '../model/blocks';
@@ -94,9 +95,10 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
     packedBlocks[i * 5 + 2] = range.end;
     packedBlocks[i * 5 + 3] = range.level;
     packedBlocks[i * 5 + 4] = range.checked === true ? 1 : 0;
-    if (range.language !== undefined) {
+    const word = blockWord(range);
+    if (word !== undefined) {
       languages ??= new Map();
-      languages.set(i, range.language);
+      languages.set(i, word);
     }
   });
   return {
@@ -210,6 +212,27 @@ export class EditHistory {
       caret,
     });
     this.open = kind !== 'other';
+  }
+
+  // One more edit of the step `record` just opened, for a command that
+  // changes several places at once.
+  append(edit: TextEdit, caret: number): void {
+    const top = this.undoStack[this.undoStack.length - 1];
+    if (top === undefined) {
+      return;
+    }
+    top.edits.push({ ...edit });
+    top.lastAt = this.now();
+    top.caret = caret;
+  }
+
+  // Where the step `record` just opened leaves the caret, when that is not
+  // the end of its last edit.
+  moveCaret(caret: number): void {
+    const top = this.undoStack[this.undoStack.length - 1];
+    if (top !== undefined) {
+      top.caret = caret;
+    }
   }
 
   // A change to the ranges alone. Always an entry of its own.

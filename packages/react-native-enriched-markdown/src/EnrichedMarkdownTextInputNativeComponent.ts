@@ -81,6 +81,14 @@ interface MarkdownTextInputStyleInternal {
     checkedTextColor?: ColorValue;
     checkedStrikethrough: boolean;
   };
+  table: {
+    borderColor: ColorValue;
+    borderWidth: CodegenTypes.Float;
+    headerBackgroundColor: ColorValue;
+    headerTextColor?: ColorValue;
+    cellPaddingHorizontal: CodegenTypes.Float;
+    cellPaddingVertical: CodegenTypes.Float;
+  };
 }
 
 interface TargetedEvent {
@@ -122,6 +130,12 @@ export interface OnChangeStateEvent {
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
   taskList: { isActive: boolean; depth: CodegenTypes.Int32; checked: boolean };
+  table: {
+    isActive: boolean;
+    row: CodegenTypes.Int32;
+    column: CodegenTypes.Int32;
+    alignment: string;
+  };
 }
 
 export interface OnRequestMarkdownResultEvent {
@@ -229,6 +243,12 @@ export interface OnContextMenuItemPressEvent {
       isActive: boolean;
       depth: CodegenTypes.Int32;
       checked: boolean;
+    };
+    table: {
+      isActive: boolean;
+      row: CodegenTypes.Int32;
+      column: CodegenTypes.Int32;
+      alignment: string;
     };
   };
 }
@@ -406,6 +426,19 @@ interface NativeCommands {
     url: string,
     alt: string
   ) => void;
+  insertTable: (
+    viewRef: React.ElementRef<ComponentType>,
+    rows: CodegenTypes.Int32,
+    columns: CodegenTypes.Int32
+  ) => void;
+  insertTableRow: (viewRef: React.ElementRef<ComponentType>) => void;
+  insertTableColumn: (viewRef: React.ElementRef<ComponentType>) => void;
+  removeTableRow: (viewRef: React.ElementRef<ComponentType>) => void;
+  removeTableColumn: (viewRef: React.ElementRef<ComponentType>) => void;
+  setTableColumnAlignment: (
+    viewRef: React.ElementRef<ComponentType>,
+    alignment: string
+  ) => void;
   insertMention: (
     viewRef: React.ElementRef<ComponentType>,
     displayText: string,
@@ -453,6 +486,12 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'insertLink',
     'insertText',
     'insertImage',
+    'insertTable',
+    'insertTableRow',
+    'insertTableColumn',
+    'removeTableRow',
+    'removeTableColumn',
+    'setTableColumnAlignment',
     'insertMention',
     'startMention',
     'removeLink',

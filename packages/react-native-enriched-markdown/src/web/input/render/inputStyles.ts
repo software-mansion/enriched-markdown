@@ -16,6 +16,11 @@ import {
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
   DEFAULT_SPOILER_COLOR,
+  DEFAULT_TABLE_BORDER_COLOR,
+  DEFAULT_TABLE_BORDER_WIDTH,
+  DEFAULT_TABLE_CELL_PADDING_HORIZONTAL,
+  DEFAULT_TABLE_CELL_PADDING_VERTICAL,
+  DEFAULT_TABLE_HEADER_BG_COLOR,
   DEFAULT_TASK_LIST_BORDER_COLOR,
   DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
   DEFAULT_TASK_LIST_CHECKED_COLOR,
@@ -29,6 +34,11 @@ import {
   LIST_INDENT_PER_DEPTH,
   MAX_LIST_DEPTH,
 } from '../model/blocks';
+import {
+  TABLE_CELL_CLASS,
+  TABLE_CELL_FILLER_CLASS,
+  TABLE_CELL_SEPARATOR_CLASS,
+} from './DomRenderer';
 import { inputStyleVar } from './inputStyleVariables';
 
 export const ENRM_INPUT_CLASS = 'enrm-input';
@@ -73,6 +83,12 @@ const TASK_LINE = `.${ENRM_INPUT_CLASS} [data-block="task-list-item"]`;
 const CHECKBOX_SIZE = `var(${inputStyleVar.taskListCheckboxSize}, ${TASK_LIST_CHECKBOX_FONT_SIZE_RATIO}em)`;
 const CHECKBOX_BORDER_WIDTH = `max(1px, ${CHECKBOX_SIZE} * ${CHECKBOX_BORDER_RATIO})`;
 const CHECKBOX_TOP = `calc(0.5lh - ${CHECKBOX_SIZE} / 2)`;
+
+const TABLE_ROW = `.${ENRM_INPUT_CLASS} > [data-block="table-row"]`;
+const TABLE_CELL = `${TABLE_ROW} > .${TABLE_CELL_CLASS}, ${TABLE_ROW} > .${TABLE_CELL_FILLER_CLASS}`;
+const HEADER_ROW = `${TABLE_ROW}:first-child, .${ENRM_INPUT_CLASS} > :not([data-block="table-row"]) + [data-block="table-row"]`;
+// An empty column still has room for a caret and a few characters.
+const TABLE_CELL_MIN_WIDTH = 48;
 
 function listRules(): string {
   const rules: string[] = [];
@@ -211,6 +227,33 @@ ${CODE_LINE}:not(:has(+ [data-block="code-block"])) {
   border-end-start-radius: ${CODE_BORDER_RADIUS};
   border-end-end-radius: ${CODE_BORDER_RADIUS};
   padding-bottom: ${CODE_PADDING};
+}
+/* Adjacent row lines lay out as one table: the browser wraps them in an
+   anonymous table box, which takes its border model from the input. */
+.${ENRM_INPUT_CLASS} {
+  border-collapse: collapse;
+}
+${TABLE_ROW} {
+  display: table-row;
+}
+${TABLE_CELL} {
+  display: table-cell;
+  box-sizing: border-box;
+  min-width: ${TABLE_CELL_MIN_WIDTH}px;
+  vertical-align: top;
+  border: var(${inputStyleVar.tableBorderWidth}, ${DEFAULT_TABLE_BORDER_WIDTH}px) solid var(${inputStyleVar.tableBorderColor}, ${DEFAULT_TABLE_BORDER_COLOR});
+  padding: var(${inputStyleVar.tableCellPaddingVertical}, ${DEFAULT_TABLE_CELL_PADDING_VERTICAL}px) var(${inputStyleVar.tableCellPaddingHorizontal}, ${DEFAULT_TABLE_CELL_PADDING_HORIZONTAL}px);
+}
+${TABLE_ROW} > .${TABLE_CELL_SEPARATOR_CLASS} {
+  display: none;
+}
+${TABLE_ROW} > [data-align="l"] { text-align: left; }
+${TABLE_ROW} > [data-align="c"] { text-align: center; }
+${TABLE_ROW} > [data-align="r"] { text-align: right; }
+:is(${HEADER_ROW}) > * {
+  font-weight: bold;
+  color: var(${inputStyleVar.tableHeaderColor});
+  background: var(${inputStyleVar.tableHeaderBackground}, ${DEFAULT_TABLE_HEADER_BG_COLOR});
 }
 ${headingRules()}
 ${listRules()}

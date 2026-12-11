@@ -40,6 +40,12 @@ export const inputStyleVar = {
   taskListCheckboxBorderRadius: '--enrm-task-checkbox-border-radius',
   taskListCheckedTextColor: '--enrm-task-checked-text-color',
   taskListCheckedDecoration: '--enrm-task-checked-decoration',
+  tableBorderColor: '--enrm-table-border-color',
+  tableBorderWidth: '--enrm-table-border-width',
+  tableHeaderBackground: '--enrm-table-header-bg',
+  tableHeaderColor: '--enrm-table-header-color',
+  tableCellPaddingHorizontal: '--enrm-table-cell-padding-x',
+  tableCellPaddingVertical: '--enrm-table-cell-padding-y',
   headingFontSize: (level: HeadingLevelKey) => `--enrm-${level}-font-size`,
   headingLineHeight: (level: HeadingLevelKey) => `--enrm-${level}-line-height`,
   headingFontWeight: (level: HeadingLevelKey) => `--enrm-${level}-font-weight`,
@@ -107,6 +113,35 @@ function taskListVariables(
   }
   if (taskList.checkedStrikethrough === true) {
     out[inputStyleVar.taskListCheckedDecoration] = 'line-through';
+  }
+}
+
+function tableVariables(
+  table: MarkdownTextInputStyle['table'],
+  out: Record<string, string>
+): void {
+  if (table === undefined) {
+    return;
+  }
+  if (table.borderColor !== undefined) {
+    out[inputStyleVar.tableBorderColor] = table.borderColor;
+  }
+  if (table.borderWidth !== undefined) {
+    out[inputStyleVar.tableBorderWidth] = `${table.borderWidth}px`;
+  }
+  if (table.headerBackgroundColor !== undefined) {
+    out[inputStyleVar.tableHeaderBackground] = table.headerBackgroundColor;
+  }
+  if (table.headerTextColor !== undefined) {
+    out[inputStyleVar.tableHeaderColor] = table.headerTextColor;
+  }
+  if (table.cellPaddingHorizontal !== undefined) {
+    out[inputStyleVar.tableCellPaddingHorizontal] =
+      `${table.cellPaddingHorizontal}px`;
+  }
+  if (table.cellPaddingVertical !== undefined) {
+    out[inputStyleVar.tableCellPaddingVertical] =
+      `${table.cellPaddingVertical}px`;
   }
 }
 
@@ -186,6 +221,7 @@ export function inputStyleVariables(
   }
   codeBlockVariables(style.codeBlock, out);
   taskListVariables(style.taskList, out);
+  tableVariables(style.table, out);
   for (const level of HEADING_BLOCK_TYPES) {
     headingVariables(level, style[level], out);
   }

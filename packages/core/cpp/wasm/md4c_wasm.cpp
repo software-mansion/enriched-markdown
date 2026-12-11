@@ -24,8 +24,9 @@ static std::string g_resultBuffer;
 //   6 string pool pointer           7 string pool length in UTF-16 units
 // Formatting record (kFormattingInts): type, start, end, url offset, url
 // length, alt offset, alt length (offsets and lengths index the string pool).
-// Block record (kBlockInts): type, start, end, level, ordinal, language offset,
-// language length, checked (0 or 1). `type` is the numeric value of the C++ enum.
+// Block record (kBlockInts): type, start, end, level, ordinal, word offset,
+// word length, checked (0 or 1). The word is a table row's column alignments
+// and any other block's language. `type` is the numeric value of the C++ enum.
 namespace {
 
 constexpr int kHeaderInts = 8;
@@ -102,9 +103,10 @@ const int32_t *parseInput(const char16_t *markdown, int length, int images) {
     result.blocks.push_back(static_cast<int32_t>(block.level));
     result.blocks.push_back(static_cast<int32_t>(block.ordinal));
     result.blocks.push_back(static_cast<int32_t>(result.strings.size()));
-    result.blocks.push_back(static_cast<int32_t>(block.language.size()));
+    const std::u16string &word = block.type == Markdown::Input::BlockType::TableRow ? block.alignments : block.language;
+    result.blocks.push_back(static_cast<int32_t>(word.size()));
     result.blocks.push_back(block.checked ? 1 : 0);
-    result.strings += block.language;
+    result.strings += word;
   }
   publish(result);
   return result.header;
@@ -112,8 +114,8 @@ const int32_t *parseInput(const char16_t *markdown, int length, int images) {
 
 /**
  * Plain text and ranges to markdown (Markdown::Input::serialize). The ranges
- * use the record layouts above; the string pool holds their URLs, alt texts and
- * code languages.
+ * use the record layouts above; the string pool holds their URLs, alt texts,
+ * code languages and column alignments.
  *
  * @return Pointer to the result header (text only), valid until the next call.
  */
@@ -141,7 +143,8 @@ const int32_t *serializeInput(const char16_t *text, int textLength, const int32_
     range.end = static_cast<uint32_t>(record[2]);
     range.level = static_cast<uint8_t>(record[3]);
     range.ordinal = static_cast<uint32_t>(record[4]);
-    range.language = pooled(strings, stringsLength, record[5], record[6]);
+    (range.type == Markdown::Input::BlockType::TableRow ? range.alignments : range.language) =
+        pooled(strings, stringsLength, record[5], record[6]);
     range.checked = record[7] != 0;
     blockRanges.push_back(std::move(range));
   }
