@@ -56,6 +56,15 @@ static inline void ENRMSetWritingDirection(id<ENRMWritingDirectionTarget> target
   target.resolvedLayoutDirection = layoutDirection;
 }
 
+/// A block style's `lineHeightMode`. Minimum lets a line grow to fit a taller run; Exact holds
+/// every line at `lineHeight`, as React Native Text does.
+typedef NS_ENUM(NSInteger, ENRMLineHeightMode) {
+  ENRMLineHeightModeMinimum,
+  ENRMLineHeightModeExact,
+};
+
+ENRMLineHeightMode ENRMResolveLineHeightMode(NSString *_Nullable mode);
+
 /// Sets lineHeight as a floor (minimumLineHeight) so a line can still grow to fit a taller run.
 /// No-op when lineHeight <= 0.
 void ENRMApplyLineHeightToParagraphStyle(NSMutableParagraphStyle *style, CGFloat lineHeight);
@@ -71,6 +80,14 @@ void applyBlockSpacingAfter(NSMutableAttributedString *output, CGFloat marginBot
 /// the whole block instead, which keeps its lines even and the pills apart.
 CGFloat ENRMLineHeightWithLinkPills(NSAttributedString *text, NSRange range, CGFloat lineHeight);
 void applyLineHeight(NSMutableAttributedString *output, NSRange range, CGFloat lineHeight);
+/// `applyLineHeight`, then for ENRMLineHeightModeExact `ENRMCapLineHeights` over the same range.
+void applyLineHeightWithMode(NSMutableAttributedString *output, NSRange range, CGFloat lineHeight,
+                             ENRMLineHeightMode mode);
+/// Caps every paragraph in `range` at its line height (maximumLineHeight = minimumLineHeight), as
+/// React Native Text does, so a taller run overflows its line instead of growing it. A paragraph
+/// holding an attachment other than a link icon (image, math, link pill) keeps the floor, so the
+/// attachment is not clipped.
+void ENRMCapLineHeights(NSMutableAttributedString *output, NSRange range);
 
 /// Stamps every styled run in `range` with `NSOriginalFont` set to its own
 /// `NSFont`, so a line is sized from the font the renderer chose rather than

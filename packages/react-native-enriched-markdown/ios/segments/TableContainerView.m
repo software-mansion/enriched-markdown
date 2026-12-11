@@ -90,6 +90,8 @@ static StyleConfig *ENRMTableCellConfig(StyleConfig *config, BOOL isHeader)
   [cellConfig setParagraphFontWeight:isHeader ? @"bold" : config.tableFontWeight];
   [cellConfig setParagraphColor:isHeader ? config.tableHeaderTextColor : config.tableColor];
   [cellConfig setParagraphLineHeight:config.tableLineHeight];
+  [cellConfig setParagraphLineHeightMode:ENRMLineHeightModeMinimum];
+  [cellConfig setParagraphLetterSpacing:0];
 
   [cellConfig setParagraphMarginTop:0];
   [cellConfig setParagraphMarginBottom:0];

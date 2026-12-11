@@ -29,6 +29,8 @@ typedef NS_ENUM(NSInteger, ListType) { ListTypeUnordered, ListTypeOrdered };
 @property (nonatomic, strong) NSString *fontFamily;
 @property (nonatomic, strong) NSString *fontWeight;
 @property (nonatomic, strong) RCTUIColor *color;
+/// Kerning for the block's text runs, in points (NSKernAttributeName); 0 for none.
+@property (nonatomic, assign) CGFloat letterSpacing;
 @property (nonatomic, strong) UIFont *cachedFont;
 @property (nonatomic, strong) NSDictionary *cachedTextAttributes;
 @end
@@ -96,6 +98,11 @@ typedef NS_ENUM(NSInteger, ListType) { ListTypeUnordered, ListTypeOrdered };
 - (void)setBlockStyle:(BlockType)type
                  font:(UIFont *)font
                 color:(RCTUIColor *)color
+         headingLevel:(NSInteger)headingLevel;
+- (void)setBlockStyle:(BlockType)type
+                 font:(UIFont *)font
+                color:(RCTUIColor *)color
+        letterSpacing:(CGFloat)letterSpacing
          headingLevel:(NSInteger)headingLevel;
 - (BlockStyle *)getBlockStyle;
 - (NSDictionary *)getTextAttributes;

@@ -112,6 +112,7 @@ static void applyListItemSpacing(NSMutableAttributedString *output, RenderContex
   [context setBlockStyle:_isOrdered ? BlockTypeOrderedList : BlockTypeUnorderedList
                     font:_config.listStyleFont
                    color:_config.listStyleColor
+           letterSpacing:_config.listStyleLetterSpacing
             headingLevel:0];
 
   [_rendererFactory renderChildrenOfNode:node into:output context:context];

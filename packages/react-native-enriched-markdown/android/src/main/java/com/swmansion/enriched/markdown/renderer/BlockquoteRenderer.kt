@@ -5,7 +5,9 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.LineHeightSpan
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+import com.swmansion.enriched.markdown.spans.BaseListSpan
 import com.swmansion.enriched.markdown.spans.BlockquoteSpan
+import com.swmansion.enriched.markdown.styles.LineHeightMode
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_LINE_HEIGHT_PRIORITY
@@ -78,7 +80,11 @@ class BlockquoteRenderer(
       SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY,
     )
 
-    applyLineHeightExcludingNested(builder, nestedRanges, contentStart, end, style.lineHeight)
+    if (style.setsLineHeightUnder(context.quoteLineHeightOwner(config.style))) {
+      val listRanges = if (style.setsLineHeightUnder(config.style.listStyle)) emptyList() else listRanges(builder, contentStart, end)
+      val excluded = (nestedRanges + listRanges).sortedBy { it.first }
+      applyLineHeightExcluding(builder, excluded, contentStart, end, style.lineHeight, style.lineHeightMode)
+    }
 
     if (padding > 0) {
       builder.setSpan(
@@ -157,22 +163,35 @@ class BlockquoteRenderer(
     }
   }
 
-  private fun applyLineHeightExcludingNested(
+  /** The paragraphs of the lists in [start]..[end], whole, as a line height span applies to all of a paragraph. */
+  private fun listRanges(
     builder: SpannableStringBuilder,
-    nestedRanges: List<Pair<Int, Int>>,
+    start: Int,
+    end: Int,
+  ): List<Pair<Int, Int>> =
+    builder.getSpans(start, end, BaseListSpan::class.java).map {
+      val from = builder.lastIndexOf('\n', builder.getSpanStart(it) - 1) + 1
+      val to = builder.indexOf('\n', maxOf(from, builder.getSpanEnd(it) - 1))
+      maxOf(from, start) to (if (to < 0) end else minOf(to + 1, end))
+    }
+
+  private fun applyLineHeightExcluding(
+    builder: SpannableStringBuilder,
+    excluded: List<Pair<Int, Int>>,
     start: Int,
     end: Int,
     lineHeight: Float,
+    mode: LineHeightMode,
   ) {
     var currentPos = start
-    for ((nestedStart, nestedEnd) in nestedRanges) {
-      if (currentPos < nestedStart) {
-        applyLineHeightSkippingImages(builder, currentPos, nestedStart, lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+    for ((excludedStart, excludedEnd) in excluded) {
+      if (currentPos < excludedStart) {
+        applyLineHeightSkippingImages(builder, currentPos, excludedStart, lineHeight, mode, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
       }
-      currentPos = nestedEnd
+      currentPos = maxOf(currentPos, excludedEnd)
     }
     if (currentPos < end) {
-      applyLineHeightSkippingImages(builder, currentPos, end, lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+      applyLineHeightSkippingImages(builder, currentPos, end, lineHeight, mode, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
     }
   }
 }

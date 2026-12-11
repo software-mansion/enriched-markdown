@@ -59,6 +59,8 @@ class StyleConfig(
       fontWeight = if (isHeader) "bold" else tableStyle.fontWeight,
       color = if (isHeader) tableStyle.headerTextColor else tableStyle.color,
       lineHeight = tableStyle.lineHeight,
+      lineHeightMode = LineHeightMode.MINIMUM,
+      letterSpacing = 0f,
       marginTop = 0f,
       marginBottom = 0f,
     )

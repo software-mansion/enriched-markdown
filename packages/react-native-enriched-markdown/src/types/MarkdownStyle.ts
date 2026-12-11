@@ -12,11 +12,34 @@ interface BaseBlockStyle {
   lineHeight?: number;
 }
 
-interface ParagraphStyle extends BaseBlockStyle {
+type LineHeightMode = 'minimum' | 'exact';
+
+interface TextBlockStyle extends BaseBlockStyle {
+  /**
+   * Space added between characters, in points like `fontSize` and scaled with
+   * it. Negative values tighten the text, as in React Native `Text`.
+   * @default 0
+   */
+  letterSpacing?: number;
+  /**
+   * How `lineHeight` treats a line whose text is taller than it:
+   * - `'minimum'` lets the line grow to fit its text.
+   * - `'exact'` keeps every line at `lineHeight`, as React Native `Text` does
+   *   for ordinary text, so glyphs may reach past it. A paragraph holding an inline image, inline
+   *   math or a link pill still grows to fit them.
+   *
+   * On iOS and Android, a `lineHeight` of 0 leaves lines at their natural
+   * height in either mode. It has no effect on web, which follows CSS.
+   * @default 'minimum'
+   */
+  lineHeightMode?: LineHeightMode;
+}
+
+interface ParagraphStyle extends TextBlockStyle {
   textAlign?: TextAlign;
 }
 
-interface HeadingStyle extends BaseBlockStyle {
+interface HeadingStyle extends TextBlockStyle {
   textAlign?: TextAlign;
 }
 
@@ -50,7 +73,7 @@ export interface AdmonitionsStyle {
   caution?: AdmonitionColors;
 }
 
-interface BlockquoteStyle extends BaseBlockStyle {
+interface BlockquoteStyle extends TextBlockStyle {
   borderColor?: string;
   borderWidth?: number;
   gapWidth?: number;
@@ -60,7 +83,7 @@ interface BlockquoteStyle extends BaseBlockStyle {
   admonitions?: AdmonitionsStyle;
 }
 
-interface ListStyle extends BaseBlockStyle {
+interface ListStyle extends TextBlockStyle {
   bulletColor?: string;
   bulletSize?: number;
   /**

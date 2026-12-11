@@ -107,14 +107,32 @@ class ListRenderer(
     //
     // A top-level list takes one per item, so the items of a list a stream grows render alike in
     // a render of the whole list and in one of its last items. A line never spans two items.
-    if (depth == 0) {
-      val end = builder.length
-      itemStarts.forEachIndexed { i, from ->
-        val to = itemStarts.getOrNull(i + 1) ?: end
-        if (to > from) applyLineHeightSkippingImages(builder, from, to, style.lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+    if (style.setsLineHeightUnder(styleContext.listLineHeightOwner(config.style))) {
+      if (depth == 0) {
+        val end = builder.length
+        itemStarts.forEachIndexed { i, from ->
+          val to = itemStarts.getOrNull(i + 1) ?: end
+          if (to > from) {
+            applyLineHeightSkippingImages(
+              builder,
+              from,
+              to,
+              style.lineHeight,
+              style.lineHeightMode,
+              SPAN_FLAGS_LINE_HEIGHT_PRIORITY,
+            )
+          }
+        }
+      } else {
+        applyLineHeightSkippingImages(
+          builder,
+          start,
+          builder.length,
+          style.lineHeight,
+          style.lineHeightMode,
+          SPAN_FLAGS_LINE_HEIGHT_PRIORITY,
+        )
       }
-    } else {
-      applyLineHeightSkippingImages(builder, start, builder.length, style.lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
     }
 
     // Item spacing and external bottom margin are only handled by the root-level list

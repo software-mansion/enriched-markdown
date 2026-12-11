@@ -11,6 +11,8 @@ data class ParagraphStyle(
   override val marginBottom: Float,
   override val lineHeight: Float,
   val textAlign: TextAlignment,
+  override val letterSpacing: Float,
+  override val lineHeightMode: LineHeightMode,
 ) : BaseBlockStyle {
   companion object {
     fun fromReadableMap(
@@ -23,11 +25,23 @@ data class ParagraphStyle(
       val color = parser.parseColor(map, "color")
       val marginTop = parser.toPixelFromDIP(map.getDouble("marginTop").toFloat())
       val marginBottom = parser.toPixelFromDIP(map.getDouble("marginBottom").toFloat())
-      val lineHeightRaw = map.getDouble("lineHeight").toFloat()
-      val lineHeight = parser.toPixelFromSP(lineHeightRaw)
+      val lineHeightMode = parser.parseLineHeightMode(map)
+      val lineHeight = parser.parseLineHeight(map, lineHeightMode)
       val textAlign = parser.parseTextAlign(map, "textAlign")
+      val letterSpacing = parser.parseLetterSpacing(map)
 
-      return ParagraphStyle(fontSize, fontFamily, fontWeight, color, marginTop, marginBottom, lineHeight, textAlign)
+      return ParagraphStyle(
+        fontSize,
+        fontFamily,
+        fontWeight,
+        color,
+        marginTop,
+        marginBottom,
+        lineHeight,
+        textAlign,
+        letterSpacing,
+        lineHeightMode,
+      )
     }
   }
 }

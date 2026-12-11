@@ -1,5 +1,6 @@
 #pragma once
 #import "ENRMUIKit.h"
+#import "ParagraphStyleUtils.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -92,6 +93,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setParagraphMarginBottom:(CGFloat)newValue;
 - (CGFloat)paragraphLineHeight;
 - (void)setParagraphLineHeight:(CGFloat)newValue;
+- (CGFloat)paragraphLetterSpacing;
+- (void)setParagraphLetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)paragraphLineHeightMode;
+- (void)setParagraphLineHeightMode:(ENRMLineHeightMode)newValue;
 - (NSTextAlignment)paragraphTextAlign;
 - (void)setParagraphTextAlign:(NSTextAlignment)newValue;
 - (UIFont *)paragraphFont;
@@ -110,6 +115,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setH1MarginBottom:(CGFloat)newValue;
 - (CGFloat)h1LineHeight;
 - (void)setH1LineHeight:(CGFloat)newValue;
+- (CGFloat)h1LetterSpacing;
+- (void)setH1LetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)h1LineHeightMode;
+- (void)setH1LineHeightMode:(ENRMLineHeightMode)newValue;
 - (NSTextAlignment)h1TextAlign;
 - (void)setH1TextAlign:(NSTextAlignment)newValue;
 - (UIFont *)h1Font;
@@ -128,6 +137,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setH2MarginBottom:(CGFloat)newValue;
 - (CGFloat)h2LineHeight;
 - (void)setH2LineHeight:(CGFloat)newValue;
+- (CGFloat)h2LetterSpacing;
+- (void)setH2LetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)h2LineHeightMode;
+- (void)setH2LineHeightMode:(ENRMLineHeightMode)newValue;
 - (NSTextAlignment)h2TextAlign;
 - (void)setH2TextAlign:(NSTextAlignment)newValue;
 - (UIFont *)h2Font;
@@ -146,6 +159,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setH3MarginBottom:(CGFloat)newValue;
 - (CGFloat)h3LineHeight;
 - (void)setH3LineHeight:(CGFloat)newValue;
+- (CGFloat)h3LetterSpacing;
+- (void)setH3LetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)h3LineHeightMode;
+- (void)setH3LineHeightMode:(ENRMLineHeightMode)newValue;
 - (NSTextAlignment)h3TextAlign;
 - (void)setH3TextAlign:(NSTextAlignment)newValue;
 - (UIFont *)h3Font;
@@ -164,6 +181,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setH4MarginBottom:(CGFloat)newValue;
 - (CGFloat)h4LineHeight;
 - (void)setH4LineHeight:(CGFloat)newValue;
+- (CGFloat)h4LetterSpacing;
+- (void)setH4LetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)h4LineHeightMode;
+- (void)setH4LineHeightMode:(ENRMLineHeightMode)newValue;
 - (NSTextAlignment)h4TextAlign;
 - (void)setH4TextAlign:(NSTextAlignment)newValue;
 - (UIFont *)h4Font;
@@ -182,6 +203,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setH5MarginBottom:(CGFloat)newValue;
 - (CGFloat)h5LineHeight;
 - (void)setH5LineHeight:(CGFloat)newValue;
+- (CGFloat)h5LetterSpacing;
+- (void)setH5LetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)h5LineHeightMode;
+- (void)setH5LineHeightMode:(ENRMLineHeightMode)newValue;
 - (NSTextAlignment)h5TextAlign;
 - (void)setH5TextAlign:(NSTextAlignment)newValue;
 - (UIFont *)h5Font;
@@ -200,6 +225,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setH6MarginBottom:(CGFloat)newValue;
 - (CGFloat)h6LineHeight;
 - (void)setH6LineHeight:(CGFloat)newValue;
+- (CGFloat)h6LetterSpacing;
+- (void)setH6LetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)h6LineHeightMode;
+- (void)setH6LineHeightMode:(ENRMLineHeightMode)newValue;
 - (NSTextAlignment)h6TextAlign;
 - (void)setH6TextAlign:(NSTextAlignment)newValue;
 - (UIFont *)h6Font;
@@ -307,6 +336,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setBlockquoteMarginBottom:(CGFloat)newValue;
 - (CGFloat)blockquoteLineHeight;
 - (void)setBlockquoteLineHeight:(CGFloat)newValue;
+- (CGFloat)blockquoteLetterSpacing;
+- (void)setBlockquoteLetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)blockquoteLineHeightMode;
+- (void)setBlockquoteLineHeightMode:(ENRMLineHeightMode)newValue;
 - (UIFont *)blockquoteFont;
 - (RCTUIColor *)blockquoteBorderColor;
 - (void)setBlockquoteBorderColor:(RCTUIColor *)newValue;
@@ -343,6 +376,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setListStyleMarginBottom:(CGFloat)newValue;
 - (CGFloat)listStyleLineHeight;
 - (void)setListStyleLineHeight:(CGFloat)newValue;
+- (CGFloat)listStyleLetterSpacing;
+- (void)setListStyleLetterSpacing:(CGFloat)newValue;
+- (ENRMLineHeightMode)listStyleLineHeightMode;
+- (void)setListStyleLineHeightMode:(ENRMLineHeightMode)newValue;
 - (RCTUIColor *)listStyleBulletColor;
 - (void)setListStyleBulletColor:(RCTUIColor *)newValue;
 - (CGFloat)listStyleBulletSize;
