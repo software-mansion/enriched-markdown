@@ -26,6 +26,12 @@ Markdown::Md4cFlags ENRMCoreMd4cFlags(ENRMMd4cFlags *flags);
 
 @interface ENRMMarkdownParser : NSObject
 
+// UTF-16 offset of the parsed task's checkbox character, or NSNotFound.
+- (NSUInteger)taskMarkerOffsetInMarkdown:(NSString *)markdown
+                                   index:(NSInteger)index
+                                   flags:(ENRMMd4cFlags *)flags
+                                   isGFM:(BOOL)isGFM;
+
 - (MarkdownASTNode *)parseMarkdown:(NSString *)markdown;
 - (MarkdownASTNode *)parseMarkdown:(NSString *)markdown flags:(ENRMMd4cFlags *)flags;
 - (MarkdownASTNode *)parseMarkdown:(NSString *)markdown flags:(ENRMMd4cFlags *)flags isGFM:(BOOL)isGFM;

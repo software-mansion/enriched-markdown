@@ -40,7 +40,13 @@ NSString *ENRMCodeBlockFenceChar(MarkdownASTNode *node)
 
 NSString *ENRMCodeBlockFencedMarkdown(NSString *code, NSString *language, NSString *fenceChar)
 {
-  NSString *fence = [@"" stringByPaddingToLength:3 withString:fenceChar startingAtIndex:0];
+  NSUInteger length = 3;
+  NSString *pattern = [NSString stringWithFormat:@"(?m)^ {0,3}(%@{3,})[ \t\r]*$", fenceChar];
+  NSRegularExpression *closing = [NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil];
+  for (NSTextCheckingResult *match in [closing matchesInString:code options:0 range:NSMakeRange(0, code.length)]) {
+    length = MAX(length, [match rangeAtIndex:1].length + 1);
+  }
+  NSString *fence = [@"" stringByPaddingToLength:length withString:fenceChar startingAtIndex:0];
   return [NSString stringWithFormat:@"%@%@\n%@\n%@", fence, language ?: @"", code, fence];
 }
 

@@ -108,7 +108,9 @@ static void ENRMPerform(UIAction *action)
   [view.textView copy:nil];
   XCTAssertEqualObjects([UIPasteboard generalPasteboard].string, @"See a [b] c and sp at https://a.b");
   // The event's Markdown keeps the URLs either way.
-  XCTAssertTrue([_markdowns.lastObject containsString:@"(https://x.y/p(1))"], @"%@", _markdowns.lastObject);
+  XCTAssertTrue([_markdowns.lastObject containsString:@"(https://x.y/p\\(1\\))"], @"%@", _markdowns.lastObject);
+
+  XCTAssertTrue([_markdowns.lastObject containsString:@"(<https://x.y/a b>)"], @"%@", _markdowns.lastObject);
 
   [config setCopyLinksAsMarkdown:YES];
   [view.textView copy:nil];

@@ -1,6 +1,7 @@
 #import "../../ios/parser/ENRMMarkdownParser.h"
 #import "../../ios/parser/MarkdownASTNode.h"
 #import "../../ios/segments/ENRMBlockquoteContainerView.h"
+#import "../../ios/segments/ENRMListContainerView.h"
 #import "../../ios/segments/ENRMTableIOSGridView.h"
 #import "../../ios/segments/TableContainerView.h"
 #import "../../ios/styles/StyleConfig.h"
@@ -127,6 +128,53 @@ static id ENRMQuoteTapFindSubview(UIView *view, Class cls)
   XCTAssertFalse([_quote handlesTapAtPoint:[grid convertPoint:CGPointMake(1, 1) toView:_quote]
                              includeImages:NO
                           includeTextPress:NO]);
+}
+
+- (void)showNativeListInQuote
+{
+  [_quote applyBlockquoteNode:ENRMQuoteTapNode(@"> - [link](https://l.example) ||secret|| plain\n>\n"
+                                               @">   | A |\n>   | --- |\n>   | ||cell|| |\n>\n"
+                                               @">   > nested ||deep||\n")
+              taskIndexOffset:0];
+  _quote.frame = CGRectMake(0, 0, 320, 1000);
+  [_quote layoutIfNeeded];
+  XCTAssertNotNil(ENRMQuoteTapFindSubview(_quote, [ENRMListContainerView class]));
+}
+
+- (void)testNativeListLinksAndSpoilersBelongToTheirContainingQuote
+{
+  [self showNativeListInQuote];
+  XCTAssertTrue([self handlesWord:@"link" includeTextPress:NO]);
+  XCTAssertTrue([self handlesWord:@"secret" includeTextPress:NO]);
+  XCTAssertTrue([self handlesWord:@"deep" includeTextPress:NO]);
+  XCTAssertFalse([self handlesWord:@"plain" includeTextPress:NO]);
+  XCTAssertTrue([self handlesWord:@"plain" includeTextPress:YES]);
+}
+
+- (void)checkSpoilerModeOfNativeListLeaves:(ENRMSpoilerOverlay)mode
+{
+  NSUInteger leaves = 0;
+  for (UIView *child in ENRMDescendantSegmentViews(_quote.segmentViews)) {
+    if ([child isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+      XCTAssertEqual(((EnrichedMarkdownInternalText *)child).spoilerOverlay, mode);
+      leaves++;
+    } else if ([child isKindOfClass:[TableContainerView class]]) {
+      XCTAssertEqual(((TableContainerView *)child).spoilerOverlay, mode);
+      leaves++;
+    }
+  }
+  XCTAssertGreaterThanOrEqual(leaves, 3u);
+}
+
+- (void)testSpoilerModeReachesNativeListLeavesOnCreationAndLiveUpdates
+{
+  _quote.spoilerOverlay = ENRMSpoilerOverlaySolid;
+  [self showNativeListInQuote];
+  [self checkSpoilerModeOfNativeListLeaves:ENRMSpoilerOverlaySolid];
+  _quote.spoilerOverlay = ENRMSpoilerOverlayParticles;
+  [self checkSpoilerModeOfNativeListLeaves:ENRMSpoilerOverlayParticles];
+  _quote.spoilerOverlay = ENRMSpoilerOverlaySolid;
+  [self checkSpoilerModeOfNativeListLeaves:ENRMSpoilerOverlaySolid];
 }
 
 @end

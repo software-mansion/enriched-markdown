@@ -1,10 +1,12 @@
 #import "../../ios/parser/ENRMMarkdownParser.h"
 #import "../../ios/parser/MarkdownASTNode.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMCodeBlockContent.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/HTMLGenerator.h"
 #import "../../ios/utils/LastElementUtils.h"
 #import "../../ios/utils/MarkdownASTSerializer.h"
+#import "../../ios/utils/MarkdownExtractor.h"
 #import <XCTest/XCTest.h>
 
 @interface ENRMClipboardExportTests : XCTestCase
@@ -60,8 +62,21 @@
   XCTAssertTrue([html containsString:@"first\nsecond"], @"%@", html);
 }
 
-- (void)testSerializedTableFormulaKeepsInlineDelimiters
+- (void)testSerializedTablesKeepInlineDelimitersAndBlockStructure
 {
+  NSString *imageSource = @"![Architecture](https://example.com/a.png)";
+  MarkdownASTNode *image = [[[ENRMMarkdownParser alloc] init] parseMarkdown:imageSource
+                                                                      flags:[ENRMMd4cFlags defaultFlags]
+                                                                      isGFM:YES];
+  XCTAssertEqualObjects([markdownFromASTNode(image) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet],
+                        imageSource);
+  MarkdownASTNode *plainTable = [[[ENRMMarkdownParser alloc] init]
+      parseMarkdown:@"| Name | Age |\n| --- | --- |\n| Alice | [30](https://example.com/age) |"
+              flags:[ENRMMd4cFlags defaultFlags]
+              isGFM:YES];
+  XCTAssertEqualObjects(plainTextFromASTNode(plainTable), @"Name\tAge\nAlice\t30");
+  XCTAssertEqualObjects(plainTextWithMarkdownLinksFromASTNode(plainTable),
+                        @"Name\tAge\nAlice\t[30](https://example.com/age)");
   MarkdownASTNode *formula = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLatexMathInline];
   MarkdownASTNode *text = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
   text.content = @"x_1";
@@ -70,23 +85,132 @@
   [cell addChild:formula];
   XCTAssertEqualObjects(markdownFromASTNodeChildren(cell), @"$x_1$");
 
+  MarkdownASTNode *display = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLatexMathDisplay];
+  MarkdownASTNode *tex = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+  tex.content = @"\\frac{a_1}{b} + \\sum_{i=1}^n i";
+  [display addChild:tex];
+  MarkdownASTNode *paragraph = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeParagraph];
+  [paragraph addChild:display];
+  XCTAssertEqualObjects(markdownFromASTNodeChildren(paragraph), ([NSString stringWithFormat:@"$$%@$$", tex.content]));
+  MarkdownASTNode *mathDocument = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeDocument];
+  [mathDocument addChild:display];
+  XCTAssertEqualObjects(markdownFromASTNode(mathDocument), ([NSString stringWithFormat:@"$$\n%@\n$$\n", tex.content]));
+
   MarkdownASTNode *strong = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeStrong];
   [strong addChild:formula];
   MarkdownASTNode *nestedCell = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeTableCell];
   [nestedCell addChild:strong];
   XCTAssertEqualObjects(markdownFromASTNodeChildren(nestedCell), @"**$x_1$**");
+  for (NSArray<NSString *> *entry in @[
+         @[ @"./My Report.pdf", @"<./My Report.pdf>" ], @[ @"./report.pdf", @"./report.pdf" ],
+         @[ @"./report(1).pdf", @"./report\\(1\\).pdf" ], @[ @"C:\\work\\report.pdf", @"C:\\\\work\\\\report.pdf" ]
+       ]) {
+    for (NSNumber *image in @[ @NO, @YES ]) {
+      MarkdownASTNode *link =
+          [[MarkdownASTNode alloc] initWithType:image.boolValue ? MarkdownNodeTypeImage : MarkdownNodeTypeLink];
+      link.attributes = @{@"url" : entry[0], @"alt" : @"Report"};
+      MarkdownASTNode *label = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+      label.content = @"Report";
+      [link addChild:label];
+      NSString *copy = markdownFromASTNode(link);
+      NSString *expected = [NSString stringWithFormat:@"%@[Report](%@)", image.boolValue ? @"!" : @"", entry[1]];
+      XCTAssertEqualObjects(copy, expected);
+      MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:copy
+                                                                           flags:[ENRMMd4cFlags defaultFlags]
+                                                                           isGFM:YES];
+      MarkdownASTNode *roundTrip = parsed.children.firstObject.children.firstObject;
+      XCTAssertEqual(roundTrip.type, link.type);
+      XCTAssertEqualObjects(roundTrip.attributes[@"url"], entry[0]);
+      if (!image.boolValue) {
+        NSAttributedString *selected = [[NSAttributedString alloc] initWithString:@"Report"
+                                                                       attributes:@{NSLinkAttributeName : entry[0]}];
+        XCTAssertEqualObjects(extractMarkdownFromAttributedString(selected, NSMakeRange(0, selected.length)), expected);
+        XCTAssertEqualObjects([selected attribute:NSLinkAttributeName atIndex:0 effectiveRange:nil], entry[0]);
+      }
+    }
+  }
+  for (NSNumber *code in @[ @NO, @YES ]) {
+    MarkdownASTNode *recognized = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeLink];
+    recognized.attributes = @{@"recognizedLink" : @"true", @"url" : @"src/main.ts"};
+    MarkdownASTNode *child =
+        [[MarkdownASTNode alloc] initWithType:code.boolValue ? MarkdownNodeTypeCode : MarkdownNodeTypeText];
+    MarkdownASTNode *text = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+    text.content = @"src/main.ts";
+    if (code.boolValue)
+      [child addChild:text];
+    else
+      child.content = text.content;
+    [recognized addChild:child];
+    NSString *copy = markdownFromASTNode(recognized);
+    if (code.boolValue)
+      XCTAssertEqualObjects(copy, @"`src/main.ts`");
+    else {
+      XCTAssertFalse([copy containsString:@"]("]);
+      MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:copy
+                                                                           flags:[ENRMMd4cFlags defaultFlags]
+                                                                           isGFM:YES];
+      XCTAssertEqualObjects(plainTextFromASTNode(parsed), @"src/main.ts");
+    }
+  }
+  for (NSString *literal in @[ @"*literal*", @"_literal_", @"<literal>", @"1. item", @"a\\b" ]) {
+    MarkdownASTNode *node = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+    node.content = literal;
+    MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdownFromASTNode(node)
+                                                                         flags:[ENRMMd4cFlags defaultFlags]
+                                                                         isGFM:YES];
+    XCTAssertEqualObjects(
+        [plainTextFromASTNode(parsed) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet], literal);
+  }
+  for (NSString *marker in @[ @"`", @"~" ]) {
+    for (NSString *code in @[ @"ordinary", @"one\n```\nafter", @"one\n~~~~\nafter", @"    ```\nindented" ]) {
+      NSString *copy = ENRMCodeBlockFencedMarkdown(code, @"txt", marker);
+      MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:copy
+                                                                           flags:[ENRMMd4cFlags defaultFlags]
+                                                                           isGFM:YES];
+      XCTAssertEqual(parsed.children.firstObject.type, MarkdownNodeTypeCodeBlock);
+      XCTAssertEqualObjects(ENRMCodeBlockExtractCode(parsed.children.firstObject), code);
+    }
+  }
+  for (NSString *code in @[ @"a`b", @"`edge`" ]) {
+    MarkdownASTNode *span = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeCode];
+    MarkdownASTNode *text = [[MarkdownASTNode alloc] initWithType:MarkdownNodeTypeText];
+    text.content = code;
+    [span addChild:text];
+    MarkdownASTNode *parsed = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdownFromASTNode(span)
+                                                                         flags:[ENRMMd4cFlags defaultFlags]
+                                                                         isGFM:YES];
+    XCTAssertEqual(parsed.children.firstObject.children.firstObject.type, MarkdownNodeTypeCode);
+    XCTAssertEqualObjects(plainTextFromASTNode(parsed.children.firstObject.children.firstObject), code);
+  }
+  for (NSString *task in @[ @"", @"[x] ", @"[ ] " ]) {
+    NSString *source = [NSString stringWithFormat:@"- %@first\n\n  | H |\n  | --- |\n  | C |", task];
+    MarkdownASTNode *document = [[[ENRMMarkdownParser alloc] init] parseMarkdown:source
+                                                                           flags:[ENRMMd4cFlags defaultFlags]
+                                                                           isGFM:YES];
+    for (MarkdownASTNode *node in @[ document, document.children.firstObject ]) {
+      NSString *copy = markdownFromASTNode(node);
+      NSString *expected = [NSString stringWithFormat:@"- %@first", task];
+      XCTAssertTrue([copy containsString:expected], @"%@", copy);
+      XCTAssertTrue([copy containsString:@"| H |\n  | --- |"], @"%@", copy);
+      XCTAssertTrue([copy containsString:@"| C |"], @"%@", copy);
+    }
+  }
 }
 
 - (void)testSerializedTableCellsKeepLineEndingEntities
 {
-  // Each source cell and how it copies; a decoded line ending would otherwise end the row.
+  // Literal pipes and decoded line endings must not introduce table boundaries.
   NSArray<NSArray<NSString *> *> *cases = @[
     @[ @"one&#10;two", @"one&#10;two" ],
     @[ @"one&NewLine;two", @"one&#10;two" ],
     @[ @"one&#13;two", @"one&#13;two" ],
     @[ @"one&#13;&#10;two", @"one&#13;&#10;two" ],
     @[ @"a\\\\&#10;b", @"a\\\\&#10;b" ],
-    @[ @"one<br>two", @"one<br>two" ],
+    @[ @"one<br>two", @"one\\<br\\>two" ],
+    @[ @"left\\|right", @"left\\|right" ],
+    @[ @"**left\\|right**", @"**left\\|right**" ],
+    @[ @"`left\\|right`", @"`left\\|right`" ],
+    @[ @"[left\\|right](https://example.com)", @"[left\\|right](https://example.com)" ],
   ];
   NSMutableString *markdown = [NSMutableString stringWithString:@"| h |\n|---|\n"];
   for (NSArray<NSString *> *pair in cases)

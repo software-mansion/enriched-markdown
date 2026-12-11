@@ -360,8 +360,7 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
   gridView.spoilerConfig = self.config;
   gridView.spoilerOverlay = _spoilerOverlay;
   __weak TableContainerView *weakSelf = self;
-  gridView.menuProvider = ^NSMenu *
-  {
+  gridView.menuProvider = ^NSMenu * {
     TableContainerView *strongSelf = weakSelf;
     if (!strongSelf || !strongSelf.dynamicProps.enableBlockContextMenu)
       return nil;

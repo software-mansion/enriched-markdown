@@ -2,6 +2,7 @@
 #import "ENRMCodeBlockContent.h"
 #import "MarkdownASTNode.h"
 
+static NSString *ENRMEscaped(NSString *text, NSString *pattern);
 static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer);
 static void serializeChildren(MarkdownASTNode *node, NSMutableString *buffer);
 static void appendBlockNode(MarkdownASTNode *node, NSMutableString *buffer);
@@ -21,7 +22,7 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
 
   switch (node.type) {
     case MarkdownNodeTypeText:
-      [buffer appendString:node.content ?: @""];
+      [buffer appendString:ENRMEscaped(node.content ?: @"", @"[!-/:-@\\[-`{-~]")];
       break;
 
     case MarkdownNodeTypeLineBreak:
@@ -76,15 +77,32 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
 
     case MarkdownNodeTypeLatexMathInline:
       [buffer appendString:@"$"];
-      serializeChildren(node, buffer);
+      appendPlainText(node, buffer, NO);
       [buffer appendString:@"$"];
       break;
 
-    case MarkdownNodeTypeCode:
-      [buffer appendString:@"`"];
-      serializeChildren(node, buffer);
-      [buffer appendString:@"`"];
+    case MarkdownNodeTypeLatexMathDisplay:
+      [buffer appendString:@"$$"];
+      appendPlainText(node, buffer, NO);
+      [buffer appendString:@"$$"];
       break;
+
+    case MarkdownNodeTypeCode: {
+      NSMutableString *code = [NSMutableString string];
+      appendPlainText(node, code, NO);
+      NSUInteger longest = 0, run = 0;
+      for (NSUInteger index = 0; index < code.length; index++) {
+        run = [code characterAtIndex:index] == '`' ? run + 1 : 0;
+        longest = MAX(longest, run);
+      }
+      NSString *fence = [@"" stringByPaddingToLength:longest + 1 withString:@"`" startingAtIndex:0];
+      BOOL padded = [code hasPrefix:@"`"] || [code hasSuffix:@"`"] ||
+                    ([code hasPrefix:@" "] && [code hasSuffix:@" "] &&
+                     [code stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet].length > 0);
+      NSString *padding = padded ? @" " : @"";
+      [buffer appendFormat:@"%@%@%@%@%@", fence, padding, code, padding, fence];
+      break;
+    }
 
     case MarkdownNodeTypeLink: {
       if ([node.attributes[@"recognizedLink"] isEqualToString:@"true"]) {
@@ -94,14 +112,15 @@ static void serializeNode(MarkdownASTNode *node, NSMutableString *buffer)
       NSString *url = node.attributes[@"url"] ?: @"";
       [buffer appendString:@"["];
       serializeChildren(node, buffer);
-      [buffer appendFormat:@"](%@)", url];
+      [buffer appendFormat:@"](%@)", ENRMLinkDestination(url)];
       break;
     }
 
     case MarkdownNodeTypeImage: {
-      NSString *alt = node.attributes[@"alt"] ?: @"";
+      NSMutableString *alt = [NSMutableString string];
+      appendPlainText(node, alt, NO);
       NSString *url = node.attributes[@"url"] ?: @"";
-      [buffer appendFormat:@"![%@](%@)", alt, url];
+      [buffer appendFormat:@"![%@](%@)", ENRMEscaped(alt, @"[!-/:-@\\[-`{-~]"), ENRMLinkDestination(url)];
       break;
     }
 
@@ -200,6 +219,8 @@ static void appendListMarkdown(MarkdownASTNode *node, NSMutableString *buffer, B
     NSString *indent = [@"" stringByPaddingToLength:prefix.length withString:@" " startingAtIndex:0];
     for (NSUInteger l = 0; l < lines.count; l++) {
       [buffer appendString:(l == 0) ? prefix : indent];
+      if (l == 0 && [item.attributes[@"isTask"] isEqualToString:@"true"])
+        [buffer appendString:[item.attributes[@"taskChecked"] isEqualToString:@"true"] ? @"[x] " : @"[ ] "];
       [buffer appendString:lines[l]];
       [buffer appendString:@"\n"];
     }
@@ -271,7 +292,7 @@ static void appendBlockNode(MarkdownASTNode *node, NSMutableString *buffer)
 
     case MarkdownNodeTypeLatexMathDisplay:
       [buffer appendString:@"$$\n"];
-      serializeChildren(node, buffer);
+      appendPlainText(node, buffer, NO);
       [buffer appendString:@"\n$$\n"];
       break;
 
@@ -290,7 +311,7 @@ static NSString *ENRMEscaped(NSString *text, NSString *pattern)
 }
 
 // A destination with spaces or angle brackets goes in <...>; otherwise only \ and parentheses are escaped.
-static NSString *ENRMLinkDestination(NSString *url)
+NSString *ENRMLinkDestination(NSString *url)
 {
   NSCharacterSet *needsBrackets = [NSCharacterSet characterSetWithCharactersInString:@"<> \t\n\r"];
   if ([url rangeOfCharacterFromSet:needsBrackets].location != NSNotFound ||
@@ -329,6 +350,14 @@ static void appendPlainText(MarkdownASTNode *node, NSMutableString *buffer, BOOL
       }
       break;
     }
+    case MarkdownNodeTypeTableRow:
+      for (NSUInteger index = 0; index < node.children.count; index++) {
+        if (index > 0)
+          [buffer appendString:@"\t"];
+        appendPlainText(node.children[index], buffer, linksAsMarkdown);
+      }
+      [buffer appendString:@"\n"];
+      break;
     case MarkdownNodeTypeParagraph:
     case MarkdownNodeTypeHeading:
       for (MarkdownASTNode *child in node.children) {
@@ -365,7 +394,12 @@ NSString *markdownFromASTNode(MarkdownASTNode *node)
   if (!node)
     return @"";
   NSMutableString *buffer = [NSMutableString string];
-  serializeNode(node, buffer);
+  if (node.type == MarkdownNodeTypeDocument)
+    serializeBlockChildren(node, buffer);
+  else if (node.type == MarkdownNodeTypeUnorderedList || node.type == MarkdownNodeTypeOrderedList)
+    appendBlockNode(node, buffer);
+  else
+    serializeNode(node, buffer);
   return [buffer copy];
 }
 
@@ -384,12 +418,13 @@ NSString *markdownFromTableCellNode(MarkdownASTNode *node)
   static dispatch_once_t once;
   dispatch_once(&once, ^{ lineEndings = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"]; });
   NSString *markdown = markdownFromASTNodeChildren(node);
-  if ([markdown rangeOfCharacterFromSet:lineEndings].location == NSNotFound)
-    return markdown;
-  markdown = [markdown stringByReplacingOccurrencesOfString:@"(?<!\\\\)\\\\+(?=[\r\n])"
-                                                 withString:@"$0$0"
+  // Keep existing escaped runs; only a pipe after an even backslash run needs escaping.
+  markdown = [markdown stringByReplacingOccurrencesOfString:@"(?<!\\\\)((?:\\\\\\\\)*)\\|"
+                                                 withString:@"$1\\\\|"
                                                     options:NSRegularExpressionSearch
                                                       range:NSMakeRange(0, markdown.length)];
+  if ([markdown rangeOfCharacterFromSet:lineEndings].location == NSNotFound)
+    return markdown;
   markdown = [markdown stringByReplacingOccurrencesOfString:@"\r" withString:@"&#13;"];
   return [markdown stringByReplacingOccurrencesOfString:@"\n" withString:@"&#10;"];
 }
