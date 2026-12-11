@@ -32,6 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)syncWithCursorBlock;
 - (void)syncWithPendingStyles;
 - (void)resetForSelectionChange;
+- (void)syncTableRowLayout;
 - (void)clearListParagraphStyle;
 
 @property (nonatomic, readonly) NSSet<NSNumber *> *pendingStyles;

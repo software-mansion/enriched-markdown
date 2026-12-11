@@ -72,6 +72,13 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) CGFloat effectiveTaskListCheckboxSize;
 - (CGFloat)listIndentForType:(ENRMInputBlockType)type depth:(NSInteger)depth;
 
+@property (nonatomic, strong, nullable) RCTUIColor *tableBorderColor;
+@property (nonatomic, assign) CGFloat tableBorderWidth;
+@property (nonatomic, strong, nullable) RCTUIColor *tableHeaderBackgroundColor;
+@property (nonatomic, strong, nullable) RCTUIColor *tableHeaderTextColor;
+@property (nonatomic, assign) CGFloat tableCellPaddingHorizontal;
+@property (nonatomic, assign) CGFloat tableCellPaddingVertical;
+
 @property (nonatomic, assign) CGFloat inlineImageSize;
 
 /// Per-level heading config, indexed by level 1-6. A nil/0 entry means the level

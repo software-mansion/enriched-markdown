@@ -3,6 +3,7 @@
 #import "ENRMInputBlockquoteDrawer.h"
 #import "ENRMInputCodeBlockDrawer.h"
 #import "ENRMInputListMarkerDrawer.h"
+#import "ENRMInputTableDrawer.h"
 
 @implementation ENRMInputLayoutManager {
   NSRange _insetsParagraph;
@@ -14,6 +15,7 @@
     _listMarkerDrawer = [[ENRMInputListMarkerDrawer alloc] init];
     _blockquoteDrawer = [[ENRMInputBlockquoteDrawer alloc] init];
     _codeBlockDrawer = [[ENRMInputCodeBlockDrawer alloc] init];
+    _tableDrawer = [[ENRMInputTableDrawer alloc] init];
     _decorationDrawers = @[ _blockquoteDrawer, _listMarkerDrawer ];
     self.delegate = self;
   }
@@ -39,6 +41,7 @@
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
 {
   [_codeBlockDrawer drawBackgroundForGlyphRange:glyphsToShow layoutManager:self atPoint:origin];
+  [_tableDrawer drawBackgroundForGlyphRange:glyphsToShow layoutManager:self atPoint:origin];
   [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
 }
 
@@ -47,8 +50,9 @@
                    textContainer:(NSTextContainer *)container
 {
   if (container != nil && !CGRectIsEmpty(fragmentRect)) {
-    CGFloat top = _codeBlockDrawer.trailingLineTopInset;
-    fragmentRect.size.height += top + _codeBlockDrawer.trailingLineBottomInset;
+    CGFloat top = _codeBlockDrawer.trailingLineTopInset + _tableDrawer.trailingLineTopInset;
+    CGFloat bottom = _codeBlockDrawer.trailingLineBottomInset + _tableDrawer.trailingLineBottomInset;
+    fragmentRect.size.height += top + bottom;
     usedRect.origin.y += top;
   }
   [super setExtraLineFragmentRect:fragmentRect usedRect:usedRect textContainer:container];
@@ -65,18 +69,27 @@
 
 #pragma mark - NSLayoutManagerDelegate
 
-- (UIEdgeInsets)codeBlockInsetsForLineWithCharacterRange:(NSRange)characters
+- (UIEdgeInsets)blockInsetsForLineWithCharacterRange:(NSRange)characters
 {
-  CGFloat inset = _codeBlockDrawer.style.codeBlockInset;
   NSString *string = self.textStorage.string;
-  if (inset <= 0 || characters.location >= string.length) {
+  if (characters.location >= string.length) {
     return UIEdgeInsetsZero;
   }
   if (!NSLocationInRange(characters.location, _insetsParagraph)) {
     _insetsParagraph = [string paragraphRangeForRange:NSMakeRange(characters.location, 0)];
   }
   NSRange paragraph = _insetsParagraph;
-  if (!ENRMIsCodeLineAtIndex(self.textStorage, paragraph.location)) {
+  ENRMInputTableRowLayout *row = [self.textStorage attribute:ENRMTableRowLayoutAttributeName
+                                                     atIndex:paragraph.location
+                                              effectiveRange:NULL];
+  if (row != nil) {
+    BOOL startsRow = characters.location == paragraph.location;
+    BOOL endsRow = NSMaxRange(characters) >= NSMaxRange(paragraph);
+    return UIEdgeInsetsMake(startsRow ? row.topInset : 0, 0, endsRow ? row.bottomInset : 0, 0);
+  }
+
+  CGFloat inset = _codeBlockDrawer.style.codeBlockInset;
+  if (inset <= 0 || !ENRMIsCodeLineAtIndex(self.textStorage, paragraph.location)) {
     return UIEdgeInsetsZero;
   }
 
@@ -102,16 +115,16 @@
   return index >= length && (length == 0 || [string characterAtIndex:length - 1] == '\n');
 }
 
-- (UIEdgeInsets)codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)index
+- (UIEdgeInsets)blockInsetsForLineAtCharacterIndex:(NSUInteger)index
 {
   if ([self isEmptyLastLineAtCharacterIndex:index]) {
-    return UIEdgeInsetsMake(_codeBlockDrawer.trailingLineTopInset, 0, _codeBlockDrawer.trailingLineBottomInset, 0);
+    return UIEdgeInsetsMake(_codeBlockDrawer.trailingLineTopInset + _tableDrawer.trailingLineTopInset, 0,
+                            _codeBlockDrawer.trailingLineBottomInset + _tableDrawer.trailingLineBottomInset, 0);
   }
   NSRange glyphs = NSMakeRange(0, 0);
   NSUInteger glyphIndex = [self glyphIndexForCharacterAtIndex:MIN(index, self.textStorage.length - 1)];
   [self lineFragmentRectForGlyphAtIndex:glyphIndex effectiveRange:&glyphs];
-  return [self codeBlockInsetsForLineWithCharacterRange:[self characterRangeForGlyphRange:glyphs
-                                                                         actualGlyphRange:NULL]];
+  return [self blockInsetsForLineWithCharacterRange:[self characterRangeForGlyphRange:glyphs actualGlyphRange:NULL]];
 }
 
 - (BOOL)layoutManager:(NSLayoutManager *)layoutManager
@@ -125,7 +138,7 @@
     return NO;
   }
   NSRange characters = [self characterRangeForGlyphRange:glyphRange actualGlyphRange:NULL];
-  UIEdgeInsets insets = [self codeBlockInsetsForLineWithCharacterRange:characters];
+  UIEdgeInsets insets = [self blockInsetsForLineWithCharacterRange:characters];
   if (insets.top <= 0 && insets.bottom <= 0) {
     return NO;
   }
@@ -140,6 +153,7 @@
 - (void)drawEmptyEditorDecorationsWithInset:(UIEdgeInsets)inset
 {
   [_codeBlockDrawer drawEmptyEditorDecorationsWithInset:inset layoutManager:self];
+  [_tableDrawer drawEmptyEditorDecorationsWithInset:inset layoutManager:self];
   for (id<ENRMInputDecorationDrawer> drawer in _decorationDrawers) {
     [drawer drawEmptyEditorDecorationsWithInset:inset layoutManager:self];
   }
