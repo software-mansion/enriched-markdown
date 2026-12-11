@@ -1,4 +1,5 @@
 import { LIST_ITEM_BLOCK_TYPES } from '../model/blocks';
+import { TABLE_CELL_SEPARATOR } from '../model/tables';
 import { hasStrongChar } from '../../utils';
 import {
   sameRunStyle,
@@ -263,6 +264,8 @@ function sameParagraph(
     previous.blockType === next.blockType &&
     previous.level === next.level &&
     previous.checked === next.checked &&
+    previous.alignments === next.alignments &&
+    previous.columns === next.columns &&
     previous.text === next.text &&
     previous.runs.length === next.runs.length &&
     previous.runs.every((run, i) => sameRun(run, next.runs[i]!))
@@ -296,8 +299,135 @@ function patchParagraph(
   paragraph: ParagraphProjection
 ): void {
   patchBlockAttributes(element, paragraph);
+  if (paragraph.blockType === 'table-row') {
+    patchTableRow(document, element, paragraph);
+  } else {
+    patchRuns(document, element, paragraph.text, paragraph.runs);
+  }
+}
 
-  if (paragraph.runs.length === 0) {
+// The classes of what a table row line holds. Each cell is an element with
+// the cell's runs inside; the tab after a cell sits in a separator element
+// that is not displayed, so the line's text is still the model's and the
+// caret cannot land beside the tab. A row with fewer cells than its table
+// has columns ends in fillers.
+export const TABLE_CELL_CLASS = 'enrm-cell';
+export const TABLE_CELL_SEPARATOR_CLASS = 'enrm-cell-separator';
+export const TABLE_CELL_FILLER_CLASS = 'enrm-cell-filler';
+
+type RowPart = 'cell' | 'separator' | 'filler';
+
+const ROW_PART_CLASSES: Record<RowPart, string> = {
+  cell: TABLE_CELL_CLASS,
+  separator: TABLE_CELL_SEPARATOR_CLASS,
+  filler: TABLE_CELL_FILLER_CLASS,
+};
+
+function isRowPart(node: Node | undefined, part: RowPart): node is HTMLElement {
+  if (
+    node === undefined ||
+    node.nodeName !== 'SPAN' ||
+    (node as Element).className !== ROW_PART_CLASSES[part]
+  ) {
+    return false;
+  }
+  switch (part) {
+    case 'separator':
+      return node.textContent === TABLE_CELL_SEPARATOR;
+    case 'filler':
+      return node.childNodes.length === 0;
+    default:
+      return true;
+  }
+}
+
+export function isTableCell(node: Node): node is HTMLElement {
+  return isRowPart(node, 'cell');
+}
+
+export function isTableCellSeparator(node: Node): node is HTMLElement {
+  return isRowPart(node, 'separator');
+}
+
+function rowPartAt(
+  document: Document,
+  row: HTMLElement,
+  index: number,
+  part: RowPart
+): HTMLElement {
+  const existing = row.childNodes[index];
+  if (isRowPart(existing, part)) {
+    return existing;
+  }
+  const fresh = document.createElement('span');
+  fresh.className = ROW_PART_CLASSES[part];
+  if (part === 'separator') {
+    fresh.appendChild(document.createTextNode(TABLE_CELL_SEPARATOR));
+  } else if (part === 'filler') {
+    fresh.contentEditable = 'false';
+  }
+  if (existing === undefined) {
+    row.appendChild(fresh);
+  } else {
+    existing.replaceWith(fresh);
+  }
+  return fresh;
+}
+
+function patchTableRow(
+  document: Document,
+  row: HTMLElement,
+  paragraph: ParagraphProjection
+): void {
+  const cells = paragraph.text.split(TABLE_CELL_SEPARATOR);
+  let child = 0;
+  let cellStart = 0;
+  let nextRun = 0;
+  cells.forEach((cellText, index) => {
+    const cellEnd = cellStart + cellText.length;
+    const runs: StyleRun[] = [];
+    while (
+      nextRun < paragraph.runs.length &&
+      paragraph.runs[nextRun]!.startInLine < cellEnd
+    ) {
+      const run = paragraph.runs[nextRun]!;
+      const startInLine = Math.max(run.startInLine, cellStart);
+      const endInLine = Math.min(run.endInLine, cellEnd);
+      if (startInLine < endInLine) {
+        runs.push({ ...run, startInLine, endInLine });
+      }
+      if (run.endInLine > cellEnd) {
+        break;
+      }
+      nextRun++;
+    }
+    const cell = rowPartAt(document, row, child++, 'cell');
+    setData(cell, 'align', alignmentAttribute(paragraph.alignments[index]));
+    patchRuns(document, cell, paragraph.text, runs);
+    if (index < cells.length - 1) {
+      rowPartAt(document, row, child++, 'separator');
+    }
+    cellStart = cellEnd + 1;
+  });
+  for (let filler = cells.length; filler < paragraph.columns; filler++) {
+    rowPartAt(document, row, child++, 'filler');
+  }
+  while (row.childNodes.length > child) {
+    row.lastChild!.remove();
+  }
+}
+
+function alignmentAttribute(code: string | undefined): string | undefined {
+  return code === 'l' || code === 'c' || code === 'r' ? code : undefined;
+}
+
+function patchRuns(
+  document: Document,
+  element: HTMLElement,
+  text: string,
+  runs: readonly StyleRun[]
+): void {
+  if (runs.length === 0) {
     // The <br> gives an empty paragraph height and a caret spot.
     if (
       element.childNodes.length !== 1 ||
@@ -317,17 +447,17 @@ function patchParagraph(
       child.remove();
     }
   }
-  while (element.children.length > paragraph.runs.length) {
+  while (element.children.length > runs.length) {
     element.lastElementChild!.remove();
   }
-  paragraph.runs.forEach((run, index) => {
+  runs.forEach((run, index) => {
     const existing = element.children[index];
     if (existing === undefined) {
-      element.appendChild(createRun(document, paragraph.text, run));
+      element.appendChild(createRun(document, text, run));
     } else if (isImageRun(existing) !== (run.image !== undefined)) {
-      existing.replaceWith(createRun(document, paragraph.text, run));
+      existing.replaceWith(createRun(document, text, run));
     } else {
-      patchRun(existing as HTMLElement, paragraph.text, run);
+      patchRun(existing as HTMLElement, text, run);
     }
   });
 }
