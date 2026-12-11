@@ -1032,6 +1032,10 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `taskList.checkboxSize`, `taskList.checkboxBorderRadius` — size and corner radius of the checkbox; default to 90% of the font size and `3`.
 - `taskList.checkedTextColor` — text color of ticked items; defaults to the input's text color. Text that has its own color, like a link, keeps it.
 - `taskList.checkedStrikethrough` — draws a line through the text of ticked items; defaults to `false`.
+- `table.borderColor`, `table.borderWidth` — the lines between and around table cells; default to `#E5E7EB` and `1`.
+- `table.headerBackgroundColor` — background of the header row; defaults to `#F3F4F6`.
+- `table.headerTextColor` — text color of the header row; defaults to the input's text color. Text that has its own color, like a link, keeps it.
+- `table.cellPaddingHorizontal`, `table.cellPaddingVertical` — space between a cell's border and its text; default to `12` and `8`.
 
 ### `mentionIndicators`
 
@@ -1093,7 +1097,7 @@ Fires when the text selection changes.
 
 ### `onChangeState`
 
-Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`. `taskList` carries `depth` too, and `checked`, whether the task item at the start of the selection is ticked.
+Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`. `taskList` carries `depth` too, and `checked`, whether the task item at the start of the selection is ticked. `table` carries the 0-based `row` and `column` of the cell at the start of the selection (row `0` is the header) and the `alignment` of its column.
 
 | Type                              | Default Value | Platform |
 | --------------------------------- | ------------- | -------- |
@@ -1126,6 +1130,12 @@ interface StyleState {
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
   taskList: { isActive: boolean; depth: number; checked: boolean };
+  table: {
+    isActive: boolean;
+    row: number;
+    column: number;
+    alignment: 'left' | 'center' | 'right' | 'none';
+  };
 }
 ```
 
@@ -1511,6 +1521,30 @@ Removes the link at the selection (the same link `onChangeState` reports).
 ### `insertImage(url: string, alt?: string)`
 
 Inserts an image at the current cursor position, replacing the selection if there is one. The image takes one character in the input and is saved as `![alt](url)`. `alt` defaults to an empty string.
+
+### `insertTable(rows?: number, columns?: number)`
+
+Inserts an empty table and puts the cursor in its first cell. `rows` and `columns` default to `2` and are limited to 1–64; the first row is the header. On an empty paragraph the table takes that line, otherwise it goes below the cursor's line. Does nothing when the cursor is already in a table. See [INPUT — Tables](INPUT.md#tables).
+
+### `insertTableRow()`
+
+Adds an empty row below the cursor's row and puts the cursor in its first cell. Does nothing outside a table.
+
+### `insertTableColumn()`
+
+Adds an empty column to the right of the cursor's column and puts the cursor in the new cell of its row. Does nothing outside a table.
+
+### `removeTableRow()`
+
+Removes the cursor's row. Removing the only row removes the table and leaves an empty paragraph. Does nothing outside a table.
+
+### `removeTableColumn()`
+
+Removes the cursor's column from every row. Removing the only column removes the table and leaves an empty paragraph. Does nothing outside a table.
+
+### `setTableColumnAlignment(alignment: TableColumnAlignment)`
+
+Aligns the cursor's column. `alignment` is `'left'`, `'center'`, `'right'` or `'none'`, saved as `:--`, `:-:`, `--:` and `---`. Does nothing outside a table.
 
 ### `insertText(text: string)`
 
