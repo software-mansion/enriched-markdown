@@ -21,6 +21,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// frequently fail to composite correctly.
 @interface ENRMTableGridView : NSView
 
+/// Draws only the lines between cells, not the border around the table.
+@property (nonatomic, assign) BOOL hidesOuterBorder;
 @property (nonatomic, copy, nullable) NSMenu *_Nullable (^menuProvider)(void);
 
 @property (nonatomic, strong, nullable) StyleConfig *spoilerConfig;

@@ -244,6 +244,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _tableCellPaddingHorizontal;
   CGFloat _tableCellPaddingVertical;
   CGFloat _tableHorizontalOverflow;
+  BOOL _tableOuterBorder;
   NSString *_tableAlign;
   // Task list checkbox
   RCTUIColor *_taskListCheckedColor;
@@ -281,6 +282,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   self = [super init];
   _fontScaleMultiplier = 1.0;
   _maxFontSizeMultiplier = 0;
+  _tableOuterBorder = YES;
   _paragraphTextAlign = NSTextAlignmentNatural;
   _h1TextAlign = NSTextAlignmentNatural;
   _h2TextAlign = NSTextAlignmentNatural;
@@ -535,6 +537,7 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_tableCellPaddingHorizontal = _tableCellPaddingHorizontal;
   copy->_tableCellPaddingVertical = _tableCellPaddingVertical;
   copy->_tableHorizontalOverflow = _tableHorizontalOverflow;
+  copy->_tableOuterBorder = _tableOuterBorder;
   copy->_tableAlign = [_tableAlign copy];
   copy->_taskListCheckedColor = [_taskListCheckedColor copy];
   copy->_taskListBorderColor = [_taskListBorderColor copy];
@@ -2492,6 +2495,16 @@ static const CGFloat kDefaultMinGap = 4.0;
 - (void)setTableHorizontalOverflow:(CGFloat)newValue
 {
   _tableHorizontalOverflow = newValue;
+}
+
+- (BOOL)tableOuterBorder
+{
+  return _tableOuterBorder;
+}
+
+- (void)setTableOuterBorder:(BOOL)newValue
+{
+  _tableOuterBorder = newValue;
 }
 
 - (NSString *)tableAlign

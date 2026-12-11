@@ -534,7 +534,8 @@ function tableStyle(style: MarkdownStyleInternal): CSSProperties {
     fontWeight: normalizeFontWeight(table.fontWeight),
     color: table.color,
     lineHeight: `${table.lineHeight}px`,
-    border: `${table.borderWidth}px solid ${table.borderColor}`,
+    // In the collapsing border model a hidden table border wins over the cell borders on the table edges.
+    border: `${table.borderWidth}px ${table.outerBorder ? 'solid' : 'hidden'} ${table.borderColor}`,
   };
 }
 

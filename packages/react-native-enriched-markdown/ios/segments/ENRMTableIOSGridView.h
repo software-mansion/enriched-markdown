@@ -37,6 +37,8 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 /// cause multi-second main-thread hangs on large tables.
 @interface ENRMTableIOSGridView : UIView
 
+/// Draws only the lines between cells, not the border around the table.
+@property (nonatomic, assign) BOOL hidesOuterBorder;
 @property (nonatomic, copy, nullable) ENRMTableIOSLinkBlock onLinkTap;
 @property (nonatomic, copy, nullable) ENRMTableIOSLinkBlock onLinkLongTap;
 @property (nonatomic, copy, nullable) void (^onImageTap)(NSString *url, NSString *altText);
