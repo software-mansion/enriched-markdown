@@ -149,7 +149,7 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     }
   }
   ENRMInputLayoutManager *inputLayoutManager = (ENRMInputLayoutManager *)layoutManager;
-  UIEdgeInsets insets = [inputLayoutManager codeBlockInsetsForLineAtCharacterIndex:index];
+  UIEdgeInsets insets = [inputLayoutManager blockInsetsForLineAtCharacterIndex:index];
   CGFloat padding = insets.top + insets.bottom;
   if (padding <= 0) {
     return rect;
@@ -182,25 +182,30 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
   [super deleteBackward];
 }
 
-/// Hardware-keyboard Tab / Shift+Tab indent and outdent the current list item.
+/// Hardware-keyboard Tab / Shift+Tab move between table cells, or indent and
+/// outdent the current list item.
 /// UIKeyCommand only fires for an attached keyboard; on-screen Tab/Backspace go
 /// through the text-change delegate (see handleBlockKeyForReplacementRange:).
 - (NSArray<UIKeyCommand *> *)keyCommands
 {
   return @[
-    [UIKeyCommand keyCommandWithInput:@"\t" modifierFlags:0 action:@selector(enrmIndentList:)],
-    [UIKeyCommand keyCommandWithInput:@"\t" modifierFlags:UIKeyModifierShift action:@selector(enrmOutdentList:)],
+    [UIKeyCommand keyCommandWithInput:@"\t" modifierFlags:0 action:@selector(enrmTab:)],
+    [UIKeyCommand keyCommandWithInput:@"\t" modifierFlags:UIKeyModifierShift action:@selector(enrmBacktab:)],
   ];
 }
 
-- (void)enrmIndentList:(UIKeyCommand *)command
+- (void)enrmTab:(UIKeyCommand *)command
 {
-  [self.markdownTextInput indentList];
+  if (![self.markdownTextInput moveInTableBackward:NO]) {
+    [self.markdownTextInput indentList];
+  }
 }
 
-- (void)enrmOutdentList:(UIKeyCommand *)command
+- (void)enrmBacktab:(UIKeyCommand *)command
 {
-  [self.markdownTextInput outdentList];
+  if (![self.markdownTextInput moveInTableBackward:YES]) {
+    [self.markdownTextInput outdentList];
+  }
 }
 
 - (void)drawRect:(CGRect)rect
@@ -310,6 +315,13 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     return [self.markdownTextInput enrichedMenuForEvent:event defaultMenu:menu textView:self];
   }
   return menu;
+}
+
+- (void)insertBacktab:(id)sender
+{
+  if (![self.markdownTextInput moveInTableBackward:YES]) {
+    [super insertBacktab:sender];
+  }
 }
 
 - (void)setTypingAttributes:(NSDictionary *)typingAttributes
