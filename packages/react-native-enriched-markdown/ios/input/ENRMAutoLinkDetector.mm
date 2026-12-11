@@ -1,6 +1,7 @@
 #import "ENRMAutoLinkDetector.h"
 
 #import "ENRMFormattingRange.h"
+#import "ENRMInputBlockType.h"
 #import "InputStylePropsUtils.h"
 
 static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutomaticLink";
@@ -120,6 +121,11 @@ static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutoma
   }
 
   if (NSMaxRange(wordRange) > textStorage.length) {
+    return nil;
+  }
+
+  if (wordRange.length > 0 && ENRMIsCodeLineAtIndex(textStorage, wordRange.location)) {
+    [self clearAutoLinkInRange:wordRange];
     return nil;
   }
 

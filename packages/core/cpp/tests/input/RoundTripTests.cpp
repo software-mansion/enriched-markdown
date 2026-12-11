@@ -3,6 +3,7 @@
 //  2. any markdown reaches a fixed point after one round trip and keeps its text;
 //  3. text a user typed comes back as typed (the fuzz test covers random models).
 #include "FixtureFile.hpp"
+#include "InputInternal.hpp"
 #include "TestSupport.hpp"
 #include "doctest/doctest.h"
 
@@ -116,6 +117,38 @@ TEST_CASE("property 3, by example: typed text survives inside a heading, a list 
   }
 }
 
+TEST_CASE("property 3, by example: typed text comes back as typed from a code block") {
+  for (const auto &fixture : FixtureFile::load("plain-text.json")) {
+    const std::u16string &text = fixture[0];
+    INFO("text: " << show(text));
+    const std::vector<BlockRange> lines =
+        normalizeBlockRanges(text, {block(BlockType::CodeBlock, 0, static_cast<uint32_t>(text.size()))});
+    const std::u16string markdown = serialize(text, {}, lines);
+    INFO("markdown: " << show(markdown));
+    const ParseResult parsed = parse(markdown);
+    CHECK(show(parsed.plainText) == show(text));
+    CHECK(parsed.formattingRanges.empty());
+    REQUIRE(parsed.blockRanges.size() == lines.size());
+    for (size_t i = 0; i < lines.size(); i++) {
+      CHECK(parsed.blockRanges[i].type == BlockType::CodeBlock);
+      CHECK(parsed.blockRanges[i].start == lines[i].start);
+      CHECK(parsed.blockRanges[i].end == lines[i].end);
+    }
+  }
+}
+
+TEST_CASE("a code block's language comes back as given") {
+  for (std::u16string_view language : {u"js", u"c++", u"objective-c", u"a\\b", u"&amp;", u"&#65;", u"日本", u"~~~"}) {
+    INFO("language: " << show(language));
+    BlockRange code = block(BlockType::CodeBlock, 0, 1);
+    code.language = std::u16string(language);
+    const ParseResult parsed = parse(serialize(u"x", {}, {code}));
+    CHECK(show(parsed.plainText) == show(u"x"));
+    REQUIRE(parsed.blockRanges.size() == 1);
+    CHECK(show(parsed.blockRanges[0].language) == show(language));
+  }
+}
+
 TEST_CASE("leading whitespace goes out as typed and comes back as text") {
   // Markdown has no escape for leading whitespace, so it is kept as is; the
   // marker after it is escaped.
@@ -146,8 +179,6 @@ TEST_CASE("private-use characters the user typed are not taken for leading white
 }
 
 TEST_CASE("whitespace after a marker-like line in a code block comes back as text") {
-  // The code block keeps the "-" or "#" whose following whitespace import
-  // swapped for stand-ins, so they sit mid-line in the plain text.
   for (std::u16string_view markdown :
        {u"```\n-  x\n```", u"```\n#  x\n1.\t\ty\n```", u"~~~\n- \t z\n~~~", u"```\n    indented\n\tfoo\n```"}) {
     INFO("markdown: " << show(markdown));

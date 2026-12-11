@@ -21,7 +21,7 @@ namespace {
 // is. Ranges are packed as ints: (type, start, end) for formatting and
 // (type, start, end, level, ordinal) for blocks, with link and image URLs and image
 // alt texts in arrays that run parallel to the formatting ranges (null where a range
-// has none).
+// has none), and code block languages in an array that runs parallel to the blocks.
 constexpr jsize kFormattingStride = 3;
 constexpr jsize kBlockStride = 5;
 
@@ -70,8 +70,8 @@ std::u16string utf16Element(JNIEnv *env, jobjectArray array, jsize index) {
 extern "C" {
 
 // Markdown to plain text and ranges through the shared input core. Returns
-// Object[] { String text, int[] formatting, int[] blocks, String[] urls, String[] alts },
-// or null when anything fails (the caller then keeps the markdown as plain text).
+// Object[] { String text, int[] formatting, int[] blocks, String[] urls, String[] alts,
+// String[] languages }, or null when anything fails (the caller then keeps the markdown as plain text).
 JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_formatting_InputParser_nativeParse(
     JNIEnv *env, jclass /* clazz */, jstring markdown) {
   if (!markdown)
@@ -105,13 +105,14 @@ JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_format
       return nullptr;
     }
     jsize formattingCount = static_cast<jsize>(parsed.formattingRanges.size());
-    jobjectArray result = env->NewObjectArray(5, objectClass, nullptr);
+    jobjectArray result = env->NewObjectArray(6, objectClass, nullptr);
     jobjectArray urls = env->NewObjectArray(formattingCount, stringClass, nullptr);
     jobjectArray alts = env->NewObjectArray(formattingCount, stringClass, nullptr);
+    jobjectArray languages = env->NewObjectArray(static_cast<jsize>(parsed.blockRanges.size()), stringClass, nullptr);
     jstring text = javaUtf16String(env, parsed.plainText);
     jintArray formattingArray = javaInts(env, formatting);
     jintArray blockArray = javaInts(env, blocks);
-    if (!result || !urls || !alts || !text || !formattingArray || !blockArray || env->ExceptionCheck()) {
+    if (!result || !urls || !alts || !languages || !text || !formattingArray || !blockArray || env->ExceptionCheck()) {
       env->ExceptionClear();
       return nullptr;
     }
@@ -126,11 +127,19 @@ JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_format
         return nullptr;
       }
     }
+    for (size_t i = 0; i < parsed.blockRanges.size(); i++) {
+      const std::u16string &language = parsed.blockRanges[i].language;
+      if (!language.empty() && !setString(env, languages, static_cast<jsize>(i), language)) {
+        env->ExceptionClear();
+        return nullptr;
+      }
+    }
     env->SetObjectArrayElement(result, 0, text);
     env->SetObjectArrayElement(result, 1, formattingArray);
     env->SetObjectArrayElement(result, 2, blockArray);
     env->SetObjectArrayElement(result, 3, urls);
     env->SetObjectArrayElement(result, 4, alts);
+    env->SetObjectArrayElement(result, 5, languages);
     return result;
   } catch (...) {
     LOGE("Exception during input parsing");
@@ -140,11 +149,11 @@ JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_format
 }
 
 // The reverse, through the same core. `formatting` and `blocks` are packed as
-// above, `urls` and `alts` run parallel to `formatting`. Returns null on any failure (the
-// caller then keeps the plain text).
+// above, `urls` and `alts` run parallel to `formatting` and `languages` to `blocks`.
+// Returns null on any failure (the caller then keeps the plain text).
 JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_MarkdownSerializer_nativeSerialize(
     JNIEnv *env, jclass /* clazz */, jstring text, jintArray formatting, jobjectArray urls, jobjectArray alts,
-    jintArray blocks) {
+    jintArray blocks, jobjectArray languages) {
   if (!text)
     return nullptr;
   try {
@@ -180,11 +189,12 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
       std::vector<jint> data(static_cast<size_t>(count) * kBlockStride);
       if (count > 0)
         env->GetIntArrayRegion(blocks, 0, count * kBlockStride, data.data());
+      jsize languageCount = languages ? env->GetArrayLength(languages) : 0;
       blockRanges.reserve(static_cast<size_t>(count));
       for (jsize i = 0; i < count; i++) {
         jint type = data[i * kBlockStride];
         if (type < static_cast<jint>(Markdown::Input::BlockType::Paragraph) ||
-            type > static_cast<jint>(Markdown::Input::BlockType::Blockquote))
+            type > static_cast<jint>(Markdown::Input::BlockType::CodeBlock))
           continue;
         Markdown::Input::BlockRange block;
         block.type = static_cast<Markdown::Input::BlockType>(type);
@@ -192,7 +202,9 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
         block.end = static_cast<uint32_t>(nonNegative(data[i * kBlockStride + 2]));
         block.level = static_cast<uint8_t>(std::min<jint>(nonNegative(data[i * kBlockStride + 3]), 255));
         block.ordinal = static_cast<uint32_t>(nonNegative(data[i * kBlockStride + 4]));
-        blockRanges.push_back(block);
+        if (i < languageCount)
+          block.language = utf16Element(env, languages, i);
+        blockRanges.push_back(std::move(block));
       }
     }
     if (env->ExceptionCheck()) {

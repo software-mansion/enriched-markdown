@@ -20,6 +20,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// recomputed by the block store's list-metadata pass.
 @property (nonatomic, assign) NSInteger ordinal;
 
+@property (nonatomic, copy, nullable) NSString *language;
+
 + (instancetype)rangeWithType:(ENRMInputBlockType)type range:(NSRange)range;
 + (instancetype)rangeWithType:(ENRMInputBlockType)type range:(NSRange)range level:(NSInteger)level;
 

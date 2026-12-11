@@ -65,6 +65,37 @@ class InputMarkdownWrapperTest {
   }
 
   @Test
+  fun carriesCodeLinesAndTheirLanguageAcrossTheBoundary() {
+    val markdown = "```js\na\n\nb\n```\n\n```\nc\n```"
+    val parsed = InputParser.parseToPlainTextAndRanges(markdown)
+
+    assertEquals("a\n${ZWSP}\nb\n\nc", parsed.plainText)
+    assertEquals(
+      listOf(
+        Triple(BlockType.CODE_BLOCK, 0, 1),
+        Triple(BlockType.CODE_BLOCK, 2, 3),
+        Triple(BlockType.CODE_BLOCK, 4, 5),
+        Triple(BlockType.CODE_BLOCK, 7, 8),
+      ),
+      parsed.blockRanges.map { Triple(it.type, it.start, it.end) },
+    )
+    assertEquals(listOf("js", "js", "js", ""), parsed.blockRanges.map { it.language })
+    assertEquals(markdown, MarkdownSerializer.serialize(parsed.plainText, parsed.formattingRanges, parsed.blockRanges))
+  }
+
+  @Test
+  fun roundTripsACodeBlockAndItsLanguageThroughTheView() {
+    val markdown = "```js\nconst a = 1\n```"
+    view.setValueFromJS(markdown)
+
+    assertEquals("const a = 1", view.text.toString())
+    assertEquals(
+      markdown,
+      MarkdownSerializer.serialize(view.text.toString(), view.allFormattingRangesForSerialization(), view.blockStore.allRanges),
+    )
+  }
+
+  @Test
   fun keepsAnEmptyQuoteLineThroughAnEdit() {
     view.setValueFromJS("> a\n>\n> b")
     view.setSelection(view.text!!.length)

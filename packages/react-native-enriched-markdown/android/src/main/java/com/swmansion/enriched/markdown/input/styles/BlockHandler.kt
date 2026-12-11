@@ -49,6 +49,14 @@ interface BlockHandler {
     bodyTextAttributes: TextAttributes,
   ): List<Any>
 
+  fun createSpans(
+    blockRange: BlockRange,
+    style: InputFormatterStyle,
+    bodyTextAttributes: TextAttributes,
+    startsRun: Boolean,
+    endsRun: Boolean,
+  ): List<Any> = createSpans(blockRange, style, bodyTextAttributes)
+
   /** Span classes this handler produces, for cleanup/identity (mirrors [StyleHandler.spanClasses]). */
   fun spanClasses(): List<Class<*>>
 }

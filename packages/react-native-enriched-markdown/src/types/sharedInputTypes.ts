@@ -66,6 +66,8 @@ export interface MarkdownShortcutsConfig {
   orderedList?: boolean;
   /** `>` + space. @default false */
   blockquote?: boolean;
+  /** Three backticks + space. @default false */
+  codeBlock?: boolean;
 }
 
 export interface OnKeyPressEvent {

@@ -20,6 +20,7 @@ class OnChangeStateEvent(
   private val isOrderedList: Boolean,
   private val orderedListDepth: Int,
   private val isBlockquote: Boolean,
+  private val isCodeBlock: Boolean,
 ) : Event<OnChangeStateEvent>(surfaceId, viewId) {
   override fun getEventName(): String = EVENT_NAME
 
@@ -76,6 +77,10 @@ class OnChangeStateEvent(
       putMap(
         "blockquote",
         Arguments.createMap().apply { putBoolean("isActive", isBlockquote) },
+      )
+      putMap(
+        "codeBlock",
+        Arguments.createMap().apply { putBoolean("isActive", isCodeBlock) },
       )
     }
 

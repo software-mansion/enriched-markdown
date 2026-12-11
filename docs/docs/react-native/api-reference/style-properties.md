@@ -588,7 +588,7 @@ Android uses a slightly smaller default `fontScale` (`0.65`) compared to iOS (`0
 
 ## Editor styles (`EnrichedMarkdownTextInput`) {#editor-styles}
 
-The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing, quotes and the size of images, so only those elements are styleable - there is no `paragraph`, `code`, `table`, and so on. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
+The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing, quotes, code blocks and the size of images, so only those elements are styleable - there is no `paragraph`, `code`, `table`, and so on. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
 
 The base text appearance (font size, family, color) comes from the input's [`style`](/react-native/api-reference/enriched-markdown-text-input#style) prop, not from `markdownStyle`.
 
@@ -609,4 +609,12 @@ The base text appearance (font size, family, color) comes from the input's [`sty
 | `blockquote.gapWidth`     | `number`                             | `16`               | Space (points) between the bar and the text                                                                                                      |
 | `blockquote.color`        | `string`                             | `#4B5563`          | Text color in quotes; text that has its own color, like a link, keeps it                                                                         |
 | `inlineImage.size`        | `number`                             | `20`               | Width and height (points) of the box an image is drawn in                                                                                        |
+| `codeBlock.color`         | `string`                             | `#F3F4F6`          | Text color in code blocks                                                                                                                        |
+| `codeBlock.backgroundColor` | `string`                             | `#1F2937`          | Background color of the box                                                                                                                      |
+| `codeBlock.borderColor`   | `string`                             | `#374151`          | Border color of the box                                                                                                                          |
+| `codeBlock.borderWidth`   | `number`                             | `1`                | Border width (points)                                                                                                                            |
+| `codeBlock.borderRadius`  | `number`                             | `8`                | Corner radius (points)                                                                                                                           |
+| `codeBlock.padding`       | `number`                             | `16`               | Space (points) between the box and the code                                                                                                      |
+| `codeBlock.fontFamily`    | `string`                             | Platform monospaced font | Font family of the code                                                                                                                          |
+| `codeBlock.fontSize`      | `number`                             | `14`               | Font size of the code                                                                                                                            |
 

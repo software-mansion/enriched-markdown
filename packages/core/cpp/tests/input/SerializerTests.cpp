@@ -25,6 +25,12 @@ BlockRange block(BlockType type, uint32_t start, uint32_t end, uint8_t level = 0
   return b;
 }
 
+BlockRange code(uint32_t start, uint32_t end, std::u16string language = {}) {
+  BlockRange b = block(BlockType::CodeBlock, start, end);
+  b.language = std::move(language);
+  return b;
+}
+
 std::u16string inlineOf(std::u16string_view text, const std::vector<FormattingRange> &ranges) {
   return serializeInline(text, ranges);
 }
@@ -224,6 +230,58 @@ TEST_CASE("blocks: an empty item right below a quote is marked") {
   CHECK(serialize(u"a\n", {}, blocks) == u"> a\n- ");
 }
 
+TEST_CASE("blocks: adjacent code lines go between one pair of fences") {
+  CHECK(serialize(u"a\nx\n\ny\nb", {}, {code(2, 3), code(4, 4), code(5, 6)}) == u"a\n```\nx\n\ny\n```\nb");
+  CHECK(serialize(u"x", {}, {code(0, 1)}) == u"```\nx\n```");
+  CHECK(serialize(u"", {}, {code(0, 0)}) == u"```\n\n```");
+  CHECK(serialize(u"x\n", {}, {code(0, 1), code(2, 2)}) == u"```\nx\n\n```");
+  CHECK(serialize(u"x\n\ny", {}, {code(0, 1), code(3, 4)}) == u"```\nx\n```\n\n```\ny\n```");
+}
+
+TEST_CASE("blocks: a code block is fenced off from the blocks around it") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 1), code(2, 3),
+                                          block(BlockType::UnorderedListItem, 4, 4)};
+  CHECK(serialize(u"a\nx\n", {}, blocks) == u"> a\n```\nx\n```\n- ");
+  CHECK(serialize(u"a\nx\nb", {}, {block(BlockType::H1, 0, 1, 1), code(2, 3), block(BlockType::H2, 4, 5, 2)}) ==
+        u"# a\n```\nx\n```\n## b");
+}
+
+TEST_CASE("blocks: the text of a code line is written as it is") {
+  const std::u16string_view text = u"# *a* [b] \\ &amp;\n  - c\nd";
+  CHECK(serialize(text, {range(Strong, 0, 25), range(Link, 2, 5, u"u")}, {code(0, 17), code(18, 23)}) ==
+        u"```\n# *a* [b] \\ &amp;\n  - c\n```\n**d**");
+}
+
+TEST_CASE("blocks: an image on a code line is written as its markdown") {
+  FormattingRange image = range(StyleType::Image, 1, 2, u"u");
+  image.alt = u"a]";
+  const std::u16string markdown = serialize(u"x\uFFFCy", {image, range(Strong, 0, 3)}, {code(0, 3)});
+  CHECK(markdown == u"```\nx![a\\]](u)y\n```");
+  CHECK(parse(markdown, {true}).plainText == u"x![a\\]](u)y");
+}
+
+TEST_CASE("blocks: a fence is longer than any run of backticks starting a line of its code") {
+  CHECK(serialize(u"```\nx\n  ````", {}, {code(0, 3), code(4, 5), code(6, 12)}) == u"`````\n```\nx\n  ````\n`````");
+  CHECK(serialize(u"a ````", {}, {code(0, 6)}) == u"```\na ````\n```");
+}
+
+TEST_CASE("blocks: a code block takes the first language set on its lines") {
+  CHECK(serialize(u"x\ny", {}, {code(0, 1, u"js"), code(2, 3)}) == u"```js\nx\ny\n```");
+  CHECK(serialize(u"x\ny", {}, {code(0, 1), code(2, 3, u"py")}) == u"```py\nx\ny\n```");
+  CHECK(serialize(u"x\ny", {}, {code(0, 1, u"js"), code(2, 3, u"py")}) == u"```js\nx\ny\n```");
+}
+
+TEST_CASE("blocks: a language is written as one word that reads back") {
+  CHECK(serialize(u"x", {}, {code(0, 1, u"c++")}) == u"```c++\nx\n```");
+  CHECK(serialize(u"x", {}, {code(0, 1, u"a b\n`c`")}) == u"```abc\nx\n```");
+  CHECK(serialize(u"x", {}, {code(0, 1, u"a\\b&amp;c&d")}) == u"```a\\\\b\\&amp;c&d\nx\n```");
+}
+
+TEST_CASE("blocks: a code block wins the line it shares with another block") {
+  CHECK(serialize(u"x", {}, {block(BlockType::Blockquote, 0, 1), code(0, 1)}) == u"```\nx\n```");
+  CHECK(serialize(u"x", {}, {code(0, 1), block(BlockType::UnorderedListItem, 0, 1)}) == u"```\nx\n```");
+}
+
 TEST_CASE("blocks: a first child is left bare when its parent has text") {
   // "- a\n  -" makes "a" a setext heading inside the item.
   const std::vector<BlockRange> blocks = {block(BlockType::UnorderedListItem, 0, 1, 0),
@@ -272,6 +330,7 @@ TEST_CASE("markdownLinePrefix: heading, bullet and numbered markers") {
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 2, 3)) == u"      3. ");
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 1, 12), 4) == u"    12. ");
   CHECK(markdownLinePrefix(block(BlockType::Blockquote, 0, 5)) == u"> ");
+  CHECK(markdownLinePrefix(block(BlockType::CodeBlock, 0, 5)).empty());
 }
 
 TEST_CASE("markdownLinePrefix: a heading's level comes from its type") {

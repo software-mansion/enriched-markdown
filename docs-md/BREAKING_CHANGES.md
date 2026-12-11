@@ -33,8 +33,10 @@ What changes in how markdown is read:
   `[` dropped the rest of its block. `## Title [wip` followed by a paragraph now loads as both.
 - Markdown the input has no formatting for is not kept as written. iOS used to keep the raw characters as text,
   so they survived a save; they no longer do:
-  - Code spans, code blocks and rules lose their markers and keep their content as plain lines
+  - Code spans and rules lose their markers and keep their content as plain lines
     (`` `code` `` loads as `code`).
+  - A fenced code block stays a code block and keeps the language after its opening fence. Inside a quote or
+    list item it loses the quote or list.
   - A quote stays a quote, one level deep. It loses its alert type, and a heading or list item inside it loses
     the quote (`> [!NOTE]` above `> x` loads as `> x`).
   - A table loses its markers and the text of its cells runs together (`| a | b |` above `| 1 | 2 |` loads as

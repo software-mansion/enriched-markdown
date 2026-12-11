@@ -37,6 +37,7 @@ enum class BlockType : uint8_t {
   UnorderedListItem = 7,
   OrderedListItem = 8,
   Blockquote = 9,
+  CodeBlock = 10,
 };
 
 // Deepest list nesting a block can carry (0-based).
@@ -52,12 +53,15 @@ struct FormattingRange {
 
 // `level`: a heading's level (1-6) or a list item's depth (0-based).
 // `ordinal`: 1-based position among adjacent same-depth ordered items.
+// `language`: the word after a code block's opening fence. Adjacent code lines
+// are one block, which takes the first language set on them.
 struct BlockRange {
   BlockType type = BlockType::Paragraph;
   uint32_t start = 0;
   uint32_t end = 0;
   uint8_t level = 0;
   uint32_t ordinal = 1;
+  std::u16string language;
 };
 
 struct ParseResult {
@@ -72,7 +76,7 @@ struct ParseOptions {
 };
 
 // Markdown to plain text and ranges. Unclosed delimiters stay literal; syntax
-// the input can't model (code, tables, rules) keeps only its content.
+// the input can't model (inline code, tables, rules) keeps only its content.
 // On failure, returns the markdown as plain text.
 ParseResult parse(std::u16string_view markdown, const ParseOptions &options = {});
 

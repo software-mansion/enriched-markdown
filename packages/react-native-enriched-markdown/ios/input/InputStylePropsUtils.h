@@ -209,6 +209,42 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     changed = YES;
   }
 
+  const auto &newCode = newProps.markdownStyle.codeBlock;
+  const auto &oldCode = oldProps.markdownStyle.codeBlock;
+  if (newCode.color != oldCode.color) {
+    style.codeBlockColor = RCTUIColorFromSharedColor(newCode.color);
+    changed = YES;
+  }
+  if (newCode.backgroundColor != oldCode.backgroundColor) {
+    style.codeBlockBackgroundColor = RCTUIColorFromSharedColor(newCode.backgroundColor);
+    changed = YES;
+  }
+  if (newCode.borderColor != oldCode.borderColor) {
+    style.codeBlockBorderColor = RCTUIColorFromSharedColor(newCode.borderColor);
+    changed = YES;
+  }
+  if (newCode.borderWidth != oldCode.borderWidth) {
+    style.codeBlockBorderWidth = newCode.borderWidth;
+    changed = YES;
+  }
+  if (newCode.borderRadius != oldCode.borderRadius) {
+    style.codeBlockBorderRadius = newCode.borderRadius;
+    changed = YES;
+  }
+  if (newCode.padding != oldCode.padding) {
+    style.codeBlockPadding = newCode.padding;
+    changed = YES;
+  }
+  if (newCode.fontFamily != oldCode.fontFamily) {
+    style.codeBlockFontFamily =
+        newCode.fontFamily.empty() ? nil : [NSString stringWithUTF8String:newCode.fontFamily.c_str()];
+    changed = YES;
+  }
+  if (newCode.fontSize != oldCode.fontSize) {
+    style.codeBlockFontSize = newCode.fontSize;
+    changed = YES;
+  }
+
   if (newProps.markdownStyle.inlineImage.size != oldProps.markdownStyle.inlineImage.size) {
     style.inlineImageSize = newProps.markdownStyle.inlineImage.size;
     changed = YES;

@@ -13,7 +13,7 @@ export interface ParseResult {
 // module. The markdown is parsed as given: an unclosed delimiter stays literal
 // text, since completing it first would turn the lone `_` of `snake_case`, the
 // `*` of `2*3` or a `[` into formatting or into text the caller never passed.
-// Syntax the input has no model for (code, tables, rules) loses its
+// Syntax the input has no model for (inline code, tables, rules) loses its
 // markers and keeps its content, and bare URLs stay plain text until the
 // autolink layer claims them. Ordinals and list depths come back settled, as
 // the block store would leave them.

@@ -191,7 +191,7 @@ object InputMeasurementStore {
     val formatter = InputFormatter(context.resources.displayMetrics.density)
     formatter.bodyTextAttributes = textAttributes
     props?.getMap("markdownStyle")?.let { markdownStyleMap ->
-      formatter.updateStyle(MarkdownStyleParser.parse(markdownStyleMap))
+      formatter.updateStyle(MarkdownStyleParser.parse(markdownStyleMap, context.assets))
     }
 
     val paint =

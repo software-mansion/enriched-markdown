@@ -332,7 +332,8 @@ std::vector<std::string> stylesPerCharacter(std::u16string_view text, const std:
 std::string describe(const std::vector<BlockRange> &blocks) {
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
-    out << int(b.type) << ":" << b.start << "-" << b.end << "/" << int(b.level) << "#" << b.ordinal << " ";
+    out << int(b.type) << ":" << b.start << "-" << b.end << "/" << int(b.level) << "#" << b.ordinal << "("
+        << Markdown::toUtf8(b.language) << ") ";
   }
   return out.str();
 }
@@ -405,6 +406,54 @@ std::vector<FormattingRange> imagesOf(std::vector<FormattingRange> ranges) {
   std::stable_sort(ranges.begin(), ranges.end(),
                    [](const FormattingRange &a, const FormattingRange &b) { return a.start < b.start; });
   return ranges;
+}
+
+const std::u16string kLanguages[] = {u"", u"", u"js", u"c++", u"objective-c"};
+
+Model withCodeBlocks(Model model, uint32_t seed) {
+  Rng rng(seed ^ 0x51ED270Bu);
+  const std::vector<size_t> lineStarts = lineStartsOf(model.text);
+  std::vector<BlockRange> blocks;
+  std::vector<FormattingRange> ranges;
+  size_t next = 0;
+  bool inCode = false;
+  std::u16string language;
+  for (size_t line = 0; line < lineStarts.size(); line++) {
+    const uint32_t start = static_cast<uint32_t>(lineStarts[line]);
+    const uint32_t end = static_cast<uint32_t>(lineEndOf(model.text, lineStarts, line));
+    const BlockRange *block =
+        next < model.blocks.size() && model.blocks[next].start == start ? &model.blocks[next] : nullptr;
+    next += block != nullptr ? 1 : 0;
+    const bool item =
+        block != nullptr && (block->type == BlockType::UnorderedListItem || block->type == BlockType::OrderedListItem);
+    if (item || !rng.chance(0.4)) {
+      if (block != nullptr) {
+        blocks.push_back(*block);
+      }
+      for (FormattingRange range : model.ranges) {
+        range.start = std::max(range.start, start);
+        range.end = std::min(range.end, end);
+        if (range.start < range.end) {
+          ranges.push_back(std::move(range));
+        }
+      }
+      inCode = false;
+      continue;
+    }
+    if (!inCode) {
+      language = kLanguages[rng.pick(std::size(kLanguages))];
+    }
+    BlockRange code;
+    code.type = BlockType::CodeBlock;
+    code.start = start;
+    code.end = end;
+    code.language = language;
+    blocks.push_back(std::move(code));
+    inCode = true;
+  }
+  model.blocks = std::move(blocks);
+  model.ranges = std::move(ranges);
+  return model;
 }
 
 constexpr uint32_t kModelSeeds = 3000;
@@ -480,6 +529,38 @@ TEST_CASE("fuzz: images survive styles anywhere, which never change the text or 
       REQUIRE(show(actual[i].url) == show(expected[i].url));
       REQUIRE(show(actual[i].alt) == show(expected[i].alt));
     }
+  }
+  CHECK(skipped < kModelSeeds / 10);
+}
+
+TEST_CASE("fuzz: code blocks in a model come back, with its text, blocks and styles on whole words") {
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withCodeBlocks(makeModel(seed, false), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(stylesPerCharacter(parsed.plainText, parsed.formattingRanges) ==
+            stylesPerCharacter(model.text, model.ranges));
+  }
+}
+
+TEST_CASE("fuzz: code blocks survive styles anywhere, which never change the text or blocks and never add a style") {
+  uint32_t skipped = 0;
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model styled = makeModel(seed, true);
+    const Model model = withCodeBlocks(styled, seed);
+    const std::u16string markdown = serialize(model.text, styled.ranges, model.blocks);
+    if (markdown.find(u"****") != std::u16string::npos) {
+      skipped++;
+      continue;
+    }
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(addsNoStyle(model.text, model.ranges, parsed.formattingRanges));
   }
   CHECK(skipped < kModelSeeds / 10);
 }
@@ -574,6 +655,19 @@ std::u16string randomMarkdown(uint32_t seed) {
 const std::u16string kImagePieces[] = {u"![",         u"![a](u)", u"![a b](<u v>)", u"![](u)",         u"![*a*](u)",
                                        u"](u \"t\")", u"\uFFFC",  u"![a][r]",       u"\n\n[r]: u\n\n", u"!"};
 
+const std::u16string kCodePieces[] = {u"```\n",   u"\n```\n", u"~~~\n", u"```js\n", u"````\n", u"\n  ```\n",
+                                      u"> ```\n", u"- ```\n", u"\n> ",  u"\n  ",    u"\n\t",   u"`"};
+
+std::u16string randomCodeMarkdown(uint32_t seed) {
+  Rng rng(seed);
+  std::u16string markdown;
+  for (size_t n = 1 + rng.pick(18); n > 0; n--) {
+    markdown += rng.chance(0.3) ? kCodePieces[rng.pick(std::size(kCodePieces))]
+                                : kSyntaxPieces[rng.pick(std::size(kSyntaxPieces))];
+  }
+  return markdown;
+}
+
 std::u16string randomImageMarkdown(uint32_t seed) {
   Rng rng(seed);
   std::u16string markdown;
@@ -635,6 +729,21 @@ TEST_CASE("fuzz: any markdown settles within three round trips and keeps its tex
     REQUIRE(show(comparable(parse(settled).plainText)) == show(comparable(parse(markdown).plainText)));
   }
   // Most settle at once; this guards against the rate creeping up unnoticed.
+  CHECK(notFixedAfterOne < kMarkdownSeeds / 20);
+}
+
+TEST_CASE("fuzz: any markdown with code blocks settles within three round trips and keeps its text") {
+  size_t notFixedAfterOne = 0;
+  for (uint32_t seed = 1; seed <= kMarkdownSeeds; seed++) {
+    const std::u16string markdown = randomCodeMarkdown(seed);
+    std::u16string settled = roundTrip(markdown);
+    const std::u16string once = settled;
+    INFO("seed " << seed << ", markdown " << show(markdown) << ", once " << show(once));
+    const size_t trips = tripsToFixedPoint(settled, 2);
+    REQUIRE(trips != std::u16string::npos);
+    notFixedAfterOne += trips > 0 ? 1 : 0;
+    REQUIRE(show(comparable(parse(settled).plainText)) == show(comparable(parse(markdown).plainText)));
+  }
   CHECK(notFixedAfterOne < kMarkdownSeeds / 20);
 }
 

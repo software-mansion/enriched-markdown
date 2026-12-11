@@ -50,7 +50,7 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
   std::vector<Markdown::Input::BlockRange> result;
   result.reserve(blocks.count);
   for (ENRMBlockRange *block in blocks) {
-    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeBlockquote) {
+    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeCodeBlock) {
       continue;
     }
     Markdown::Input::BlockRange converted;
@@ -59,7 +59,10 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
     converted.end = static_cast<uint32_t>(NSMaxRange(block.range));
     converted.level = static_cast<uint8_t>(MAX(0, MIN(block.level, 255)));
     converted.ordinal = static_cast<uint32_t>(MAX(0, block.ordinal));
-    result.push_back(converted);
+    if (block.language != nil) {
+      converted.language = toU16(block.language);
+    }
+    result.push_back(std::move(converted));
   }
   return result;
 }

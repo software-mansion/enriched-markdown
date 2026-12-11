@@ -18,6 +18,7 @@ export interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  codeBlock: { isActive: boolean };
 }
 
 /**
@@ -80,6 +81,7 @@ export interface MarkdownTextInputInstance<Node = unknown> {
   toggleUnorderedList: () => void;
   toggleOrderedList: () => void;
   toggleBlockquote: () => void;
+  toggleCodeBlock: () => void;
   indentList: () => void;
   outdentList: () => void;
   setLink: (url: string) => void;

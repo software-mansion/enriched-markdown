@@ -76,10 +76,14 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
 ### The editor
 
 - **Block elements are limited.** [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input)
-  supports headings, lists and one-level quotes; anything else - code blocks,
-  tables - needs the read-only renderer. Nested quotes load as one level, an
+  supports headings, lists, one-level quotes and code blocks; anything else,
+  such as tables, needs the read-only renderer. Nested quotes load as one level, an
   alert (`> [!NOTE]`) loads as a plain quote, and a heading or list inside a
   quote loses the quote.
+- **Code blocks in the editor are plain text.** There is no syntax
+  highlighting and no inline formatting inside them. The language after the
+  opening fence is kept, but there is no command to set it. A code block
+  inside a quote or list item loses the quote or list.
 - **Images in the editor are inline only.** Every image is drawn in the line
   at one fixed size, set with `markdownStyle.inlineImage.size`. An image title
   is not kept.

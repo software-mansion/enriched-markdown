@@ -125,6 +125,13 @@ const GROUPS: Button[][] = [
       run: (i) => i.toggleBlockquote(),
     },
     {
+      key: 'code-block',
+      title: 'Code block',
+      icon: 'code',
+      active: (s) => !!s?.codeBlock.isActive,
+      run: (i) => i.toggleCodeBlock(),
+    },
+    {
       key: 'outdent',
       title: 'Outdent',
       icon: 'format-indent-decrease',

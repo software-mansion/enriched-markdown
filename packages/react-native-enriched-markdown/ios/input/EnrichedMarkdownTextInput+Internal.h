@@ -46,6 +46,7 @@ typedef struct {
 - (void)toggleUnorderedList;
 - (void)toggleOrderedList;
 - (void)toggleBlockquote;
+- (void)toggleCodeBlock;
 - (void)indentList;
 - (void)outdentList;
 - (void)undo;

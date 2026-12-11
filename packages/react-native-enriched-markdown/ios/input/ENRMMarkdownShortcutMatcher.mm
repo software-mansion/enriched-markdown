@@ -52,6 +52,15 @@ static const NSUInteger kENRMMaxOrderedMarkerDigits = 9;
     return YES;
   }
 
+  if ([prefix isEqualToString:@"```"]) {
+    if (!config.codeBlock) {
+      return NO;
+    }
+    *outType = ENRMInputBlockTypeCodeBlock;
+    *outLevel = 0;
+    return YES;
+  }
+
   // digits followed by `.` or `)` → numbered item at depth 0.
   unichar last = [prefix characterAtIndex:length - 1];
   if ((last == '.' || last == ')') && length >= 2 && length - 1 <= kENRMMaxOrderedMarkerDigits) {

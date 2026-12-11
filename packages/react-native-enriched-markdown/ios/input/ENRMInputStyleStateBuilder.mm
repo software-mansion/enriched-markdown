@@ -21,6 +21,7 @@
   snapshot->orderedList = type == ENRMInputBlockTypeOrderedListItem;
   snapshot->listDepth = ENRMBlockTypeIsListItem(type) ? block.level : 0;
   snapshot->blockquote = type == ENRMInputBlockTypeBlockquote;
+  snapshot->codeBlock = type == ENRMInputBlockTypeCodeBlock;
 }
 
 + (ENRMInputStyleSnapshot)snapshotAtCurrentCursor:(id<ENRMInputStyleStateDataSource>)dataSource

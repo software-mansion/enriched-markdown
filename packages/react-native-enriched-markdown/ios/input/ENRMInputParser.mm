@@ -50,6 +50,9 @@
                                                          range:NSMakeRange(block.start, block.end - block.start)
                                                          level:block.level];
     blockRange.ordinal = block.ordinal;
+    if (!block.language.empty()) {
+      blockRange.language = ENRMInputCoreBridge::toNSString(block.language);
+    }
     [blockRanges addObject:blockRange];
   }
 

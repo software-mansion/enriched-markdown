@@ -11,8 +11,8 @@
 static std::string g_resultBuffer;
 
 // The input's markdown import and export (Markdown::Input). Everything crosses
-// the boundary as plain memory in the wasm heap, no JSON: text, URLs and image
-// alt texts as UTF-16 code units, ranges as int32 records. Each call returns a pointer to
+// the boundary as plain memory in the wasm heap, no JSON: text, URLs, image alt
+// texts and code languages as UTF-16 code units, ranges as int32 records. Each call returns a pointer to
 // a header of kHeaderInts int32 values describing where its result lives; the
 // result stays valid until the next parseInput or serializeInput call, and the
 // caller copies it out before then.
@@ -24,13 +24,13 @@ static std::string g_resultBuffer;
 //   6 string pool pointer           7 string pool length in UTF-16 units
 // Formatting record (kFormattingInts): type, start, end, url offset, url
 // length, alt offset, alt length (offsets and lengths index the string pool).
-// Block record (kBlockInts): type, start, end, level, ordinal. `type` is the
-// numeric value of the C++ enum.
+// Block record (kBlockInts): type, start, end, level, ordinal, language offset,
+// language length. `type` is the numeric value of the C++ enum.
 namespace {
 
 constexpr int kHeaderInts = 8;
 constexpr int kFormattingInts = 7;
-constexpr int kBlockInts = 5;
+constexpr int kBlockInts = 7;
 
 struct InputResult {
   int32_t header[kHeaderInts] = {0};
@@ -101,6 +101,9 @@ const int32_t *parseInput(const char16_t *markdown, int length, int images) {
     result.blocks.push_back(static_cast<int32_t>(block.end));
     result.blocks.push_back(static_cast<int32_t>(block.level));
     result.blocks.push_back(static_cast<int32_t>(block.ordinal));
+    result.blocks.push_back(static_cast<int32_t>(result.strings.size()));
+    result.blocks.push_back(static_cast<int32_t>(block.language.size()));
+    result.strings += block.language;
   }
   publish(result);
   return result.header;
@@ -108,7 +111,8 @@ const int32_t *parseInput(const char16_t *markdown, int length, int images) {
 
 /**
  * Plain text and ranges to markdown (Markdown::Input::serialize). The ranges
- * use the record layouts above; the string pool holds their URLs and alt texts.
+ * use the record layouts above; the string pool holds their URLs, alt texts and
+ * code languages.
  *
  * @return Pointer to the result header (text only), valid until the next call.
  */
@@ -136,7 +140,8 @@ const int32_t *serializeInput(const char16_t *text, int textLength, const int32_
     range.end = static_cast<uint32_t>(record[2]);
     range.level = static_cast<uint8_t>(record[3]);
     range.ordinal = static_cast<uint32_t>(record[4]);
-    blockRanges.push_back(range);
+    range.language = pooled(strings, stringsLength, record[5], record[6]);
+    blockRanges.push_back(std::move(range));
   }
 
   InputResult &result = g_inputResult;
