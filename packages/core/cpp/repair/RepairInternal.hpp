@@ -261,6 +261,10 @@ private:
 // Defined for positions where text[idx] == '['.
 bool isBracketNotALink(std::string_view text, size_t idx, const LineMarkerLookup &markers);
 
+bool endsInTableRow(std::string_view text, size_t blockStart);
+size_t tableCellStart(std::string_view text);
+size_t unclosedInlineCodeStart(std::string_view text);
+
 // State for one pipeline run. Three responsibilities, kept together because
 // every one of them has to know when the text changed:
 //
@@ -279,18 +283,22 @@ bool isBracketNotALink(std::string_view text, size_t idx, const LineMarkerLookup
 // their reading first and edit as their final step.
 class RepairContext {
 public:
-  explicit RepairContext(std::string &text, bool inlineMath = false, bool parserMath = false)
-      : text_(text), inlineMath_(inlineMath), parserMath_(parserMath) {}
+  explicit RepairContext(std::string &text, bool inlineMath = false, bool parserMath = false, bool tables = true)
+      : text_(text), inlineMath_(inlineMath), parserMath_(parserMath), tables_(tables) {}
 
   // --- reading
   std::string_view text() const {
     return text_;
+  }
+  bool tables() const {
+    return tables_;
   }
   // The text without the closer tail, for handlers whose counting would be
   // confused by a closer glued onto the user's last delimiter.
   std::string_view textBeforeClosers() const {
     return closers_.empty() ? text() : text().substr(0, closersStart_);
   }
+  size_t closersPosition() const;
   const CodeLookup &code();
   const MathLookup &math();
   // Built over textBeforeClosers(); valid for positions before the tail.
@@ -310,7 +318,7 @@ public:
   // Ignored when the opener sits in an earlier block: an inline span cannot
   // cross a blank line or leave a heading, so the closer would only be a stray
   // marker in a later block. (The reference appends regardless.)
-  void closeAt(size_t openerIndex, std::string_view closer);
+  void closeAt(size_t openerIndex, std::string_view closer, size_t arrived = 0);
   // The rule closeAt() applies, for the handlers that erase instead of
   // closing: an opener in an earlier block is literal, not a reason to drop
   // the text after it.
@@ -323,14 +331,17 @@ private:
   struct Closer {
     size_t openerIndex;
     size_t length;
+    std::string arrived;
   };
 
+  void insertIntoTail(size_t position, std::string_view inserted);
   void dropLookups();
   void invalidate();
 
   std::string &text_;
   bool inlineMath_; // whether a lone `$` opens math (RepairOptions::inlineMath)
   bool parserMath_;
+  bool tables_;
 
   std::optional<CodeLookup> code_;
   std::optional<MathLookup> math_;

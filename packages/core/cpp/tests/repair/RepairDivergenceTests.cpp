@@ -43,17 +43,89 @@ TEST_CASE("brackets that are not links") {
 TEST_CASE("md4c extensions") {
   CHECK(repair("||hidden") == "||hidden||");
   CHECK(repair("||a|| and ||b") == "||a|| and ||b||");
+  CHECK(repair("||hidden|") == "||hidden||");
+  CHECK(repair("||a|| and ||b|") == "||a|| and ||b||");
+  CHECK(repair("|||") == "|||");
   CHECK(repair("| a | b") == "| a | b"); // single pipes are tables, not spoilers
   RepairOptions o;
   o.highlight = o.superscript = o.subscript = true;
   CHECK(repair("==mark", o) == "==mark==");
+  CHECK(repair("==mark=", o) == "==mark==");
   CHECK(repair("x^2", o) == "x^2^");
   CHECK(repair("x^ 2", o) == "x^ 2"); // an opener before whitespace is literal
+  CHECK(repair("x^2\n", o) == "x^2^\n");
+  CHECK(repair("H~2\n", o) == "H~2~\n");
   CHECK(repair("H~2", o) == "H~2~");
   CHECK(repair("H~2~O and ~~s", o) == "H~2~O and ~~s~~");
   CHECK(repair("20~25", o) == "20~25~"); // subscript on: no single-tilde escape
   CHECK(repair("20~25") == "20\\~25");   // subscript off: reference behaviour
   CHECK(repair("`x^2`", o) == "`x^2`");
+}
+
+TEST_CASE("md4c extensions: half of a closer has arrived") {
+  RepairOptions o;
+  o.highlight = true;
+  CHECK(repair("x ||hidden|") == "x ||hidden||");
+  CHECK(repair("x ||hidden|\n") == "x ||hidden||\n");
+  CHECK(repair("x ||hidden|\nmore") == "x ||hidden|\nmore||");
+  CHECK(repair("x ==mark=\n", o) == "x ==mark==\n");
+  CHECK(repair("x ||a \\|") == "x ||a \\|||");
+  CHECK(repair("x ==a \\=", o) == "x ==a \\===");
+  CHECK(repair("x ||a \\||") == "x ||a \\|||");
+  CHECK(repair("x ==a \\==", o) == "x ==a \\===");
+  CHECK(repair("x ||run `ls |") == "x ||run `ls |`||");
+  CHECK(repair("x ||run `ls | wc`") == "x ||run `ls | wc`||");
+  CHECK(repair("x ||a **b |") == "x ||a **b |**||");
+  CHECK(repair("x ||a ==b|", o) == "x ||a ==b|==||");
+  CHECK(repair("x ==a ||b=", o) == "x ==a ||b=||==");
+}
+
+TEST_CASE("md4c extensions: a table cell bounds a span") {
+  RepairOptions o;
+  o.highlight = true;
+  CHECK(repair("| 1 || 3 |") == "| 1 || 3 |");
+  CHECK(repair("| 1 || 3 |\n") == "| 1 || 3 |\n");
+  CHECK(repair("| 1 || 3 |\n| 4 | 5") == "| 1 || 3 |\n| 4 | 5");
+  CHECK(repair("| 1 || 3 |\n| 4 | 5 | 6 |") == "| 1 || 3 |\n| 4 | 5 | 6 |");
+  CHECK(repair("> | 1 || 3 |\n> | 4 | 5") == "> | 1 || 3 |\n> | 4 | 5");
+  CHECK(repair("| a | ||hidden") == "| a | ||hidden||");
+  CHECK(repair("| a ||hidden") == "| a ||hidden||");
+  CHECK(repair("| ||hidden | b") == "| ||hidden | b");
+  CHECK(repair("| ||a \\| b") == "| ||a \\| b||");
+  CHECK(repair("| ||a `x | y` b") == "| ||a `x | y` b||");
+  CHECK(repair("| ==mark | b", o) == "| ==mark | b");
+  CHECK(repair("| a | ==mark=", o) == "| a | ==mark==");
+  CHECK(repair("||a|| b | ||c") == "||a|| b | ||c||");
+  CHECK(repair("x ||hidden\n|more") == "x ||hidden\n|more||");
+  CHECK(repair("x ||hidden\n| more | b") == "x ||hidden\n| more | b||");
+  CHECK(repair("| a | b |\n| --- | --- |\n1 | ||x") == "| a | b |\n| --- | --- |\n1 | ||x||");
+  CHECK(repair("| a | b |\n| --- | --- |\n1 | ||x | y") == "| a | b |\n| --- | --- |\n1 | ||x | y");
+  CHECK(repair("||a|| | b |\n| --- | --- |\n| ||x | y") == "||a|| | b |\n| --- | --- |\n| ||x | y");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden [x](a|b)") == "a | b\n--- | ---\nx | ||hidden [x](a|b)||");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden ``p | q`` more") == "a | b\n--- | ---\nx | ||hidden ``p | q`` more||");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden <http://p|q> more") ==
+        "a | b\n--- | ---\nx | ||hidden <http://p|q> more||");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden [p|q] more") == "a | b\n--- | ---\nx | ||hidden [p|q] more");
+  CHECK(repair("a | b\n--- | ---\n1 | ||x `p|q") == "a | b\n--- | ---\n1 | ||x `p|q`||");
+  CHECK(repair("a | b\n--- | ---\nx | ||hidden ``p | q` z``") == "a | b\n--- | ---\nx | ||hidden ``p | q` z``||");
+  CHECK(repair("| a | b |\n| --- | --- |\n| 1 | ==x `p|", o) == "| a | b |\n| --- | --- |\n| 1 | ==x `p|`==");
+  CHECK(repair("a | b\n    - | -\n||1 | x") == "a | b\n    - | -\n||1 | x");
+  CHECK(repair("> | a | b |\n| --- | --- |\n| 1 | ||x | y") == "> | a | b |\n| --- | --- |\n| 1 | ||x | y||");
+  RepairOptions noTables;
+  noTables.tables = false;
+  CHECK(repair("a | b\n---|---\n1 ||hidden | more", noTables) == "a | b\n---|---\n1 ||hidden | more||");
+  CHECK(repair("| ||hidden | b", noTables) == "| ||hidden | b||");
+}
+
+TEST_CASE("md4c extensions: highlight follows the whitespace rules") {
+  RepairOptions o;
+  o.highlight = true;
+  CHECK(repair("if a == b then", o) == "if a == b then");
+  CHECK(repair("a == b and c == d", o) == "a == b and c == d");
+  CHECK(repair("if a == b then ==mark", o) == "if a == b then ==mark==");
+  CHECK(repair("==a b== c ==d", o) == "==a b== c ==d==");
+  CHECK(repair("==multi\nline", o) == "==multi\nline==");
+  CHECK(repair("==mark\n", o) == "==mark==\n");
 }
 
 TEST_CASE("openers in an earlier block are left alone") {

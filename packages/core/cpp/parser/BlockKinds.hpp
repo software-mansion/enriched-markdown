@@ -55,23 +55,32 @@ std::string inlineText(const MarkdownASTNode &node);
 namespace InlineSyntax {
 // Whether the character at `index` is escaped by an odd run of backslashes.
 bool isEscaped(std::string_view text, size_t index);
-// The code spans of `text` (backtick runs of equal length), in order, as
-// [start, end) byte ranges, found in one pass.
+// The code spans of `text` (backtick runs of equal length), paired in order
+// as a scan reaches them.
 struct CodeSpans {
   explicit CodeSpans(std::string_view text);
-  std::vector<std::pair<size_t, size_t>> ranges;
 
   // Walks the spans alongside a left-to-right scan: the end of the span that
-  // holds `index`, or npos when it holds none. Indices must not decrease.
+  // holds `index`, or npos when it holds none. Indices must not decrease, and
+  // the runs before a skipTo() index open no span.
   class Cursor {
   public:
-    explicit Cursor(const CodeSpans &spans) : next_(spans.ranges.begin()), end_(spans.ranges.end()) {}
+    explicit Cursor(const CodeSpans &spans) : spans_(spans) {}
     size_t spanEndAt(size_t index);
+    void skipTo(size_t index);
 
   private:
-    std::vector<std::pair<size_t, size_t>>::const_iterator next_;
-    std::vector<std::pair<size_t, size_t>>::const_iterator end_;
+    const CodeSpans &spans_;
+    size_t run_ = 0;
   };
+
+private:
+  struct Run {
+    size_t start;
+    size_t length;
+  };
+  std::vector<Run> runs_;
+  std::vector<size_t> next_;
 };
 // The `]` closing the label that opens at `bracket`, with nested brackets
 // balanced the way CommonMark reads them (`[![thumb](u)]`), skipping escapes
@@ -89,6 +98,10 @@ size_t destinationEnd(std::string_view text, size_t openParen);
 // Complete when it closed and only whitespace follows, None when it is prose
 // (`[INFO] done`, or text continuing after a closed link).
 BlockLineState state(std::string_view text, size_t bracket);
+bool startsWithTableCellBoundary(std::string_view row);
+std::vector<size_t> tableCellBoundaries(std::string_view row);
+bool startsWithListBullet(std::string_view row);
+size_t tableDelimiterColumns(std::string_view row);
 } // namespace InlineSyntax
 
 } // namespace Markdown

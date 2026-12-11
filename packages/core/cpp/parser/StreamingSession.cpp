@@ -4,7 +4,8 @@
 
 namespace Markdown {
 
-RepairOptions streamingRepairOptions(const Md4cFlags &flags) {
+RepairOptions streamingRepairOptions(const StreamingOptions &streaming) {
+  const Md4cFlags &flags = streaming.flags;
   RepairOptions options;
   options.linkMode = LinkMode::TextOnly;
   options.withholdIncomplete = true;
@@ -14,6 +15,7 @@ RepairOptions streamingRepairOptions(const Md4cFlags &flags) {
   options.superscript = flags.superscript;
   options.subscript = flags.subscript;
   options.highlight = flags.highlight;
+  options.tables = streaming.blocks.tables;
   // Escapes every single `~` in the document, not only in the unfinished tail,
   // so a paragraph would change once it is finished. The parser's flags decide
   // what `~` means.
@@ -32,14 +34,14 @@ StreamingSnapshot streamingSnapshot(const std::string &source, const StreamingOp
   std::string added = tail.markdown.substr(tail.markdown.size() - tail.addedBytes);
   tail.markdown.resize(tail.markdown.size() - tail.addedBytes);
   std::string arrived = tail.markdown;
-  repairInlineMarkdownInPlace(tail.markdown, streamingRepairOptions(options.flags));
+  repairInlineMarkdownInPlace(tail.markdown, streamingRepairOptions(options));
   if (!added.empty()) {
     if (tail.markdown == arrived) {
       tail.markdown.append(added);
     } else {
       size_t header = arrived.size() >= 2 ? arrived.rfind('\n', arrived.size() - 2) : std::string::npos;
       tail.markdown = arrived.substr(0, header == std::string::npos ? 0 : header + 1);
-      repairInlineMarkdownInPlace(tail.markdown, streamingRepairOptions(options.flags));
+      repairInlineMarkdownInPlace(tail.markdown, streamingRepairOptions(options));
     }
   }
   snapshot.endsInsideOpenCodeFence = tail.endsInsideOpenCodeFence;
