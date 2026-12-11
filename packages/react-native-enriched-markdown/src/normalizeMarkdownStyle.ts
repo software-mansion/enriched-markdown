@@ -250,6 +250,8 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     borderRadius: 6,
     cellPaddingHorizontal: 12,
     cellPaddingVertical: 8,
+    cellPaddingStart: 12,
+    cellPaddingEnd: 12,
     horizontalOverflow: 0,
     align: '' as const,
   },
@@ -371,6 +373,15 @@ export const normalizeMarkdownStyle = (
       };
     }
   );
+
+  // An unset start or end padding follows cellPaddingHorizontal.
+  const table = result.table as MarkdownStyleInternal['table'];
+  result.table = {
+    ...table,
+    cellPaddingStart:
+      style.table?.cellPaddingStart ?? table.cellPaddingHorizontal,
+    cellPaddingEnd: style.table?.cellPaddingEnd ?? table.cellPaddingHorizontal,
+  };
 
   if (style.taskList?.checkboxSize === undefined) {
     const listSize = (result.list as { fontSize: number }).fontSize;

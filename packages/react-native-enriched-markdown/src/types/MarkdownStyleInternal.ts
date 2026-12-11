@@ -202,6 +202,8 @@ interface TableStyleInternal extends BaseBlockStyleInternal {
   borderRadius: number;
   cellPaddingHorizontal: number;
   cellPaddingVertical: number;
+  cellPaddingStart: number;
+  cellPaddingEnd: number;
   horizontalOverflow: number;
   align: TableAlign;
 }

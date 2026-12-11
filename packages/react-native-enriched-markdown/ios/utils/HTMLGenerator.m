@@ -944,13 +944,14 @@ static NSString *styleForCell(BOOL isHeader, NSUInteger rowIndex, StyleConfig *s
   NSString *textColor = isHeader ? colorToCSS(styleConfig.tableHeaderTextColor) : colorToCSS(styleConfig.tableColor);
 
   return [NSString stringWithFormat:
-                       @"padding: %.0fpx %.0fpx; "
+                       @"padding: %.0fpx %.0fpx %.0fpx %.0fpx; "
                         "text-align: %@; "
                         "background-color: %@; "
                         "color: %@; "
                         "border: %.0fpx solid %@; "
                         "font-weight: %@;",
-                       styleConfig.tableCellPaddingVertical, styleConfig.tableCellPaddingHorizontal,
+                       styleConfig.tableCellPaddingVertical, styleConfig.tableCellPaddingEnd,
+                       styleConfig.tableCellPaddingVertical, styleConfig.tableCellPaddingStart,
                        alignmentToCSS(alignment), backgroundColor, textColor, styleConfig.tableBorderWidth,
                        colorToCSS(styleConfig.tableBorderColor), isHeader ? @"bold" : @"normal"];
 }

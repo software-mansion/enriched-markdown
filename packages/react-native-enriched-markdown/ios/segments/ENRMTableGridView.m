@@ -13,7 +13,8 @@
   NSArray<NSNumber *> *_rowHeights;
   NSColor *_borderColor;
   CGFloat _borderWidth;
-  CGFloat _horizontalCellPadding;
+  CGFloat _leftCellPadding;
+  CGFloat _rightCellPadding;
   CGFloat _verticalCellPadding;
   CGFloat _cornerRadius;
   ENRMTableSpoilerCells *_spoilers;
@@ -34,20 +35,22 @@
 }
 
 - (void)updateWithRows:(NSArray<ENRMMacOSTableRowData *> *)rows
-             columnWidths:(NSArray<NSNumber *> *)columnWidths
-               rowHeights:(NSArray<NSNumber *> *)rowHeights
-              borderColor:(NSColor *)borderColor
-              borderWidth:(CGFloat)borderWidth
-    horizontalCellPadding:(CGFloat)horizontalCellPadding
-      verticalCellPadding:(CGFloat)verticalCellPadding
-             cornerRadius:(CGFloat)cornerRadius
+           columnWidths:(NSArray<NSNumber *> *)columnWidths
+             rowHeights:(NSArray<NSNumber *> *)rowHeights
+            borderColor:(NSColor *)borderColor
+            borderWidth:(CGFloat)borderWidth
+        leftCellPadding:(CGFloat)leftCellPadding
+       rightCellPadding:(CGFloat)rightCellPadding
+    verticalCellPadding:(CGFloat)verticalCellPadding
+           cornerRadius:(CGFloat)cornerRadius
 {
   _tableRows = rows;
   _columnWidths = columnWidths;
   _rowHeights = rowHeights;
   _borderColor = borderColor;
   _borderWidth = borderWidth;
-  _horizontalCellPadding = horizontalCellPadding;
+  _leftCellPadding = leftCellPadding;
+  _rightCellPadding = rightCellPadding;
   _verticalCellPadding = verticalCellPadding;
   _cornerRadius = cornerRadius;
   [self syncSpoilerCells];
@@ -82,8 +85,8 @@
     CGFloat inset = self->_borderWidth;
     *cellRect = NSMakeRect(x + inset, y + inset, [self->_columnWidths[c] doubleValue] - inset,
                            [self->_rowHeights[r] doubleValue] - inset);
-    return NSMakeRect(x + self->_horizontalCellPadding, y + self->_verticalCellPadding,
-                      [self->_columnWidths[c] doubleValue] - self->_horizontalCellPadding * 2,
+    return NSMakeRect(x + self->_leftCellPadding, y + self->_verticalCellPadding,
+                      [self->_columnWidths[c] doubleValue] - self->_leftCellPadding - self->_rightCellPadding,
                       [self->_rowHeights[r] doubleValue] - self->_verticalCellPadding * 2);
   }];
 }
@@ -144,8 +147,9 @@
 
       NSAttributedString *text = rowData.cellTexts[c];
       if (text.length > 0) {
-        NSRect textRect = NSMakeRect(xOffset + _horizontalCellPadding, yOffset + _verticalCellPadding,
-                                     columnWidth - _horizontalCellPadding * 2, rowHeight - _verticalCellPadding * 2);
+        NSRect textRect =
+            NSMakeRect(xOffset + _leftCellPadding, yOffset + _verticalCellPadding,
+                       columnWidth - _leftCellPadding - _rightCellPadding, rowHeight - _verticalCellPadding * 2);
         [text drawWithRect:textRect
                    options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                    context:nil];
