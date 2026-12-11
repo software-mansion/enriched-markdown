@@ -70,8 +70,8 @@ void checkPrefixes(const std::string &name, const std::string &document, bool wh
       bool same = prefix.substr(0, snapshot.finishedBytes) + tail.markdown == whole.markdown &&
                   tail.endsInsideOpenCodeFence == whole.endsInsideOpenCodeFence;
       bool repairedSame =
-          !wholeRepair || snapshot.markdown == Markdown::repairInlineMarkdown(
-                                                   whole.markdown, Markdown::streamingRepairOptions(options.flags));
+          !wholeRepair || snapshot.markdown ==
+                              Markdown::repairInlineMarkdown(whole.markdown, Markdown::streamingRepairOptions(options));
       // No fixture has a quoted fence, the one case where finishedBytes goes back (StreamingFilter.hpp).
       bool grows = snapshot.finishedBytes >= previous &&
                    snapshot.markdown.compare(0, snapshot.finishedBytes, prefix, 0, snapshot.finishedBytes) == 0;
@@ -159,6 +159,14 @@ int main(int argc, char **argv) {
   // Repair runs with the parser's flags.
   expect("Text **bol", "Text **bol**", "emphasis gets its closer");
   expect("Run `npm i", "Run `npm i`", "inline code gets its closer");
+  expect("~~strike", "~~strike~~", "GFM strikethrough gets its closer by default");
+  StreamingOptions commonMark;
+  commonMark.isGFM = false;
+  expect("~~strike", "~~strike", "CommonMark without strikethrough keeps literal tildes", commonMark);
+  expect("**bold ~~strike", "**bold ~~strike**", "disabled strikethrough does not affect bold repair", commonMark);
+  expect("~~strike~", "~~strike~", "disabled strikethrough preserves a trailing tilde", commonMark);
+  commonMark.flags.strikethrough = true;
+  expect("~~strike", "~~strike~~", "CommonMark with strikethrough gets its closer", commonMark);
   expect("Energy $E = mc", "Energy", "unclosed math waits");
   expect("Complexity is $O(n)$", "Complexity is $O(n)$", "math closing at the very end shows");
   StreamingOptions noMath;

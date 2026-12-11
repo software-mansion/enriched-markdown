@@ -74,6 +74,7 @@ EnrichedMarkdownParser::collect(jsi::Runtime &, std::string markdown, EnrichedMa
     options.blocks.mediaMode = Markdown::streamingBlockModeFromName(streaming.mediaMode);
     options.blocks.tables = isGFM;
     options.flags = coreFlags;
+    options.isGFM = isGFM;
     auto snapshot = store.snapshot(markdown, options);
     markdown = std::move(snapshot.markdown);
     endsInsideOpenCodeFence = snapshot.endsInsideOpenCodeFence;

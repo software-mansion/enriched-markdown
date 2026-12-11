@@ -46,6 +46,11 @@ int main() {
   noMath.flags.latexMath = false;
   store.snapshot(tick, noMath);
   check(store.snapshotCount() == 3, "the block modes and the flags are part of the snapshot's key");
+  Markdown::StreamingOptions commonMark = options;
+  commonMark.isGFM = false;
+  check(store.snapshot("~~strike", options).markdown == "~~strike~~", "the GFM snapshot repairs strikethrough");
+  check(store.snapshot("~~strike", commonMark).markdown == "~~strike",
+        "CommonMark has a separate snapshot when strikethrough is off");
 
   auto first = store.parse("Intro\n\n![a](https://e.com/a.png)\n\nSee ", flags, true);
   auto again = store.parse("Intro\n\n![a](https://e.com/a.png)\n\nSee ", flags, true);

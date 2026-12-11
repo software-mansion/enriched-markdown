@@ -908,7 +908,7 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, 
   if (isGFM) {
     flags |= ENRMRKD_FLAG_TABLES | ENRMRKD_FLAG_TASKLISTS;
   }
-  if (isGFM || md4cFlags.strikethrough) {
+  if (md4cFlags.usesStrikethrough(isGFM)) {
     flags |= ENRMRKD_FLAG_STRIKETHROUGH;
   }
   if (md4cFlags.permissiveAutolinks) {
