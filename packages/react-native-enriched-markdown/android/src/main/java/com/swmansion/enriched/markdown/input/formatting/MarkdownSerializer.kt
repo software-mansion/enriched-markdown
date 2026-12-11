@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.input.formatting
 import android.util.Log
 import com.swmansion.enriched.markdown.input.editing.ZWSP
 import com.swmansion.enriched.markdown.input.model.BlockRange
+import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 
 /**
@@ -27,8 +28,8 @@ object MarkdownSerializer {
   /**
    * [formatting] is `(type, start, end)` per range and [blocks] is
    * `(type, start, end, level, ordinal, checked)` per range; [urls] and [alts] run parallel to
-   * [formatting] and [languages] runs parallel to [blocks].
-   * Returns null on any failure.
+   * [formatting] and [languages] runs parallel to [blocks] (a table row has its column
+   * alignments there). Returns null on any failure.
    */
   private external fun nativeSerialize(
     text: String,
@@ -111,7 +112,7 @@ object MarkdownSerializer {
       blocks[base + 3] = block.level
       blocks[base + 4] = block.ordinal
       blocks[base + 5] = if (block.checked) 1 else 0
-      languages[i] = block.language.ifEmpty { null }
+      languages[i] = (if (block.type == BlockType.TABLE_ROW) block.alignments else block.language).ifEmpty { null }
     }
 
     return try {
