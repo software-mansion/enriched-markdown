@@ -26,6 +26,10 @@ typedef struct {
   BOOL codeBlock;
   BOOL taskList;
   BOOL taskListChecked;
+  BOOL table;
+  NSInteger tableRow;
+  NSInteger tableColumn;
+  std::string tableAlignment;
 } ENRMInputStyleSnapshot;
 
 @protocol ENRMInputStyleStateDataSource <NSObject>
@@ -35,6 +39,10 @@ typedef struct {
 - (BOOL)isStyleActive:(ENRMInputStyleType)type inRange:(NSRange)range;
 - (nullable ENRMBlockRange *)blockForCursorParagraph;
 - (nullable ENRMFormattingRange *)linkForSelection:(NSRange)selection;
+- (BOOL)tableRow:(NSInteger *)row
+          column:(NSInteger *)column
+       alignment:(NSString *_Nonnull *_Nonnull)alignment
+      atPosition:(NSUInteger)position;
 
 @end
 

@@ -64,6 +64,7 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
     return NSOrderedSame;
   }] mutableCopy];
   [self recomputeListMetadata];
+  [self recomputeTableMetadata];
 }
 
 - (void)clearAll
@@ -120,18 +121,25 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
     forParagraphRange:(NSRange)range
                inText:(NSString *)text
 {
+  ENRMBlockRange *block = [ENRMBlockRange rangeWithType:type range:range level:level];
+  block.language = language;
+  block.checked = checked;
+  [self setBlock:block forParagraphRange:range inText:text];
+}
+
+- (void)setBlock:(ENRMBlockRange *)block forParagraphRange:(NSRange)range inText:(NSString *)text
+{
   NSRange paragraphRange = paragraphBoundsForRange(range, text);
   [self removeBlocksOverlappingRange:paragraphRange];
 
   paragraphRange = ENRMTrimLineTerminators(paragraphRange, text);
 
-  if (paragraphRange.length == 0 && !ENRMBlockTypePersistsWhenEmpty(type)) {
+  if (paragraphRange.length == 0 && !ENRMBlockTypePersistsWhenEmpty(block.type)) {
     return;
   }
 
-  ENRMBlockRange *blockRange = [ENRMBlockRange rangeWithType:type range:paragraphRange level:level];
-  blockRange.language = language;
-  blockRange.checked = checked;
+  ENRMBlockRange *blockRange = [block copy];
+  blockRange.range = paragraphRange;
   NSUInteger insertAt = ENRMSortedInsertionIndex(
       _ranges, blockRange.range.location, ^NSUInteger(id range) { return ((ENRMBlockRange *)range).range.location; });
   [_ranges insertObject:blockRange atIndex:insertAt];
@@ -242,6 +250,32 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
 
   ENRMRemoveIndexesInReverse(_ranges, indexesToRemove);
   [self recomputeListMetadata];
+  [self recomputeTableMetadata];
+}
+
+- (void)recomputeTableMetadata
+{
+  NSUInteger count = _ranges.count;
+  NSUInteger index = 0;
+  while (index < count) {
+    if (_ranges[index].type != ENRMInputBlockTypeTableRow) {
+      index++;
+      continue;
+    }
+    NSUInteger first = index;
+    NSString *alignments = nil;
+    while (index < count && _ranges[index].type == ENRMInputBlockTypeTableRow &&
+           (index == first || _ranges[index].range.location == NSMaxRange(_ranges[index - 1].range) + 1)) {
+      if (alignments.length == 0) {
+        alignments = _ranges[index].alignments;
+      }
+      index++;
+    }
+    for (NSUInteger row = first; row < index; row++) {
+      _ranges[row].ordinal = (NSInteger)(row - first) + 1;
+      _ranges[row].alignments = alignments;
+    }
+  }
 }
 
 /// Clamps list depths to valid ancestry (an item nests at most one level under

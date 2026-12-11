@@ -47,6 +47,11 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
   return [_blockStore blockStartingAtLocation:paragraph.location];
 }
 
+- (BOOL)isTableRowAtLineStart:(NSUInteger)lineStart
+{
+  return [_blockStore blockStartingAtLocation:lineStart].type == ENRMInputBlockTypeTableRow;
+}
+
 - (nullable ENRMBlockRange *)listBlockAtPosition:(NSUInteger)position inText:(NSString *)text
 {
   ENRMBlockRange *block = [self blockAtPosition:position inText:text];
@@ -173,12 +178,19 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
   BOOL alreadyActive = current != nil && current.type == type;
 
   if (alreadyActive) {
-    [_blockStore removeBlockInParagraphRange:paragraphRange inText:text];
-    if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
+    ENRMEnumerateLines(selection, text, ^(NSRange line) {
+      if (![self isTableRowAtLineStart:line.location]) {
+        [self->_blockStore removeBlockInParagraphRange:line inText:text];
+      }
+    });
+    if (ENRMSelectionReachesEmptyLastLine(selection, text) && ![self isTableRowAtLineStart:text.length]) {
       [_blockStore removeBlockInParagraphRange:NSMakeRange(text.length, 0) inText:text];
     }
   } else {
     ENRMEnumerateLines(selection, text, ^(NSRange line) {
+      if ([self isTableRowAtLineStart:line.location]) {
+        return;
+      }
       NSInteger lineLevel = level;
       if (ENRMBlockTypeIsListItem(type)) {
         ENRMBlockRange *existing = [self listBlockAtPosition:line.location inText:text];
@@ -213,6 +225,9 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
   BOOL turningOff = cursorBlock != nil && cursorBlock.type == type;
 
   ENRMEnumerateLines(selection, text, ^(NSRange line) {
+    if ([self isTableRowAtLineStart:line.location]) {
+      return;
+    }
     if (turningOff) {
       [self->_blockStore removeBlockInParagraphRange:line inText:text];
     } else {
@@ -252,7 +267,8 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
 {
   ENRMBlockRange *cursorBlock = [self listBlockAtPosition:cursorPos inText:text];
   if (cursorBlock == nil) {
-    if (delta > 0 && [self headingLevelAtPosition:cursorPos inText:text] == 0) {
+    BOOL isTableRow = [self blockAtPosition:cursorPos inText:text].type == ENRMInputBlockTypeTableRow;
+    if (delta > 0 && !isTableRow && [self headingLevelAtPosition:cursorPos inText:text] == 0) {
       [self toggleListType:ENRMInputBlockTypeUnorderedListItem
             cursorPosition:cursorPos
             selectionRange:selection

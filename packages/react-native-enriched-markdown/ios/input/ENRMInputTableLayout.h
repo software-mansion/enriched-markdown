@@ -1,0 +1,44 @@
+#pragma once
+
+#import "ENRMBlockRange.h"
+#import "ENRMInputFormatterStyle.h"
+#import "ENRMUIKit.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+extern NSAttributedStringKey const ENRMTableRowLayoutAttributeName;
+
+@interface ENRMInputTableRowLayout : NSObject
+
+@property (nonatomic, copy, readonly) NSArray<NSNumber *> *columnEdges;
+@property (nonatomic, readonly) CGFloat borderWidth;
+@property (nonatomic, readonly) CGFloat topInset;
+@property (nonatomic, readonly) CGFloat bottomInset;
+@property (nonatomic, readonly) BOOL isHeader;
+@property (nonatomic, readonly) BOOL isLastRow;
+@property (nonatomic, readonly) BOOL wraps;
+
+- (instancetype)initWithColumnEdges:(NSArray<NSNumber *> *)columnEdges
+                              style:(ENRMInputFormatterStyle *)style
+                           isHeader:(BOOL)isHeader
+                          isLastRow:(BOOL)isLastRow
+                              wraps:(BOOL)wraps;
+
+@end
+
+@interface ENRMInputTableLayout : NSObject
+
++ (void)applyToTextStorage:(NSTextStorage *)textStorage
+               blockRanges:(NSArray<ENRMBlockRange *> *)blockRanges
+                     style:(ENRMInputFormatterStyle *)style
+                     scope:(NSRange)scope
+            availableWidth:(CGFloat)availableWidth;
+
++ (ENRMInputTableRowLayout *)layoutForEmptyLastRowBelow:(nullable ENRMInputTableRowLayout *)rowAbove
+                                                  style:(ENRMInputFormatterStyle *)style;
+
++ (NSParagraphStyle *)paragraphStyleForEmptyRowWithStyle:(ENRMInputFormatterStyle *)style;
+
+@end
+
+NS_ASSUME_NONNULL_END

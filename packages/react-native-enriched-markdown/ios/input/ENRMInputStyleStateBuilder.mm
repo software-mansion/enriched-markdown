@@ -11,6 +11,19 @@
   snapshot->linkDestination = link.url.UTF8String ?: "";
 }
 
++ (void)setTableStateOnSnapshot:(ENRMInputStyleSnapshot *)snapshot
+                     atPosition:(NSUInteger)position
+                     dataSource:(id<ENRMInputStyleStateDataSource>)dataSource
+{
+  NSInteger row = 0;
+  NSInteger column = 0;
+  NSString *alignment = @"none";
+  snapshot->table = [dataSource tableRow:&row column:&column alignment:&alignment atPosition:position];
+  snapshot->tableRow = snapshot->table ? row : 0;
+  snapshot->tableColumn = snapshot->table ? column : 0;
+  snapshot->tableAlignment = snapshot->table ? alignment.UTF8String : "none";
+}
+
 + (void)setBlockStateOnSnapshot:(ENRMInputStyleSnapshot *)snapshot
                      dataSource:(id<ENRMInputStyleStateDataSource>)dataSource
 {
@@ -30,6 +43,7 @@
 {
   NSUInteger cursor = [dataSource selectedRange].location;
   ENRMInputStyleSnapshot snapshot = {};
+  snapshot.tableAlignment = "none";
   if (cursor == NSNotFound) {
     return snapshot;
   }
@@ -40,6 +54,7 @@
   snapshot.spoiler = [dataSource isEffectiveStyleActive:ENRMInputStyleTypeSpoiler atPosition:cursor];
   [self setLinkStateOnSnapshot:&snapshot forSelection:[dataSource selectedRange] dataSource:dataSource];
   [self setBlockStateOnSnapshot:&snapshot dataSource:dataSource];
+  [self setTableStateOnSnapshot:&snapshot atPosition:cursor dataSource:dataSource];
 
   return snapshot;
 }
@@ -47,6 +62,7 @@
 + (ENRMInputStyleSnapshot)snapshotForRange:(NSRange)range dataSource:(id<ENRMInputStyleStateDataSource>)dataSource
 {
   ENRMInputStyleSnapshot snapshot = {};
+  snapshot.tableAlignment = "none";
   if (range.location == NSNotFound) {
     return snapshot;
   }
@@ -66,6 +82,7 @@
   }
   [self setLinkStateOnSnapshot:&snapshot forSelection:range dataSource:dataSource];
   [self setBlockStateOnSnapshot:&snapshot dataSource:dataSource];
+  [self setTableStateOnSnapshot:&snapshot atPosition:range.location dataSource:dataSource];
 
   return snapshot;
 }
