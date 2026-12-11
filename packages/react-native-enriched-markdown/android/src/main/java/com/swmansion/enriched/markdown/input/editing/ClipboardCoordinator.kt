@@ -66,7 +66,7 @@ class ClipboardCoordinator(
       val isBeforeSelection = block.start < selStart && block.end <= selStart
       if (isBeforeSelection || block.start >= selEnd) continue
       val isPartOfTheLine = selStart >= block.start && selEnd <= block.end && selEnd - selStart < block.length
-      if (block.type == BlockType.CODE_BLOCK && isPartOfTheLine) continue
+      if ((block.type == BlockType.CODE_BLOCK || block.type == BlockType.TABLE_ROW) && isPartOfTheLine) continue
       val clippedStart = maxOf(block.start, selStart)
       val clippedEnd = minOf(block.end, selEnd)
       // The core writes the ordinal it is given, so a copy of items 3 and 4 keeps "3." and "4.".
