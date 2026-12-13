@@ -46,6 +46,24 @@ let loadedParser: ParseFn | null = null;
 let loadedModule: Md4cModule | null = null;
 const parserReadyListeners = new Set<() => void>();
 
+let loadFailureReported = false;
+
+// Every caller falls back to showing the markdown as plain text when the load
+// fails, and the input's import, preload and core load drop the error, so
+// without this an input-only app gets no sign but unformatted text. Logged in
+// production too, not behind `isDev`: the usual causes (no WebAssembly, a CSP
+// without 'wasm-unsafe-eval') are set up by the app and only show up once it
+// is deployed. Once per page, as each component retries the load and would
+// repeat it.
+function reportLoadFailure(error: unknown): void {
+  if (loadFailureReported) return;
+  loadFailureReported = true;
+  console.error(
+    '[EnrichedMarkdown] The WASM markdown parser failed to load, so markdown is shown as plain text:',
+    error
+  );
+}
+
 // SINGLE_FILE=1 inlines the WASM binary as base64 inside md4c.js, so no
 // network fetch is needed — only a one-time decode + compile on first call.
 function initializeParser(): Promise<ParseFn> {
@@ -77,6 +95,7 @@ function initializeParser(): Promise<ParseFn> {
       })
       .catch((error) => {
         parserPromise = null;
+        reportLoadFailure(error);
         throw error;
       }) as Promise<ParseFn>;
   }

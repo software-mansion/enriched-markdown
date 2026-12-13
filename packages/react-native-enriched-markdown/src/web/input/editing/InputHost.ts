@@ -1,6 +1,14 @@
 import { BlockStore, lineAtPosition } from '../formatting/BlockStore';
 import { FormattingStore } from '../formatting/FormattingStore';
 import {
+  markdownShortcutsEnabled,
+  matchMarkdownShortcut,
+} from '../formatting/markdownShortcuts';
+import {
+  normalizeMarkdownShortcuts,
+  type NormalizedMarkdownShortcuts,
+} from '../../../normalizeMarkdownShortcuts';
+import {
   parseToPlainTextAndRanges,
   type ParseResult,
 } from '../formatting/InputParser';
@@ -134,6 +142,10 @@ export class InputHost {
   // the model and waiting for its `input` to be checked and rendered.
   private pendingNativeEdit: { edit: NativeEdit; runCount: number } | null =
     null;
+  // Where the text the current composition put in the model starts. Read
+  // back without rendering while it runs, it is checked for a shortcut once
+  // the composition ends, even when nothing changes at the end.
+  private composedStart: number | null = null;
   private destroyed = false;
   private attached = false;
   // Lets an import still parsing tell that a later one has overtaken it. Only
@@ -142,6 +154,8 @@ export class InputHost {
   private importGeneration = 0;
   private pendingImports = 0;
   private editable = true;
+  private markdownShortcuts: NormalizedMarkdownShortcuts =
+    normalizeMarkdownShortcuts(false);
   private markdownEmitEnabled = true;
   private lastEmittedMarkdown: string | null = null;
   private lastEmittedState: InputState | null = null;
@@ -365,6 +379,11 @@ export class InputHost {
     }
     this.editable = editable;
     this.root.setAttribute('contenteditable', editable ? 'true' : 'false');
+  }
+
+  // The `markdownShortcuts` prop, normalized as for the natives.
+  setMarkdownShortcuts(config: NormalizedMarkdownShortcuts): void {
+    this.markdownShortcuts = config;
   }
 
   // Mirrors native's `isOnChangeMarkdownSet` prop. Every edit would otherwise
@@ -790,6 +809,12 @@ export class InputHost {
     }
     this.syncSelectionFromDom();
     this.applyModelEdit(edit, insertedText.length > 0 ? 'typing' : 'deleting');
+    // The shortcut removes the prefix the browser is about to keep.
+    if (this.convertMarkdownShortcut(edit)) {
+      event.preventDefault();
+      this.renderEdit();
+      return true;
+    }
     const line = lineAtPosition(editStart, this.text);
     const runs = computeStyleRuns(
       this.formattingStore.allRanges,
@@ -955,6 +980,7 @@ export class InputHost {
       this.syncSelectionFromDom();
     }
     this.session.beginComposition();
+    this.composedStart = null;
     // A composition is an undo step of its own.
     this.history.breakGroup();
     // Rewrite the IME's lines when it ends, even if the text matches.
@@ -973,6 +999,11 @@ export class InputHost {
   private endComposition(): void {
     this.session.endComposition();
     this.recoverComposition('composition');
+    // The composition was read back while it ran and its end changed
+    // nothing, so `applyEdit` did not see it.
+    if (this.composedStart !== null && this.convertComposedShortcut()) {
+      this.renderEdit();
+    }
     this.history.breakGroup();
     this.runDeferredCommands();
   }
@@ -1683,11 +1714,109 @@ export class InputHost {
     }: { caret?: number; render?: boolean; kind?: EditKind } = {}
   ): void {
     this.applyModelEdit(edit, kind, caret);
+    // A composition converts once it ends (`render`), never mid-way, while the
+    // IME still owns the DOM: mobile keyboards and dead keys compose, and the
+    // space after `#` can be the last character of a composition.
+    if (kind === 'typing') {
+      this.convertMarkdownShortcut(edit);
+    } else if (kind === 'composition') {
+      this.composedStart = Math.min(
+        this.composedStart ?? edit.editStart,
+        edit.editStart
+      );
+      if (render) {
+        this.convertComposedShortcut();
+      }
+    }
     if (render) {
       this.renderEdit();
     } else {
       this.emitTextEdited();
     }
+  }
+
+  // Markdown shortcuts, as on the natives (`convertMarkdownShortcut` in
+  // Android's EditPipeline): a space typed after `#`-`######`, `-`/`*`/`+`,
+  // `1.`/`1)` or `>` at the start of a plain paragraph drops the prefix and
+  // the space and makes the paragraph that block. Runs after the edit is in the
+  // model, as a step of its own, so one undo brings the typed `## ` back as
+  // text. Model only; the caller renders.
+  private convertMarkdownShortcut({
+    editStart,
+    deletedText,
+    insertedText,
+  }: TextEdit): boolean {
+    const config = this.markdownShortcuts;
+    if (
+      !markdownShortcutsEnabled(config) ||
+      deletedText.length !== 0 ||
+      insertedText.length === 0
+    ) {
+      return false;
+    }
+    // The first space of the insert, and a line break ends the search, so the
+    // converted line is always the one the insert started on.
+    let spaceIndex = -1;
+    for (let i = 0; i < insertedText.length; i++) {
+      const char = insertedText[i];
+      if (char === '\n') {
+        break;
+      }
+      if (char === ' ') {
+        spaceIndex = editStart + i;
+        break;
+      }
+    }
+    if (spaceIndex === -1) {
+      return false;
+    }
+    const lineStart = lineAtPosition(spaceIndex, this.text).start;
+    if (
+      spaceIndex === lineStart ||
+      this.blockStore.blockStartingAt(lineStart) !== null
+    ) {
+      return false;
+    }
+    const match = matchMarkdownShortcut(
+      this.text.slice(lineStart, spaceIndex),
+      config
+    );
+    if (match === null) {
+      return false;
+    }
+    const deleteEnd = spaceIndex + 1;
+    this.applyModelEdit(
+      {
+        editStart: lineStart,
+        deletedText: this.text.slice(lineStart, deleteEnd),
+        insertedText: '',
+      },
+      'other',
+      this.selection.start - (deleteEnd - lineStart),
+      false
+    );
+    this.session.scoped('processing', () =>
+      this.blockStore.edit(this.text, (blocks) =>
+        blocks.setBlock(match.type, match.level, lineStart, lineStart)
+      )
+    );
+    return true;
+  }
+
+  // Checks everything the composition put in, as one typed insert, then
+  // forgets it.
+  private convertComposedShortcut(): boolean {
+    const start = this.composedStart;
+    this.composedStart = null;
+    const end = this.selection.start;
+    if (start === null || !this.editable || end <= start) {
+      return false;
+    }
+    return this.convertMarkdownShortcut({
+      editStart: start,
+      deletedText: '',
+      insertedText: this.text.slice(start, end),
+    });
   }
 
   private renderEdit(): void {

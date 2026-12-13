@@ -264,12 +264,27 @@ export function sendClipboard(
   return written;
 }
 
-export function compose(root: HTMLElement, composed: string): void {
+// `withUpdate` also sends the composing `input` real browsers fire before
+// `compositionend`, so the model already holds the result when it ends.
+export function compose(
+  root: HTMLElement,
+  composed: string,
+  { withUpdate = false }: { withUpdate?: boolean } = {}
+): void {
   root.dispatchEvent(new Event('compositionstart', { bubbles: true }));
   // What the IME does while the model stands back: it writes its result
   // straight into the text node the renderer put there.
   const text = root.firstElementChild!.firstChild!.firstChild as Text;
   text.nodeValue = composed;
+  if (withUpdate) {
+    root.dispatchEvent(
+      new InputEvent('input', {
+        inputType: 'insertCompositionText',
+        isComposing: true,
+        bubbles: true,
+      })
+    );
+  }
   root.dispatchEvent(new Event('compositionend', { bubbles: true }));
 }
 

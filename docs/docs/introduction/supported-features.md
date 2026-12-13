@@ -182,9 +182,8 @@ On the standalone SDKs, the advanced features that render are optional add-ons:
 The editor - produces a Markdown string as the user types.
 
 :::important
-The editor runs on iOS, Android and macOS. Its web build covers less: no
-Markdown shortcuts, link or mention commands, auto-link detection or
-`markdownStyle.linkVariants`. See
+The editor runs on iOS, Android and macOS. Its web build covers less: no link
+or mention commands, auto-link detection or `markdownStyle.linkVariants`. See
 [Web editor](/react-native/guides/web-editor).
 :::
 
