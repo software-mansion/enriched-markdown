@@ -267,7 +267,7 @@ CI first works out which checks your diff can affect, and runs only those. Every
 | `packages/enriched-markdown-ios/**`, `apps/ios-example/**` | `ios-build-and-tests`, `ios-swift-lint` |
 | `packages/core/cpp/**` | `core-parser`, `core-tests`, `rn-build-library` and every native check above |
 | any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, the `package.json` of every workspace, and the two web example apps | `rn-lint` |
-| `vendor/**` | `rn-build-library`, plus `core-tests` and every native check for the grammar files, or the iOS checks for the RaTeX files |
+| `vendor/**` | `rn-build-library`, `rn-ios-build-and-tests` and `rn-ios-spm-build-and-tests`, plus `core-tests` and every native check for the grammar files, or the checks of the iOS package for the RaTeX files |
 | `package.json`, `yarn.lock`, `.yarnrc.yml`, `.nvmrc`, `.gitattributes`, `turbo.json`, `.github/workflows/ci.yml` | every check |
 
 The rows add up: a Kotlin change in the React Native package runs the first two. A TypeScript-only change builds no native app, because the Debug builds do not bundle JavaScript and codegen reads only the spec files. A one-line change in the shared C++ core still has to pass every platform's checks.

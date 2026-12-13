@@ -134,7 +134,7 @@ jobs:
               - 'apps/react-native-example/android/**'
             rn-ios:
               - *rn-native
-              - *ratex
+              - 'vendor/**'
               - 'packages/core/*'
               - 'packages/react-native-enriched-markdown/ios/**'
               - 'packages/react-native-enriched-markdown/*.podspec'
