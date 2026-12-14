@@ -1,5 +1,6 @@
 #import "ENRMInputTableLayout.h"
 #import "ENRMInputBlockType.h"
+#import "ENRMInputFormatter.h"
 #import "ENRMTableCells.h"
 #import "ParagraphStyleUtils.h"
 #include <vector>
@@ -9,9 +10,14 @@ NSAttributedStringKey const ENRMTableRowLayoutAttributeName = @"ENRMTableRowLayo
 static const CGFloat kENRMTableMinimumCellTextWidth = 24;
 static const CGFloat kENRMTableMinimumWrappedTabInterval = 8;
 
-static CGFloat ENRMTableBorderWidth(ENRMInputFormatterStyle *style)
+CGFloat ENRMTableBorderWidth(ENRMInputFormatterStyle *style)
 {
   return MAX(style.tableBorderWidth, 0);
+}
+
+static CGFloat ENRMTableVerticalPadding(ENRMInputFormatterStyle *style)
+{
+  return MAX(style.tableCellPaddingVertical, 0);
 }
 
 static CGFloat ENRMTableTextInset(ENRMInputFormatterStyle *style)
@@ -42,22 +48,6 @@ static void ENRMTableSetAttribute(NSTextStorage *textStorage, NSAttributedString
     return;
   }
   [textStorage addAttribute:key value:value range:range];
-}
-
-static void ENRMTableRemoveKern(NSTextStorage *textStorage, NSRange range)
-{
-  NSMutableArray<NSValue *> *kerned = [NSMutableArray array];
-  [textStorage enumerateAttribute:NSKernAttributeName
-                          inRange:range
-                          options:0
-                       usingBlock:^(id value, NSRange run, BOOL *stop) {
-                         if (value != nil) {
-                           [kerned addObject:[NSValue valueWithRange:run]];
-                         }
-                       }];
-  for (NSValue *run in kerned) {
-    [textStorage removeAttribute:NSKernAttributeName range:run.rangeValue];
-  }
 }
 
 static BOOL ENRMTableIsRightToLeftAt(NSString *string, NSUInteger index)
@@ -96,7 +86,7 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
                               wraps:(BOOL)wraps
 {
   if (self = [super init]) {
-    CGFloat padding = MAX(style.tableCellPaddingVertical, 0);
+    CGFloat padding = ENRMTableVerticalPadding(style);
     _columnEdges = [columnEdges copy];
     _borderWidth = ENRMTableBorderWidth(style);
     _topInset = _borderWidth + padding;
@@ -256,7 +246,7 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
     ENRMTableSetAttribute(textStorage, NSParagraphStyleAttributeName, paragraphStyle, range);
     ENRMTableSetAttribute(textStorage, ENRMTableRowLayoutAttributeName, layout, range);
 
-    ENRMTableRemoveKern(textStorage, range);
+    ENRMRemoveAttributeIfPresent(textStorage, NSKernAttributeName, range, nil);
     if (wraps && padding > 0) {
       for (NSUInteger at = row.range.location; at < NSMaxRange(row.range); at++) {
         NSRange kerned = ENRMTableKernedRangeBesideSeparator(string, row.range, at);
@@ -287,6 +277,13 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
   paragraphStyle.headIndent = ENRMTableTextInset(style);
   ENRMApplyLineHeightToParagraphStyle(paragraphStyle, style.baseLineHeight);
   return paragraphStyle;
+}
+
++ (CGFloat)verticalInsetsForRows:(NSUInteger)rows tables:(NSUInteger)tables style:(ENRMInputFormatterStyle *)style
+{
+  CGFloat border = ENRMTableBorderWidth(style);
+  CGFloat padding = ENRMTableVerticalPadding(style);
+  return rows * (border + 2 * padding) + tables * border;
 }
 
 @end

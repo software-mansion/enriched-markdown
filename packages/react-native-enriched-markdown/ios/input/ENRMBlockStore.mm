@@ -50,6 +50,11 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
   return nil;
 }
 
+- (BOOL)isTableRowStartingAtLocation:(NSUInteger)location
+{
+  return [self blockStartingAtLocation:location].type == ENRMInputBlockTypeTableRow;
+}
+
 // Incoming ranges are trusted to be non-overlapping and line-scoped — the
 // parser owns that invariant (md4c block structure never overlaps at the same
 // nesting level, and nested containers are not yet mapped). Revisit enforcement

@@ -112,7 +112,9 @@ export interface BlockRange extends RangeBounds {
 
 // The one string a block carries, as the core's records do: a table row's
 // alignments, any other block's language.
-export function blockWord(block: BlockRange): string | undefined {
+export function blockWord(
+  block: Pick<BlockRange, 'type' | 'language' | 'alignments'>
+): string | undefined {
   return block.type === 'table-row' ? block.alignments : block.language;
 }
 

@@ -9,6 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
 @protocol ENRMStyleHandler;
 @protocol ENRMBlockHandler;
 
+void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
+                                  NSMutableIndexSet *_Nullable changed);
+
 @interface ENRMInputFormatter : NSObject
 
 - (nullable id<ENRMStyleHandler>)handlerForStyleType:(ENRMInputStyleType)type;

@@ -6,12 +6,11 @@ import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.facebook.react.common.ReactConstants
-import com.swmansion.enriched.markdown.input.formatting.InputFormatter
-import com.swmansion.enriched.markdown.input.model.BlockRange
-import com.swmansion.enriched.markdown.input.model.BlockType
+import com.swmansion.enriched.markdown.input.assertNear
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
-import com.swmansion.enriched.markdown.input.spans.InputTableRowSpan
+import com.swmansion.enriched.markdown.input.rowSpans
+import com.swmansion.enriched.markdown.input.stampedTable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +18,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
@@ -97,23 +95,9 @@ class InputTableLayoutTest {
     text: String,
     alignments: String = "",
     width: Int = WIDE,
-  ): SpannableStringBuilder {
-    val spannable = SpannableStringBuilder(text)
-    val formatter = InputFormatter(1f)
-    formatter.updateStyle(style())
-    formatter.textPaint = paint
-    formatter.contentWidth = width
-    var lineStart = 0
-    val rows =
-      text.split('\n').map { line ->
-        BlockRange(BlockType.TABLE_ROW, lineStart, lineStart + line.length, alignments = alignments).also { lineStart += line.length + 1 }
-      }
-    formatter.applyBlockFormatting(spannable, rows)
-    return spannable
-  }
+  ): SpannableStringBuilder = stampedTable(text, alignments, width, style(), paint, 1f)
 
-  private fun SpannableStringBuilder.rowSpan(row: Int) =
-    getSpans(0, length, InputTableRowSpan::class.java).sortedBy { getSpanStart(it) }[row]
+  private fun SpannableStringBuilder.rowSpan(row: Int) = rowSpans()[row]
 
   private fun staticLayout(
     text: CharSequence,
@@ -124,11 +108,6 @@ class InputTableLayoutTest {
     text: CharSequence,
     width: Int,
   ): Layout = DynamicLayout.Builder.obtain(text, paint, width).build()
-
-  private fun assertNear(
-    expected: Number,
-    actual: Number,
-  ) = assertTrue("expected $expected, got $actual", abs(expected.toFloat() - actual.toFloat()) <= 1f)
 
   private fun style() =
     InputFormatterStyle(

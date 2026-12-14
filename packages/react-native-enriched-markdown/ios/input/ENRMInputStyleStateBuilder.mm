@@ -19,9 +19,9 @@
   NSInteger column = 0;
   NSString *alignment = @"none";
   snapshot->table = [dataSource tableRow:&row column:&column alignment:&alignment atPosition:position];
-  snapshot->tableRow = snapshot->table ? row : 0;
-  snapshot->tableColumn = snapshot->table ? column : 0;
-  snapshot->tableAlignment = snapshot->table ? alignment.UTF8String : "none";
+  snapshot->tableRow = row;
+  snapshot->tableColumn = column;
+  snapshot->tableAlignment = alignment.UTF8String;
 }
 
 + (void)setBlockStateOnSnapshot:(ENRMInputStyleSnapshot *)snapshot

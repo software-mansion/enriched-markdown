@@ -12,6 +12,7 @@ import com.swmansion.enriched.markdown.input.model.alignmentsForColumns
 import com.swmansion.enriched.markdown.input.model.cellAt
 import com.swmansion.enriched.markdown.input.model.cellByIndex
 import com.swmansion.enriched.markdown.input.model.cellCount
+import com.swmansion.enriched.markdown.input.model.cellRanges
 import com.swmansion.enriched.markdown.input.model.emptyRowText
 import com.swmansion.enriched.markdown.input.model.isEmptyRow
 import com.swmansion.enriched.markdown.input.model.lastCell
@@ -77,6 +78,14 @@ class TableEditCoordinator(
     return TablePosition(rows, rowIndex, cellAt(text, line, position), columns, alignmentsForColumns(block.alignments, columns))
   }
 
+  internal fun tableCellAt(
+    text: CharSequence,
+    position: Int,
+  ): TableCell? {
+    val line = lineAt(text, position)
+    return if (rowBlockStartingAt(line.start) == null) null else cellAt(text, line, position)
+  }
+
   fun touchesOnlyTableRows(
     text: CharSequence,
     selStart: Int,
@@ -109,23 +118,8 @@ class TableEditCoordinator(
     end: Int,
   ): List<TableLine>? {
     if (end <= start || end > text.length || !isTableRowAt(text, start)) return null
-    val pieces = mutableListOf<TableLine>()
-    var pieceStart = start
-    for (index in start until end) {
-      when (text[index]) {
-        '\n' -> {
-          return null
-        }
-
-        TABLE_CELL_SEPARATOR -> {
-          pieces.add(TableLine(pieceStart, index))
-          pieceStart = index + 1
-        }
-      }
-    }
-    if (pieces.isEmpty()) return null
-    pieces.add(TableLine(pieceStart, end))
-    return pieces
+    if ((start until end).any { text[it] == '\n' }) return null
+    return cellRanges(text, start, end).takeIf { it.size > 1 }
   }
 
   fun moveForward(
@@ -282,12 +276,7 @@ class TableEditCoordinator(
     }
   }
 
-  private fun removeTable(table: TablePosition): TableAction {
-    val start = table.rows.first().start
-    val end = table.rows.last().end
-    val edits = if (end > start) listOf(TextEdit(start, end, "")) else emptyList()
-    return TableAction.Change(edits, cleared = TableLine(start, end)) { start }
-  }
+  private fun removeTable(table: TablePosition): TableAction = leaveEmptyRow(TableLine(table.rows.first().start, table.rows.last().end))
 
   private fun writeAlignments(
     text: CharSequence,

@@ -38,6 +38,7 @@ typedef struct {
 - (instancetype)initWithBlockStore:(ENRMBlockStore *)blockStore host:(id<ENRMTableEditHost>)host;
 
 - (nullable ENRMTablePosition *)tableAtPosition:(NSUInteger)position;
+- (BOOL)cell:(ENRMTableCell *)cell atPosition:(NSUInteger)position;
 - (BOOL)isRowAtPosition:(NSUInteger)position;
 - (BOOL)touchesOnlyRowsInRange:(NSRange)range;
 - (BOOL)staysOutOfTableAtCaret:(NSUInteger)caret direction:(NSInteger)direction;
