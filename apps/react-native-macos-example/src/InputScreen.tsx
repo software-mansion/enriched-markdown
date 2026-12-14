@@ -216,6 +216,7 @@ export default function InputScreen() {
                   ])}
                   markdownStyle={MARKDOWN_STYLE}
                   markdown={msg.markdown}
+                  flavor="github"
                   contextMenuItems={bubbleContextMenuItems}
                 />
                 <Text
