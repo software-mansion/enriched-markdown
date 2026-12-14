@@ -52,6 +52,7 @@ export class StreamingAnimator {
   private ast: ASTNode | null = null;
   private animation: StreamingEffectOptions | null = null;
   private isAnimating = false;
+  private isDisposed = false;
   private frame = 0;
   private arrivingRows = new Set<ASTNode>();
   private readonly segments = new Map<number, AnimatedSegment>();
@@ -143,8 +144,18 @@ export class StreamingAnimator {
     return this.arrivingRows.has(node) ? this.block : undefined;
   }
 
-  dispose(): void {
+  mount(): () => void {
+    if (this.isDisposed) {
+      this.isDisposed = false;
+      this.onSettled();
+    }
+    return () => this.dispose();
+  }
+
+  private dispose(): void {
+    this.isDisposed = true;
     this.isAnimating = false;
+    this.ast = null;
     this.clear();
   }
 

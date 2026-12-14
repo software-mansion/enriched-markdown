@@ -149,6 +149,7 @@ describe('fade', () => {
         )
       );
     showStrict('Hello');
+    expect(opacityOf('Hello')).toBe(0);
     wait(300);
     showStrict('Hello world');
     expect(opacityOf('Hello')).toBe(1);

@@ -242,7 +242,7 @@ export const EnrichedMarkdownText = ({
 
   const [, renderSettledText] = useReducer((count: number) => count + 1, 0);
   const [animator] = useState(() => new StreamingAnimator(renderSettledText));
-  useEffect(() => () => animator.dispose(), [animator]);
+  useEffect(() => animator.mount(), [animator]);
   if (parsed?.ast) {
     animator.update(parsed.ast, {
       streaming,
