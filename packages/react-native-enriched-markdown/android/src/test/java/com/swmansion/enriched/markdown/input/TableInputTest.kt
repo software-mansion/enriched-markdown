@@ -1287,8 +1287,6 @@ class TableInputTest {
 
   private fun tabSpans() = view.text!!.tabSpans()
 
-  private fun Spanned.rowSpans() = getSpans(0, length, InputTableRowSpan::class.java).sortedBy { getSpanStart(it) }
-
   private fun Spanned.tabSpans() = getSpans(0, length, InputTableTabSpan::class.java).sortedBy { getSpanStart(it) }
 
   private fun stamped(
@@ -1296,20 +1294,7 @@ class TableInputTest {
     alignments: String = "",
     width: Int = 0,
     style: InputFormatterStyle = style(),
-  ): SpannableStringBuilder {
-    val spannable = SpannableStringBuilder(text)
-    val formatter = InputFormatter(DENSITY)
-    formatter.updateStyle(style)
-    formatter.textPaint = textPaint()
-    formatter.contentWidth = width
-    var lineStart = 0
-    val rows =
-      text.split('\n').map { line ->
-        BlockRange(BlockType.TABLE_ROW, lineStart, lineStart + line.length, alignments = alignments).also { lineStart += line.length + 1 }
-      }
-    formatter.applyBlockFormatting(spannable, rows)
-    return spannable
-  }
+  ): SpannableStringBuilder = stampedTable(text, alignments, width, style, textPaint(), DENSITY)
 
   private fun laidOutView(
     markdown: String,
@@ -1328,11 +1313,6 @@ class TableInputTest {
   }
 
   private fun dp(value: Float): Int = (value * DENSITY).toInt()
-
-  private fun assertNear(
-    expected: Number,
-    actual: Number,
-  ) = assertTrue("expected $expected, got $actual", abs(expected.toFloat() - actual.toFloat()) <= 1f)
 
   private fun textPaint() =
     TextPaint().apply {
@@ -1393,3 +1373,32 @@ class TableInputTest {
     private const val HEADER_TEXT_COLOR = 0xFF112233.toInt()
   }
 }
+
+internal fun stampedTable(
+  text: String,
+  alignments: String,
+  width: Int,
+  style: InputFormatterStyle,
+  paint: TextPaint,
+  density: Float,
+): SpannableStringBuilder {
+  val spannable = SpannableStringBuilder(text)
+  val formatter = InputFormatter(density)
+  formatter.updateStyle(style)
+  formatter.textPaint = paint
+  formatter.contentWidth = width
+  var lineStart = 0
+  val rows =
+    text.split('\n').map { line ->
+      BlockRange(BlockType.TABLE_ROW, lineStart, lineStart + line.length, alignments = alignments).also { lineStart += line.length + 1 }
+    }
+  formatter.applyBlockFormatting(spannable, rows)
+  return spannable
+}
+
+internal fun Spanned.rowSpans() = getSpans(0, length, InputTableRowSpan::class.java).sortedBy { getSpanStart(it) }
+
+internal fun assertNear(
+  expected: Number,
+  actual: Number,
+) = assertTrue("expected $expected, got $actual", abs(expected.toFloat() - actual.toFloat()) <= 1f)

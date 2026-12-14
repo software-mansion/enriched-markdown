@@ -479,9 +479,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   if (rows == 0) {
     return 0;
   }
-  CGFloat border = MAX(_formatterStyle.tableBorderWidth, 0);
-  CGFloat padding = MAX(_formatterStyle.tableCellPaddingVertical, 0);
-  return rows * (border + 2 * padding) + [_tableCoordinator tableCount] * border;
+  return [ENRMInputTableLayout verticalInsetsForRows:rows tables:[_tableCoordinator tableCount] style:_formatterStyle];
 }
 
 #pragma mark - Props
@@ -2081,10 +2079,11 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     return NO;
   }
   NSUInteger caret = selection.location;
-  ENRMTablePosition *table = [_tableCoordinator tableAtPosition:caret];
+  ENRMTableCell cell;
+  BOOL isInTable = [_tableCoordinator cell:&cell atPosition:caret];
   if (NSMaxRange(range) == caret) {
-    if (table != nil) {
-      return caret == table.cell.range.location &&
+    if (isInTable) {
+      return caret == cell.range.location &&
              [self applyTableStep:[_tableCoordinator leaveCellBackwardAtPosition:caret]];
     }
     if ([self canLeaveBlockAtLineStart:caret] || ![_tableCoordinator staysOutOfTableAtCaret:caret direction:-1]) {
@@ -2094,8 +2093,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     return YES;
   }
   if (range.location == caret) {
-    return table != nil ? caret == NSMaxRange(table.cell.range)
-                        : [_tableCoordinator staysOutOfTableAtCaret:caret direction:1];
+    return isInTable ? caret == NSMaxRange(cell.range) : [_tableCoordinator staysOutOfTableAtCaret:caret direction:1];
   }
   return NO;
 }
@@ -2110,9 +2108,9 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   NSRange selection = _textView.selectedRange;
   BOOL deletesFromCaret = text.length == 0 && selection.length == 0 && range.length > 0 &&
                           (NSMaxRange(range) == selection.location || range.location == selection.location);
-  ENRMTablePosition *table = deletesFromCaret ? [_tableCoordinator tableAtPosition:selection.location] : nil;
-  if (table != nil) {
-    NSRange inCell = NSIntersectionRange(range, table.cell.range);
+  ENRMTableCell cell;
+  if (deletesFromCaret && [_tableCoordinator cell:&cell atPosition:selection.location]) {
+    NSRange inCell = NSIntersectionRange(range, cell.range);
     if (NSEqualRanges(inCell, range)) {
       return NO;
     }
@@ -2541,7 +2539,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   }
 
   ENRMInputBlockType cursorBlockType = [self blockForCursorParagraph].type;
-  if (ENRMBlockTypeIsIndented(cursorBlockType) || cursorBlockType == ENRMInputBlockTypeTableRow) {
+  if (ENRMBlockTypeAnchorsOnLineBreak(cursorBlockType)) {
     [_typingController syncWithCursorBlock];
   } else if (_textView.typingAttributes[NSParagraphStyleAttributeName] != nil) {
     [_typingController clearListParagraphStyle];
@@ -2570,6 +2568,14 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   NSMutableDictionary *attrs = [_textView.typingAttributes mutableCopy];
   [attrs removeObjectForKey:NSAttachmentAttributeName];
   _textView.typingAttributes = attrs;
+}
+
+- (BOOL)handlesEditInRange:(NSRange)range replacementText:(NSString *)text
+{
+  return [self handleTableKeyForReplacementRange:range replacementText:text] ||
+         [self deleteLinkForReplacementRange:range replacementText:text] ||
+         [self handleBlockKeyForReplacementRange:range replacementText:text] ||
+         [self replaceKeepingCellsInRange:range withText:text];
 }
 
 #if !TARGET_OS_OSX
@@ -2630,16 +2636,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text
 {
   [_inputEventEmitter emitOnKeyPress:text];
-  if ([self handleTableKeyForReplacementRange:range replacementText:text]) {
-    return NO;
-  }
-  if ([self deleteLinkForReplacementRange:range replacementText:text]) {
-    return NO;
-  }
-  if ([self handleBlockKeyForReplacementRange:range replacementText:text]) {
-    return NO;
-  }
-  if ([self replaceKeepingCellsInRange:range withText:text]) {
+  if ([self handlesEditInRange:range replacementText:text]) {
     return NO;
   }
   _preEditSelectedRange = _lastSelectedRange;
@@ -2819,16 +2816,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     return text;
   }
   [_inputEventEmitter emitOnKeyPress:text];
-  if ([self handleTableKeyForReplacementRange:range replacementText:text]) {
-    return nil;
-  }
-  if ([self deleteLinkForReplacementRange:range replacementText:text]) {
-    return nil;
-  }
-  if ([self handleBlockKeyForReplacementRange:range replacementText:text]) {
-    return nil;
-  }
-  if ([self replaceKeepingCellsInRange:range withText:text]) {
+  if ([self handlesEditInRange:range replacementText:text]) {
     return nil;
   }
   _preEditSelectedRange = _lastSelectedRange;

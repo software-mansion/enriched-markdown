@@ -97,7 +97,7 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
                            origin:(CGPoint)origin
 {
   CGContextRef context = UIGraphicsGetCurrentContext();
-  CGFloat border = MAX(_style.tableBorderWidth, 0);
+  CGFloat border = ENRMTableBorderWidth(_style);
   if (!context || border <= 0 || _style.tableBorderColor == nil) {
     return;
   }
@@ -146,8 +146,11 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
     ENRMInputTableRowLayout *row = [storage attribute:ENRMTableRowLayoutAttributeName
                                               atIndex:paragraph.location
                                        effectiveRange:NULL];
+    if (row == nil) {
+      continue;
+    }
     NSRange glyphs = [layoutManager glyphRangeForCharacterRange:paragraph actualCharacterRange:NULL];
-    if (row == nil || glyphs.length == 0) {
+    if (glyphs.length == 0) {
       continue;
     }
     CGRect first = [layoutManager lineFragmentRectForGlyphAtIndex:glyphs.location effectiveRange:NULL];

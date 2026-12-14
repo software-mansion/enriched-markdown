@@ -8,6 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 extern NSAttributedStringKey const ENRMTableRowLayoutAttributeName;
 
+CGFloat ENRMTableBorderWidth(ENRMInputFormatterStyle *style);
+
 @interface ENRMInputTableRowLayout : NSObject
 
 @property (nonatomic, copy, readonly) NSArray<NSNumber *> *columnEdges;
@@ -38,6 +40,8 @@ extern NSAttributedStringKey const ENRMTableRowLayoutAttributeName;
                                                   style:(ENRMInputFormatterStyle *)style;
 
 + (NSParagraphStyle *)paragraphStyleForEmptyRowWithStyle:(ENRMInputFormatterStyle *)style;
+
++ (CGFloat)verticalInsetsForRows:(NSUInteger)rows tables:(NSUInteger)tables style:(ENRMInputFormatterStyle *)style;
 
 @end
 

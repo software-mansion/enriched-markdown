@@ -46,6 +46,22 @@ internal fun cellCount(
   line: TableLine,
 ): Int = 1 + (line.start until line.end).count { text[it] == TABLE_CELL_SEPARATOR }
 
+internal fun cellRanges(
+  text: CharSequence,
+  start: Int,
+  end: Int,
+): List<TableLine> {
+  val cells = mutableListOf<TableLine>()
+  var cellStart = start
+  for (index in start until end) {
+    if (text[index] != TABLE_CELL_SEPARATOR) continue
+    cells.add(TableLine(cellStart, index))
+    cellStart = index + 1
+  }
+  cells.add(TableLine(cellStart, end))
+  return cells
+}
+
 internal fun cellAt(
   text: CharSequence,
   line: TableLine,
