@@ -61,6 +61,30 @@ static void ENRMDrawText(UITextView *textView, ENRMStreamingEffects *effects, UI
 
 @end
 
+static void ENRMDrawObject(NSLayoutManager *layoutManager, NSUInteger index, CGPoint origin, CGFloat opacity)
+{
+  NSRange glyphs = [layoutManager glyphRangeForCharacterRange:NSMakeRange(index, 1) actualCharacterRange:NULL];
+  if (opacity <= 0 || glyphs.length == 0) {
+    return;
+  }
+  if (opacity >= 1) {
+    [layoutManager drawGlyphsForGlyphRange:glyphs atPoint:origin];
+    return;
+  }
+  CGRect line = [layoutManager lineFragmentRectForGlyphAtIndex:glyphs.location effectiveRange:NULL];
+  CGFloat left = CGRectGetMinX(line) + [layoutManager locationForGlyphAtIndex:glyphs.location].x;
+  CGSize size = [layoutManager attachmentSizeForGlyphAtIndex:glyphs.location];
+  CGRect bounds = CGRectMake(origin.x + left, origin.y + CGRectGetMinY(line), size.width, CGRectGetHeight(line));
+  CGContextRef context = UIGraphicsGetCurrentContext();
+  CGContextSaveGState(context);
+  CGContextClipToRect(context, CGRectIntegral(CGRectInset(bounds, 0, -MAX(0, size.height))));
+  CGContextSetAlpha(context, opacity);
+  CGContextBeginTransparencyLayer(context, NULL);
+  [layoutManager drawGlyphsForGlyphRange:glyphs atPoint:origin];
+  CGContextEndTransparencyLayer(context);
+  CGContextRestoreGState(context);
+}
+
 // The animated characters in the effects' colors, consecutive ones of one color in one go. A color is
 // found once for each stretch of one look and one own color (a chunk's words), not for each character.
 static void ENRMDrawAnimatedGlyphs(UITextView *textView, ENRMStreamingEffects *effects, NSRange glyphs, CGPoint origin,
@@ -76,16 +100,26 @@ static void ENRMDrawAnimatedGlyphs(UITextView *textView, ENRMStreamingEffects *e
   NSUInteger index = characters.location;
   while (index <= NSMaxRange(characters)) {
     UIColor *color = nil;
+    BOOL isObject = NO;
+    BOOL isHidden = NO;
     NSRange stretch = NSMakeRange(index, 0);
     if (index < NSMaxRange(characters)) {
       NSRange ownRange;
       UIColor *own = [storage attribute:NSForegroundColorAttributeName atIndex:index effectiveRange:&ownRange]
                          ?: UIColor.labelColor;
+      NSRange attachmentRange;
+      isObject = [storage attribute:NSAttachmentAttributeName atIndex:index effectiveRange:&attachmentRange] != nil;
       NSUInteger end = MIN(NSMaxRange(ownRange), [effects lookEndForCharacterAtIndex:index]);
+      end = MIN(end, NSMaxRange(attachmentRange));
       // A character sequence stays whole, in the look of its first character.
       end = MAX(end, NSMaxRange([string rangeOfComposedCharacterSequenceAtIndex:MAX(end, index + 1) - 1]));
+      if (isObject) {
+        end = index + 1;
+        isHidden = CGColorGetAlpha(own.CGColor) <= 0;
+      } else {
+        color = [effects colorForCharacterAtIndex:index ownColor:own time:time];
+      }
       stretch = NSMakeRange(index, end - index);
-      color = [effects colorForCharacterAtIndex:index ownColor:own time:time];
     }
     if (runColor != nil && ![color isEqual:runColor]) {
       CGFloat alpha = 0;
@@ -99,6 +133,9 @@ static void ENRMDrawAnimatedGlyphs(UITextView *textView, ENRMStreamingEffects *e
         CGContextRestoreGState(context);
       }
       runColor = nil;
+    }
+    if (isObject && !isHidden) {
+      ENRMDrawObject(layoutManager, index, origin, [effects objectOpacityAtIndex:index time:time]);
     }
     if (runColor == nil) {
       runStart = index;

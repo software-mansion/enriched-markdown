@@ -8,13 +8,14 @@ import android.icu.text.BreakIterator
  */
 class StreamingEffectRuns {
   fun interface Looks {
-    /** Fills the looks of [count] characters from [start]: each tint (ARGB), its amount and the opacity. */
+    /** Fills the looks of [count] characters from [start]: each tint (ARGB), its amount, the opacity and an object's opacity. */
     fun fill(
       start: Int,
       count: Int,
       tints: IntArray,
       tintAmounts: FloatArray,
       opacities: FloatArray,
+      objectOpacities: FloatArray,
     )
   }
 
@@ -25,6 +26,7 @@ class StreamingEffectRuns {
       tint: Int,
       tintAmount: Float,
       opacity: Float,
+      objectOpacity: Float,
     )
   }
 
@@ -32,6 +34,7 @@ class StreamingEffectRuns {
   private var tints = IntArray(0)
   private var tintAmounts = FloatArray(0)
   private var opacities = FloatArray(0)
+  private var objectOpacities = FloatArray(0)
 
   /** Calls [run] for each run of the characters of [text] in [range] not drawn as they are. */
   fun split(
@@ -52,15 +55,27 @@ class StreamingEffectRuns {
       tints = IntArray(count)
       tintAmounts = FloatArray(count)
       opacities = FloatArray(count)
+      objectOpacities = FloatArray(count)
     }
-    looks.fill(start, count, tints, tintAmounts, opacities)
+    looks.fill(start, count, tints, tintAmounts, opacities, objectOpacities)
     var runStart = 0
 
-    fun looksLikeRun(i: Int) = tints[i] == tints[runStart] && tintAmounts[i] == tintAmounts[runStart] && opacities[i] == opacities[runStart]
+    fun looksLikeRun(i: Int) =
+      tints[i] == tints[runStart] &&
+        tintAmounts[i] == tintAmounts[runStart] &&
+        opacities[i] == opacities[runStart] &&
+        objectOpacities[i] == objectOpacities[runStart]
     for (i in 1..count) {
       if (i < count && (!characters.isBoundary(start - from + i) || looksLikeRun(i))) continue
-      if (tintAmounts[runStart] != 0f || opacities[runStart] != 1f) {
-        run.add(start + runStart, start + i, tints[runStart], tintAmounts[runStart], opacities[runStart])
+      if (tintAmounts[runStart] != 0f || opacities[runStart] != 1f || objectOpacities[runStart] != 1f) {
+        run.add(
+          start + runStart,
+          start + i,
+          tints[runStart],
+          tintAmounts[runStart],
+          opacities[runStart],
+          objectOpacities[runStart],
+        )
       }
       runStart = i
     }

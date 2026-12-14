@@ -98,6 +98,15 @@ static char kDrawingTimeKey;
                                            time:[objc_getAssociatedObject(self, &kDrawingTimeKey) doubleValue]];
 }
 
+- (CGFloat)visibilityOfObjectAtIndex:(NSUInteger)index
+{
+  ENRMStreamingEffects *effects = objc_getAssociatedObject(self, &kDrawingEffectsKey);
+  if (!effects) {
+    return 1;
+  }
+  return [effects objectOpacityAtIndex:index time:[objc_getAssociatedObject(self, &kDrawingTimeKey) doubleValue]];
+}
+
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
 {
   // 1. UIKit standard background drawing

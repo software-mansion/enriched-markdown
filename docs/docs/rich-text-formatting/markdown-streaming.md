@@ -59,7 +59,7 @@ New content animates in through [`streamingConfig.animation`](/react-native/api-
 - **`'gradient'`** depends on each character's distance from the end, not on time: it follows the end of the text as it grows, and settles to the text's own colors over 200 ms when the stream ends. Without `startColor` each character keeps its own color (links, code, bold) and only fades toward the end.
 - **`'none'`** shows new content at once; so does Reduce Motion.
 
-Animations change only how characters are drawn, never the text, so selection, copy and accessibility see the text as it is. Blocks (tables, code blocks, images) fade in as a whole with `'fade'` and `'gradient'`.
+Animations change only how characters are drawn, never the text, so selection, copy and accessibility see the text as it is. Blocks (tables, code blocks) and objects in the text (images, inline math, `---` rules, link icons, pills) fade in as a whole with `'fade'` and `'gradient'`.
 
 ### Smooth pacing
 

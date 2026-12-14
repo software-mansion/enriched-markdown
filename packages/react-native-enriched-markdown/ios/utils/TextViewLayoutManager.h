@@ -18,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// How much of the characters in `range` shows, on average: 1 unless they are animating.
 - (CGFloat)visibilityOfCharactersInRange:(NSRange)range;
+- (CGFloat)visibilityOfObjectAtIndex:(NSUInteger)index;
 
 #if !TARGET_OS_OSX
 /// Draws the glyphs in `color` instead of their own (a streaming effect).

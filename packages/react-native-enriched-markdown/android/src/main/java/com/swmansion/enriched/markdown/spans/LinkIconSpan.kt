@@ -160,7 +160,7 @@ class LinkIconSpan(
       rect.set(x, iconTop, x + it.width * scale, iconTop + it.height * scale)
       rect.offset((fontSize - rect.width()) / 2, (fontSize - rect.height()) / 2)
       iconPaint.colorFilter = style.iconTint
-      iconPaint.alpha = (255 * visibility).roundToInt()
+      iconPaint.alpha = (255 * visibility * streamingObjectOpacity(text, start)).roundToInt()
       canvas.drawBitmap(it, null, rect, iconPaint)
     }
     canvas.drawText(text, start, end, x + slot, baseline, labelPaint)

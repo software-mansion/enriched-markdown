@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.text.Spanned
 import android.text.style.ReplacementSpan
 import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
 import com.swmansion.enriched.markdown.accessibility.SpokenSpan
@@ -13,7 +12,6 @@ import com.swmansion.enriched.markdown.math.MathBitmaps
 import com.swmansion.enriched.markdown.math.MathDisplayLists
 import com.swmansion.enriched.markdown.math.mathLabel
 import com.swmansion.enriched.markdown.spoiler.colorWithAlpha
-import com.swmansion.enriched.markdown.spoiler.spoilerTextAlpha
 import io.ratex.RaTeXFontLoader
 import io.ratex.RaTeXRenderer
 import kotlin.math.ceil
@@ -124,7 +122,7 @@ class MathInlineSpan(
   ) {
     // The platform gives a replacement span a paint without the spoiler's transparency applied,
     // so concealment is read from the text instead.
-    val visibility = (text as? Spanned)?.spoilerTextAlpha(start, end) ?: 1f
+    val visibility = objectVisibility(text, start, end)
     if (visibility <= 0f) return
 
     prepareResources()
