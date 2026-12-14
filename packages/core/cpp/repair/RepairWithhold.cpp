@@ -222,7 +222,7 @@ std::vector<MathOpener> unclosedMath(RepairContext &ctx, std::string_view text, 
     if ((run.length == 1 && inlineDollar) || (run.length == 2 && displayDollar)) {
       if (run.canClose && !openers.empty() && openers.back().length == run.length) {
         openers.clear();
-      } else if (run.canOpen) {
+      } else if (run.canOpen && !run.currency) {
         openers.push_back({i, run.length});
       }
     }

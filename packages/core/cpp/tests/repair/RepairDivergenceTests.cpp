@@ -56,6 +56,70 @@ TEST_CASE("md4c extensions") {
   CHECK(repair("`x^2`", o) == "`x^2`");
 }
 
+TEST_CASE("md4c extension markers inside math open no span") {
+  RepairOptions o;
+  o.inlineMath = o.withholdMath = true;
+  o.highlight = o.superscript = o.subscript = true;
+  CHECK(repair("$x^2$ and ok", o) == "$x^2$ and ok");
+  CHECK(repair("$x~2$ ok", o) == "$x~2$ ok");
+  CHECK(repair("$a==b$ ok", o) == "$a==b$ ok");
+  CHECK(repair("$P || Q$ ok", o) == "$P || Q$ ok");
+  CHECK(repair("$$\nx^2\n$$", o) == "$$\nx^2\n$$");
+  CHECK(repair("$a || b$ then ||hidden", o) == "$a || b$ then ||hidden||");
+  CHECK(repair("$x^2$ and y^3", o) == "$x^2$ and y^3^");
+  CHECK(repair("||hidden $a || b$ ok", o) == "||hidden $a || b$ ok");
+  CHECK(repair("about $10^6$ users", o) == "about $10^6$ users");
+}
+
+TEST_CASE("md4c extensions close where the parser reads no math") {
+  RepairOptions o;
+  o.inlineMath = o.withholdMath = true;
+  CHECK(repair("\\(||hidden", o) == "\\(||hidden||");
+  CHECK(repair("\\[||hidden", o) == "\\[||hidden||");
+  CHECK(repair("costs $5 and ||hidden", o) == "costs $5 and ||hidden||");
+  o.inlineMath = o.displayMath = o.withholdMath = false;
+  CHECK(repair("$$||hidden", o) == "$$||hidden||");
+}
+
+TEST_CASE("emphasis markers in a finished link pair nothing outside it") {
+  CHECK(repair("[a](http://e.com/x**2) ok") == "[a](http://e.com/x**2) ok");
+  CHECK(repair("[a](http://e.com/x~~2) ok") == "[a](http://e.com/x~~2) ok");
+  CHECK(repair("[a](http://e.com/x__2) ok") == "[a](http://e.com/x__2) ok");
+  CHECK(repair("[a *2](u) ok") == "[a *2](u) ok");
+  CHECK(repair("**b [a](x**2) ok") == "**b [a](x**2) ok**");
+}
+
+TEST_CASE("a link cannot span blocks or leave a parenthesis open") {
+  CHECK(repair("[a\n\n**b](u) c") == "[a\n\n**b](u) c**");
+  CHECK(repair("[a](u \"t\n\n**b\") c") == "[a](u \"t\n\n**b\") c**");
+  CHECK(repair("[a](x(y \"**b\") c") == "[a](x(y \"**b\") c**");
+}
+
+TEST_CASE("a dollar in a finished link pairs nothing outside it") {
+  RepairOptions o;
+  o.inlineMath = o.withholdMath = true;
+  CHECK(repair("[Pro $5](u), ~~old 10$~~ ok", o) == "[Pro $5](u), ~~old 10$~~ ok");
+  CHECK(repair("[Pro $5](u), **old 10$** ok", o) == "[Pro $5](u), **old 10$** ok");
+  CHECK(repair("[Pro $5](u) and ||hidden 10$ ok", o) == "[Pro $5](u) and ||hidden 10$ ok||");
+}
+
+TEST_CASE("md4c extension markers in a finished link pair nothing outside it") {
+  RepairOptions o;
+  o.highlight = o.superscript = o.subscript = true;
+  CHECK(repair("[a](http://e.com/x^2) ok", o) == "[a](http://e.com/x^2) ok");
+  CHECK(repair("![a](<x||2> \"t==\") ok", o) == "![a](<x||2> \"t==\") ok");
+  CHECK(repair("[a^2](u) ok", o) == "[a^2](u) ok");
+  CHECK(repair("^q [a](x^2) ok", o) == "^q [a](x^2) ok^");
+  CHECK(repair("[a](u then^2", o) == "[a](u then^2^");
+}
+
+TEST_CASE("a highlight follows the parser's whitespace rules") {
+  RepairOptions o;
+  o.highlight = true;
+  CHECK(repair("x== word", o) == "x== word");
+  CHECK(repair("==a == b", o) == "==a == b==");
+}
+
 TEST_CASE("openers in an earlier block are left alone") {
   CHECK(repair("**Note\n\nNext paragraph") == "**Note\n\nNext paragraph");
   CHECK(repair("**a\n \n_b") == "**a\n \n_b_"); // a whitespace-only line is blank; only the last opener closes

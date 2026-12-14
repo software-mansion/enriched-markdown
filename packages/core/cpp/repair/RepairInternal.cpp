@@ -394,11 +394,11 @@ DollarRun dollarRunAt(std::string_view text, size_t i) {
   const size_t length = end - i;
   const bool currency =
       length == 1 && (after == kNoCodePoint || isJsWhitespace(after) || (after >= '0' && after <= '9'));
-  return {length, flanksBefore && !currency, flanksAfter};
+  return {length, flanksBefore, flanksAfter, currency};
 }
 
 // isWithinMathBlock(), evaluated once for every position.
-MathLookup::MathLookup(std::string_view text, bool inlineDollar, const CodeLookup *code)
+MathLookup::MathLookup(std::string_view text, bool inlineDollar, const CodeLookup *code, bool latexDelimiters)
     : hasDelimiters_(text.find('$') != npos || text.find("\\(") != npos || text.find("\\[") != npos) {
   if (!hasDelimiters_) {
     return;
@@ -431,7 +431,7 @@ MathLookup::MathLookup(std::string_view text, bool inlineDollar, const CodeLooku
       i += 2;
       continue;
     }
-    if (c == '\\') {
+    if (c == '\\' && latexDelimiters) {
       // getLatexMathContext(): only these four transitions consume the pair
       bool handled = true;
       if (next == '[' && ctx == Context::None) {
@@ -457,7 +457,7 @@ MathLookup::MathLookup(std::string_view text, bool inlineDollar, const CodeLooku
           openers.clear();
         }
       } else if (c == '$') {
-        const DollarRun run = code->inside(i) ? DollarRun{1, false, false} : dollarRunAt(text, i);
+        const DollarRun run = code->inside(i) ? DollarRun{1, false, false, false} : dollarRunAt(text, i);
         if (run.length <= 2 && run.canClose && !openers.empty() && openers.back().length == run.length) {
           std::fill(insideAt_.begin() + static_cast<std::ptrdiff_t>(openers.back().index + 1),
                     insideAt_.begin() + static_cast<std::ptrdiff_t>(i + 1), 1);
@@ -650,9 +650,20 @@ const CodeLookup &RepairContext::code() {
 
 const MathLookup &RepairContext::math() {
   if (!math_) {
-    math_.emplace(text_, inlineMath_, parserMath_ ? &code() : nullptr);
+    if (parserMath_) {
+      math_.emplace(RepairHandlers::maskLinks(*this), inlineMath_, &code());
+    } else {
+      math_.emplace(text_, inlineMath_);
+    }
   }
   return *math_;
+}
+
+const MathLookup &RepairContext::parsedMath() {
+  if (!parsedMath_) {
+    parsedMath_.emplace(parserMath_ ? RepairHandlers::maskLinks(*this) : std::string(), inlineMath_, &code(), false);
+  }
+  return *parsedMath_;
 }
 
 const LineContextLookup &RepairContext::lines() {
@@ -827,6 +838,17 @@ size_t findLastBlockStart(std::string_view text) {
 
 } // namespace
 
+size_t nextBlockStart(std::string_view text, size_t from) {
+  size_t depth = 0;
+  stripBlockquotes(lineAt(text, from), depth);
+  for (size_t nl = text.find('\n', from); nl != npos; nl = text.find('\n', nl + 1)) {
+    if (startsNewBlock(text, nl, depth)) {
+      return nl + 1;
+    }
+  }
+  return text.size();
+}
+
 size_t RepairContext::lastBlockStart() {
   if (!blockStart_) {
     blockStart_ = findLastBlockStart(textBeforeClosers());
@@ -875,6 +897,7 @@ void RepairContext::closeAt(size_t openerIndex, std::string_view closer) {
 void RepairContext::dropLookups() {
   code_.reset();
   math_.reset();
+  parsedMath_.reset();
   completeInline_.reset();
   lines_.reset();
   markers_.reset();

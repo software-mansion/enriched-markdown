@@ -4,8 +4,8 @@
 // literal text and flips to styled when its closer arrives.
 //
 // Delimiter rules follow md4c: a run of exactly the marker's width outside
-// code is a delimiter; a single-character opener cannot be followed by
-// whitespace and a single-character closer cannot follow whitespace.
+// code is a delimiter; except for `||`, an opener cannot be followed by
+// whitespace and a closer cannot follow whitespace.
 #include "RepairInternal.hpp"
 
 namespace Markdown::RepairHandlers {
@@ -22,8 +22,9 @@ bool isWhitespaceByte(char c) {
 // closers like md4c does, and returns the index of the unmatched opener that
 // is still open at the end, or npos. `width` is the exact run length that
 // counts as a delimiter (1 for ^ and ~, 2 for || and ==); other run lengths
-// are literal. `flanking` applies the single-character whitespace rules.
-size_t openSpanIndex(std::string_view text, const CodeLookup &code, char c, size_t width, bool flanking) {
+// are literal. `flanking` applies the whitespace rules.
+size_t openSpanIndex(std::string_view text, const CodeLookup &code, const MathLookup &math, char c, size_t width,
+                     bool flanking) {
   std::vector<size_t> openers;
   size_t i = 0;
   while (i < text.size()) {
@@ -42,7 +43,7 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, char c, size
     if (run == width && !code.inside(i)) {
       const bool beforeWs = i + run >= text.size() || isWhitespaceByte(text[i + run]);
       const bool afterWs = i == 0 || isWhitespaceByte(text[i - 1]);
-      const bool canOpen = !flanking || !beforeWs;
+      const bool canOpen = !math.inside(i) && (!flanking || !beforeWs);
       const bool canClose = !flanking || !afterWs;
       if (canClose && !openers.empty()) {
         openers.pop_back();
@@ -58,8 +59,9 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, char c, size
 void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   // Text before the closer tail: these run last and must not read another
   // handler's closer as their own delimiter.
-  const std::string_view text = ctx.textBeforeClosers();
-  const size_t opener = openSpanIndex(text, ctx.code(), c, width, flanking);
+  const std::string source = maskLinks(ctx);
+  const std::string_view text = std::string_view(source).substr(0, ctx.textBeforeClosers().size());
+  const size_t opener = openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking);
   if (opener == npos) {
     return;
   }
@@ -67,7 +69,7 @@ void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
     return;
   }
-  if (flanking && isWhitespaceByte(content.back())) {
+  if (width == 1 && isWhitespaceByte(content.back())) {
     return; // a closer here would follow whitespace and not count
   }
   ctx.closeAt(opener, std::string(width, c));
@@ -80,7 +82,7 @@ void spoilers(RepairContext &ctx) {
 }
 
 void highlight(RepairContext &ctx) {
-  closeSpan(ctx, '=', 2, false);
+  closeSpan(ctx, '=', 2, true);
 }
 
 void superscript(RepairContext &ctx) {

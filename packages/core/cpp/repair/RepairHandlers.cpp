@@ -203,10 +203,10 @@ bool isSpaceOrTabOrNewline(char c) {
   return c == ' ' || c == '\t' || c == '\n';
 }
 
-// Whether the `(destination "title")` opening at `openParen` is still being
-// typed; a destination followed by other text is prose. Agrees with
+// The index past the `)` of the `(destination "title")` opening at `openParen`:
+// npos while it is still being typed, 0 when it is prose. Agrees with
 // InlineSyntax::destinationEnd on what closes a destination.
-bool destinationIsOpen(std::string_view text, size_t openParen) {
+size_t destinationEnd(std::string_view text, size_t openParen) {
   const size_t n = text.size();
   size_t i = openParen + 1;
   while (i < n && (text[i] == ' ' || text[i] == '\t')) {
@@ -214,12 +214,15 @@ bool destinationIsOpen(std::string_view text, size_t openParen) {
   }
   if (i < n && text[i] == '<') {
     for (++i; i < n && text[i] != '>'; ++i) {
+      if (text[i] == '<') {
+        return 0;
+      }
       if (text[i] == '\\') {
         ++i;
       }
     }
     if (i >= n) {
-      return true;
+      return npos;
     }
     ++i;
   } else {
@@ -235,7 +238,13 @@ bool destinationIsOpen(std::string_view text, size_t openParen) {
       }
       depth += c == '(' ? 1 : 0;
       depth -= c == ')' ? 1 : 0;
+      if (depth > 32) {
+        return 0;
+      }
       ++i;
+    }
+    if (i < n && depth > 0) {
+      return 0;
     }
   }
   const size_t afterDestination = i;
@@ -243,22 +252,31 @@ bool destinationIsOpen(std::string_view text, size_t openParen) {
     ++i;
   }
   if (i >= n) {
-    return true;
+    return npos;
   }
-  if (text[i] == ')' || i == afterDestination || (text[i] != '"' && text[i] != '\'' && text[i] != '(')) {
-    return false; // closed, or prose that is no link
+  if (text[i] == ')') {
+    return i + 1;
+  }
+  if (i == afterDestination || (text[i] != '"' && text[i] != '\'' && text[i] != '(')) {
+    return 0;
   }
   const char close = text[i] == '(' ? ')' : text[i];
   for (++i; i < n && text[i] != close; ++i) {
+    if (close == ')' && text[i] == '(') {
+      return 0;
+    }
     if (text[i] == '\\') {
       ++i;
     }
   }
   if (i >= n) {
-    return true;
+    return npos;
   }
   for (++i; i < n && isSpaceOrTabOrNewline(text[i]); ++i) {}
-  return i >= n;
+  if (i >= n) {
+    return npos;
+  }
+  return text[i] == ')' ? i + 1 : 0;
 }
 
 // findFirstIncompleteBracket(): in text-only mode the bracket to drop is the
@@ -287,6 +305,44 @@ size_t findFirstIncompleteBracket(RepairContext &ctx, size_t maxPos) {
 
 } // namespace
 
+std::string maskLinks(RepairContext &ctx) {
+  std::string masked(ctx.text());
+  const std::string_view text = ctx.textBeforeClosers();
+  if (text.find("](") == npos) {
+    return masked;
+  }
+  const CodeLookup &code = ctx.code();
+  std::vector<size_t> brackets;
+  size_t blockEnd = 0;
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (i >= blockEnd) {
+      brackets.clear();
+      blockEnd = nextBlockStart(text, i);
+    }
+    if (text[i] == '\\') {
+      ++i;
+    } else if (text[i] == '[' && !code.inside(i)) {
+      brackets.push_back(i);
+    } else if (text[i] == ']' && !code.inside(i) && !brackets.empty()) {
+      const size_t open = brackets.back();
+      brackets.pop_back();
+      const size_t end =
+          i + 1 < text.size() && text[i + 1] == '(' ? destinationEnd(text.substr(0, blockEnd), i + 1) : 0;
+      if (end == 0 || end == npos) {
+        continue;
+      }
+      std::replace_if(
+          masked.begin() + static_cast<std::ptrdiff_t>(open + 1), masked.begin() + static_cast<std::ptrdiff_t>(end - 1),
+          [](char c) { return c != '\n'; }, 'x');
+      if (!isImageBang(text, open)) {
+        brackets.clear();
+      }
+      i = end - 1;
+    }
+  }
+  return masked;
+}
+
 // Incomplete images are removed (nothing sensible to show); incomplete links
 // keep their text and get a placeholder URL, or lose their brackets in
 // text-only mode.
@@ -296,7 +352,7 @@ void links(RepairContext &ctx, LinkMode mode) {
   // handleIncompleteUrl(): [text](partial-url
   const size_t lastParen = text.rfind("](");
   if (lastParen != npos && !isEscaped(text, lastParen) && !ctx.code().inside(lastParen) &&
-      destinationIsOpen(text, lastParen + 1)) {
+      destinationEnd(text, lastParen + 1) == npos) {
     const size_t open = findMatchingOpeningBracket(text, lastParen);
     if (open != npos && !ctx.code().inside(open) && ctx.openerCanStillClose(open)) {
       const bool isImage = isImageBang(text, open);
@@ -369,7 +425,8 @@ void inlineCode(RepairContext &ctx) {
 
 // /(~~)([^~]*?)$/ plus the half-closed /(~~)([^~]+)~$/ case
 void strikethrough(RepairContext &ctx) {
-  const std::string_view text = ctx.text();
+  const std::string source = maskLinks(ctx);
+  const std::string_view text = source;
   const size_t markerIndex = text.rfind("~~");
   if (const auto content = matchTrailingMarker(text, "~~", '~', false)) {
     if (content->empty() || isWhitespaceOrMarkersOnly(*content) || ctx.insideAnyCode(markerIndex)) {
