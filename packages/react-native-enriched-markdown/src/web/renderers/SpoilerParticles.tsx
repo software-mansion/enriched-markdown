@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { prefersReducedMotion, subscribeReducedMotion } from '../reducedMotion';
 import { ParticleCanvas } from './particleCanvas';
 
 interface SpoilerParticlesProps {
@@ -22,8 +23,6 @@ const CANVAS_STYLE: CSSProperties = {
   pointerEvents: 'none',
   userSelect: 'none',
 };
-
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
 export function useSpoilerParticles(
   overlay: 'particles' | 'solid'
@@ -102,35 +101,4 @@ export function SpoilerParticles({
         )}
     </span>
   );
-}
-
-function subscribeReducedMotion(onChange: () => void): () => void {
-  const query = reducedMotionQuery();
-  query?.addEventListener('change', onChange);
-  return () => query?.removeEventListener('change', onChange);
-}
-
-function prefersReducedMotion(): boolean {
-  return reducedMotionQuery()?.matches ?? false;
-}
-
-let cachedQuery: {
-  matchMedia: Window['matchMedia'];
-  query: MediaQueryList;
-} | null = null;
-
-function reducedMotionQuery(): MediaQueryList | null {
-  if (
-    typeof window === 'undefined' ||
-    typeof window.matchMedia !== 'function'
-  ) {
-    return null;
-  }
-  if (cachedQuery?.matchMedia !== window.matchMedia) {
-    cachedQuery = {
-      matchMedia: window.matchMedia,
-      query: window.matchMedia(REDUCED_MOTION),
-    };
-  }
-  return cachedQuery.query;
 }

@@ -1,8 +1,7 @@
 /* eslint-disable no-bitwise -- heap addresses */
+import type { StreamingEffectType } from '../streamingEffectOptions';
 import type { Md4cModule } from './wasm/md4c';
 import { loadedModule, writeUnits } from './wasmHeap';
-
-export type StreamingEffectType = 'none' | 'fade' | 'gradient';
 
 export interface EffectColor {
   r: number;
