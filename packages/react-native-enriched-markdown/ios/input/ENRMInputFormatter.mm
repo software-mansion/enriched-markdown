@@ -410,17 +410,22 @@ static const CGFloat kENRMUnboundedTableWidth = 100000;
   // (indent, heading override) are reconciled.
   [self applyBaseLineHeight:style.baseLineHeight toNonHeadingParagraphsInTextStorage:textStorage range:scopeRange];
 
-  NSTextContainer *container = textView.textContainer;
-  CGFloat availableWidth = container.size.width - 2 * container.lineFragmentPadding;
   [ENRMInputTableLayout applyToTextStorage:textStorage
                                blockRanges:blockRanges
                                      style:style
                                      scope:scopeRange
-                            availableWidth:availableWidth < kENRMUnboundedTableWidth ? availableWidth : 0];
+                            availableWidth:[ENRMInputFormatter tableWidthForTextView:textView]];
 
   [textStorage endEditing];
 
   ENRMSetNeedsDisplay(textView);
+}
+
++ (CGFloat)tableWidthForTextView:(ENRMPlatformTextView *)textView
+{
+  NSTextContainer *container = textView.textContainer;
+  CGFloat availableWidth = container.size.width - 2 * container.lineFragmentPadding;
+  return availableWidth < kENRMUnboundedTableWidth ? availableWidth : 0;
 }
 
 /// Body line height on every paragraph that is not a heading. Lists share this
