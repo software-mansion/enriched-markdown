@@ -1,3 +1,4 @@
+import type { TableColumnAlignment } from '../../../types/MarkdownTextInputInstance';
 import type { RangeBounds } from './rangeBounds';
 
 // Between the cells of a table row, as in the core (`kTableCellSeparator`).
@@ -5,7 +6,7 @@ export const TABLE_CELL_SEPARATOR = '\t';
 
 const SEPARATOR_CODE = 9;
 
-export type TableAlignment = 'left' | 'center' | 'right' | 'none';
+export type TableAlignment = TableColumnAlignment;
 
 const ALIGNMENT_CODES: Record<TableAlignment, string> = {
   left: 'l',

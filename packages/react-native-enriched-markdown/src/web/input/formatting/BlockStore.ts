@@ -1,5 +1,6 @@
 import {
   ANCHORED_BLOCK_TYPES,
+  blockWord,
   createBlockRange,
   LIST_ITEM_BLOCK_TYPES,
   MAX_LIST_DEPTH,
@@ -12,10 +13,6 @@ import { clamp, firstIndexReachingTarget } from '../utils';
 import type { RangeBounds } from '../model/rangeBounds';
 
 const NEWLINE = 10;
-
-function blockWordOf(block: NonNullable<LineBlock>): string | undefined {
-  return block.type === 'table-row' ? block.alignments : block.language;
-}
 
 // Expands a selection to cover whole lines (line-scoped block boundaries).
 export function paragraphBounds(
@@ -235,7 +232,7 @@ export class BlockStore {
             line.start,
             line.end,
             block.level,
-            blockWordOf(block),
+            blockWord(block),
             block.checked
           )
         );

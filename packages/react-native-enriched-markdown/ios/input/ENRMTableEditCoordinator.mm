@@ -44,19 +44,13 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
 
 #pragma mark - Queries
 
-- (BOOL)isRowLineStartingAt:(NSUInteger)lineStart
-{
-  ENRMBlockRange *block = [_blockStore blockStartingAtLocation:lineStart];
-  return block != nil && block.type == ENRMInputBlockTypeTableRow;
-}
-
 - (BOOL)isRowAtPosition:(NSUInteger)position
 {
   NSString *text = [_host plainText];
   if (position > text.length) {
     return NO;
   }
-  return [self isRowLineStartingAt:ENRMTableLineRange(text, position).location];
+  return [_blockStore isTableRowStartingAtLocation:ENRMTableLineRange(text, position).location];
 }
 
 - (BOOL)touchesOnlyRowsInRange:(NSRange)range
@@ -69,7 +63,7 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   NSUInteger position = paragraphs.location;
   do {
     NSRange line = ENRMTableLineRange(text, position);
-    if (![self isRowLineStartingAt:line.location]) {
+    if (![_blockStore isTableRowStartingAtLocation:line.location]) {
       return NO;
     }
     position = NSMaxRange(line) + 1;
@@ -123,7 +117,7 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
     return nil;
   }
   NSRange line = ENRMTableLineRange(text, position);
-  if (![self isRowLineStartingAt:line.location]) {
+  if (![_blockStore isTableRowStartingAtLocation:line.location]) {
     return nil;
   }
 
@@ -131,7 +125,7 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   NSRange row = line;
   while (row.location > 0) {
     NSRange above = ENRMTableLineRange(text, row.location - 1);
-    if (![self isRowLineStartingAt:above.location]) {
+    if (![_blockStore isTableRowStartingAtLocation:above.location]) {
       break;
     }
     [rows insertObject:[NSValue valueWithRange:above] atIndex:0];
@@ -141,7 +135,7 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   row = line;
   while (NSMaxRange(row) < text.length) {
     NSRange below = ENRMTableLineRange(text, NSMaxRange(row) + 1);
-    if (![self isRowLineStartingAt:below.location]) {
+    if (![_blockStore isTableRowStartingAtLocation:below.location]) {
       break;
     }
     [rows addObject:[NSValue valueWithRange:below]];
@@ -161,6 +155,20 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   table.alignments =
       ENRMTableAlignmentsForColumns([_blockStore blockStartingAtLocation:line.location].alignments, columns);
   return table;
+}
+
+- (BOOL)cell:(ENRMTableCell *)cell atPosition:(NSUInteger)position
+{
+  NSString *text = [_host plainText];
+  if (position > text.length) {
+    return NO;
+  }
+  NSRange line = ENRMTableLineRange(text, position);
+  if (![_blockStore isTableRowStartingAtLocation:line.location]) {
+    return NO;
+  }
+  *cell = ENRMTableCellAtPosition(text, line, position);
+  return YES;
 }
 
 #pragma mark - Steps
@@ -257,13 +265,12 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   return [self finishChangeWithCaret:rowStart];
 }
 
-- (ENRMTableStep)removeRowAtIndex:(NSUInteger)rowIndex
-                          ofTable:(ENRMTablePosition *)table
+- (ENRMTableStep)removeRowOfTable:(ENRMTablePosition *)table
                          caretRow:(NSInteger)caretRow
                       caretColumn:(NSUInteger)caretColumn
 {
   NSString *text = [_host plainText];
-  NSRange row = [table rowAtIndex:rowIndex];
+  NSRange row = [table rowAtIndex:table.rowIndex];
   NSUInteger first = [table rowAtIndex:0].location;
   BOOL takesLineBreakAfter = NSMaxRange(row) < text.length;
   NSUInteger from = takesLineBreakAfter ? row.location : (row.location > 0 ? row.location - 1 : 0);
@@ -288,9 +295,18 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
 {
   NSUInteger start = [table rowAtIndex:0].location;
   NSUInteger end = NSMaxRange([table rowAtIndex:table.rows.count - 1]);
-  [self replaceRange:NSMakeRange(start, end - start) withText:@""];
-  [self restoreBlock:nil atLineStart:start];
-  return [self finishChangeWithCaret:start];
+  return [self leaveEmptyRow:NSMakeRange(start, end - start)];
+}
+
+- (ENRMTableStep)stepBackInTable:(ENRMTablePosition *)table
+{
+  if (table.cell.index > 0) {
+    return [self caretStepTo:table.cell.range.location - 1];
+  }
+  if (table.rowIndex > 0) {
+    return [self caretStepTo:NSMaxRange([table rowAtIndex:table.rowIndex - 1])];
+  }
+  return [self caretStepTo:NSNotFound];
 }
 
 #pragma mark - Keys
@@ -308,13 +324,7 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   ENRMTableCell cell = table.cell;
 
   if (direction < 0) {
-    if (cell.index > 0) {
-      return [self caretStepTo:cell.range.location - 1];
-    }
-    if (table.rowIndex > 0) {
-      return [self caretStepTo:NSMaxRange([table rowAtIndex:table.rowIndex - 1])];
-    }
-    return [self caretStepTo:NSNotFound];
+    return [self stepBackInTable:table];
   }
 
   BOOL isLastRow = table.rowIndex == table.rows.count - 1;
@@ -340,22 +350,14 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   }
   NSString *text = [_host plainText];
   NSRange row = [table rowAtIndex:table.rowIndex];
-  ENRMTableCell cell = table.cell;
 
-  if (cell.index > 0) {
-    return [self caretStepTo:cell.range.location - 1];
-  }
-  if (!ENRMTableRowIsEmpty(text, row)) {
-    NSUInteger caret = table.rowIndex > 0 ? NSMaxRange([table rowAtIndex:table.rowIndex - 1]) : NSNotFound;
-    return [self caretStepTo:caret];
+  if (table.cell.index > 0 || !ENRMTableRowIsEmpty(text, row)) {
+    return [self stepBackInTable:table];
   }
   if (table.rows.count == 1) {
     return [self leaveEmptyRow:row];
   }
-  ENRMTableStep step = [self removeRowAtIndex:table.rowIndex
-                                      ofTable:table
-                                     caretRow:(NSInteger)table.rowIndex - 1
-                                  caretColumn:table.columns];
+  ENRMTableStep step = [self removeRowOfTable:table caretRow:(NSInteger)table.rowIndex - 1 caretColumn:table.columns];
   if (table.rowIndex == 0) {
     step.caret = row.location;
   }
@@ -434,10 +436,7 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   if (table.rows.count == 1) {
     return [self removeTable:table];
   }
-  return [self removeRowAtIndex:table.rowIndex
-                        ofTable:table
-                       caretRow:(NSInteger)table.rowIndex
-                    caretColumn:table.cell.index];
+  return [self removeRowOfTable:table caretRow:(NSInteger)table.rowIndex caretColumn:table.cell.index];
 }
 
 - (ENRMTableStep)removeColumnAtPosition:(NSUInteger)position

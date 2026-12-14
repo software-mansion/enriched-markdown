@@ -215,7 +215,8 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
       // A run can't cross cells either.
       const bool cells = line < tableLines.size() && tableLines[line];
       for (size_t partStart = start; partStart < end;) {
-        const size_t separator = cells ? text.find(kTableCellSeparator, partStart) : std::u16string_view::npos;
+        const size_t separator =
+            cells ? text.substr(0, end).find(kTableCellSeparator, partStart) : std::u16string_view::npos;
         const size_t partEnd = std::min(separator, end);
         size_t from = partStart;
         size_t to = partEnd;
@@ -485,9 +486,9 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
     if (!table.rows[line]) {
       continue;
     }
-    const size_t end = lineEndOf(text, lineStarts, line);
-    for (size_t at = text.find(kTableCellSeparator, lineStarts[line]); at < end;
-         at = text.find(kTableCellSeparator, at + 1)) {
+    const std::u16string_view row = text.substr(0, lineEndOf(text, lineStarts, line));
+    for (size_t at = row.find(kTableCellSeparator, lineStarts[line]); at != std::u16string_view::npos;
+         at = row.find(kTableCellSeparator, at + 1)) {
       cellBreaks.push_back(at);
     }
   }
@@ -542,7 +543,10 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
   const auto destination = [&](std::u16string_view url) {
     std::u16string written = linkDestination(url);
     const bool inRow = nextLine > 0 && nextLine - 1 < table.rows.size() && table.rows[nextLine - 1];
-    return inRow ? withEscapedPipes(written) : written;
+    if (inRow) {
+      return withEscapedPipes(written);
+    }
+    return written;
   };
 
   for (const Event &event : events) {

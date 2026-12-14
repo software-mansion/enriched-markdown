@@ -5,7 +5,7 @@ import com.swmansion.enriched.markdown.input.formatting.BlockStore
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.MAX_LIST_DEPTH
-import com.swmansion.enriched.markdown.input.model.TABLE_CELL_SEPARATOR
+import com.swmansion.enriched.markdown.input.model.cellRanges
 
 /**
  * Encapsulates block-editing operations: toggling block types, adjusting
@@ -72,10 +72,9 @@ class BlockEditCoordinator(
     val existing = blockAtPosition(text, selStart)
     val wasActive = existing != null && existing.type == type && existing.level == level
 
-    forEachLine(text, selStart, selEnd) { ls, le ->
+    forEachLineOutsideTables(text, selStart, selEnd) { ls, le ->
       val lineBlock = blockStore.blockStartingAt(ls)
       when {
-        lineBlock?.type == BlockType.TABLE_ROW -> Unit
         wasActive -> blockStore.removeBlock(ls, le, text)
         else -> blockStore.setBlock(type, level, ls, le, text, lineBlock?.takeIf { it.type == type }?.language.orEmpty())
       }
@@ -110,14 +109,7 @@ class BlockEditCoordinator(
         if (runStart >= 0) ranges.add(runStart to runEnd)
         runStart = -1
         if (type == BlockType.TABLE_ROW) {
-          var cellStart = maxOf(ls, selStart)
-          val end = minOf(le, selEnd)
-          for (index in cellStart until end) {
-            if (text[index] != TABLE_CELL_SEPARATOR) continue
-            ranges.add(cellStart to index)
-            cellStart = index + 1
-          }
-          ranges.add(cellStart to end)
+          cellRanges(text, maxOf(ls, selStart), minOf(le, selEnd)).mapTo(ranges) { it.start to it.end }
         }
       } else {
         if (runStart < 0) runStart = maxOf(ls, selStart)
@@ -148,13 +140,13 @@ class BlockEditCoordinator(
   ): Boolean {
     val turningOff = listBlockAtPosition(text, cursorPos)?.type == type
     if (turningOff) {
-      forEachLine(text, selStart, selEnd) { ls, le ->
-        if (!isTableRowAt(ls)) blockStore.removeBlock(ls, le, text)
+      forEachLineOutsideTables(text, selStart, selEnd) { ls, le ->
+        blockStore.removeBlock(ls, le, text)
       }
     } else {
-      forEachLine(text, selStart, selEnd) { ls, le ->
+      forEachLineOutsideTables(text, selStart, selEnd) { ls, le ->
         val existing = listBlockAtLineStart(ls)
-        if (existing?.type != type && !isTableRowAt(ls)) blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
+        if (existing?.type != type) blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
       }
     }
     blockStore.normalizeToLineBounds(text)
@@ -263,5 +255,14 @@ class BlockEditCoordinator(
       if (le >= selEnd) break
       cursor = le + 1
     }
+  }
+
+  private inline fun forEachLineOutsideTables(
+    text: CharSequence,
+    selStart: Int,
+    selEnd: Int,
+    action: (lineStart: Int, lineEnd: Int) -> Unit,
+  ) = forEachLine(text, selStart, selEnd) { ls, le ->
+    if (!isTableRowAt(ls)) action(ls, le)
   }
 }

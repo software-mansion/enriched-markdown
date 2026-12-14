@@ -65,10 +65,12 @@ import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
 import com.swmansion.enriched.markdown.input.model.TABLE_CELL_SEPARATOR
 import com.swmansion.enriched.markdown.input.model.TableAlignment
+import com.swmansion.enriched.markdown.input.model.TableCell
 import com.swmansion.enriched.markdown.input.model.TableLine
 import com.swmansion.enriched.markdown.input.model.TableState
 import com.swmansion.enriched.markdown.input.model.TaskListState
 import com.swmansion.enriched.markdown.input.model.breaksCell
+import com.swmansion.enriched.markdown.input.model.cellAt
 import com.swmansion.enriched.markdown.input.model.cellByIndex
 import com.swmansion.enriched.markdown.input.model.isAtCellEnd
 import com.swmansion.enriched.markdown.input.model.isAtCellStart
@@ -349,10 +351,19 @@ class EnrichedMarkdownTextInputView(
   private fun leaveTableCell(forward: Boolean): Boolean {
     val editable = text ?: return false
     if (selectionStart != selectionEnd) return false
+    return leaveTableCell(editable, tableCoordinator.tableCellAt(editable, selectionStart), forward)
+  }
+
+  private fun leaveTableCell(
+    editable: Editable,
+    cell: TableCell?,
+    forward: Boolean,
+  ): Boolean {
+    if (cell == null) return false
     val caret = selectionStart
+    if (forward) return isAtCellEnd(editable, cell, caret)
+    if (!isAtCellStart(editable, cell, caret)) return false
     val table = tableCoordinator.tableAt(editable, caret) ?: return false
-    if (forward) return isAtCellEnd(editable, table.cell, caret)
-    if (!isAtCellStart(editable, table.cell, caret)) return false
     performTableAction(tableCoordinator.leaveCellBackward(editable, table))
     return true
   }
@@ -377,9 +388,10 @@ class EnrichedMarkdownTextInputView(
     val caret = selectionStart
     val backward = beforeLength > 0 && afterLength == 0
     val forward = afterLength > 0 && beforeLength == 0
-    if (backward && (leaveTableCell(forward = false) || keepsLineOutOfTable(forward = false))) return null
-    if (forward && (leaveTableCell(forward = true) || keepsLineOutOfTable(forward = true))) return null
-    val cell = tableCoordinator.tableAt(editable, caret)?.cell ?: return unchanged
+    val cell = tableCoordinator.tableCellAt(editable, caret)
+    if (backward && (leaveTableCell(editable, cell, forward = false) || keepsLineOutOfTable(forward = false))) return null
+    if (forward && (leaveTableCell(editable, cell, forward = true) || keepsLineOutOfTable(forward = true))) return null
+    if (cell == null) return unchanged
 
     fun available(
       start: Int,
@@ -398,8 +410,7 @@ class EnrichedMarkdownTextInputView(
     keyCode: Int,
     event: KeyEvent?,
   ): Boolean {
-    val block =
-      blockOnParagraphAt(selectionStart)?.takeIf { it.type in BlockType.LINE_ANCHORED && it.type != BlockType.TABLE_ROW } ?: return false
+    val block = blockOnParagraphAt(selectionStart)?.takeIf { it.type in BlockType.INDENTED } ?: return false
     val isListItem = block.type in BlockType.LIST_ITEMS
     when (keyCode) {
       KeyEvent.KEYCODE_TAB -> {
@@ -1075,7 +1086,7 @@ class EnrichedMarkdownTextInputView(
     val editable = text ?: return TableState()
     val position = selectionMin
     val row = blockOnParagraphAt(position)?.takeIf { it.type == BlockType.TABLE_ROW } ?: return TableState()
-    val column = (row.start until position.coerceAtMost(row.end)).count { editable[it] == TABLE_CELL_SEPARATOR }
+    val column = cellAt(editable, TableLine(row.start, row.end), position).index
     return TableState(true, row.ordinal - 1, column, TableAlignment.fromCode(row.alignments.getOrNull(column)).jsName)
   }
 

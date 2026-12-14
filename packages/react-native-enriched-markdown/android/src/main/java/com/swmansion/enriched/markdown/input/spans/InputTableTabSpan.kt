@@ -7,8 +7,8 @@ import com.swmansion.enriched.markdown.input.formatting.MarkdownSpan
 
 class InputTableTabSpan(
   val width: Int,
-  private val barWidth: Int = 0,
-  private val barColor: Int = 0,
+  private val barWidth: Int,
+  private val barColor: Int,
 ) : ReplacementSpan(),
   MarkdownSpan {
   override fun getSize(

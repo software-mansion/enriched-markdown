@@ -45,8 +45,8 @@ static void ENRMSetAttributeIfChanged(NSMutableAttributedString *storage, NSAttr
 }
 
 /// Removes `key` only where present, recording cleared ranges in `changed`.
-static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
-                                         NSMutableIndexSet *changed)
+void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
+                                  NSMutableIndexSet *changed)
 {
   if (range.length == 0) {
     return;
@@ -332,9 +332,8 @@ static const CGFloat kENRMUnboundedTableWidth = 100000;
     // stamped on the line terminator like a heading anchor, so its marker or bar
     // and indent show wherever the caret is. An empty last line has no
     // terminator; updateEmptyBulletMarker draws that one.
-    BOOL anchorsOnLineBreak = ENRMBlockTypeIsIndented(blockRange.type) || blockRange.type == ENRMInputBlockTypeTableRow;
-    BOOL isLineAnchor = blockRange.range.length == 0 && anchorsOnLineBreak && location < textLength &&
-                        [string characterAtIndex:location] == '\n' &&
+    BOOL isLineAnchor = blockRange.range.length == 0 && ENRMBlockTypeAnchorsOnLineBreak(blockRange.type) &&
+                        location < textLength && [string characterAtIndex:location] == '\n' &&
                         (location == 0 || [string characterAtIndex:location - 1] == '\n');
     BOOL isAnchor = isHeadingAnchor || isLineAnchor;
 
