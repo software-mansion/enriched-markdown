@@ -495,6 +495,8 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
 - (NSString *)plainTextForSelectedRange;
 - (NSString *)markdownForSelectedRange;
 - (CGSize)measureSize:(CGFloat)maxWidth;
+- (void)applyFormatting;
+- (void)_performRelayout;
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text;
 - (void)textViewDidChange:(UITextView *)textView;
 - (void)textViewDidChangeSelection:(UITextView *)textView;
@@ -1550,6 +1552,164 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
 
   XCTAssertEqual(ENRMTableTestRuns(_textView, ENRMTableTestColorRed, YES, 0.25).count, 0u);
   XCTAssertEqualWithAccuracy([_input measureSize:320].height, plain, 0.5);
+}
+
+#pragma mark - Relayout
+
+- (UIView<ENRMTableTestInput> *)inputWithWidth:(CGFloat)width markdown:(NSString *)markdown
+{
+  UIView<ENRMTableTestInput> *input =
+      [[NSClassFromString(@"EnrichedMarkdownTextInput") alloc] initWithFrame:CGRectMake(0, 0, width, 300)];
+  UITextView *textView = [input valueForKey:@"contentView"];
+  textView.frame = input.bounds;
+  ENRMTableTestApplyStyle([input valueForKey:@"formatterStyle"]);
+  [input setValue:markdown];
+  return input;
+}
+
+- (CGFloat)tableLayoutWidth
+{
+  return [[_input valueForKey:@"tableLayoutWidth"] doubleValue];
+}
+
+- (NSAttributedString *)styledText
+{
+  return [[NSAttributedString alloc] initWithAttributedString:_textView.textStorage];
+}
+
+- (void)resizeTo:(CGFloat)width
+{
+  _input.frame = CGRectMake(0, 0, width, 300);
+  _textView.frame = _input.bounds;
+  [_input _performRelayout];
+}
+
+- (void)assertTablesAreLaidOutAsAFullPassWould
+{
+  XCTAssertEqual([self tableLayoutWidth], 320);
+  NSAttributedString *edited = [self styledText];
+  [_input _performRelayout];
+  XCTAssertTrue([_textView.textStorage isEqualToAttributedString:edited]);
+  [_input applyFormatting];
+  XCTAssertTrue([_textView.textStorage isEqualToAttributedString:edited]);
+
+  UIView<ENRMTableTestInput> *wider = [self inputWithWidth:400 markdown:[_input currentMarkdown]];
+  XCTAssertEqualWithAccuracy([_input measureSize:320].height, [wider measureSize:320].height, 0.01);
+}
+
+- (void)testTypingLeavesEveryTableAsAFullFormattingPassLaysItOut
+{
+  [_input setValue:@"x\n\n| a | b |\n| --- | --- |\n| c | d |\n\ny"];
+  XCTAssertEqualObjects(_textView.text, @"x\na\tb\nc\td\ny");
+  [self assertTablesAreLaidOutAsAFullPassWould];
+
+  [self caret:3];
+  [self typeText:@"bc"];
+  XCTAssertEqualObjects(_textView.text, @"x\nabc\tb\nc\td\ny");
+  [self assertTablesAreLaidOutAsAFullPassWould];
+
+  [self caret:1];
+  [self typeText:@"y"];
+  [self assertTablesAreLaidOutAsAFullPassWould];
+
+  [self caret:_textView.text.length];
+  [self typeText:@"z"];
+  [self pressBackspace];
+  [self assertTablesAreLaidOutAsAFullPassWould];
+
+  [self caret:10];
+  [self pressBackspace];
+  XCTAssertEqualObjects(_textView.text, @"xy\nabc\tb\n\td\ny");
+  [self assertTablesAreLaidOutAsAFullPassWould];
+
+  [self caret:11];
+  [self typeText:@"one two three four five six seven eight nine ten eleven"];
+  XCTAssertTrue(((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:3]).wraps);
+  [self assertTablesAreLaidOutAsAFullPassWould];
+}
+
+- (void)testTableCommandsLeaveEveryTableAsAFullFormattingPassLaysItOut
+{
+  [_input setValue:@"| a | b |\n| --- | --- |\n| c | d |"];
+  [self caret:1];
+
+  [_input insertTableColumn];
+  [self assertTablesAreLaidOutAsAFullPassWould];
+  [_input insertTableRow];
+  [self assertTablesAreLaidOutAsAFullPassWould];
+  [_input setTableColumnAlignment:@"right"];
+  [self assertTablesAreLaidOutAsAFullPassWould];
+  [_input removeTableColumn];
+  [self assertTablesAreLaidOutAsAFullPassWould];
+  [self pressReturn];
+  [self assertTablesAreLaidOutAsAFullPassWould];
+}
+
+- (void)testAWidthChangeRefitsTheTablesOnTheNextRelayout
+{
+  NSString *markdown = @"| one two three | four five six |\n| --- | --- |\n\nx";
+  [_input setValue:markdown];
+  NSAttributedString *wide = [self styledText];
+  XCTAssertFalse(((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:0]).wraps);
+
+  [self resizeTo:150];
+
+  XCTAssertEqual([self tableLayoutWidth], 150);
+  UIView<ENRMTableTestInput> *narrow = [self inputWithWidth:150 markdown:markdown];
+  UITextView *narrowTextView = [narrow valueForKey:@"contentView"];
+  XCTAssertTrue(((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:0]).wraps);
+  XCTAssertTrue([_textView.textStorage isEqualToAttributedString:narrowTextView.textStorage]);
+  XCTAssertEqualWithAccuracy([_input measureSize:150].height, [narrow measureSize:150].height, 0.01);
+  XCTAssertEqualWithAccuracy([_input measureSize:320].height, [narrow measureSize:320].height, 0.01);
+
+  [self resizeTo:320];
+
+  XCTAssertTrue([_textView.textStorage isEqualToAttributedString:wide]);
+  XCTAssertEqualWithAccuracy([_input measureSize:150].height, [narrow measureSize:150].height, 0.01);
+}
+
+- (void)testTypingAfterAWidthChangeRefitsTheOtherTablesOnTheNextRelayout
+{
+  NSString *markdown = @"| one two three | four five six |\n| --- | --- |\n\nx\n\n| a | b |\n| --- | --- |";
+  [_input setValue:markdown];
+  _input.frame = CGRectMake(0, 0, 150, 300);
+  _textView.frame = _input.bounds;
+
+  [self caret:_textView.text.length];
+  [self typeText:@"c"];
+
+  XCTAssertTrue(isnan([self tableLayoutWidth]));
+  XCTAssertFalse(((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:0]).wraps);
+  [_input _performRelayout];
+  XCTAssertEqual([self tableLayoutWidth], 150);
+  XCTAssertTrue(((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:0]).wraps);
+}
+
+- (void)testAnEditAwayFromTheCaretLineLaysTheTablesOutAgainOnTheNextRelayout
+{
+  [_input setValue:@"| a | b |\n| --- | --- |\n| c | d |\n\nmiddle line\n\nx"];
+  XCTAssertEqualObjects(_textView.text, @"a\tb\nc\td\nmiddle line\n\nx");
+  [self caret:_textView.text.length];
+
+  NSRange inCell = NSMakeRange(1, 0);
+  XCTAssertTrue([_input textView:_textView shouldChangeTextInRange:inCell replacementText:@"wide cell text"]);
+  UITextPosition *start = [_textView positionFromPosition:_textView.beginningOfDocument offset:1];
+  [_textView replaceRange:[_textView textRangeFromPosition:start toPosition:start] withText:@"wide cell text"];
+  [self finishEdit];
+
+  XCTAssertEqualObjects(_textView.text, @"awide cell text\tb\nc\td\nmiddle line\n\nx");
+  UIView<ENRMTableTestInput> *fresh = [self inputWithWidth:320 markdown:[_input currentMarkdown]];
+  UITextView *freshTextView = [fresh valueForKey:@"contentView"];
+  ENRMInputTableRowLayout *expected = [freshTextView.textStorage attribute:ENRMTableRowLayoutAttributeName
+                                                                   atIndex:0
+                                                            effectiveRange:NULL];
+  XCTAssertTrue(isnan([self tableLayoutWidth]));
+  XCTAssertNotEqualObjects([self attribute:ENRMTableRowLayoutAttributeName atIndex:0], expected);
+
+  [_input _performRelayout];
+
+  XCTAssertEqual([self tableLayoutWidth], 320);
+  XCTAssertEqualObjects([self attribute:ENRMTableRowLayoutAttributeName atIndex:0], expected);
 }
 
 @end

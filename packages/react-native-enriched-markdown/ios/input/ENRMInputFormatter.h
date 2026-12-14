@@ -46,6 +46,8 @@ void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttribut
                    style:(ENRMInputFormatterStyle *)style
            scopedToRange:(NSRange)scope;
 
++ (CGFloat)tableWidthForTextView:(ENRMPlatformTextView *)textView;
+
 @end
 
 NS_ASSUME_NONNULL_END
