@@ -160,7 +160,7 @@ export interface StreamingConfig<Color = string> {
    * when the stream ends. Works with every `animation`. Only effective while
    * streaming (`streaming`, or a `stream` that hasn't ended).
    * @default false
-   * @platform ios, android
+   * @platform ios, android, web
    */
   smooth?: boolean;
 }

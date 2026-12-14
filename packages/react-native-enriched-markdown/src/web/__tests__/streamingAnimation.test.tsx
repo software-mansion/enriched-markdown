@@ -1,9 +1,10 @@
 /**
  * @jest-environment jsdom
  */
-import { act, StrictMode, type ComponentProps } from 'react';
+import { act, StrictMode, useLayoutEffect, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TextEncoder } from 'util';
+import { createMarkdownStream } from '../../markdownStream';
 import { loadParser } from '../parseMarkdown';
 
 globalThis.TextEncoder ??= TextEncoder as typeof globalThis.TextEncoder;
@@ -285,5 +286,170 @@ describe('without an animation', () => {
     show('Hello world\n\n> Quote');
     expect(animate).not.toHaveBeenCalled();
     expect(container.querySelector('p')?.innerHTML).toBe('Hello world');
+  });
+});
+
+describe('smooth', () => {
+  const smooth: Props = { streamingConfig: { smooth: true } };
+
+  it('reveals a chunk word by word and drains the rest before it ends', () => {
+    const onStreamingEnd = jest.fn();
+    const props = { ...smooth, onStreamingEnd };
+    show('One ', undefined, props);
+    show('One two ', undefined, props);
+    wait(400);
+    show('One two three four five six ', undefined, props);
+    expect(container.textContent).toBe('One two three');
+    wait(100);
+    expect(container.textContent).toBe('One two three four');
+
+    show('One two three four five six ', undefined, {
+      ...props,
+      streaming: false,
+    });
+    wait(50);
+    expect(container.textContent).toBe('One two three four five');
+    expect(onStreamingEnd).not.toHaveBeenCalled();
+    wait(200);
+    expect(container.textContent).toBe('One two three four five six');
+    expect(onStreamingEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a replaced text and everything left at once when turned off', () => {
+    show('One', undefined, smooth);
+    show('Another text ', undefined, smooth);
+    expect(container.textContent).toBe('Another text');
+    show('Another text that goes on ', undefined, smooth);
+    expect(container.textContent).toBe('Another text that');
+    show('Another text that goes on ');
+    expect(container.textContent).toBe('Another text that goes on');
+  });
+
+  it('paces the first chunk of a stream that goes on after its end', () => {
+    show('One ', undefined, smooth);
+    show('One ', undefined, { ...smooth, streaming: false });
+    show('One two three four ', undefined, smooth);
+    expect(container.textContent).toBe('One two');
+    wait(1000);
+    expect(container.textContent).toBe('One two three four');
+  });
+
+  it('commits an edit at once and no text still waiting', () => {
+    const committed: (string | null)[] = [];
+    const Parent = ({ markdown, streaming }: Props) => {
+      useLayoutEffect(() => {
+        committed.push(container.textContent);
+      }, [markdown]);
+      return (
+        <EnrichedMarkdownText
+          {...smooth}
+          markdown={markdown}
+          streaming={streaming}
+        />
+      );
+    };
+    act(() => root.render(<Parent markdown="One" streaming />));
+    act(() => root.render(<Parent markdown="One" streaming={false} />));
+    act(() => root.render(<Parent markdown="Edited " streaming={false} />));
+    act(() => root.render(<Parent markdown="Edited one two " streaming />));
+    expect(committed).toEqual(['One', 'Edited', 'Edited']);
+  });
+});
+
+describe('onStreamingEnd', () => {
+  it('fires once per stream, also under StrictMode', () => {
+    const onStreamingEnd = jest.fn();
+    const render = (markdown: string, streaming: boolean, smooth: boolean) =>
+      act(() =>
+        root.render(
+          <StrictMode>
+            <EnrichedMarkdownText
+              markdown={markdown}
+              streaming={streaming}
+              streamingConfig={{ smooth }}
+              onStreamingEnd={() => onStreamingEnd(container.textContent)}
+            />
+          </StrictMode>
+        )
+      );
+    render('Finished', false, false);
+    expect(onStreamingEnd).not.toHaveBeenCalled();
+    render('One', true, false);
+    render('One two', false, false);
+    render('One two', false, false);
+    expect(onStreamingEnd.mock.calls).toEqual([['One two']]);
+    render('Next', true, true);
+    render('Next text', false, true);
+    wait(300);
+    expect(onStreamingEnd.mock.calls).toEqual([['One two'], ['Next text']]);
+  });
+
+  it('fires for a stream still draining when the next one starts', () => {
+    const ended: string[] = [];
+    const render = (markdown: string, streaming: boolean, name: string) =>
+      show(markdown, undefined, {
+        streaming,
+        streamingConfig: { smooth: true },
+        onStreamingEnd: () => ended.push(name),
+      });
+    render('One ', true, 'first');
+    render('One two three four ', true, 'first');
+    render('One two three four ', false, 'first');
+    expect(ended).toEqual([]);
+    render('Next ', true, 'second');
+    expect(ended).toEqual(['first']);
+    render('Next ', false, 'second');
+    expect(ended).toEqual(['first', 'second']);
+  });
+
+  it('fires for a `stream` that ends while the page gets no frames', () => {
+    const requestFrame = jest
+      .spyOn(window, 'requestAnimationFrame')
+      .mockReturnValue(0);
+    const onStreamingEnd = jest.fn();
+    const stream = createMarkdownStream('One ');
+    show('', undefined, {
+      stream,
+      streaming: undefined,
+      streamingConfig: { smooth: true },
+      onStreamingEnd: () => onStreamingEnd(container.textContent),
+    });
+    stream.append('two three four');
+    stream.end();
+    wait(100);
+    wait(300);
+    expect(onStreamingEnd.mock.calls).toEqual([['One two three four']]);
+    requestFrame.mockRestore();
+  });
+
+  it('fires for a `stream` when frames run synchronously', () => {
+    const requestFrame = jest
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        callback(0);
+        return 0;
+      });
+    const onStreamingEnd = jest.fn();
+    const stream = createMarkdownStream('One');
+    show('', 'none', { stream, streaming: undefined, onStreamingEnd });
+    act(() => stream.end());
+    expect(onStreamingEnd).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+    requestFrame.mockRestore();
+  });
+
+  it('does not fire when the view unmounts while streaming', () => {
+    const onStreamingEnd = jest.fn();
+    show('One', undefined, {
+      streamingConfig: { smooth: true },
+      onStreamingEnd,
+    });
+    show('One two three ', undefined, {
+      streamingConfig: { smooth: true },
+      onStreamingEnd,
+    });
+    act(() => root.render(null));
+    expect(jest.getTimerCount()).toBe(0);
+    expect(onStreamingEnd).not.toHaveBeenCalled();
   });
 });

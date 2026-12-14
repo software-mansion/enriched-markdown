@@ -271,7 +271,7 @@ We're actively working on expanding the capabilities of `react-native-enriched-m
 - `EnrichedMarkdownTextInput`: code blocks
 - `EnrichedMarkdownTextInput` on web: links and mentions
 - macOS: block math rendering, VoiceOver accessibility, streaming animations
-- Web (`EnrichedMarkdownText`): `smooth` streaming pacing and `onStreamingEnd`, configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
+- Web (`EnrichedMarkdownText`): configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
 
 ## Compatibility Table
 
