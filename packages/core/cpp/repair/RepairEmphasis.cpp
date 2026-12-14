@@ -202,8 +202,7 @@ bool shouldSkipDoubleMarkerCompletion(std::string_view text, std::string_view co
 
 // /(\*\*\*)([^*]*?)$/
 void boldItalic(RepairContext &ctx) {
-  const std::string source = maskLinks(ctx);
-  const std::string_view text = source;
+  const std::string_view text = ctx.maskedText();
   // /^\*{4,}$/ : only asterisks, never emphasis
   if (text.size() >= 4 && text.find_first_not_of('*') == npos) {
     return;
@@ -231,8 +230,7 @@ void boldItalic(RepairContext &ctx) {
 // Ours: close on odd `**` parity whatever the content; closeAt() nests the
 // closers, so `**bold *ital` becomes `**bold *ital***`.
 void bold(RepairContext &ctx) {
-  const std::string source = maskLinks(ctx);
-  const std::string_view text = source;
+  const std::string_view text = ctx.maskedText();
   const size_t markerIndex = text.rfind("**");
   if (markerIndex == npos) {
     return;
@@ -255,8 +253,7 @@ void bold(RepairContext &ctx) {
 // Reference: /(__)([^_]*?)$/ plus the half-closed /(__)([^_]+)_$/ case,
 // which like bold gives up as soon as a `_` follows the opener. Ours: parity.
 void italicDoubleUnderscore(RepairContext &ctx) {
-  const std::string source = maskLinks(ctx);
-  const std::string_view text = source;
+  const std::string_view text = ctx.maskedText();
   const size_t markerIndex = text.rfind("__");
   if (markerIndex == npos) {
     return;
@@ -279,8 +276,7 @@ void italicDoubleUnderscore(RepairContext &ctx) {
 void italicSingleAsterisk(RepairContext &ctx) {
   // Full text on purpose: the *** rule in countSingleAsterisks() needs to see
   // a `***` closer already placed to pair the italic it also closes.
-  const std::string source = maskLinks(ctx);
-  const std::string_view text = source;
+  const std::string_view text = ctx.maskedText();
   if (text.find('*') == npos) {
     return;
   }
@@ -302,8 +298,7 @@ void italicSingleAsterisk(RepairContext &ctx) {
 void italicSingleUnderscore(RepairContext &ctx) {
   // Text before the closer tail: a `__` closer placed right after the user's
   // closing `_` would otherwise read as `___` and hide that delimiter.
-  const std::string source = maskLinks(ctx);
-  const std::string_view text = std::string_view(source).substr(0, ctx.textBeforeClosers().size());
+  const std::string_view text = ctx.maskedText().substr(0, ctx.textBeforeClosers().size());
   if (text.find('_') == npos) {
     return;
   }

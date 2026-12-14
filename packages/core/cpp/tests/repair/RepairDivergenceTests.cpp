@@ -69,6 +69,7 @@ TEST_CASE("md4c extension markers inside math open no span") {
   CHECK(repair("$x^2$ and y^3", o) == "$x^2$ and y^3^");
   CHECK(repair("||hidden $a || b$ ok", o) == "||hidden $a || b$ ok");
   CHECK(repair("about $10^6$ users", o) == "about $10^6$ users");
+  CHECK(repair("||one $x || two ||three$ end", o) == "||one $x || two ||three$ end||");
 }
 
 TEST_CASE("md4c extensions close where the parser reads no math") {
@@ -86,13 +87,17 @@ TEST_CASE("emphasis markers in a finished link pair nothing outside it") {
   CHECK(repair("[a](http://e.com/x~~2) ok") == "[a](http://e.com/x~~2) ok");
   CHECK(repair("[a](http://e.com/x__2) ok") == "[a](http://e.com/x__2) ok");
   CHECK(repair("[a *2](u) ok") == "[a *2](u) ok");
+  CHECK(repair("![a [b](u) **c](v) ok") == "![a [b](u) **c](v) ok");
   CHECK(repair("**b [a](x**2) ok") == "**b [a](x**2) ok**");
 }
 
-TEST_CASE("a link cannot span blocks or leave a parenthesis open") {
+TEST_CASE("emphasis closes where the parser reads no link") {
   CHECK(repair("[a\n\n**b](u) c") == "[a\n\n**b](u) c**");
   CHECK(repair("[a](u \"t\n\n**b\") c") == "[a](u \"t\n\n**b\") c**");
   CHECK(repair("[a](x(y \"**b\") c") == "[a](x(y \"**b\") c**");
+  CHECK(repair("[a](<u\n**b>) c") == "[a](<u\n**b>) c**");
+  CHECK(repair("[a](u\\ **b) c") == "[a](u\\ **b) c**");
+  CHECK(repair("[**a](u`v)z` c") == "[**a](u`v)z` c**");
 }
 
 TEST_CASE("a dollar in a finished link pairs nothing outside it") {

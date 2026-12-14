@@ -184,7 +184,7 @@ struct DollarRun {
   size_t length;
   bool canOpen;
   bool canClose;
-  bool currency;
+  bool currency = false;
 };
 DollarRun dollarRunAt(std::string_view text, size_t i);
 
@@ -296,6 +296,7 @@ public:
     return closers_.empty() ? text() : text().substr(0, closersStart_);
   }
   const CodeLookup &code();
+  std::string_view maskedText();
   const MathLookup &math();
   const MathLookup &parsedMath();
   // Built over textBeforeClosers(); valid for positions before the tail.
@@ -338,6 +339,7 @@ private:
   bool parserMath_;
 
   std::optional<CodeLookup> code_;
+  std::optional<std::string> masked_;
   std::optional<MathLookup> math_;
   std::optional<MathLookup> parsedMath_;
   std::optional<CompleteInlineCodeLookup> completeInline_;

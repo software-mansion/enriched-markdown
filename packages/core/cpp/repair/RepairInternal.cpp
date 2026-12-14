@@ -457,7 +457,7 @@ MathLookup::MathLookup(std::string_view text, bool inlineDollar, const CodeLooku
           openers.clear();
         }
       } else if (c == '$') {
-        const DollarRun run = code->inside(i) ? DollarRun{1, false, false, false} : dollarRunAt(text, i);
+        const DollarRun run = code->inside(i) ? DollarRun{1, false, false} : dollarRunAt(text, i);
         if (run.length <= 2 && run.canClose && !openers.empty() && openers.back().length == run.length) {
           std::fill(insideAt_.begin() + static_cast<std::ptrdiff_t>(openers.back().index + 1),
                     insideAt_.begin() + static_cast<std::ptrdiff_t>(i + 1), 1);
@@ -648,20 +648,23 @@ const CodeLookup &RepairContext::code() {
   return *code_;
 }
 
+std::string_view RepairContext::maskedText() {
+  if (!masked_) {
+    masked_.emplace(RepairHandlers::maskLinks(*this));
+  }
+  return *masked_;
+}
+
 const MathLookup &RepairContext::math() {
   if (!math_) {
-    if (parserMath_) {
-      math_.emplace(RepairHandlers::maskLinks(*this), inlineMath_, &code());
-    } else {
-      math_.emplace(text_, inlineMath_);
-    }
+    math_.emplace(parserMath_ ? maskedText() : text(), inlineMath_, parserMath_ ? &code() : nullptr);
   }
   return *math_;
 }
 
 const MathLookup &RepairContext::parsedMath() {
   if (!parsedMath_) {
-    parsedMath_.emplace(parserMath_ ? RepairHandlers::maskLinks(*this) : std::string(), inlineMath_, &code(), false);
+    parsedMath_.emplace(parserMath_ ? maskedText() : std::string_view(), inlineMath_, &code(), false);
   }
   return *parsedMath_;
 }
@@ -878,12 +881,16 @@ void RepairContext::closeAt(size_t openerIndex, std::string_view closer) {
     ++slot;
   }
   text_.insert(position, closer);
+  if (masked_) {
+    masked_->insert(position, closer);
+  }
   closers_.insert(closers_.begin() + static_cast<std::ptrdiff_t>(slot), Closer{openerIndex, closer.size()});
   // The lookups are prefix-based and clamp past their end, so inserting into
   // the tail leaves them exact unless the closer itself is a delimiter they
   // track. Rebuilding only then keeps a run with several closers linear.
   if (closer.find('`') != std::string_view::npos) {
     code_.reset();
+    masked_.reset();
     completeInline_.reset();
   }
   if (closer.find('$') != std::string_view::npos) {
@@ -896,6 +903,7 @@ void RepairContext::closeAt(size_t openerIndex, std::string_view closer) {
 
 void RepairContext::dropLookups() {
   code_.reset();
+  masked_.reset();
   math_.reset();
   parsedMath_.reset();
   completeInline_.reset();

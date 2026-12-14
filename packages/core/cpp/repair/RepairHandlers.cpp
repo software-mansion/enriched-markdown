@@ -3,6 +3,7 @@
 // setext-heading-handler.ts, link-image-handler.ts, inline-code-handler.ts,
 // strikethrough-handler.ts and katex-handler.ts. Emphasis lives in
 // RepairEmphasis.cpp.
+#include "BlockKinds.hpp"
 #include "RepairInternal.hpp"
 #include <algorithm>
 
@@ -199,86 +200,6 @@ void setextHeadings(RepairContext &ctx) {
 
 namespace {
 
-bool isSpaceOrTabOrNewline(char c) {
-  return c == ' ' || c == '\t' || c == '\n';
-}
-
-// The index past the `)` of the `(destination "title")` opening at `openParen`:
-// npos while it is still being typed, 0 when it is prose. Agrees with
-// InlineSyntax::destinationEnd on what closes a destination.
-size_t destinationEnd(std::string_view text, size_t openParen) {
-  const size_t n = text.size();
-  size_t i = openParen + 1;
-  while (i < n && (text[i] == ' ' || text[i] == '\t')) {
-    ++i;
-  }
-  if (i < n && text[i] == '<') {
-    for (++i; i < n && text[i] != '>'; ++i) {
-      if (text[i] == '<') {
-        return 0;
-      }
-      if (text[i] == '\\') {
-        ++i;
-      }
-    }
-    if (i >= n) {
-      return npos;
-    }
-    ++i;
-  } else {
-    size_t depth = 0;
-    while (i < n) {
-      const char c = text[i];
-      if (c == '\\') {
-        i += 2;
-        continue;
-      }
-      if (isSpaceOrTabOrNewline(c) || (c == ')' && depth == 0)) {
-        break;
-      }
-      depth += c == '(' ? 1 : 0;
-      depth -= c == ')' ? 1 : 0;
-      if (depth > 32) {
-        return 0;
-      }
-      ++i;
-    }
-    if (i < n && depth > 0) {
-      return 0;
-    }
-  }
-  const size_t afterDestination = i;
-  while (i < n && isSpaceOrTabOrNewline(text[i])) {
-    ++i;
-  }
-  if (i >= n) {
-    return npos;
-  }
-  if (text[i] == ')') {
-    return i + 1;
-  }
-  if (i == afterDestination || (text[i] != '"' && text[i] != '\'' && text[i] != '(')) {
-    return 0;
-  }
-  const char close = text[i] == '(' ? ')' : text[i];
-  for (++i; i < n && text[i] != close; ++i) {
-    if (close == ')' && text[i] == '(') {
-      return 0;
-    }
-    if (text[i] == '\\') {
-      ++i;
-    }
-  }
-  if (i >= n) {
-    return npos;
-  }
-  for (++i; i < n && isSpaceOrTabOrNewline(text[i]); ++i) {}
-  if (i >= n) {
-    return npos;
-  }
-  return text[i] == ')' ? i + 1 : 0;
-}
-
 // findFirstIncompleteBracket(): in text-only mode the bracket to drop is the
 // first unmatched `[` in the last block that can still close, skipping
 // complete links.
@@ -313,6 +234,8 @@ std::string maskLinks(RepairContext &ctx) {
   }
   const CodeLookup &code = ctx.code();
   std::vector<size_t> brackets;
+  std::vector<std::pair<size_t, size_t>> ranges;
+  size_t lastLink = 0;
   size_t blockEnd = 0;
   for (size_t i = 0; i < text.size(); ++i) {
     if (i >= blockEnd) {
@@ -326,19 +249,28 @@ std::string maskLinks(RepairContext &ctx) {
     } else if (text[i] == ']' && !code.inside(i) && !brackets.empty()) {
       const size_t open = brackets.back();
       brackets.pop_back();
-      const size_t end =
-          i + 1 < text.size() && text[i + 1] == '(' ? destinationEnd(text.substr(0, blockEnd), i + 1) : 0;
-      if (end == 0 || end == npos) {
+      const bool isImage = isImageBang(text, open);
+      if (i + 1 >= text.size() || text[i + 1] != '(' || (!isImage && open < lastLink)) {
         continue;
       }
-      std::replace_if(
-          masked.begin() + static_cast<std::ptrdiff_t>(open + 1), masked.begin() + static_cast<std::ptrdiff_t>(end - 1),
-          [](char c) { return c != '\n'; }, 'x');
-      if (!isImageBang(text, open)) {
-        brackets.clear();
+      const size_t end = InlineSyntax::destinationEnd(text.substr(0, blockEnd), i + 1);
+      if (end == npos || end == InlineSyntax::kInvalid || code.inside(end)) {
+        continue;
       }
-      i = end - 1;
+      while (!ranges.empty() && ranges.back().first > open) {
+        ranges.pop_back();
+      }
+      ranges.emplace_back(open, end);
+      if (!isImage) {
+        lastLink = open;
+      }
+      i = end;
     }
+  }
+  for (const auto &[open, end] : ranges) {
+    std::replace_if(
+        masked.begin() + static_cast<std::ptrdiff_t>(open + 1), masked.begin() + static_cast<std::ptrdiff_t>(end),
+        [](char c) { return c != '\n'; }, 'x');
   }
   return masked;
 }
@@ -352,7 +284,7 @@ void links(RepairContext &ctx, LinkMode mode) {
   // handleIncompleteUrl(): [text](partial-url
   const size_t lastParen = text.rfind("](");
   if (lastParen != npos && !isEscaped(text, lastParen) && !ctx.code().inside(lastParen) &&
-      destinationEnd(text, lastParen + 1) == npos) {
+      InlineSyntax::destinationEnd(text, lastParen + 1) == npos) {
     const size_t open = findMatchingOpeningBracket(text, lastParen);
     if (open != npos && !ctx.code().inside(open) && ctx.openerCanStillClose(open)) {
       const bool isImage = isImageBang(text, open);
@@ -425,8 +357,7 @@ void inlineCode(RepairContext &ctx) {
 
 // /(~~)([^~]*?)$/ plus the half-closed /(~~)([^~]+)~$/ case
 void strikethrough(RepairContext &ctx) {
-  const std::string source = maskLinks(ctx);
-  const std::string_view text = source;
+  const std::string_view text = ctx.maskedText();
   const size_t markerIndex = text.rfind("~~");
   if (const auto content = matchTrailingMarker(text, "~~", '~', false)) {
     if (content->empty() || isWhitespaceOrMarkersOnly(*content) || ctx.insideAnyCode(markerIndex)) {

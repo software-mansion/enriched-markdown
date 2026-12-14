@@ -26,8 +26,10 @@ bool isWhitespaceByte(char c) {
 size_t openSpanIndex(std::string_view text, const CodeLookup &code, const MathLookup &math, char c, size_t width,
                      bool flanking) {
   std::vector<size_t> openers;
+  bool mathCancelled = false;
   size_t i = 0;
   while (i < text.size()) {
+    mathCancelled = mathCancelled && math.inside(i);
     if (text[i] == '\\') {
       i += 2;
       continue;
@@ -43,10 +45,11 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, const MathLo
     if (run == width && !code.inside(i)) {
       const bool beforeWs = i + run >= text.size() || isWhitespaceByte(text[i + run]);
       const bool afterWs = i == 0 || isWhitespaceByte(text[i - 1]);
-      const bool canOpen = !math.inside(i) && (!flanking || !beforeWs);
+      const bool canOpen = (!math.inside(i) || mathCancelled) && (!flanking || !beforeWs);
       const bool canClose = !flanking || !afterWs;
       if (canClose && !openers.empty()) {
         openers.pop_back();
+        mathCancelled = math.inside(i);
       } else if (canOpen) {
         openers.push_back(i);
       }
@@ -59,8 +62,7 @@ size_t openSpanIndex(std::string_view text, const CodeLookup &code, const MathLo
 void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   // Text before the closer tail: these run last and must not read another
   // handler's closer as their own delimiter.
-  const std::string source = maskLinks(ctx);
-  const std::string_view text = std::string_view(source).substr(0, ctx.textBeforeClosers().size());
+  const std::string_view text = ctx.maskedText().substr(0, ctx.textBeforeClosers().size());
   const size_t opener = openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking);
   if (opener == npos) {
     return;
