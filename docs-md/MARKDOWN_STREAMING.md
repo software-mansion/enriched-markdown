@@ -1,6 +1,6 @@
 # Markdown Streaming
 
-`EnrichedMarkdownText` renders markdown while it streams, token by token from an LLM for example: new text fades in, incomplete blocks are held back and half-written inline syntax is repaired, all in native code. On web the same core does all three. Web ignores `streamingConfig.smooth`, and `onStreamingEnd` does not fire there.
+`EnrichedMarkdownText` renders markdown while it streams, token by token from an LLM for example: new text fades in, incomplete blocks are held back and half-written inline syntax is repaired, all in native code. On web the same core does all three.
 
 ## Migrating from react-native-streamdown
 
@@ -50,7 +50,7 @@ socket.onclose = () => stream.end();
 <EnrichedMarkdownText stream={stream} flavor="github" />;
 ```
 
-Keep the stream outside the component, so a list row that unmounts and mounts again shows the same text, and call `dispose()` when the message is gone. On web the view also streams until `end()`, but `onStreamingEnd` does not fire.
+Keep the stream outside the component, so a list row that unmounts and mounts again shows the same text, and call `dispose()` when the message is gone.
 
 ## Incomplete Blocks
 

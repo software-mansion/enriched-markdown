@@ -54,10 +54,17 @@ export interface EnrichedMarkdownTextProps extends Omit<
   streaming?: boolean;
   /**
    * How incomplete blocks show while streaming and how new content appears.
-   * On web everything but `smooth` applies.
    * @platform ios, android, web
    */
   streamingConfig?: StreamingConfig;
+  /**
+   * Called when the view stops streaming: once `streaming` turns `false` (or
+   * the `stream` ends) and, with `smooth`, the last words have appeared. Fires
+   * after the final render shows the whole text, once per stream, and not when
+   * the view unmounts while streaming.
+   * @platform ios, android, web
+   */
+  onStreamingEnd?: () => void;
   /**
    * Style configuration for markdown elements.
    * @platform ios, android, web
