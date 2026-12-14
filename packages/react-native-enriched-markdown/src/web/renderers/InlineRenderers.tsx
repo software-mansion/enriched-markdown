@@ -23,8 +23,20 @@ import {
 } from '../globalStyles';
 import { SpoilerParticles, useSpoilerParticles } from './SpoilerParticles';
 
-function TextRenderer({ node }: RendererProps) {
-  return <>{node.content ?? ''}</>;
+function TextRenderer({ node, capabilities }: RendererProps) {
+  const text = node.content ?? '';
+  const fragments = capabilities.animator?.fragments(node);
+  if (!fragments) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, fragments[0]?.offset)}
+      {fragments.map((fragment) => (
+        <span key={fragment.offset} ref={fragment.ref}>
+          {fragment.text}
+        </span>
+      ))}
+    </>
+  );
 }
 
 function LineBreakRenderer(_props: RendererProps) {
@@ -168,9 +180,16 @@ function SpoilerRenderer({
   );
 }
 
-function CodeRenderer({ node, styles, renderChildren }: RendererProps) {
+function CodeRenderer({
+  node,
+  styles,
+  capabilities,
+  renderChildren,
+}: RendererProps) {
   return (
-    <code style={styles.code}>{node.content ?? renderChildren(node)}</code>
+    <code ref={capabilities.animator?.object(node)} style={styles.code}>
+      {node.content ?? renderChildren(node)}
+    </code>
   );
 }
 
@@ -315,6 +334,7 @@ function LinkRenderer({
 
     return (
       <a
+        ref={capabilities.animator?.object(node)}
         href={url}
         style={{
           ...linkStyleForVariant(variant),
@@ -377,6 +397,7 @@ function LatexMathInlineRenderer({
       content={content}
       katex={capabilities.katex}
       displayMode={false}
+      elementRef={capabilities.animator?.object(node)}
       style={styles.mathInline}
       onError={callbacks.onLatexError}
     />

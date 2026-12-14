@@ -10,7 +10,7 @@ import StreamingSrc from '!!raw-loader!@site/src/examples/react-native/rich-text
 When Markdown arrives incrementally - token by token from an LLM, for example - you can render it as it streams instead of waiting for the whole string. The display component fades in newly appended text and handles half-formed block elements gracefully while the rest is still arriving.
 
 :::note
-Streaming ships in the React Native package, on iOS, Android and web. Web holds back incomplete blocks and repairs half-written syntax with the same core as native, but shows new content at once: the `animation` and `smooth` keys of `streamingConfig` are ignored there, and `onStreamingEnd` does not fire.
+Streaming ships in the React Native package, on iOS, Android and web. Web holds back incomplete blocks, repairs half-written syntax and animates new content with the same core as native. The `smooth` key of `streamingConfig` is ignored there, and `onStreamingEnd` does not fire.
 
 The standalone iOS and Android packages have no streaming API. You can still hand them a growing Markdown string and each update renders it, but new text does not fade in and half-formed tables, code blocks and math are not held back.
 :::

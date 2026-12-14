@@ -1,9 +1,19 @@
 import type { RendererProps, RendererMap } from '../types';
 import { tableBodyRowStyle } from '../styles';
+import { arrivingBlockRef } from '../utils';
 
-function TableRenderer({ node, styles, renderChildren }: RendererProps) {
+function TableRenderer({
+  node,
+  styles,
+  parentType,
+  capabilities,
+  renderChildren,
+}: RendererProps) {
   return (
-    <div style={styles.tableWrapper}>
+    <div
+      ref={arrivingBlockRef({ parentType, capabilities })}
+      style={styles.tableWrapper}
+    >
       <div style={styles.tableFrame}>
         <table style={styles.table}>{renderChildren(node)}</table>
       </div>
@@ -17,11 +27,20 @@ function TableHeadRenderer({ node, renderChildren }: RendererProps) {
 
 // Renders <tr> directly instead of delegating to TableRowRenderer because
 // zebra-striping requires the row index, which renderChildren doesn't provide.
-function TableBodyRenderer({ node, style, renderChildren }: RendererProps) {
+function TableBodyRenderer({
+  node,
+  style,
+  capabilities,
+  renderChildren,
+}: RendererProps) {
   return (
     <tbody>
       {node.children?.map((rowNode, rowIndex) => (
-        <tr key={`row-${rowIndex}`} style={tableBodyRowStyle(style, rowIndex)}>
+        <tr
+          key={`row-${rowIndex}`}
+          ref={capabilities.animator?.row(rowNode)}
+          style={tableBodyRowStyle(style, rowIndex)}
+        >
           {renderChildren(rowNode)}
         </tr>
       ))}

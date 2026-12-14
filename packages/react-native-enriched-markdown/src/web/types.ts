@@ -14,6 +14,7 @@ import type { KaTeXInstance } from './katex';
 import type { ResolvedAdmonitionTitles } from '../admonitionDefaults';
 import type { LinkPillContent } from '../types/linkPill';
 import type { CodeBlockWrap } from './codeBlockWrap';
+import type { StreamingAnimator } from './streamingAnimator';
 
 export type NodeType =
   | 'Document'
@@ -122,6 +123,7 @@ export interface RenderCapabilities {
   spoilerOverlay: 'particles' | 'solid';
   openCodeBlock?: ASTNode;
   codeBlockWrap?: CodeBlockWrap;
+  animator?: StreamingAnimator;
 }
 
 export interface RendererProps {
