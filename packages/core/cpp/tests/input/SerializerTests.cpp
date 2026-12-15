@@ -183,7 +183,7 @@ TEST_CASE("blocks: each line is prefixed with its marker") {
 
 TEST_CASE("blocks: markers combine with inline delimiters") {
   const std::vector<BlockRange> blocks = {block(BlockType::OrderedListItem, 7, 12)};
-  CHECK(serialize(u"Rebase\nfetch\nmerge", {range(Strong, 7, 12)}, blocks) == u"Rebase\n1. **fetch**\nmerge");
+  CHECK(serialize(u"Rebase\nfetch\nmerge", {range(Strong, 7, 12)}, blocks) == u"Rebase\n1. **fetch**\n\nmerge");
   const std::vector<BlockRange> mixed = {block(BlockType::UnorderedListItem, 0, 2), block(BlockType::H2, 3, 5, 2)};
   CHECK(serialize(u"ab\ncd", {range(Strong, 0, 5)}, mixed) == u"- **ab**\n## **cd**");
 }
@@ -203,7 +203,7 @@ TEST_CASE("blocks: an empty item after an item at least as deep, a heading, an e
   const auto item = [](uint32_t at) { return block(BlockType::OrderedListItem, at, at); };
   CHECK(serialize(u"h\n", {}, {block(BlockType::H1, 0, 1, 1), item(2)}) == u"# h\n1. ");
   CHECK(serialize(u"a\n\n", {}, {item(3)}) == u"a\n\n1. ");
-  CHECK(serialize(u"\nb", {}, {item(0)}) == u"1. \nb");
+  CHECK(serialize(u"\nb", {}, {item(0)}) == u"1. \n\nb");
 }
 
 TEST_CASE("blocks: a quote line is marked, an empty one with a bare \">\"") {
@@ -222,6 +222,17 @@ TEST_CASE("blocks: a paragraph below a quote is set off by one more empty line")
   CHECK(serialize(u"a\nb", {}, {quote, block(BlockType::H1, 2, 3, 1)}) == u"> a\n# b");
   CHECK(serialize(u"a\n\nb", {}, {quote, block(BlockType::Blockquote, 3, 4)}) == u"> a\n\n> b");
   CHECK(serialize(u"a\nb", {}, {block(BlockType::Blockquote, 2, 3)}) == u"a\n> b");
+}
+
+TEST_CASE("blocks: a paragraph below a list is set off by one more empty line") {
+  const BlockRange item = block(BlockType::UnorderedListItem, 0, 1);
+  CHECK(serialize(u"a\nb", {}, {item}) == u"- a\n\nb");
+  CHECK(serialize(u"a\n\nb", {}, {item}) == u"- a\n\n\nb");
+  CHECK(serialize(u"a\n", {}, {item}) == u"- a\n");
+  CHECK(serialize(u"a\nb\nc", {}, {item, block(BlockType::UnorderedListItem, 2, 3, 1)}) == u"- a\n  - b\n\nc");
+  CHECK(serialize(u"a\nb", {}, {item, block(BlockType::H1, 2, 3, 1)}) == u"- a\n# b");
+  CHECK(serialize(u"a\nb", {}, {item, block(BlockType::Blockquote, 2, 3)}) == u"- a\n> b");
+  CHECK(serialize(u"a\nb", {}, {item, code(2, 3)}) == u"- a\n```\nb\n```");
 }
 
 TEST_CASE("blocks: an empty item right below a quote is marked") {
@@ -293,7 +304,7 @@ TEST_CASE("blocks: a first child is left bare when its parent has text") {
 TEST_CASE("blocks: a link url carrying a line ending keeps the block prefixes") {
   const std::vector<BlockRange> blocks = {block(BlockType::H1, 0, 6, 1), block(BlockType::UnorderedListItem, 7, 12)};
   CHECK(serialize(u"Rebase\nfetch\nmerge", {range(Link, 7, 12, u"https://a.example/a\nb")}, blocks) ==
-        u"# Rebase\n- [fetch](https://a.example/a%0Ab)\nmerge");
+        u"# Rebase\n- [fetch](https://a.example/a%0Ab)\n\nmerge");
 }
 
 TEST_CASE("blocks: a nested item indents to its parent's marker width") {

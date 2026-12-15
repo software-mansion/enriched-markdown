@@ -604,7 +604,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     // Per line: its item's depth, INT_MAX for a heading, a quote or code, -1 for
     // a paragraph.
     std::vector<int> lineDepths(lineCount, -1);
-    std::vector<char> quoteLines(lineCount, 0);
+    std::vector<char> quoteOrItemLines(lineCount, 0);
     std::vector<char> codeLines(lineCount, 0);
     std::vector<const std::u16string *> codeLanguages(lineCount, nullptr);
     // A marker-only line is an empty item unless it continues paragraph text
@@ -668,7 +668,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
         if (item && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
           continue;
         }
-        quoteLines[line] = quoteLines[line] || quote;
+        quoteOrItemLines[line] = quoteOrItemLines[line] || quote || item;
         const bool emptyQuoteLine = quote && lineEnd(line) == lineStart;
         linePrefixes[line] = (emptyQuoteLine ? std::u16string(u">") : prefix) + linePrefixes[line];
       }
@@ -688,7 +688,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       }
       for (size_t codeLine = first; codeLine <= line; codeLine++) {
         linePrefixes[codeLine].clear();
-        quoteLines[codeLine] = 0;
+        quoteOrItemLines[codeLine] = 0;
       }
       const std::u16string fence = codeFence(text, lineStarts, first, line);
       linePrefixes[first] = fence + fenceInfo(*language) + u"\n";
@@ -708,7 +708,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       return true;
     };
     for (size_t line = 1; line < lineCount; line++) {
-      if (!quoteLines[line - 1] || quoteLines[line]) {
+      if (!quoteOrItemLines[line - 1] || quoteOrItemLines[line]) {
         continue;
       }
       size_t next = line;

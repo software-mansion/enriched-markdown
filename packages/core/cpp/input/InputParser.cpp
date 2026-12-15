@@ -113,6 +113,7 @@ struct WalkState {
   bool afterQuote = false;
   bool wroteBlock = false;
   size_t lastCodeEnd = std::u16string::npos;
+  size_t lastItemLineEnd = std::u16string::npos;
   bool tooDeep = false;
   bool images = false;
 };
@@ -133,6 +134,11 @@ void append(WalkState &state, std::u16string_view chunk) {
 size_t blankLineCount(const MarkdownASTNode &node) {
   const std::optional<int> count = intAttribute(node, "count");
   return count.has_value() ? static_cast<size_t>(std::max(0, *count)) : 1;
+}
+
+bool endsOnItemLine(const WalkState &state) {
+  const size_t end = state.text.size();
+  return state.lastCodeEnd != end && (!state.pendingItemLines.empty() || state.lastItemLineEnd == end);
 }
 
 bool isQuoteNode(const MarkdownASTNode &node) {
@@ -285,7 +291,7 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
       if (isQuote && !wroteChild) {
         append(state, std::u16string(state.pendingBlankLines, u'\n'));
       } else if (childListDepth > 0 || !state.text.empty() || state.wroteBlock) {
-        if (child.type == NodeType::Paragraph && state.afterQuote && state.quoteDepth == 0 &&
+        if (child.type == NodeType::Paragraph && (state.afterQuote || endsOnItemLine(state)) && state.quoteDepth == 0 &&
             state.pendingBlankLines > 0) {
           state.pendingBlankLines--;
         }
@@ -357,6 +363,10 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
     item.end = static_cast<uint32_t>(lineEnd);
     item.level = static_cast<uint8_t>(itemDepth);
     state.blockRanges.push_back(item);
+    state.wroteBlock = true;
+    if (static_cast<size_t>(lineEnd) == state.text.size()) {
+      state.lastItemLineEnd = state.text.size();
+    }
   }
 
   if (styleType.has_value()) {
@@ -570,7 +580,10 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
       lineEnd = text.size();
     }
     const size_t next = lineEnd + 1;
-    // Lines holding "\r", U+2028 or U+2029 are left as they are.
+    if (lineEnd > lineStart && text[lineEnd - 1] == u'\r') {
+      lineEnd--;
+    }
+    // Lines holding another "\r", U+2028 or U+2029 are left as they are.
     bool matchable = true;
     for (size_t i = lineStart; i < lineEnd && matchable; i++) {
       matchable = text[i] != u'\r' && text[i] != u'\u2028' && text[i] != u'\u2029';

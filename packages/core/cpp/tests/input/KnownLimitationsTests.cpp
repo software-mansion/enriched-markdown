@@ -101,5 +101,5 @@ TEST_CASE("known limitations") {
     }
     checked++;
   }
-  CHECK(checked == 9);
+  CHECK(checked == 7);
 }

@@ -145,7 +145,7 @@ TEST_CASE("AST: blank lines between list items stay where they stood") {
                                       node(NodeType::ListItem, {node(NodeType::Paragraph, {text("b")}), blank(1)})}),
        node(NodeType::Paragraph, {text("c")})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"a\n\n\nb\n\nc");
+  CHECK(result.plainText == u"a\n\n\nb\nc");
   CHECK(describe(result.blockRanges) == "ul:0-1/0 ul:4-5/0 ");
 }
 
@@ -186,7 +186,7 @@ TEST_CASE("AST: a list starts on the top-level break without an extra newline") 
                          node(NodeType::ListItem, {node(NodeType::Paragraph, {text("merge")}), blank(2)})}),
                    node(NodeType::Paragraph, {text("done")})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"intro\n\nfetch\nmerge\n\n\ndone");
+  CHECK(result.plainText == u"intro\n\nfetch\nmerge\n\ndone");
   CHECK(describe(result.blockRanges) == "ul:7-12/0 ul:13-18/0 ");
 }
 
@@ -197,8 +197,8 @@ TEST_CASE("AST: an item's further paragraphs go on their own lines") {
                                                                 node(NodeType::Paragraph, {text("then rebase")})}),
                                       node(NodeType::ListItem, {node(NodeType::Paragraph, {text("push")})})})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"fetch\n\nthen rebase\npush");
-  CHECK(describe(result.blockRanges) == "ul:0-5/0 ul:19-23/0 ");
+  CHECK(result.plainText == u"fetch\nthen rebase\npush");
+  CHECK(describe(result.blockRanges) == "ul:0-5/0 ul:18-22/0 ");
 }
 
 TEST_CASE("AST: an item's range ends at a soft break inside its paragraph") {
@@ -456,9 +456,37 @@ TEST_CASE("parse: one blank line between a quote and a paragraph below it only s
   CHECK(textOf("> a\n\n- b") == "a\n\nb");
   CHECK(textOf("> a\n\n> b") == "a\n\nb");
   CHECK(textOf("> > a\n>\n> b") == "a\n\nb");
-  CHECK(textOf("> - a\n\nb") == "a\n\nb");
+  CHECK(textOf("> - a\n\nb") == "a\nb");
   CHECK(textOf("> a\n> b\n> ===\n\nc") == "a\nb\n\nc");
-  CHECK(textOf("- > a\n\nb") == "a\n\nb");
+  CHECK(textOf("- > a\n\nb") == "a\nb");
+}
+
+TEST_CASE("parse: one blank line between a list and a paragraph below it only separates them") {
+  CHECK(textOf("- a\n\nb") == "a\nb");
+  CHECK(textOf("- a\nb") == "a\nb");
+  CHECK(textOf("- a\n\n\nb") == "a\n\nb");
+  CHECK(textOf("- a\n  - b\n\nc") == "a\nb\nc");
+  CHECK(textOf("- a\n  b\n\nc") == "a\n  b\n\nc");
+  CHECK(textOf("- a\n\n# b") == "a\n\nb");
+  CHECK(textOf("- a\n\n- b") == "a\n\nb");
+  CHECK(textOf("- a\n\n> b") == "a\n\nb");
+  CHECK(textOf("- ```\n  a\n  ```\n\nb") == "a\n\nb");
+  const ParseResult result = parseUtf8("- \n\nb");
+  CHECK(result.plainText == u"\nb");
+  CHECK(describe(result.blockRanges) == "ul:0-0/0 ");
+}
+
+TEST_CASE("parse: CRLF line endings read as LF ones") {
+  for (const std::string lf : {"a\n  b\nc", "```\nx\n```\n  # h", "```\n\tx\n```", "a\n\n    code\n\nb",
+                               "> ```\n>   x\n> ```\n> y", "- a\n\t- b\n\nc", "  a\n"}) {
+    std::string crlf;
+    for (char c : lf) {
+      crlf += c == '\n' ? "\r\n" : std::string(1, c);
+    }
+    INFO(lf);
+    CHECK(textOf(crlf) == textOf(lf));
+    CHECK(describe(parseUtf8(crlf).blockRanges) == describe(parseUtf8(lf).blockRanges));
+  }
 }
 
 TEST_CASE("parse: whitespace after a quote marker is kept as text") {
@@ -493,8 +521,6 @@ TEST_CASE("parse: leading whitespace is kept as text") {
   result = parseUtf8("  **bold**");
   CHECK(result.plainText == u"  bold");
   CHECK(describe(result.formattingRanges) == "strong:2-6 ");
-  // A line ending in a carriage return is left as it is.
-  CHECK(textOf("a\n  b\r\nc") == "a\nb\nc");
 }
 
 TEST_CASE("normalization: a setext heading over two lines is one heading per line") {
