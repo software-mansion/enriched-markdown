@@ -20,6 +20,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.common.ReactConstants
+import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.react.uimanager.RootView
 import com.swmansion.enriched.markdown.input.editing.MarkdownShortcutsConfig
 import com.swmansion.enriched.markdown.input.editing.ZWSP
@@ -52,7 +53,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class TaskListInputTest {
-  private val context: Context = RuntimeEnvironment.getApplication()
+  private val context: Context =
+    RuntimeEnvironment.getApplication().also { DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(it) }
   private val events = mutableListOf<String>()
   private val view =
     EnrichedMarkdownTextInputView(EventRecordingContext.create(context, events)).apply {
@@ -250,6 +252,55 @@ class TaskListInputTest {
     view.setSelection(view.text.toString().indexOf("b"), view.text!!.length)
     view.toggleTaskListItemChecked()
     assertEquals(listOf(true, false, false), checkedStates())
+  }
+
+  @Test
+  fun leavesOutALineTheSelectionOnlyReachesTheStartOf() {
+    view.setValueFromJS("- [ ] a\n- [ ] b")
+    view.setSelection(0, 2)
+
+    view.toggleTaskListItemChecked()
+
+    assertEquals(listOf(true, false), checkedStates())
+  }
+
+  @Test
+  fun reachesTheEmptyLastItem() {
+    view.setValueFromJS("- [ ] a\n- [ ] ")
+    view.setSelection(0, 2)
+
+    view.toggleTaskListItemChecked()
+
+    assertEquals(listOf(true, true), checkedStates())
+  }
+
+  @Test
+  fun restampsOnlyTheTickedItem() {
+    view.setValueFromJS("- [ ] a\n- [ ] b\n- [ ] c")
+    val before = listOf(0, 2, 4).map { markerSpansStartingAt(it).single() }
+    caretAt("b")
+
+    view.toggleTaskListItemChecked()
+
+    val after = listOf(0, 2, 4).map { markerSpansStartingAt(it).single() }
+    assertEquals(listOf(true, false, true), before.zip(after) { old, new -> old === new })
+    assertTrue(after[1].checked)
+  }
+
+  @Test
+  fun keepsTheMarkersOfEmptyItemsAroundATickedOne() {
+    type("\n\n\na")
+    view.setSelection(0, view.text!!.length)
+    view.toggleTaskList()
+    val markers = { view.text!!.getSpans(0, view.text!!.length, InputTaskListMarkerSpan::class.java).size }
+    assertEquals(4, markers())
+
+    for (item in view.blockStore.allRanges.toList()) {
+      view.setSelection(item.start)
+      view.toggleTaskListItemChecked()
+      assertEquals(4, markers())
+    }
+    assertEquals(listOf(true, true, true, true), checkedStates())
   }
 
   @Test
@@ -468,7 +519,7 @@ class TaskListInputTest {
   fun roundsTheDerivedSizeToWholeDensityIndependentPixels() {
     val canvas = RecordingCanvas()
 
-    marker(depth = 0, checked = true).drawOn(canvas, paint = textPaint().apply { textSize = 37f })
+    marker(depth = 0, checked = true, textSize = 37f).drawOn(canvas)
 
     val box = canvas.boxes.single().rect
     assertEquals(34f, box.width(), 0.001f)
@@ -487,6 +538,29 @@ class TaskListInputTest {
     assertEquals(Paint.Style.STROKE, checkmark.style)
     assertEquals(CHECKMARK_COLOR, checkmark.color)
     assertEquals(0.12f * 20f, checkmark.strokeWidth, 0.001f)
+  }
+
+  @Test
+  fun movesTheTextPastACheckboxWiderThanItsSlot() {
+    fun drawn(marker: InputTaskListMarkerSpan): RectF {
+      val canvas = RecordingCanvas()
+      marker.drawOn(canvas)
+      return canvas.boxes.single().rect
+    }
+
+    val custom = marker(depth = 0, checked = true, checkboxSize = 32f)
+    assertEquals(0f to 64f, drawn(custom).let { it.left to it.right })
+    assertEquals(72, custom.getLeadingMargin(true))
+
+    val nested = marker(depth = 1, checked = true, checkboxSize = 32f)
+    assertEquals(36f to 100f, drawn(nested).let { it.left to it.right })
+    assertEquals(108, nested.getLeadingMargin(true))
+
+    val largeText = marker(depth = 0, checked = true, textSize = 50f)
+    assertEquals(0f to 46f, drawn(largeText).let { it.left to it.right })
+    assertEquals(54, largeText.getLeadingMargin(true))
+
+    assertEquals(36, marker(depth = 0, checked = true).getLeadingMargin(true))
   }
 
   @Test
@@ -644,6 +718,41 @@ class TaskListInputTest {
   }
 
   @Test
+  fun hitsTheWholeOfALargeCheckbox() {
+    val view = laidOutView("- [ ] a\n  - [ ] b", checkboxSize = 40f)
+
+    view.tap(view.dp(1f), view.lineCenterY(0))
+    assertEquals(listOf(true, false), view.checkedStates())
+
+    view.tap(view.dp(SLOT_WIDTH_DP + 39f), view.lineCenterY(1))
+    assertEquals(listOf(true, true), view.checkedStates())
+  }
+
+  @Test
+  fun leavesATapJustBeforeTheFirstLetterToTheText() {
+    val view = laidOutView("- [ ] a")
+
+    view.tap(view.textStart() - view.dp(2f), view.lineCenterY(0))
+
+    assertEquals(listOf(false), view.checkedStates())
+    assertTrue(view.isFocused)
+  }
+
+  @Test
+  fun ignoresAPressWhoseDocumentWasReplaced() {
+    val view = laidOutView("- [ ] a")
+    val x = view.dp(SLOT_CENTER_DP)
+    val y = view.lineCenterY(0)
+
+    view.touch(MotionEvent.ACTION_DOWN, x, y)
+    view.setValueFromJS("- [ ] b")
+    view.touch(MotionEvent.ACTION_UP, x, y)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertEquals(listOf(false), view.checkedStates())
+  }
+
+  @Test
   fun ignoresCheckboxTapsWhenNotEditable() {
     val view = laidOutView("- [ ] a")
     view.isEnabled = false
@@ -669,11 +778,14 @@ class TaskListInputTest {
     assertTrue(view.isFocused)
   }
 
-  private fun laidOutView(markdown: String): EnrichedMarkdownTextInputView {
+  private fun laidOutView(
+    markdown: String,
+    checkboxSize: Float = 0f,
+  ): EnrichedMarkdownTextInputView {
     val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     val root = GestureRecordingRoot(activity).apply { isFocusableInTouchMode = true }
     val view = EnrichedMarkdownTextInputView(activity)
-    view.setMarkdownStyleFromProps(style())
+    view.setMarkdownStyleFromProps(style(checkboxSize))
     view.afterUpdateTransaction()
     root.addView(view, FrameLayout.LayoutParams(WIDTH, ViewGroup.LayoutParams.WRAP_CONTENT))
     activity.setContentView(root)
@@ -742,8 +854,7 @@ class TaskListInputTest {
     text: CharSequence? = null,
     start: Int = 0,
     first: Boolean = true,
-    paint: TextPaint = textPaint(),
-  ) = drawLeadingMargin(canvas, paint, x, dir, 0, BASELINE, 60, text, start, start + 1, first, null)
+  ) = drawLeadingMargin(canvas, textPaint(), x, dir, 0, BASELINE, 60, text, start, start + 1, first, null)
 
   private fun textPaint() =
     TextPaint().apply {
@@ -757,7 +868,8 @@ class TaskListInputTest {
     checkboxSize: Float = 0f,
     checkedTextColor: Int? = null,
     strikethrough: Boolean = false,
-  ) = InputTaskListMarkerSpan(depth, checked, style(checkboxSize, checkedTextColor, strikethrough), DENSITY)
+    textSize: Float = TEXT_SIZE,
+  ) = InputTaskListMarkerSpan(depth, checked, style(checkboxSize, checkedTextColor, strikethrough), DENSITY, textSize)
 
   private fun style(
     checkboxSize: Float = 0f,

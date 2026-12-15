@@ -20,7 +20,10 @@ class TaskListBlockHandler(
     blockRange: BlockRange,
     style: InputFormatterStyle,
     bodyTextAttributes: TextAttributes,
-  ): List<Any> = listItemSpans(InputTaskListMarkerSpan(blockRange.level, blockRange.checked, style, density), style, density)
+  ): List<Any> {
+    val textSizePx = bodyTextAttributes.effectiveFontSize.toFloat()
+    return listItemSpans(InputTaskListMarkerSpan(blockRange.level, blockRange.checked, style, density, textSizePx), style, density)
+  }
 
   override fun spanClasses(): List<Class<*>> = listOf(InputTaskListMarkerSpan::class.java, InputListItemSpacingSpan::class.java)
 }
