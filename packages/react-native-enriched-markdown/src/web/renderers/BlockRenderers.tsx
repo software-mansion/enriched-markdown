@@ -1,6 +1,12 @@
-import { useContext } from 'react';
+import { useContext, useMemo } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { extractNodeText, filenameFromUrl } from '../utils';
+import {
+  SYNTAX_TOKEN_KEYS,
+  useHighlightTokens,
+  type HighlightTokens,
+} from '../codeHighlight';
+import type { MarkdownStyleInternal } from '../../types/MarkdownStyleInternal';
 import type {
   ASTNode,
   RenderCapabilities,
@@ -198,34 +204,76 @@ function AdmonitionRenderer({
   );
 }
 
+function renderHighlighted(
+  text: string,
+  tokens: HighlightTokens,
+  codeBlock: MarkdownStyleInternal['codeBlock']
+): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (let i = 0; i < tokens.length; i += 3) {
+    const color = codeBlock.syntaxColors[SYNTAX_TOKEN_KEYS[tokens[i + 2]!]!];
+    if (!color || color === codeBlock.color) continue;
+    const start = tokens[i]!;
+    const end = tokens[i + 1]!;
+    if (start > at) parts.push(text.slice(at, start));
+    parts.push(
+      <span key={i} style={{ color }}>
+        {text.slice(start, end)}
+      </span>
+    );
+    at = end;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
+
+function trimTrailingNewlines(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 10) end--;
+  return text.slice(0, end);
+}
+
 function CodeBlockRenderer({
   node,
+  style,
   styles,
   renderChildren,
   callbacks,
   capabilities,
 }: RendererProps) {
   const slot = blockSlotFor(node, capabilities);
+  const language = node.attributes?.language;
+  const text = extractNodeText(node);
+  const code = trimTrailingNewlines(text);
+  const tokens = useHighlightTokens(
+    code,
+    language,
+    slot === undefined,
+    capabilities.openCodeBlock === node
+  );
+  const highlighted = useMemo(
+    () => (tokens ? renderHighlighted(text, tokens, style.codeBlock) : null),
+    [text, tokens, style.codeBlock]
+  );
+
   if (slot !== undefined) {
     return <div style={slotSpacing(styles.codeBlock)}>{slot}</div>;
   }
 
-  const language = node.attributes?.language;
   const label = language ? `Code block: ${language}` : 'Code block';
+  const content = highlighted ?? renderChildren(node);
 
   if (callbacks.onCodeBlockPress == null) {
     return (
       <pre style={styles.codeBlock} dir="ltr" aria-label={label}>
-        <code style={styles.codeBlockFont}>{renderChildren(node)}</code>
+        <code style={styles.codeBlockFont}>{content}</code>
       </pre>
     );
   }
 
   const press = () =>
-    callbacks.onCodeBlockPress?.({
-      code: extractNodeText(node).replace(/\n+$/, ''),
-      language: language ?? '',
-    });
+    callbacks.onCodeBlockPress?.({ code, language: language ?? '' });
 
   // Don't fire while code text is selected - selection stays separate from the tap.
   const handleClick = () => {
@@ -253,7 +301,7 @@ function CodeBlockRenderer({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
     >
-      <code style={styles.codeBlockFont}>{renderChildren(node)}</code>
+      <code style={styles.codeBlockFont}>{content}</code>
     </pre>
   );
 }

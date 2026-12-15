@@ -150,6 +150,24 @@ library needs nothing on top of it: its web build does not import
 The inlined WebAssembly parser described above decodes and compiles once, on the
 first render. There is nothing to configure.
 
+### Code highlighting (WASM)
+
+Code blocks are syntax-highlighted by the native highlighter compiled to
+WebAssembly. The highlighter and each language's grammar are separate chunks,
+loaded the first time a block needs them - see
+[Code-block highlighting](/rich-text-formatting/code-highlighting#web). That
+relies on your bundler splitting dynamic `import()` into chunks, which Vite,
+webpack, Rollup, Metro and esbuild with `--splitting` do with no configuration.
+
+The chunks are imported as `react-native-enriched-markdown/web-highlight/<name>.js`.
+If your bundler aliases the package name to a file, alias only the exact name
+(`'react-native-enriched-markdown$'` in webpack) so these imports still resolve.
+
+The grammar chunks are larger than bundlers expect of a JavaScript chunk, so
+Vite, for one, warns about chunks over 500 kB when it builds your app. The
+warning is harmless - the chunks are only downloaded when used - and
+`build.chunkSizeWarningLimit` silences it.
+
 ### Math (KaTeX)
 
 LaTeX math (`md4cFlags.latexMath`, on by default) renders with
@@ -303,7 +321,6 @@ Most of `markdownStyle` applies, but these keys are accepted and ignored:
 
 | Key | Why |
 | --- | --- |
-| `codeBlock.syntaxColors` | Code blocks are not syntax-highlighted on web, so per-token colors have nothing to color |
 | `linkVariants[pattern].inlineIcon` | [Inline link icons](/react-native/guides/link-pills#inline-icons) are native-only; such links render without the icon |
 
 ### Accessibility
@@ -374,7 +391,7 @@ unknown DOM attributes. Use `id`, `aria-label` and CSS rather than `nativeID`,
 ## Not supported on web
 
 - Editor features - `EnrichedMarkdownTextInput` runs on web but covers less than on native. See [Web editor](/react-native/guides/web-editor#not-supported-on-web).
-- Code-block syntax highlighting - fenced code blocks render as plain monospaced text with no per-token colors, no header bar and no copy button
+- Code-block header and copy button - code blocks are syntax-highlighted, but have no header bar and no copy button
 - Configurable link `target` - all links open in a new tab (`target="_blank" rel="noopener noreferrer"`). Use `onLinkPress` for custom navigation.
 - [Link pills](/react-native/guides/link-pills) - plain-text copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon (`iconTintColor`) is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon. Untinted icons have no such requirement.
 - Line clamping - `numberOfLines` and `ellipsizeMode` are native-only and are not part of the web props type
