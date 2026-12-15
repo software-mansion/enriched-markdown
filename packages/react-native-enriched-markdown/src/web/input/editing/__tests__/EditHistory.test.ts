@@ -267,6 +267,18 @@ describe('EditHistory', () => {
       expect(history.state).toEqual({ canUndo: false, canRedo: true });
     });
 
+    it('keeps the oldest step of a full history', () => {
+      const { history, capture } = setup(3);
+      for (let i = 0; i < 3; i++) {
+        history.record(insert(i, '\n'), 'other', capture);
+      }
+
+      history.recordFormatting(capture);
+      history.discardFormatting();
+
+      expect(depth(history)).toBe(3);
+    });
+
     it('leaves the history alone once something else was recorded', () => {
       const { history, capture } = setup();
       history.recordFormatting(capture);

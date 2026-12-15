@@ -160,8 +160,11 @@ export class EditHistory {
   private open = false;
   // What `recordFormatting` cleared, held until something else is recorded,
   // so a command that turns out to change nothing can be taken back whole.
-  private discardable: { entry: HistoryEntry; redo: HistoryEntry[] } | null =
-    null;
+  private discardable: {
+    entry: HistoryEntry;
+    redo: HistoryEntry[];
+    evicted: HistoryEntry | undefined;
+  } | null = null;
 
   constructor(
     now: () => number = () => performance.now(),
@@ -222,9 +225,9 @@ export class EditHistory {
       lastAt: this.now(),
       caret: 0,
     };
-    this.discardable = { entry, redo: this.redoStack };
+    const redo = this.redoStack;
     this.redoStack = [];
-    this.push(entry);
+    this.discardable = { entry, redo, evicted: this.push(entry) };
     this.open = false;
   }
 
@@ -240,6 +243,9 @@ export class EditHistory {
       return;
     }
     this.undoStack.pop();
+    if (discardable.evicted !== undefined) {
+      this.undoStack.unshift(discardable.evicted);
+    }
     this.redoStack = discardable.redo;
   }
 
@@ -281,11 +287,11 @@ export class EditHistory {
     this.discardable = null;
   }
 
-  private push(entry: HistoryEntry): void {
+  private push(entry: HistoryEntry): HistoryEntry | undefined {
     this.undoStack.push(entry);
-    if (this.undoStack.length > this.maxDepth) {
-      this.undoStack.shift();
-    }
+    return this.undoStack.length > this.maxDepth
+      ? this.undoStack.shift()
+      : undefined;
   }
 }
 
