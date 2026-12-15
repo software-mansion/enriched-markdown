@@ -943,7 +943,7 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block, `[ ]`/`[x]` + space, alone or after `-`/`*`/`+` → task item. Only fires on a plain paragraph (for `[ ]`/`[x]`, also on a bullet or numbered item), and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block, `[ ]`/`[]`/`[x]`/`[X]` + space, alone or after `-`/`*`/`+` → task item. Only fires on a plain paragraph (for a task item, also at the start of a bullet or numbered item), and only for text that was typed.
 
 `true` enables all six families; a config object enables a subset, where an omitted key is off:
 
@@ -1486,7 +1486,7 @@ Turns the cursor's paragraph(s) into task list items, or back into regular parag
 
 ### `toggleTaskListItemChecked()`
 
-Ticks or unticks the task items the selection touches. If the first of them is unticked, all of them are ticked; otherwise all are unticked. Other lines are left alone, and with no task item in the selection it does nothing. Tapping a checkbox does the same for its item.
+Ticks or unticks the task items the selection touches. If the first of them is unticked, all of them are ticked; otherwise all are unticked. Other lines are left alone, and with no task item in the selection it does nothing. Tapping a checkbox does the same for its item. A tick is reported through [`onChangeMarkdown`](#onchangemarkdown); the plain text does not change, so `onChangeText` does not fire.
 
 ### `indentList()`
 

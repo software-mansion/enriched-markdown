@@ -68,7 +68,7 @@ export interface MarkdownShortcutsConfig {
   blockquote?: boolean;
   /** Three backticks + space. @default false */
   codeBlock?: boolean;
-  /** `[ ]`, `[]` or `[x]` + space, also after a bullet's `-`. @default false */
+  /** `[ ]`, `[]`, `[x]` or `[X]` + space, also after a bullet's `-`. @default false */
   taskList?: boolean;
 }
 

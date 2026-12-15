@@ -122,7 +122,8 @@ Tapping a checkbox (clicking it on macOS and web) ticks or unticks its item. The
 Behavior notes:
 
 - Return adds a new, unticked item. The item you were in keeps its tick.
-- A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`.
+- A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`. Numbered items below it start again from 1.
+- A tick is reported through [`onChangeMarkdown`](API_REFERENCE.md#onchangemarkdown). `onChangeText` does not fire, because the text stays the same, and `onChangeState` fires only for the item the cursor is in.
 - Plain text, such as `onChangeText` and text pasted into other apps, has no checkbox, the same way it has no bullet.
 
 Whether the cursor's paragraph is a task item, its depth and whether it is ticked are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `taskList` (`{ isActive, depth, checked }`).
@@ -249,7 +250,7 @@ On iOS, macOS and Android, with `markdownShortcuts` enabled, typing a markdown b
 | `1. `, `1) ` (any number) | Numbered list item |
 | `> ` | Quote |
 | ```` ``` ```` + space | Code block |
-| `[ ] `, `[x] `, `- [ ] `, `- [x] ` | Task list item, ticked for `[x]` |
+| `[ ] `, `[] `, `[x] `, `[X] `, alone or after `- `, `* ` or `+ ` | Task list item, ticked for `[x]` and `[X]` |
 
 ```tsx
 <EnrichedMarkdownTextInput markdownShortcuts />
@@ -263,7 +264,7 @@ It is **off by default**: an app that treats `#` or `-` as literal text (tags, c
 
 Behavior notes:
 
-- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone. The one exception is `[ ] ` or `[x] ` at the start of a bullet or numbered item, which turns it into a task item at the same depth.
+- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone. The one exception is a task prefix (`[ ] `, `[] `, `[x] ` or `[X] `) at the start of a bullet or numbered item, which turns it into a task item at the same depth.
 - It is a **typing** affordance: it converts only text that was inserted, so pasting `# Title`, typing over a selection or committing an autocorrection never reformats a line. Markdown that is loaded into the input is parsed as markdown already.
 - The conversion goes through the same block pipeline as [`toggleHeading`](#headings) and the [list commands](#lists), so `onChangeState`, serialization and Return-continues-the-list behave exactly as if the block had been toggled from a toolbar.
 - Backspace at the start of a freshly converted **list item** removes the marker again (the existing list Backspace rule). A converted heading is turned off with `toggleHeading` or by deleting the line.

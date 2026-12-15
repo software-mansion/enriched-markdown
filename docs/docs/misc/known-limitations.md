@@ -85,7 +85,8 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
   opening fence is kept, but there is no command to set it. A code block
   inside a quote or list item loses the quote or list.
 - **Task items in the editor are never numbered.** A numbered task item
-  (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`.
+  (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`. Numbered items
+  below it start again from 1.
 - **Images in the editor are inline only.** Every image is drawn in the line
   at one fixed size, set with `markdownStyle.inlineImage.size`. An image title
   is not kept.
