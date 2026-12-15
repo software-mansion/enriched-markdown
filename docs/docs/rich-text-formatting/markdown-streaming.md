@@ -18,7 +18,7 @@ The standalone iOS and Android packages have no streaming API. You can still han
 :::warning Migrating from `react-native-streamdown` or `streamingAnimation`
 `react-native-streamdown` is no longer needed: streaming is built into this package, which holds back incomplete blocks and repairs half-written Markdown itself, in native code, with no Worklets setup. See [Migrating from `react-native-streamdown`](#migrating-from-react-native-streamdown) for the steps.
 
-`streamingAnimation` is deprecated in favor of `streaming` and logs a warning in development. It no longer only animates: while it is on, incomplete blocks are held back and inline syntax is repaired, so turn it off when the stream ends, or the final render keeps doing so.
+`streamingAnimation` is deprecated in favor of `streaming` and logs a warning in development. It works only on native, and web ignores it. It no longer only animates: while it is on, incomplete blocks are held back and inline syntax is repaired, so turn it off when the stream ends, or the final render keeps doing so.
 :::
 
 ## Incremental rendering
