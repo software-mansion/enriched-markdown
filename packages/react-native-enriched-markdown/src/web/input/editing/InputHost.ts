@@ -1174,10 +1174,17 @@ export class InputHost {
               end: Math.min(range.end, end) - start,
             },
           ];
+    const isPartOfCodeLine = (block: BlockRange) =>
+      block.type === 'code-block' &&
+      start >= block.start &&
+      end <= block.end &&
+      end - start < block.end - block.start;
     return serializeOrPlainText(
       this.text.slice(start, end),
       this.formattingStore.allRanges.flatMap(clip),
-      this.blockStore.allRanges.flatMap(clip)
+      this.blockStore.allRanges
+        .filter((block) => !isPartOfCodeLine(block))
+        .flatMap(clip)
     );
   }
 
