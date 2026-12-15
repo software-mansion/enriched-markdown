@@ -22,7 +22,7 @@
 
 ## Migrating from streamingAnimation
 
-`streamingAnimation` is deprecated in favor of `streaming` and logs a warning in development. It no longer only animates: while it is on, incomplete blocks are held back and inline syntax is repaired, so turn it off when the stream ends, or the final render keeps doing so.
+`streamingAnimation` is deprecated in favor of `streaming` and logs a warning in development. It works only on native, and web ignores it. It no longer only animates: while it is on, incomplete blocks are held back and inline syntax is repaired, so turn it off when the stream ends, or the final render keeps doing so.
 
 ## Incremental Rendering
 

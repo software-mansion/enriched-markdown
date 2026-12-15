@@ -126,8 +126,10 @@ modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page
 default languages are built. The `package.json` keys do not reach a web bundle, so pass the same ones to
 `configureCodeHighlight` once at startup: with `enableCodeHighlight: false` nothing loads, and
 `codeHighlightLanguages` loads only the grammars it lists. A bundler that inlines the chunks still
-bundles them all. While `streaming` is on, or a `stream` has not ended, a block stays plain until its
-closing fence arrives, as natively with `flavor="github"`.
+bundles them all. While the view streams, a block stays plain until its closing fence arrives or
+streaming stops, as natively with `flavor="github"`. The view streams while `streaming` is `true`, or,
+with `streaming` unset, until its `stream` ends, and with `smooth` pacing until the last words have
+appeared.
 
 ## How it works
 
