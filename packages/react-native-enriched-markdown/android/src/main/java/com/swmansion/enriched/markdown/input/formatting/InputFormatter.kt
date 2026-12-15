@@ -196,10 +196,15 @@ class InputFormatter(
       // the Layout gives the empty line the block's metrics. At the very end of
       // text the span stays zero-length; the view-level paint override handles
       // cursor height for that edge case.
-      val anchorEnd = if (isAnchor && range.start < spannable.length) range.start + 1 else range.end
-      val flags =
-        (if (isAnchor) Spannable.SPAN_INCLUSIVE_INCLUSIVE else Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) or
-          (handler.spanPriority shl Spanned.SPAN_PRIORITY_SHIFT)
+      val coversLineBreak = isAnchor && range.start < spannable.length
+      val anchorEnd = if (coversLineBreak) range.start + 1 else range.end
+      val growth =
+        when {
+          coversLineBreak -> Spannable.SPAN_INCLUSIVE_EXCLUSIVE
+          isAnchor -> Spannable.SPAN_INCLUSIVE_INCLUSIVE
+          else -> Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        }
+      val flags = growth or (handler.spanPriority shl Spanned.SPAN_PRIORITY_SHIFT)
       val startsRun = blockRanges.getOrNull(index - 1)?.let { it.type == range.type && it.end + 1 == range.start } != true
       val endsRun = blockRanges.getOrNull(index + 1)?.let { it.type == range.type && range.end + 1 == it.start } != true
       for (span in handler.createSpans(range, currentStyle, bodyTextAttributes, startsRun, endsRun)) {

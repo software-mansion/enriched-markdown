@@ -78,6 +78,17 @@ class CodeLineKeyboardTest {
     )
   }
 
+  @Test
+  fun keepsASingleLineInputOnOneLine() {
+    view.isSingleLine = true
+
+    view.setValueFromJS("a")
+    assertEquals(PROSE and InputType.TYPE_TEXT_FLAG_MULTI_LINE.inv(), keyboardFlags())
+
+    view.toggleCodeBlock()
+    assertEquals(0, keyboardFlags())
+  }
+
   companion object {
     private const val CAPITALIZATION =
       InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES

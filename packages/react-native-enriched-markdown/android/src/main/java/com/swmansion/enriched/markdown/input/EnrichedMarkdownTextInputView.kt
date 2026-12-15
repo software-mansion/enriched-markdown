@@ -508,12 +508,16 @@ class EnrichedMarkdownTextInputView(
     syncKeyboardWithCodeLine()
   }
 
-  private fun keyboardInputType(): Int =
-    if (codeBlockAtCursor()) {
-      AutoCapitalizeUtils.withCapitalization(proseInputType, null) and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT.inv()
-    } else {
-      proseInputType
-    }
+  private fun keyboardInputType(): Int {
+    val wanted =
+      if (codeBlockAtCursor()) {
+        AutoCapitalizeUtils.withCapitalization(proseInputType, null) and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT.inv()
+      } else {
+        proseInputType
+      }
+    val multiline = InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    return (wanted and multiline.inv()) or (inputType and multiline)
+  }
 
   private fun syncKeyboardWithCodeLine() {
     if (keyboardSyncPending) return
@@ -1008,12 +1012,15 @@ class EnrichedMarkdownTextInputView(
 
     val plainText = prefix + parsed.plainText + suffix
     val contentStart = selStart + prefix.length
+    val lineStart = blockCoordinator.lineStartOf(editable, selStart)
+    val startsLine = prefix.isNotEmpty() || (lineStart until selStart).all { editable[it] == ZWSP }
 
     replaceTextInRange(selStart, selEnd, plainText) { editable ->
       for (range in parsed.formattingRanges) {
         formattingStore.addRange(range.withBounds(range.start + contentStart, range.end + contentStart))
       }
       for (block in parsed.blockRanges) {
+        if (block.start == 0 && !startsLine) continue
         blockStore.setBlock(block.type, block.level, block.start + contentStart, block.end + contentStart, editable, block.language)
       }
       // Empty list items arrive with their ZWSP anchor already seeded.

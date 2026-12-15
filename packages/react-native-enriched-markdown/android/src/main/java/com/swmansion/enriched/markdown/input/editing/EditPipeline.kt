@@ -127,15 +127,7 @@ class EditPipeline(
       blockStore.allRanges.filter { range ->
         range.type in BlockType.ANCHORED && !isAtLineStart(editable, range.start)
       }
-    for (orphan in orphans) {
-      var lineStart = orphan.start
-      while (lineStart > 0 && editable[lineStart - 1] != '\n') lineStart--
-      if (blockStore.blockStartingAt(lineStart)?.type == BlockType.CODE_BLOCK) {
-        blockStore.removeRange(orphan)
-      } else {
-        blockStore.removeBlock(orphan.start, orphan.start, editable)
-      }
-    }
+    orphans.forEach(blockStore::removeRange)
   }
 
   internal fun removeInlineStylesFromCodeLines(
@@ -160,7 +152,7 @@ class EditPipeline(
    */
   private fun continueBlocks(context: EditContext): Int? {
     val editable = host.editable ?: return null
-    if (context.deletedLength != 0 || context.insertedLength <= 0) return null
+    if (context.insertedLength <= 0) return null
     val insertedEnd = (context.editStart + context.insertedLength).coerceAtMost(editable.length)
     val insertedNewline = (context.editStart until insertedEnd).any { editable[it] == '\n' }
     if (!insertedNewline) return null
@@ -170,6 +162,7 @@ class EditPipeline(
     while (prevLineStart > 0 && editable[prevLineStart - 1] != '\n') prevLineStart--
 
     val prevBlock = blockStore.blockStartingAt(prevLineStart) ?: return null
+    if (context.deletedLength != 0 && prevBlock.type != BlockType.CODE_BLOCK) return null
     val handler = formatter.handlerForBlock(prevBlock.type) ?: return null
     if (!handler.continuesOnNewline) return null
     // An Enter at or before the item's content grew the item over the inserted
@@ -184,11 +177,12 @@ class EditPipeline(
     // the start of a non-empty item leaves an empty line above it instead.
     val prevContentLength = (prevLineStart until prevLineEnd).count { editable[it] != ZWSP }
     val newContentLength = (newLineStart until newLineEnd).count { editable[it] != ZWSP }
+    val isReturn = context.insertedLength == 1 && context.deletedLength == 0
     val runContinues =
       prevBlock.type == BlockType.CODE_BLOCK &&
         newLineEnd < editable.length &&
         blockStore.blockStartingAt(newLineEnd + 1)?.type == prevBlock.type
-    if (prevContentLength == 0 && newContentLength == 0 && !runContinues) {
+    if (isReturn && prevContentLength == 0 && newContentLength == 0 && !runContinues) {
       // Exit: clear the block AND delete the just-inserted newline so the empty
       // item collapses in place instead of leaving an extra indented blank line.
       blockStore.removeBlock(prevLineStart, prevLineEnd, editable)

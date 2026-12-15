@@ -479,6 +479,130 @@ class CodeBlockInputTest {
     assertEquals("```js\nax\ny\nzb\n```", markdown())
   }
 
+  private fun commit(text: String) {
+    view.onCreateInputConnection(EditorInfo())!!.commitText(text, 1)
+  }
+
+  @Test
+  fun keepsAMultiLineCommitOnAnEmptyCodeLine() {
+    view.toggleCodeBlock()
+
+    commit("x\n\nwww.a.com \nz")
+
+    assertEquals("```\nx\n\nwww.a.com \nz\n```", markdown())
+    assertEquals(0, autoLinkCount())
+    assertEquals(view.text!!.length, view.selectionStart)
+    assertTrue(view.codeBlockAtCursor())
+  }
+
+  @Test
+  fun keepsAMultiLineCommitOverASelectionInTheBlock() {
+    view.setValueFromJS("```js\nabcd\n```")
+    view.setSelection(1, 3)
+
+    commit("x\ny")
+
+    assertEquals("```js\nax\nyd\n```", markdown())
+  }
+
+  @Test
+  fun keepsAMultiLineCommitOnAnEmptyListItem() {
+    view.toggleUnorderedList()
+
+    commit("x\ny")
+
+    assertEquals("x\ny", view.text.toString())
+  }
+
+  private fun codeSpanBounds(): List<Pair<Int, Int>> {
+    val text = view.text!!
+    return text
+      .getSpans(0, text.length, InputCodeBlockSpan::class.java)
+      .map { text.getSpanStart(it) to text.getSpanEnd(it) }
+      .sortedBy { it.first }
+  }
+
+  @Test
+  fun keepsBlankPastedLinesInTheBoxWhileTypingBelowThem() {
+    view.setMarkdownStyleFromProps(style())
+    view.afterUpdateTransaction()
+    view.toggleCodeBlock()
+    view.insertTextAtCursor("one\n\ntwo\n\n\nthree")
+    assertEquals(6, codeSpanBounds().size)
+    view.setSelection(view.text!!.indexOf("two"))
+
+    type("x")
+
+    assertEquals("one\n\nxtwo\n\n\nthree", view.text.toString())
+    assertEquals(listOf(0 to 3, 4 to 5, 5 to 9, 10 to 11, 11 to 12, 12 to 17), codeSpanBounds())
+  }
+
+  private fun paste(markdown: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(MarkdownClipboard.newMarkdownClip(markdown, markdown))
+    assertTrue(view.onTextContextMenuItem(android.R.id.paste))
+  }
+
+  @Test
+  fun keepsTheParagraphWhenCodeIsPastedInsideIt() {
+    view.setValueFromJS("**ab** [c](https://x.dev)")
+    view.setSelection(1)
+
+    paste("```\nword\n```")
+
+    assertEquals("awordb c", view.text.toString())
+    assertTrue(blockTypes().isEmpty())
+    assertEquals(listOf(StyleType.BOLD, StyleType.LINK), view.formattingStore.allRanges.map { it.type })
+  }
+
+  @Test
+  fun appliesTheBlocksBelowTheFirstLineOfAClipPastedInsideAParagraph() {
+    view.setValueFromJS("ab")
+    view.setSelection(1)
+
+    paste("# x\n- y")
+
+    assertEquals("ax\n- yb", markdown())
+  }
+
+  @Test
+  fun appliesTheFirstBlockOfAClipPastedAtALineStart() {
+    view.setValueFromJS("- a\n- ")
+    view.setSelection(view.text!!.length)
+
+    paste("```\nx\n```")
+
+    assertEquals("- a\n```\nx\n```", markdown())
+  }
+
+  private fun copiedMarkdown(
+    start: Int,
+    end: Int,
+  ): String? {
+    view.setSelection(start, end)
+    return view.markdownForSelectedRange()
+  }
+
+  @Test
+  fun copiesPartOfACodeLineWithoutTheBlock() {
+    view.setValueFromJS("```js\nlet a\nb\n```")
+
+    assertEquals("a", copiedMarkdown(4, 5))
+    assertEquals("```js\nlet a\n```", copiedMarkdown(0, 5))
+    assertEquals("```js\na\nb\n```", copiedMarkdown(4, 7))
+  }
+
+  @Test
+  fun keepsTheLineAboveWhenACodeLineIsDeletedWithItsLineBreak() {
+    for (above in listOf("p **b**", "# h", "- i")) {
+      view.setValueFromJS("$above\n```\nx\n```")
+
+      view.text!!.delete(view.text!!.length - 2, view.text!!.length)
+
+      assertEquals(above, markdown())
+    }
+  }
+
   private fun autoLinkCount(): Int = view.text!!.getSpans(0, view.text!!.length, AutoDetectedLinkMarkerSpan::class.java).size
 
   private fun style() =
