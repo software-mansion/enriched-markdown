@@ -139,6 +139,7 @@ export class InputHost {
   // mid-drag fights the browser for its anchor.
   private pointerSelecting = false;
   private checkboxPressed = false;
+  private checkboxPressLineStart: number | null = null;
   // An edit the browser was left to perform (see `NativeEdit`), already in
   // the model and waiting for its `input` to be checked and rendered.
   private pendingNativeEdit: { edit: NativeEdit; runCount: number } | null =
@@ -268,6 +269,8 @@ export class InputHost {
       this.endComposition();
     }
     this.pointerSelecting = false;
+    this.checkboxPressed = false;
+    this.checkboxPressLineStart = null;
     this.removeListeners();
     // A node left in the page (hidden, or kept by whoever owns it) must not
     // take typing that nothing would see. `attach` restores both.
@@ -476,6 +479,7 @@ export class InputHost {
       this.projector.invalidate();
       this.selection = { start: plainText.length, end: plainText.length };
       this.selectionBackward = false;
+      this.checkboxPressLineStart = null;
       // A new value is a new document, as native's `setText` makes it.
       this.history.clear();
     });
@@ -1029,7 +1033,8 @@ export class InputHost {
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
-    if (this.checkboxLineStartAt(event) !== null) {
+    this.checkboxPressLineStart = this.checkboxLineStartAt(event);
+    if (this.checkboxPressLineStart !== null) {
       event.preventDefault();
       this.pointerSelecting = false;
       this.checkboxPressed = true;
@@ -1045,11 +1050,15 @@ export class InputHost {
   };
 
   private readonly handleClick = (event: MouseEvent): void => {
+    const pressed = this.checkboxPressLineStart;
+    this.checkboxPressLineStart = null;
     const lineStart = this.checkboxLineStartAt(event);
     if (lineStart !== null) {
-      this.command(() =>
-        this.toggleTaskItemsChecked({ start: lineStart, end: lineStart })
-      );
+      if (lineStart === pressed) {
+        this.command(() =>
+          this.toggleTaskItemsChecked({ start: lineStart, end: lineStart })
+        );
+      }
       return;
     }
     const image = event.target as Node | null;
@@ -1092,16 +1101,20 @@ export class InputHost {
     }
     const box = line.getBoundingClientRect();
     const style = line.ownerDocument.defaultView?.getComputedStyle(line);
-    const firstLineHeight = parseFloat(style?.lineHeight ?? '') || box.height;
+    const lineHeight = parseFloat(style?.lineHeight ?? '');
+    const firstLineBottom = Number.isNaN(lineHeight)
+      ? firstTextRowBottom(line, box)
+      : box.top + lineHeight;
     const fromLeadingEdge = isRightToLeft(line)
       ? box.right - event.clientX
       : event.clientX - box.left;
     const slotStart = Number(line.dataset.depth) * LIST_INDENT_PER_DEPTH;
-    const inSlot =
-      fromLeadingEdge >= slotStart &&
-      fromLeadingEdge < slotStart + LIST_INDENT_PER_DEPTH;
+    const textStart =
+      parseFloat(style?.paddingInlineStart ?? '') ||
+      slotStart + LIST_INDENT_PER_DEPTH;
+    const inSlot = fromLeadingEdge >= slotStart && fromLeadingEdge < textStart;
     const onFirstLine =
-      event.clientY >= box.top && event.clientY < box.top + firstLineHeight;
+      event.clientY >= box.top && event.clientY < firstLineBottom;
     return inSlot && onFirstLine ? this.renderer.lineStart(index) : null;
   }
 
@@ -2147,6 +2160,16 @@ interface CaretBox {
   top: number;
   width: number;
   height: number;
+}
+
+function firstTextRowBottom(line: HTMLElement, box: DOMRect): number {
+  const range = measuringRange(line.ownerDocument);
+  range.selectNodeContents(line);
+  const first =
+    typeof range.getClientRects === 'function'
+      ? range.getClientRects()[0]
+      : undefined;
+  return first === undefined || isZeroBox(first) ? box.bottom : first.bottom;
 }
 
 // The viewport box of a caret at `position`. Uses the last client rect: at a

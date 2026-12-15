@@ -135,9 +135,13 @@ describe('input stylesheet', () => {
     );
 
     const [nested] = rulesFor(`${task}[data-depth="1"]::before`);
-    expect(nested!.style.getPropertyValue('inset-inline-end')).toBe(
-      'calc(100% - 32px)'
+    expect(nested!.style.getPropertyValue('inset-inline-start')).toContain(
+      '18px + max(0px, 14px - var(--enrm-task-checkbox-size'
     );
+    const [nestedLine] = rulesFor(`${task}[data-depth="1"]`);
+    expect(
+      nestedLine!.style.getPropertyValue('padding-inline-start')
+    ).toContain('18px + max(18px, var(--enrm-task-checkbox-size');
     expect(nested!.style.getPropertyValue('left')).toBe('');
 
     const [filled] = rulesFor(`${task}[data-checked]::before`);

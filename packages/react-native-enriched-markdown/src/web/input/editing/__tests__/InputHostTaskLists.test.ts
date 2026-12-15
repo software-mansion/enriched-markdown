@@ -330,6 +330,66 @@ describe('task lists in the input', () => {
       expect(host.getMarkdown()).toBe('- [ ] a\n  - [ ] b');
     });
 
+    it('leaves the item alone when a drag from the text ends on it', async () => {
+      const { root, host } = await twoItems();
+
+      pointerDownAt(line(root, 0), 100, 10);
+      document.dispatchEvent(new Event('pointerup'));
+      line(root, 0).dispatchEvent(
+        new MouseEvent('click', {
+          bubbles: true,
+          detail: 1,
+          clientX: 5,
+          clientY: 10,
+        })
+      );
+
+      expect(host.getMarkdown()).toBe('- [ ] a\n  - [ ] b');
+    });
+
+    it('forgets a press once the input is detached', async () => {
+      const { root, host, selections } = await twoItems();
+
+      pointerDownAt(line(root, 0), 5, 10);
+      host.detach();
+      host.attach();
+      selectRangeFocused(root, 2, 2);
+
+      expect(selections.at(-1)).toEqual({ start: 2, end: 2 });
+    });
+
+    it('reaches as far as the text of an item with a large checkbox', async () => {
+      const { root, host } = await twoItems();
+      line(root, 0).style.paddingInlineStart = '44px';
+
+      pressAt(line(root, 0), 45, 10);
+      expect(host.getMarkdown()).toBe('- [ ] a\n  - [ ] b');
+
+      pressAt(line(root, 0), 38, 10);
+      expect(host.getMarkdown()).toBe('- [x] a\n  - [ ] b');
+    });
+
+    it('takes only the first line when the line height is not a number', async () => {
+      const { root, host } = await twoItems();
+      placeLine(line(root, 0), 0, 48);
+      line(root, 0).style.lineHeight = 'normal';
+      const prototype = Range.prototype as Partial<Range>;
+      prototype.getClientRects = () =>
+        [
+          { left: 18, right: 90, top: 2, bottom: 22, width: 72, height: 20 },
+        ] as unknown as DOMRectList;
+
+      try {
+        pressAt(line(root, 0), 5, 30);
+        expect(host.getMarkdown()).toBe('- [ ] a\n  - [ ] b');
+
+        pressAt(line(root, 0), 5, 20);
+        expect(host.getMarkdown()).toBe('- [x] a\n  - [ ] b');
+      } finally {
+        delete prototype.getClientRects;
+      }
+    });
+
     it('takes only the first line of a wrapped item', async () => {
       const { root, host } = await twoItems();
       placeLine(line(root, 0), 0, 48);
