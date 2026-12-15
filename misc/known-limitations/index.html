@@ -11,8 +11,8 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.4d502ea5.js" defer="defer"></script>
-<script src="/enriched-markdown/assets/js/main.1c7e96db.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.ba3c7820.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/main.a0e46fb2.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
 <svg style="display: none;"><defs>
@@ -182,13 +182,15 @@ build. See <a class="" href="/enriched-markdown/react-native/guides/native-asset
 </ul>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="web">Web<a href="#web" class="hash-link" aria-label="Direct link to Web" title="Direct link to Web" translate="no">​</a></h3>
 <p>The web editor does not yet cover the native editor&#x27;s surface - see <a class="" href="/enriched-markdown/react-native/guides/web-editor#not-supported-on-web">Web editor</a>. The rest of this section is about the renderer.</p>
-<p>Missing there: code-block syntax highlighting (fenced blocks render as plain
-monospaced text, with no header or copy button) and any clipboard integration at
-all. Every link opens in a new tab; <code>target</code> is not configurable. There is no
-<code>flavor</code> prop: GFM is always on. LaTeX math needs the optional <code>katex</code> peer
+<p>Code blocks have the header bar with the copy button and the line wrap toggle,
+but not the block menu. The copy button is the only thing that writes to the clipboard,
+and only in a secure context (HTTPS or <code>localhost</code>). Elsewhere <code>onCopyPress</code>
+still fires but nothing is copied. Every link opens in a new tab, and <code>target</code>
+is not configurable. There is no <code>flavor</code> prop: GFM is always on. LaTeX math
+needs the optional <code>katex</code> peer
 dependency, falling back to raw <code>$...$</code> without it. The accessibility strings are
-hard-coded English and <code>accessibilityLabels</code> is stripped, as are a number of
-other native-only props. See
+hard-coded English, and <code>accessibilityLabels</code> only translates the code-block
+wrap toggle. A number of other native-only props are stripped. See
 <a class="" href="/enriched-markdown/react-native/guides/web-support#ignored-props-native-only">Ignored props</a> and
 <a class="" href="/enriched-markdown/react-native/guides/web-support#not-supported-on-web">Not supported on web</a>.</p>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="macos">macOS<a href="#macos" class="hash-link" aria-label="Direct link to macOS" title="Direct link to macOS" translate="no">​</a></h3>
