@@ -7,6 +7,7 @@
 import { act, useLayoutEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TextEncoder } from 'util';
+import type { EnrichedMarkdownTextProps } from '../../types/MarkdownTextProps.web';
 import {
   isParserReady,
   loadParser,
@@ -106,6 +107,75 @@ describe('once the WASM has loaded', () => {
     act(() => root.render(<Probe markdown="Row A" commits={commits} />));
 
     expect(commits).toEqual(['Row A', 'Row B', 'Row A']);
+  });
+
+  it('clamps the whole document inside the styled container', () => {
+    const containerStyle = {
+      display: 'flex',
+      overflow: 'visible',
+      padding: 8,
+    } as const;
+
+    function check(props: EnrichedMarkdownTextProps, expectedLines?: number) {
+      act(() =>
+        root.render(
+          <EnrichedMarkdownText
+            markdown={'First\n\nSecond\n\nThird'}
+            containerStyle={containerStyle}
+            selectable={false}
+            {...props}
+          />
+        )
+      );
+      const wrapper = container.firstElementChild as HTMLDivElement;
+      expect(wrapper.textContent).toBe('FirstSecondThird');
+      expect(wrapper.hasAttribute('numberOfLines')).toBe(false);
+      expect(wrapper.hasAttribute('ellipsizeMode')).toBe(false);
+      // jsdom exposes the prefixed properties under React's spelling.
+      const style = wrapper.style as CSSStyleDeclaration & {
+        WebkitBoxOrient?: string;
+        WebkitLineClamp?: number | string;
+      };
+      expect(style.padding).toBe('8px');
+      expect(style.overflowWrap).toBe('break-word');
+      expect(style.userSelect).toBe('none');
+      expect(style.display).toBe('flex');
+      expect(style.flexDirection).toBe('column');
+      expect(style.overflow).toBe('visible');
+      expect(style.WebkitBoxOrient).toBeFalsy();
+      expect(style.WebkitLineClamp).toBeFalsy();
+
+      if (expectedLines === undefined) {
+        expect(wrapper.querySelectorAll(':scope > p')).toHaveLength(3);
+        return;
+      }
+
+      expect(wrapper.childElementCount).toBe(1);
+      const clamp = wrapper.firstElementChild as HTMLDivElement;
+      expect(clamp.tagName).toBe('DIV');
+      const clampStyle = clamp.style as typeof style;
+      expect(clampStyle.display).toBe('-webkit-box');
+      expect(clampStyle.WebkitBoxOrient).toBe('vertical');
+      expect(String(clampStyle.WebkitLineClamp)).toBe(String(expectedLines));
+      expect(clampStyle.overflow).toBe('hidden');
+      expect(clampStyle.padding).toBe('');
+
+      expect(clamp.childElementCount).toBe(1);
+      const block = clamp.firstElementChild as HTMLDivElement;
+      expect(block.tagName).toBe('DIV');
+      expect(block.style.display).toBe('block');
+      expect(block.querySelectorAll(':scope > p')).toHaveLength(3);
+    }
+
+    check({});
+    check({ numberOfLines: 2 }, 2);
+    check({ numberOfLines: 1, ellipsizeMode: 'tail' }, 1);
+    check({ numberOfLines: 0 });
+    check({ numberOfLines: 1, ellipsizeMode: 'head' }, 1);
+    check({ numberOfLines: 1, ellipsizeMode: 'middle' }, 1);
+    check({ numberOfLines: 2, ellipsizeMode: 'clip' }, 2);
+    check({ numberOfLines: 1.5 });
+    check({ numberOfLines: -1 });
   });
 
   it('draws admonitionTitles, skipping an empty one', () => {

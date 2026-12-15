@@ -75,6 +75,9 @@ export const EnrichedMarkdownText = ({
   accessibilityLabels,
   allowTrailingMargin = false,
   containerStyle,
+  numberOfLines = 0,
+  // CSS line clamping always truncates at the tail.
+  ellipsizeMode: _ellipsizeMode,
   selectable = true,
   dir,
   selectionColor,
@@ -323,24 +326,42 @@ export const EnrichedMarkdownText = ({
     ? `${ENRM_TEXT_CLASS} ${className}`
     : ENRM_TEXT_CLASS;
 
-  if (parsed ? !parsed.ast : loadFailed) {
-    return (
+  let content: ReactNode;
+  if (ast) {
+    const children = ast.children ?? [];
+    const lastIdx = children.length - 1;
+    content = children.map((child, index) => (
+      <RenderNode
+        key={child.attributes?.blockSlotId ?? `${child.type}-${index}`}
+        node={child}
+        style={index === lastIdx ? lastChildStyle : normalizedStyle}
+        styles={index === lastIdx ? lastChildStyles : styles}
+        callbacks={callbacks}
+        capabilities={capabilities}
+      />
+    ));
+  } else if (parsed || loadFailed) {
+    content = <pre style={parseErrorFallbackStyle}>{markdown}</pre>;
+  } else {
+    return null;
+  }
+
+  if (numberOfLines > 0 && Number.isInteger(numberOfLines)) {
+    // Keep padding outside the clamp. WebKit counts lines per direct child,
+    // so all document blocks must share a single block inside the clamp.
+    content = (
       <div
-        className={rootClassName}
-        style={wrapperStyle}
-        dir={dir}
-        data-testid={testID}
-        {...domProps}
+        style={{
+          display: '-webkit-box',
+          WebkitBoxOrient: 'vertical',
+          WebkitLineClamp: numberOfLines,
+          overflow: 'hidden',
+        }}
       >
-        <pre style={parseErrorFallbackStyle}>{markdown}</pre>
+        <div style={{ display: 'block' }}>{content}</div>
       </div>
     );
   }
-
-  if (!ast) return null;
-
-  const children = ast.children ?? [];
-  const lastIdx = children.length - 1;
 
   return (
     <div
@@ -350,16 +371,7 @@ export const EnrichedMarkdownText = ({
       data-testid={testID}
       {...domProps}
     >
-      {children.map((child, index) => (
-        <RenderNode
-          key={child.attributes?.blockSlotId ?? `${child.type}-${index}`}
-          node={child}
-          style={index === lastIdx ? lastChildStyle : normalizedStyle}
-          styles={index === lastIdx ? lastChildStyles : styles}
-          callbacks={callbacks}
-          capabilities={capabilities}
-        />
-      ))}
+      {content}
     </div>
   );
 };
