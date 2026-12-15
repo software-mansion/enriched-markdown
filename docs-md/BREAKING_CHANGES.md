@@ -5,6 +5,18 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 ## Unreleased
 
+### EnrichedMarkdownTextInput supports code blocks
+
+- `StyleState` has a new required member, `codeBlock`, and `EnrichedMarkdownTextInputInstance` has a new required
+  method, `toggleCodeBlock()`.
+- `markdownShortcuts={true}` also turns three backticks and a space into a code block.
+- On iOS and macOS, Return on an empty list item or quote line turns that line into a paragraph. It used to add
+  another empty line below it as well, so the saved markdown has one empty line less. Android and web already
+  worked this way.
+
+**Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
+To keep three backticks as text, pass a config object to `markdownShortcuts` and leave `codeBlock` out.
+
 ### EnrichedMarkdownTextInput on iOS and Android writes and reads markdown with the shared web rules
 
 `getMarkdown()`, `onChangeMarkdown`, copy and `setValue()` now go through one implementation shared with the web
@@ -24,6 +36,8 @@ What changes in the markdown the input writes:
   `[**docs**](url)` instead of `**[docs](url)**`.
 - Nested list items indent by the width of their parent's marker (`- ` is 2 columns, `1. ` is 3, `10. ` is 4)
   instead of 3 columns per level.
+- A paragraph right below a list is written with a blank line before it (`- a`, blank line, `b`), so it does not
+  become part of the last item after a reload.
 - Spaces after a list marker are kept as text (`1.  x`) instead of collapsing to one.
 - Text such as `- > x` (a list item that starts with a quote marker) is saved as `- \> x`; it is no longer stripped.
 
@@ -35,8 +49,9 @@ What changes in how markdown is read:
   so they survived a save; they no longer do:
   - Code spans and rules lose their markers and keep their content as plain lines
     (`` `code` `` loads as `code`).
-  - A fenced code block stays a code block and keeps the language after its opening fence. Inside a quote or
-    list item it loses the quote or list.
+  - A fenced code block stays a code block and keeps the language after its opening fence. Any text after the
+    language is dropped (```` ```js title="x" ```` is saved as ```` ```js ````). Inside a quote or list item it
+    loses the quote or list.
   - A quote stays a quote, one level deep. It loses its alert type, and a heading or list item inside it loses
     the quote (`> [!NOTE]` above `> x` loads as `> x`).
   - A table loses its markers and the text of its cells runs together (`| a | b |` above `| 1 | 2 |` loads as
@@ -45,7 +60,8 @@ What changes in how markdown is read:
   - An HTML block is dropped. HTML inside a line stays as text.
   - A task list item loses its checkbox (`- [x] done` loads as `- done`).
 - A list item with no text is kept (`- a`, `- `, `- c` loads as three items) instead of being dropped.
-- Blank lines between blocks are kept as empty lines, one per blank line.
+- Blank lines between blocks are kept as empty lines, one per blank line. Between a list or quote and a paragraph
+  below it, the first blank line only separates the two and is not shown.
 - On Android, an empty list item loaded this way shows its marker right away, like one created by pressing Enter.
   Copying part of an ordered list keeps the numbers (items 3 and 4 copy as `3.` and `4.`).
 

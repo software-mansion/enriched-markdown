@@ -108,7 +108,7 @@ Behavior notes:
 
 Whether the cursor's paragraph is a list item, and its nesting depth, are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `unorderedList` / `orderedList` (`{ isActive, depth }`), so you can highlight the list buttons in your toolbar.
 
-Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle) to add vertical spacing between list items (bullet and numbered alike) so they read as separate rows.
+Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle-1) to add vertical spacing between list items (bullet and numbered alike) so they read as separate rows.
 
 ## Quotes
 
@@ -125,7 +125,7 @@ Behavior notes:
 
 Whether the cursor's paragraph is a quote line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `blockquote` (`{ isActive }`).
 
-Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle) to change the bar, the gap before the text and the text color.
+Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle-1) to change the bar, the gap before the text and the text color.
 
 ## Code Blocks
 
@@ -140,14 +140,14 @@ Behavior notes:
 - Code is plain text. Bold, italic, links and the other inline styles are removed from lines that become code, and the style commands do nothing there. Characters such as `*` and `#` are saved as typed.
 - **Pasting into a code block** inserts the text as it is. It is not read as markdown.
 - On iOS and Android the keyboard does not capitalize or autocorrect code lines. On iOS it also keeps quotes and dashes as typed.
-- The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. There is no command to set it.
+- The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. Any text after the language is dropped, and so is a language longer than 256 bytes. There is no command to set it.
 - A code block inside a quote or list item loads as a code block and loses the quote or list.
 - Two code blocks in a row load with an empty line between them, so they stay two blocks.
 - An image in a code line is saved as its markdown text.
 
 Whether the cursor's paragraph is a code line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `codeBlock` (`{ isActive }`).
 
-Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle) to change the colors, the border, the padding and the font.
+Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle-1) to change the colors, the border, the padding and the font.
 
 ## Links
 
@@ -169,7 +169,7 @@ An image is one character in the input. It is drawn inline at a fixed size and s
 
 Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. The cursor moves over an image in one step, and Backspace removes it.
 
-Each image fits inside a square box. Use [`markdownStyle.inlineImage.size`](API_REFERENCE.md#markdownstyle) to change the size of the box.
+Each image fits inside a square box. Use [`markdownStyle.inlineImage.size`](API_REFERENCE.md#markdownstyle-1) to change the size of the box.
 
 In the text from `onChangeText`, an image is the object replacement character (`U+FFFC`). Copying as plain text writes the alt text in its place.
 
@@ -221,7 +221,7 @@ When a manual link is applied (via `setLink` or `insertLink`) over an auto-detec
 
 ## Markdown Shortcuts
 
-With `markdownShortcuts` enabled, typing a markdown block prefix at the start of a paragraph and following it with a space converts the paragraph into that block and removes the prefix — the convention Notion, Bear, Obsidian and Apple Notes users expect:
+On iOS and Android, with `markdownShortcuts` enabled, typing a markdown block prefix at the start of a paragraph and following it with a space converts the paragraph into that block and removes the prefix — the convention Notion, Bear, Obsidian and Apple Notes users expect:
 
 | Typed | Becomes |
 |---|---|
