@@ -50,6 +50,7 @@ static const NSInteger kENRMMaxListDepth = 5;
 /// the marker is centered kENRMListBulletGap before the text.
 static const CGFloat kENRMListIndentPerDepth = 18.0;
 static const CGFloat kENRMListBulletGap = 9.0;
+static const CGFloat kENRMListCheckboxGap = 4.0;
 
 /// Maps a heading level (1-6) to its ENRMInputBlockType. Levels outside 1-6 are
 /// clamped into range. The contiguous Heading1..Heading6 enum values make this a

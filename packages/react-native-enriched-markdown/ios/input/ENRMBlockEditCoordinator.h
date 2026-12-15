@@ -66,7 +66,7 @@ typedef NS_ENUM(NSInteger, ENRMDepthChangeResult) {
         selectionRange:(NSRange)selection
                 inText:(NSString *)text;
 
-- (BOOL)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text;
+- (NSArray<ENRMBlockRange *> *)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text;
 
 /// Adjusts list depth by `delta` on the selected lines.
 - (ENRMDepthChangeResult)changeDepthBy:(NSInteger)delta

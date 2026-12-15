@@ -22,6 +22,9 @@
 - (NSString *)markdownForSelectedRange;
 - (BOOL)toggleTaskItemCheckboxAtPoint:(CGPoint)point;
 - (void)handleCheckboxTap:(UITapGestureRecognizer *)recognizer;
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch;
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+    shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer;
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text;
 - (void)textViewDidChange:(UITextView *)textView;
 - (void)textViewDidChangeSelection:(UITextView *)textView;
@@ -32,6 +35,19 @@
 @end
 
 @implementation ENRMTaskListTestTap
+
+- (CGPoint)locationInView:(UIView *)view
+{
+  return self.fixedLocation;
+}
+
+@end
+
+@interface ENRMTaskListTestTouch : UITouch
+@property (nonatomic, assign) CGPoint fixedLocation;
+@end
+
+@implementation ENRMTaskListTestTouch
 
 - (CGPoint)locationInView:(UIView *)view
 {
@@ -254,14 +270,24 @@
 - (BOOL)tapAt:(CGPoint)pointInTextView
 {
   UIView *hitView = [_input hitTest:[_input convertPoint:pointInTextView fromView:_textView] withEvent:nil];
-  if (hitView != _input) {
-    XCTAssertTrue([hitView isDescendantOfView:_textView]);
+  XCTAssertTrue([hitView isDescendantOfView:_textView]);
+  ENRMTaskListTestTouch *touch = [[ENRMTaskListTestTouch alloc] init];
+  touch.fixedLocation = pointInTextView;
+  if (![_input gestureRecognizer:[self checkboxTapRecognizer] shouldReceiveTouch:touch]) {
     return NO;
   }
   ENRMTaskListTestTap *tap = [[ENRMTaskListTestTap alloc] initWithTarget:nil action:nil];
   tap.fixedLocation = pointInTextView;
   [_input handleCheckboxTap:tap];
   return YES;
+}
+
+- (UIGestureRecognizer *)checkboxTapRecognizer
+{
+  NSPredicate *ownedByInput = [NSPredicate predicateWithBlock:^BOOL(UIGestureRecognizer *recognizer, id bindings) {
+    return recognizer.delegate == (id)self->_input;
+  }];
+  return [_textView.gestureRecognizers filteredArrayUsingPredicate:ownedByInput].firstObject;
 }
 
 - (NSString *)lineKinds
@@ -562,6 +588,17 @@
   XCTAssertTrue([self state].taskListChecked);
 }
 
+- (void)testReturnOverASelectionKeepsTheStateOfTheNextItem
+{
+  [_input setValue:@"- [ ] ab\n- [x] c"];
+  [self select:NSMakeRange(1, 2)];
+
+  [self typeText:@"\n"];
+
+  XCTAssertEqualObjects(_textView.text, @"a\nc");
+  XCTAssertEqualObjects([_input currentMarkdown], @"- [ ] a\n- [x] c");
+}
+
 - (void)testReturnOnAnEmptyItemEndsTheList
 {
   [_input setValue:@"- [x] a"];
@@ -744,10 +781,52 @@
   [_input setValue:@"- [ ] a\n- b\n\nc"];
 
   XCTAssertFalse([self tapAt:[self pointAtX:22 onLineAtIndex:0]]);
+  XCTAssertFalse([self tapAt:[self pointAtX:16 onLineAtIndex:0]]);
   XCTAssertFalse([self tapAt:[self pointAtX:8 onLineAtIndex:2]]);
   XCTAssertFalse([self tapAt:[self pointAtX:8 onLineAtIndex:4]]);
   XCTAssertFalse([self tapAt:CGPointMake(8, CGRectGetMaxY([self lineRectAtIndex:4]) + 20)]);
   XCTAssertEqualObjects([_input currentMarkdown], @"- [ ] a\n- b\n\nc");
+}
+
+- (void)testTapsAndTheCaretGrabOfTheTextViewWaitForTheCheckboxTap
+{
+  UIGestureRecognizer *checkboxTap = [self checkboxTapRecognizer];
+  UITapGestureRecognizer *textTap = [[UITapGestureRecognizer alloc] init];
+  [_textView addGestureRecognizer:textTap];
+  UITapGestureRecognizer *outerTap = [[UITapGestureRecognizer alloc] init];
+  [_input addGestureRecognizer:outerTap];
+
+  XCTAssertTrue([_input gestureRecognizer:checkboxTap shouldBeRequiredToFailByGestureRecognizer:textTap]);
+  XCTAssertFalse([_input gestureRecognizer:checkboxTap shouldBeRequiredToFailByGestureRecognizer:outerTap]);
+  XCTAssertFalse([_input gestureRecognizer:checkboxTap
+      shouldBeRequiredToFailByGestureRecognizer:_textView.panGestureRecognizer]);
+
+  UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] init];
+  [_textView addGestureRecognizer:press];
+  XCTAssertFalse([_input gestureRecognizer:checkboxTap shouldBeRequiredToFailByGestureRecognizer:press]);
+  press.minimumPressDuration = 0.07;
+  XCTAssertTrue([_input gestureRecognizer:checkboxTap shouldBeRequiredToFailByGestureRecognizer:press]);
+}
+
+- (void)testATickRestylesOnlyItsOwnItem
+{
+  _style.taskListCheckedStrikethrough = YES;
+  [_input setValue:@"- [ ] a\n- [ ] b\n- [ ] c"];
+  NSMutableIndexSet *edited = [NSMutableIndexSet indexSet];
+  id observer = [NSNotificationCenter.defaultCenter
+      addObserverForName:NSTextStorageDidProcessEditingNotification
+                  object:_textView.textStorage
+                   queue:nil
+              usingBlock:^(NSNotification *notification) {
+                [edited addIndexesInRange:((NSTextStorage *)notification.object).editedRange];
+              }];
+
+  XCTAssertTrue([self tapAt:[self pointAtX:8 onLineAtIndex:2]]);
+  [NSNotificationCenter.defaultCenter removeObserver:observer];
+
+  XCTAssertEqualObjects(edited, [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(2, 2)]);
+  XCTAssertEqualObjects([self attribute:NSStrikethroughStyleAttributeName atIndex:2], @(NSUnderlineStyleSingle));
+  XCTAssertNil([self attribute:NSStrikethroughStyleAttributeName atIndex:0]);
 }
 
 - (void)testATapJustBeforeTheCheckboxAlsoTogglesIt
@@ -847,7 +926,7 @@
   CGRect nestedLine = [self lineRectAtIndex:2];
   CGRect box = [self drawnBoundsOfColor:[UIColor redColor] inRect:nestedLine];
   XCTAssertFalse(CGRectIsNull(box));
-  XCTAssertEqualWithAccuracy(CGRectGetMaxX(box), 2 * 18 - 4.5, 0.5);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX(box), 2 * 18 - 4, 0.5);
   XCTAssertEqualWithAccuracy(box.size.width, 14, 0.5);
   XCTAssertEqualWithAccuracy(box.size.height, 14, 0.5);
 
@@ -856,7 +935,7 @@
   XCTAssertEqualWithAccuracy(CGRectGetMidY(box), baseline - _style.baseFont.capHeight / 2.0, 0.5);
 
   CGRect firstBox = [self drawnBoundsOfColor:[UIColor redColor] inRect:[self lineRectAtIndex:0]];
-  XCTAssertEqualWithAccuracy(CGRectGetMaxX(firstBox), 18 - 4.5, 0.5);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX(firstBox), 18 - 4, 0.5);
 }
 
 - (void)testACheckedBoxIsFilledWithACheckmarkAndAnUncheckedOneIsOutlined
@@ -880,7 +959,45 @@
   CGRect nestedBox = [self drawnBoundsOfColor:[UIColor redColor] inRect:[self lineRectAtIndex:2]];
   XCTAssertEqualWithAccuracy(nestedBox.size.width, 10, 0.5);
   XCTAssertEqualWithAccuracy(nestedBox.size.height, 10, 0.5);
-  XCTAssertEqualWithAccuracy(CGRectGetMaxX(nestedBox), 2 * 18 - 4.5, 0.5);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX(nestedBox), 2 * 18 - 4, 0.5);
+}
+
+- (void)testALargeCheckboxMovesTheTextAndIsTappableAcrossItsWidth
+{
+  _style.taskListCheckboxSize = 32;
+  [_input setValue:@"- [ ] a\n  - [ ] b"];
+
+  NSParagraphStyle *paragraph = [self attribute:NSParagraphStyleAttributeName atIndex:0];
+  XCTAssertEqual(paragraph.firstLineHeadIndent, 36);
+  XCTAssertEqual(paragraph.headIndent, 36);
+  paragraph = [self attribute:NSParagraphStyleAttributeName atIndex:2];
+  XCTAssertEqual(paragraph.firstLineHeadIndent, 18 + 36);
+
+  XCTAssertTrue([self tapAt:[self pointAtX:1 onLineAtIndex:0]]);
+  XCTAssertTrue([self tapAt:[self pointAtX:31 onLineAtIndex:0]]);
+  XCTAssertTrue([self tapAt:[self pointAtX:49 onLineAtIndex:2]]);
+  XCTAssertEqualObjects([_input currentMarkdown], @"- [ ] a\n  - [x] b");
+
+  CGRect nestedBox = [self drawnBoundsOfColor:[UIColor greenColor]];
+  XCTAssertEqualWithAccuracy(CGRectGetMinX(nestedBox), 18, 0.5);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX(nestedBox), 18 + 32, 0.5);
+
+  [self select:NSMakeRange(1, 0)];
+  paragraph = _textView.typingAttributes[NSParagraphStyleAttributeName];
+  XCTAssertEqual(paragraph.firstLineHeadIndent, 36);
+}
+
+- (void)testTheDefaultCheckboxIsNotCutOffInLargeText
+{
+  for (NSNumber *pointSize in @[ @16, @17, @28 ]) {
+    _style.baseFont = [UIFont systemFontOfSize:pointSize.doubleValue];
+    [_input setValue:@"- [ ] a"];
+
+    CGRect box = [self drawnBoundsOfColor:[UIColor redColor]];
+    XCTAssertEqualWithAccuracy(box.size.width, _style.effectiveTaskListCheckboxSize, 0.5, @"%@", pointSize);
+    NSParagraphStyle *paragraph = [self attribute:NSParagraphStyleAttributeName atIndex:0];
+    XCTAssertEqualWithAccuracy(CGRectGetMaxX(box), paragraph.firstLineHeadIndent - 4, 0.5, @"%@", pointSize);
+  }
 }
 
 - (void)testAnRTLItemMirrorsItsCheckbox
@@ -889,7 +1006,7 @@
 
   CGRect box = [self drawnBoundsOfColor:[UIColor redColor]];
   XCTAssertFalse(CGRectIsNull(box));
-  XCTAssertEqualWithAccuracy(CGRectGetMinX(box), 320 - 18 + 4.5, 0.5);
+  XCTAssertEqualWithAccuracy(CGRectGetMinX(box), 320 - 18 + 4, 0.5);
   XCTAssertTrue([self tapAt:[self pointAtX:312 onLineAtIndex:0]]);
   XCTAssertEqualObjects([_input currentMarkdown], @"- [x] שלום");
 }
@@ -911,13 +1028,42 @@
   XCTAssertLessThanOrEqual(CGRectGetMaxY(red), CGRectGetMaxY(lastLine) + 0.5);
 }
 
+- (void)testTheEmptyLastItemKeepsItsCheckboxWhenTheCaretLeaves
+{
+  [_input setValue:@"p\n- [x] a\n- [ ] "];
+  CGRect lastLine = [self lineRectAtIndex:4];
+  XCTAssertFalse(CGRectIsNull([self drawnBoundsOfColor:[UIColor redColor] inRect:lastLine]));
+
+  for (NSNumber *caret in @[ @3, @0 ]) {
+    [self select:NSMakeRange(caret.unsignedIntegerValue, 0)];
+    CGRect box = [self drawnBoundsOfColor:[UIColor redColor] inRect:[self lineRectAtIndex:4]];
+    XCTAssertFalse(CGRectIsNull(box), @"%@", caret);
+    XCTAssertEqualWithAccuracy(CGRectGetMaxX(box), 18 - 4, 0.5, @"%@", caret);
+  }
+
+  XCTAssertTrue([self tapAt:[self pointAtX:8 onLineAtIndex:4]]);
+  XCTAssertEqualObjects([_input currentMarkdown], @"p\n- [x] a\n- [x] ");
+  XCTAssertFalse(CGRectIsNull([self drawnBoundsOfColor:[UIColor greenColor] inRect:[self lineRectAtIndex:4]]));
+}
+
+- (void)testAnEmptyMiddleItemAndTheEmptyLastItemBothDrawTheirCheckbox
+{
+  [_input setValue:@"- [ ] a\n- [ ] "];
+  [self select:NSMakeRange(1, 0)];
+  [self typeText:@"\n"];
+
+  XCTAssertEqualObjects(_textView.text, @"a\n\n");
+  XCTAssertFalse(CGRectIsNull([self drawnBoundsOfColor:[UIColor redColor] inRect:[self lineRectAtIndex:2]]));
+  XCTAssertFalse(CGRectIsNull([self drawnBoundsOfColor:[UIColor redColor] inRect:[self lineRectAtIndex:3]]));
+}
+
 - (void)testAnEmptyInputThatIsATaskItemDrawsItsCheckbox
 {
   [_input toggleTaskList];
 
   CGRect red = [self drawnBoundsOfColor:[UIColor redColor]];
   XCTAssertFalse(CGRectIsNull(red));
-  XCTAssertEqualWithAccuracy(CGRectGetMaxX(red), 18 - 4.5, 0.5);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX(red), 18 - 4, 0.5);
   XCTAssertLessThan(CGRectGetMaxY(red), 30);
 }
 

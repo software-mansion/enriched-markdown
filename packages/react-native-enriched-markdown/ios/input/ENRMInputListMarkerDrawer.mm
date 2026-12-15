@@ -53,7 +53,6 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
   ENRMTrailingBulletView *_trailingBulletView;
   __weak NSTextContainer *_trailingBulletTextContainer;
   CGFloat _trailingBulletInsetLeft;
-  CGFloat _trailingBulletHeadIndent;
 #endif
 }
 
@@ -167,6 +166,11 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 
 #pragma mark - Composite Marker
 
+- (CGFloat)textStartForItem:(ENRMBlockRange *)item container:(nullable NSTextContainer *)container
+{
+  return container.lineFragmentPadding + [_style listIndentForType:item.type depth:item.level];
+}
+
 - (void)drawListMarker:(ENRMBlockRange *)item
                    rtl:(BOOL)isRTL
              baselineY:(CGFloat)baselineY
@@ -176,8 +180,13 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
                   font:(UIFont *)font
                  color:(RCTUIColor *)color
 {
-  CGFloat leadingOffset = container.lineFragmentPadding + (item.level + 1) * kENRMListIndentPerDepth;
-  CGFloat gap = item.type == ENRMInputBlockTypeUnorderedListItem ? kENRMListBulletGap : kENRMListBulletGap / 2.0;
+  CGFloat leadingOffset = [self textStartForItem:item container:container];
+  CGFloat gap = kENRMListBulletGap / 2.0;
+  if (item.type == ENRMInputBlockTypeUnorderedListItem) {
+    gap = kENRMListBulletGap;
+  } else if (item.type == ENRMInputBlockTypeTaskListItem) {
+    gap = kENRMListCheckboxGap;
+  }
   CGFloat markerX =
       isRTL ? ENRMTrailingMarkerX(origin, container, leadingOffset) + gap : origin.x + usedRect.origin.x - gap;
 
@@ -349,6 +358,7 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
     RCTUIColor *color = self.emptyBulletColor ?: ENRMFallbackColor();
     CGRect used = layoutManager.extraLineFragmentUsedRect;
     CGFloat baselineY = origin.y + used.origin.y + font.ascender;
+    used.origin.x = [self textStartForItem:self.emptyBullet container:layoutManager.extraLineFragmentTextContainer];
     [self drawListMarker:self.emptyBullet
                      rtl:self.emptyBulletRTL
                baselineY:baselineY
@@ -372,9 +382,7 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
   NSTextContainer *container = layoutManager.textContainers.firstObject;
   BOOL isRTL = self.emptyBulletRTL && container != nil;
 
-  CGFloat headIndent = (self.emptyBullet.level + 1) * kENRMListIndentPerDepth;
-  CGFloat padding = container ? container.lineFragmentPadding : 0;
-  CGRect syntheticUsedRect = CGRectMake(padding + headIndent, 0, 0, 0);
+  CGRect syntheticUsedRect = CGRectMake([self textStartForItem:self.emptyBullet container:container], 0, 0, 0);
   CGPoint syntheticOrigin = CGPointMake(inset.left, 0);
   NSTextContainer *drawContainer = container ?: [[NSTextContainer alloc] initWithSize:CGSizeMake(0, CGFLOAT_MAX)];
 
@@ -392,15 +400,15 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
 
 #pragma mark - Checkbox Hit Testing
 
-- (BOOL)checkboxTapAreaAtDepth:(NSInteger)depth
-                           rtl:(BOOL)isRTL
-                     container:(NSTextContainer *)container
-                     containsX:(CGFloat)x
+- (BOOL)checkboxTapAreaOfItem:(ENRMBlockRange *)item
+                          rtl:(BOOL)isRTL
+                    container:(NSTextContainer *)container
+                    containsX:(CGFloat)x
 {
-  CGFloat slotStart = container.lineFragmentPadding + depth * kENRMListIndentPerDepth;
-  CGFloat textStart = slotStart + kENRMListIndentPerDepth;
+  CGFloat slotStart = container.lineFragmentPadding + item.level * kENRMListIndentPerDepth;
+  CGFloat checkboxEnd = [self textStartForItem:item container:container] - kENRMListCheckboxGap;
   CGFloat leadingX = isRTL ? container.size.width - x : x;
-  return leadingX >= slotStart - kENRMCheckboxTapSlop && leadingX < textStart;
+  return leadingX >= slotStart - kENRMCheckboxTapSlop && leadingX < checkboxEnd;
 }
 
 - (NSUInteger)taskItemLocationWithCheckboxAtPoint:(CGPoint)point layoutManager:(NSLayoutManager *)layoutManager
@@ -422,7 +430,7 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
                              : CGRectNull;
     }
     if (point.y >= CGRectGetMinY(lineRect) && point.y < CGRectGetMaxY(lineRect) &&
-        [self checkboxTapAreaAtDepth:emptyBullet.level rtl:self.emptyBulletRTL container:container containsX:point.x]) {
+        [self checkboxTapAreaOfItem:emptyBullet rtl:self.emptyBulletRTL container:container containsX:point.x]) {
       return emptyBullet.range.location;
     }
   }
@@ -448,8 +456,7 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
   BOOL isRTL = ENRMParagraphIsRTL([storage attribute:NSParagraphStyleAttributeName
                                              atIndex:lineStart
                                       effectiveRange:NULL]);
-  return [self checkboxTapAreaAtDepth:item.level rtl:isRTL container:container containsX:point.x] ? lineStart
-                                                                                                  : NSNotFound;
+  return [self checkboxTapAreaOfItem:item rtl:isRTL container:container containsX:point.x] ? lineStart : NSNotFound;
 }
 
 #if !TARGET_OS_OSX
@@ -465,7 +472,8 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
   UIFont *font = self.emptyBulletFont ?: ENRMFallbackFont();
   RCTUIColor *color = self.emptyBulletColor ?: ENRMFallbackColor();
 
-  CGRect usedRect = CGRectMake(_trailingBulletHeadIndent, 0, 0, bounds.size.height);
+  CGFloat textStart = [self textStartForItem:self.emptyBullet container:_trailingBulletTextContainer];
+  CGRect usedRect = CGRectMake(textStart, 0, 0, bounds.size.height);
   CGPoint origin = CGPointMake(_trailingBulletInsetLeft, 0);
 
   [self drawListMarker:self.emptyBullet
@@ -500,7 +508,6 @@ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, C
   _trailingBulletView.drawer = self;
   _trailingBulletTextContainer = container;
   _trailingBulletInsetLeft = inset.left;
-  _trailingBulletHeadIndent = usedRect.origin.x;
   _trailingBulletView.hidden = NO;
   [textView bringSubviewToFront:_trailingBulletView];
   [_trailingBulletView setNeedsDisplay];
