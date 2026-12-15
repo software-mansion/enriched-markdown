@@ -566,7 +566,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if (styleChanged) {
     [self updatePlaceholderText];
 
-    [self resetBaseTypingAttributes];
+    [self resetTypingAttributesForCursorBlock];
     [self applyFormatting];
     [self updateTrailingCodeBlock];
     [self requestHeightUpdate];
@@ -682,12 +682,15 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if (previousTraitCollection.preferredContentSizeCategory != self.traitCollection.preferredContentSizeCategory) {
     [_formatterStyle invalidateFontCache];
 
-    [self resetBaseTypingAttributes];
+    [self resetTypingAttributesForCursorBlock];
 
     [self updatePlaceholderText];
 
     [self applyFormatting];
     [self requestHeightUpdate];
+  }
+  if ([self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) {
+    [self updateTrailingCodeBlock];
   }
 }
 #endif
@@ -766,7 +769,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   [self updateTrailingCodeBlock];
 
   if (parsed.plainText.length == 0) {
-    [self resetBaseTypingAttributes];
+    [self resetTypingAttributesForCursorBlock];
   }
 }
 
@@ -853,11 +856,21 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   ENRMInputParser *parser = [[ENRMInputParser alloc] init];
   ENRMParseResult *parsed = [parser parseToPlainTextAndRanges:core];
 
+  NSUInteger location = _textView.selectedRange.location;
+  BOOL startsLine =
+      lead > 0 || [ENRMGetPlainText(_textView) paragraphRangeForRange:NSMakeRange(location, 0)].location == location;
+  NSMutableArray<ENRMBlockRange *> *parsedBlocks = [NSMutableArray arrayWithCapacity:parsed.blockRanges.count];
+  for (ENRMBlockRange *block in parsed.blockRanges) {
+    if (startsLine || block.range.location > 0) {
+      [parsedBlocks addObject:block];
+    }
+  }
+
   if (lead == 0 && trail == 0) {
     [self replaceTextInRange:_textView.selectedRange
                     withText:parsed.plainText
             formattingRanges:parsed.formattingRanges
-                 blockRanges:parsed.blockRanges];
+                 blockRanges:parsedBlocks];
     return;
   }
 
@@ -871,8 +884,8 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     NSRange shifted = NSMakeRange(range.range.location + lead, range.range.length);
     [formattingRanges addObject:[range rangeMovedTo:shifted]];
   }
-  NSMutableArray<ENRMBlockRange *> *blockRanges = [NSMutableArray arrayWithCapacity:parsed.blockRanges.count];
-  for (ENRMBlockRange *block in parsed.blockRanges) {
+  NSMutableArray<ENRMBlockRange *> *blockRanges = [NSMutableArray arrayWithCapacity:parsedBlocks.count];
+  for (ENRMBlockRange *block in parsedBlocks) {
     ENRMBlockRange *moved = [block copy];
     moved.range = NSMakeRange(block.range.location + lead, block.range.length);
     [blockRanges addObject:moved];
@@ -919,6 +932,14 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
     attrs[NSParagraphStyleAttributeName] = ENRMInputParagraphStyleWithLineHeight(_formatterStyle, nil);
   }
   ENRMSetDefaultTypingAttributes(_textView, attrs);
+}
+
+- (void)resetTypingAttributesForCursorBlock
+{
+  [self resetBaseTypingAttributes];
+  if (ENRMBlockTypePersistsWhenEmpty([self blockForCursorParagraph].type)) {
+    [_typingController syncWithCursorBlock];
+  }
 }
 
 - (void)applyFormatting
@@ -1521,7 +1542,12 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   if (drawer.trailingCode != show || drawer.trailingCodeStartsRun != startsRun) {
     drawer.trailingCode = show;
     drawer.trailingCodeStartsRun = startsRun;
-    [_layoutManager textContainerChangedGeometry:_textView.textContainer];
+    if (text.length > 0) {
+      NSRange lastLine = [text paragraphRangeForRange:NSMakeRange(text.length - 1, 0)];
+      [_layoutManager invalidateLayoutForCharacterRange:lastLine actualCharacterRange:NULL];
+    } else {
+      [_layoutManager textContainerChangedGeometry:_textView.textContainer];
+    }
   }
 #if !TARGET_OS_OSX
   if (show && text.length > 0) {

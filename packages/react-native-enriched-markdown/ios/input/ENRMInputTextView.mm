@@ -135,12 +135,26 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
       index--;
     }
   }
-  UIEdgeInsets insets = [(ENRMInputLayoutManager *)layoutManager codeBlockInsetsForLineAtCharacterIndex:index];
-  if (rect.size.height <= insets.top + insets.bottom) {
+  ENRMInputLayoutManager *inputLayoutManager = (ENRMInputLayoutManager *)layoutManager;
+  UIEdgeInsets insets = [inputLayoutManager codeBlockInsetsForLineAtCharacterIndex:index];
+  CGFloat padding = insets.top + insets.bottom;
+  if (padding <= 0) {
     return rect;
   }
-  rect.origin.y += insets.top;
-  rect.size.height -= insets.top + insets.bottom;
+  if ([inputLayoutManager isEmptyLastLineAtCharacterIndex:index]) {
+    CGRect line = inputLayoutManager.extraLineFragmentRect;
+    CGFloat lineHeight = line.size.height - padding;
+    if (rect.size.height > lineHeight + padding / 2) {
+      rect.size.height -= padding;
+    }
+    rect.origin.y =
+        self.textContainerInset.top + CGRectGetMinY(line) + insets.top + (lineHeight - rect.size.height) / 2;
+    return rect;
+  }
+  if (rect.size.height > padding) {
+    rect.origin.y += insets.top;
+    rect.size.height -= padding;
+  }
   return rect;
 }
 

@@ -1,34 +1,9 @@
 #import "ENRMInputCodeBlockDrawer.h"
 #import "ENRMInputBlockType.h"
 
-#if !TARGET_OS_OSX
-
-@interface ENRMInputCodeBlockDrawer ()
-- (void)drawTrailingCode;
-@end
-
-@interface ENRMTrailingCodeBoxView : UIView
-@property (nonatomic, weak) ENRMInputCodeBlockDrawer *drawer;
-@end
-
-@implementation ENRMTrailingCodeBoxView
-
-- (void)drawRect:(CGRect)rect
-{
-  [_drawer drawTrailingCode];
-}
-
-@end
-
-#endif
-
 @implementation ENRMInputCodeBlockDrawer {
 #if !TARGET_OS_OSX
-  ENRMTrailingCodeBoxView *_trailingView;
-  __weak NSTextContainer *_trailingContainer;
-  CGFloat _trailingInsetLeft;
-  CGFloat _trailingBoxTop;
-  CGFloat _trailingBoxHeight;
+  UIView *_trailingView;
 #endif
 }
 
@@ -42,6 +17,11 @@
   return _trailingCode ? _style.codeBlockInset : 0;
 }
 
+- (CGFloat)radiusForStrokeRect:(CGRect)strokeRect
+{
+  return MAX(0, MIN(_style.codeBlockBorderRadius, MIN(strokeRect.size.width, strokeRect.size.height) / 2));
+}
+
 - (void)fillBoxInRect:(CGRect)box
 {
   CGContextRef ctx = UIGraphicsGetCurrentContext();
@@ -50,7 +30,7 @@
   }
   CGFloat borderWidth = MAX(_style.codeBlockBorderWidth, 0);
   CGRect strokeRect = CGRectInset(box, borderWidth / 2, borderWidth / 2);
-  CGFloat radius = MAX(0, MIN(_style.codeBlockBorderRadius, MIN(strokeRect.size.width, strokeRect.size.height) / 2));
+  CGFloat radius = [self radiusForStrokeRect:strokeRect];
   CGPathRef path = CGPathCreateWithRoundedRect(strokeRect, radius, radius, NULL);
   CGContextSaveGState(ctx);
   if (_style.codeBlockBackgroundColor != nil) {
@@ -172,23 +152,10 @@
 
 #if !TARGET_OS_OSX
 
-- (void)drawTrailingCode
-{
-  if (!_trailingCode || !_trailingContainer) {
-    return;
-  }
-  [self fillBoxInRect:[self boxFromTop:_trailingBoxTop
-                              toBottom:_trailingBoxTop + _trailingBoxHeight
-                             container:_trailingContainer
-                                origin:CGPointMake(_trailingInsetLeft, 0)]];
-}
-
 - (void)showTrailingCodeInTextView:(UITextView *)textView layoutManager:(NSLayoutManager *)layoutManager
 {
   if (!_trailingView) {
-    _trailingView = [[ENRMTrailingCodeBoxView alloc] init];
-    _trailingView.backgroundColor = [RCTUIColor clearColor];
-    _trailingView.opaque = NO;
+    _trailingView = [[UIView alloc] init];
     _trailingView.userInteractionEnabled = NO;
   }
   if (_trailingView.superview != textView) {
@@ -207,18 +174,20 @@
   }
 
   UIEdgeInsets inset = textView.textContainerInset;
-  CGFloat scale = textView.traitCollection.displayScale > 0 ? textView.traitCollection.displayScale : 1;
-  CGFloat top = floor((inset.top + boxTop) * scale) / scale;
-  CGFloat bottom = ceil((inset.top + CGRectGetMaxY(lineRect)) * scale) / scale;
-  _trailingView.frame = CGRectMake(0, top, textView.bounds.size.width, bottom - top);
-  _trailingView.drawer = self;
-  _trailingContainer = layoutManager.extraLineFragmentTextContainer;
-  _trailingInsetLeft = inset.left;
-  _trailingBoxTop = inset.top + boxTop - top;
-  _trailingBoxHeight = CGRectGetMaxY(lineRect) - boxTop;
+  CGRect box = [self boxFromTop:boxTop
+                       toBottom:CGRectGetMaxY(lineRect)
+                      container:layoutManager.extraLineFragmentTextContainer
+                         origin:CGPointMake(inset.left, inset.top)];
+  CGFloat borderWidth = _style.codeBlockBorderColor != nil ? MAX(_style.codeBlockBorderWidth, 0) : 0;
+  CGFloat radius = [self radiusForStrokeRect:CGRectInset(box, borderWidth / 2, borderWidth / 2)];
+  _trailingView.frame = box;
+  _trailingView.backgroundColor = _style.codeBlockBackgroundColor;
+  _trailingView.layer.borderColor =
+      [_style.codeBlockBorderColor resolvedColorWithTraitCollection:textView.traitCollection].CGColor;
+  _trailingView.layer.borderWidth = borderWidth;
+  _trailingView.layer.cornerRadius = radius > 0 ? radius + borderWidth / 2 : 0;
   _trailingView.hidden = NO;
   [textView sendSubviewToBack:_trailingView];
-  [_trailingView setNeedsDisplay];
 }
 
 - (void)hideTrailingCode

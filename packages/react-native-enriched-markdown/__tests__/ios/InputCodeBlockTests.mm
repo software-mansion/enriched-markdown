@@ -250,6 +250,7 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
 - (void)toggleBold;
 - (void)setLink:(NSString *)url;
 - (void)pasteMarkdown:(NSString *)markdown;
+- (nullable NSString *)markdownForSelectedRange;
 - (CGSize)measureSize:(CGFloat)maxWidth;
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text;
 - (void)textViewDidChange:(UITextView *)textView;
@@ -780,6 +781,85 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqualWithAccuracy(CGRectGetMinY([self caretRectAtIndex:0]), top + 12, 1.5);
 }
 
+- (void)testTheCaretOfAnEmptyCodeBlockIsBelowItsTopPadding
+{
+  for (NSNumber *padding in @[ @3, @11, @15 ]) {
+    ENRMInputFormatterStyle *style = [_input valueForKey:@"formatterStyle"];
+    style.codeBlockPadding = padding.doubleValue;
+    CGFloat top = _textView.textContainerInset.top + padding.doubleValue + 1;
+    [_input setValue:@"```\na\nb\nc\n```"];
+    CGFloat height = [self caretRectAtIndex:2].size.height;
+
+    [_input setValue:@""];
+    [_input toggleCodeBlock];
+    [self typeText:@"a"];
+    [self pressBackspace];
+    XCTAssertEqualWithAccuracy(CGRectGetMinY([self caretRectAtIndex:0]), top, 1.5);
+    XCTAssertEqualWithAccuracy([self caretRectAtIndex:0].size.height, height, 0.5);
+
+    [_input setValue:@"```\n\n```"];
+    XCTAssertEqualWithAccuracy(CGRectGetMinY([self caretRectAtIndex:0]), top, 1.5);
+    XCTAssertEqualWithAccuracy([self caretRectAtIndex:0].size.height, height, 0.5);
+  }
+}
+
+- (void)testAnImportedEmptyCodeBlockHasCodeTypingAttributes
+{
+  [_input setValue:@"```\n\n```"];
+  UIFont *font = _textView.typingAttributes[NSFontAttributeName];
+  NSParagraphStyle *paragraph = _textView.typingAttributes[NSParagraphStyleAttributeName];
+  XCTAssertEqualObjects(font.familyName, @"Menlo");
+  XCTAssertEqual(paragraph.headIndent, 12);
+
+  [_input setValue:@""];
+  font = _textView.typingAttributes[NSFontAttributeName];
+  XCTAssertNotEqualObjects(font.familyName, @"Menlo");
+}
+
+- (void)testTheBoxBehindAnEmptyLastLineHasNoBackingStore
+{
+  [_input setValue:@"```\na\n```"];
+  [self select:NSMakeRange(1, 0)];
+  [self typeText:@"\n"];
+
+  UIView *box = _textView.subviews.firstObject;
+  [box.layer layoutIfNeeded];
+  [box.layer displayIfNeeded];
+
+  XCTAssertEqualObjects(box.backgroundColor, [UIColor redColor]);
+  XCTAssertNil(box.layer.contents);
+}
+
+- (NSArray<NSString *> *)lineRects
+{
+  NSLayoutManager *layoutManager = _textView.layoutManager;
+  [layoutManager ensureLayoutForTextContainer:_textView.textContainer];
+  NSMutableArray<NSString *> *rects = [NSMutableArray array];
+  [layoutManager
+      enumerateLineFragmentsForGlyphRange:NSMakeRange(0, layoutManager.numberOfGlyphs)
+                               usingBlock:^(CGRect rect, CGRect used, NSTextContainer *container, NSRange glyphs,
+                                            BOOL *stop) { [rects addObject:NSStringFromCGRect(rect)]; }];
+  [rects addObject:NSStringFromCGRect(layoutManager.extraLineFragmentRect)];
+  return rects;
+}
+
+- (void)testShowingAndHidingTheBoxBehindTheEmptyLastLineLeavesNoStaleLayout
+{
+  for (NSString *markdown in @[ @"```\na\nb\n```", @"p\n```\na\n```", @"p" ]) {
+    [_input setValue:markdown];
+    [self select:NSMakeRange(_textView.text.length, 0)];
+    for (NSUInteger step = 0; step < 3; step++) {
+      [self typeText:@"\n"];
+      if (step == 1 && [markdown isEqualToString:@"p"]) {
+        [_input toggleCodeBlock];
+      }
+      NSArray<NSString *> *rects = [self lineRects];
+      [_textView.layoutManager textContainerChangedGeometry:_textView.textContainer];
+      XCTAssertEqualObjects(rects, [self lineRects]);
+    }
+  }
+}
+
 - (void)testAnEmptyInputThatIsACodeBlockDrawsItsBox
 {
   CGFloat plain = [_input measureSize:320].height;
@@ -875,6 +955,75 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
 
   XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlock);
   [self assertCodeKeyboard];
+}
+
+- (void)testSeveralLinesInsertedAtOnceStayInTheBlock
+{
+  [_input setValue:@"```js\nab\n```"];
+  [self select:NSMakeRange(1, 0)];
+  [self typeText:@"x\n\ny\nz"];
+  XCTAssertEqualObjects([_input currentMarkdown], @"```js\nax\n\ny\nzb\n```");
+
+  [self select:NSMakeRange(0, 3)];
+  [self typeText:@"1\n2"];
+  XCTAssertEqualObjects([_input currentMarkdown], @"```js\n1\n2\ny\nzb\n```");
+
+  [_input setValue:@""];
+  [_input toggleCodeBlock];
+  [self typeText:@"x\ny\n"];
+  XCTAssertEqualObjects([_input currentMarkdown], @"```\nx\ny\n\n```");
+  XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlock);
+
+  [_input setValue:@"```\na\n```\nb"];
+  [self select:NSMakeRange(1, 0)];
+  [self typeText:@"x\ny"];
+  XCTAssertEqualObjects([_input currentMarkdown], @"```\nax\ny\n```\nb");
+}
+
+- (void)testDeletingACodeLineWithItsLineBreakKeepsTheLineAbove
+{
+  for (NSString *above in @[ @"p **b**", @"# h", @"- i" ]) {
+    for (NSString *below in @[ @"", @"\nq" ]) {
+      NSString *markdown = [NSString stringWithFormat:@"%@\n```\nx\n```%@", above, below];
+      [_input setValue:markdown];
+      NSUInteger location = [_textView.text rangeOfString:@"\nx"].location;
+      [self select:NSMakeRange(location, 2)];
+
+      [self pressBackspace];
+
+      NSString *separator = [above hasPrefix:@"-"] && below.length > 0 ? @"\n" : @"";
+      NSString *expected = [NSString stringWithFormat:@"%@%@%@", above, separator, below];
+      XCTAssertEqualObjects([_input currentMarkdown], expected);
+    }
+  }
+}
+
+- (void)testCodePastedInsideAParagraphLeavesTheParagraphAlone
+{
+  [_input setValue:@"**ab** [c](https://x.dev)"];
+  [self select:NSMakeRange(1, 0)];
+
+  [_input pasteMarkdown:@"```\nword\n```"];
+
+  XCTAssertEqualObjects(_textView.text, @"awordb c");
+  XCTAssertEqual(_blockStore.allRanges.count, 0u);
+  XCTAssertEqual(_formattingStore.allRanges.count, 2u);
+
+  [_input setValue:@"ab"];
+  [self select:NSMakeRange(1, 0)];
+  [_input pasteMarkdown:@"# x\n- y"];
+  XCTAssertEqualObjects([_input currentMarkdown], @"ax\n- yb");
+}
+
+- (void)testPartOfACodeLineIsCopiedWithoutTheBlock
+{
+  [_input setValue:@"```js\nlet a\nb\n```"];
+  [self select:NSMakeRange(4, 1)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"a");
+  [self select:NSMakeRange(0, 5)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"```js\nlet a\n```");
+  [self select:NSMakeRange(4, 3)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"```js\na\nb\n```");
 }
 
 - (void)testToggleOverAParagraphAndALabelledBlockKeepsTheLanguage

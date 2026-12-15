@@ -19,6 +19,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)drawEmptyEditorDecorationsWithInset:(UIEdgeInsets)inset;
 - (UIEdgeInsets)codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)index;
+- (BOOL)isEmptyLastLineAtCharacterIndex:(NSUInteger)index;
 
 @end
 

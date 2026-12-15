@@ -95,16 +95,20 @@
   return UIEdgeInsetsMake(startsRun ? inset : 0, 0, endsRun ? inset : 0, 0);
 }
 
-- (UIEdgeInsets)codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)index
+- (BOOL)isEmptyLastLineAtCharacterIndex:(NSUInteger)index
 {
   NSString *string = self.textStorage.string;
   NSUInteger length = string.length;
-  BOOL onEmptyLastLine = index >= length && (length == 0 || [string characterAtIndex:length - 1] == '\n');
-  if (onEmptyLastLine) {
+  return index >= length && (length == 0 || [string characterAtIndex:length - 1] == '\n');
+}
+
+- (UIEdgeInsets)codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)index
+{
+  if ([self isEmptyLastLineAtCharacterIndex:index]) {
     return UIEdgeInsetsMake(_codeBlockDrawer.trailingLineTopInset, 0, _codeBlockDrawer.trailingLineBottomInset, 0);
   }
   NSRange glyphs = NSMakeRange(0, 0);
-  NSUInteger glyphIndex = [self glyphIndexForCharacterAtIndex:MIN(index, length - 1)];
+  NSUInteger glyphIndex = [self glyphIndexForCharacterAtIndex:MIN(index, self.textStorage.length - 1)];
   [self lineFragmentRectForGlyphAtIndex:glyphIndex effectiveRange:&glyphs];
   return [self codeBlockInsetsForLineWithCharacterRange:[self characterRangeForGlyphRange:glyphs
                                                                          actualGlyphRange:NULL]];

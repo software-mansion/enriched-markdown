@@ -87,6 +87,11 @@
     if (rangeEnd <= selection.location || rangeStart >= selEnd) {
       continue;
     }
+    BOOL isPartOfTheLine =
+        selection.location >= rangeStart && selEnd <= rangeEnd && selection.length < blockRange.range.length;
+    if (blockRange.type == ENRMInputBlockTypeCodeBlock && isPartOfTheLine) {
+      continue;
+    }
     NSUInteger clippedStart = MAX(rangeStart, selection.location);
     NSUInteger clippedEnd = MIN(rangeEnd, selEnd);
     NSRange shifted = NSMakeRange(clippedStart - selection.location, clippedEnd - clippedStart);

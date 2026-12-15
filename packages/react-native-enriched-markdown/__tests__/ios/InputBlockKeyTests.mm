@@ -68,7 +68,7 @@
   [self type:@"b"];
 
   XCTAssertEqualObjects(_textView.text, @"a\nb");
-  XCTAssertEqualObjects([_input currentMarkdown], @"- a\nb");
+  XCTAssertEqualObjects([_input currentMarkdown], @"- a\n\nb");
 }
 
 - (void)testReturnOnAnEmptyQuoteLineMakesThatLineAParagraph

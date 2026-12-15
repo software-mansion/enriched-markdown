@@ -74,7 +74,9 @@
                                                                       text:plainText];
     [self applyPendingStylesWithContext:context plainText:plainText hasGlyphContent:insertedHasGlyphContent];
 
-    if (!insertedHasGlyphContent && insertedLength == 1) {
+    if (context.preEditBlockType == ENRMInputBlockTypeCodeBlock && insertedLength > 1) {
+      [self keepLinesInCodeBlockInsertedAt:editLocation length:insertedLength];
+    } else if (!insertedHasGlyphContent && insertedLength == 1) {
       [self reconcileBlockContinuationAfterNewlineAt:editLocation
                                     preEditBlockType:context.preEditBlockType
                                    preEditBlockLevel:context.preEditBlockLevel];
@@ -122,14 +124,8 @@
       continue;
     }
     NSUInteger anchor = MIN(block.range.location, text.length);
-    NSUInteger lineStart = [text paragraphRangeForRange:NSMakeRange(anchor, 0)].location;
-    if (lineStart == anchor) {
-      continue;
-    }
-    if ([_blockStore blockStartingAtLocation:lineStart].type == ENRMInputBlockTypeCodeBlock) {
+    if ([text paragraphRangeForRange:NSMakeRange(anchor, 0)].location != anchor) {
       [_blockStore removeBlock:block];
-    } else {
-      [_blockStore removeBlockInParagraphRange:NSMakeRange(anchor, 0) inText:text];
     }
   }
 }
@@ -181,6 +177,28 @@
 }
 
 #pragma mark - Block continuation (private)
+
+- (void)keepLinesInCodeBlockInsertedAt:(NSUInteger)location length:(NSUInteger)length
+{
+  NSString *text = [_host plainText];
+  NSUInteger end = MIN(location + length, text.length);
+  NSRange line = [text paragraphRangeForRange:NSMakeRange(MIN(location, end), 0)];
+  NSString *language = [_blockStore blockStartingAtLocation:line.location].language;
+  while (YES) {
+    [_blockStore setBlockType:ENRMInputBlockTypeCodeBlock level:0 language:language forParagraphRange:line inText:text];
+    NSUInteger next = NSMaxRange(line);
+    if (next > end || next == line.location || ![self isLineStart:next inText:text]) {
+      break;
+    }
+    line = [text paragraphRangeForRange:NSMakeRange(next, 0)];
+  }
+  [_blockStore normalizeToLineBoundsInText:text];
+}
+
+- (BOOL)isLineStart:(NSUInteger)location inText:(NSString *)text
+{
+  return [text paragraphRangeForRange:NSMakeRange(location, 0)].location == location;
+}
 
 - (void)reconcileBlockContinuationAfterNewlineAt:(NSUInteger)newlineLocation
                                 preEditBlockType:(ENRMInputBlockType)blockType
