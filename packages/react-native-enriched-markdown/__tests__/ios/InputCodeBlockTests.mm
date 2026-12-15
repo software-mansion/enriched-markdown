@@ -61,6 +61,7 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
 {
   style.baseFont = [UIFont systemFontOfSize:16];
   style.baseTextColor = [UIColor blackColor];
+  style.linkColor = [UIColor greenColor];
   style.codeBlockColor = [UIColor blueColor];
   style.codeBlockBackgroundColor = [UIColor redColor];
   style.codeBlockBorderColor = [UIColor redColor];
@@ -247,6 +248,10 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
 - (void)setValue:(NSString *)markdown;
 - (NSString *)currentMarkdown;
 - (void)toggleCodeBlock;
+- (void)toggleHeading:(NSInteger)level;
+- (void)toggleBlockquote;
+- (void)toggleUnorderedList;
+- (void)insertMention:(NSString *)displayText url:(NSString *)url;
 - (void)toggleBold;
 - (void)setLink:(NSString *)url;
 - (void)pasteMarkdown:(NSString *)markdown;
@@ -553,13 +558,15 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqualObjects([_input currentMarkdown], @"```\nab\n```");
 }
 
-- (void)testForwardDeleteAtTheEndOfTheLineAboveKeepsTheBlock
+- (void)testForwardDeleteAtTheEndOfTheLineAboveJoinsTheFirstCodeLineToIt
 {
-  [_input setValue:@"x\n```\na\n```"];
-  [self select:NSMakeRange(1, 0)];
+  [_input setValue:@"x\n```\na\nb\n```"];
+  [self select:NSMakeRange(1, 1)];
 
-  XCTAssertTrue([_input textView:_textView shouldChangeTextInRange:NSMakeRange(1, 1) replacementText:@""]);
-  XCTAssertEqualObjects([_input currentMarkdown], @"x\n```\na\n```");
+  [self pressBackspace];
+
+  XCTAssertEqualObjects(_textView.text, @"xa\nb");
+  XCTAssertEqualObjects([_input currentMarkdown], @"xa\n```\nb\n```");
 }
 
 - (void)testAnEmptiedCodeLineStaysACodeLine
@@ -1048,6 +1055,50 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   [_input toggleCodeBlock];
 
   XCTAssertFalse([[mentions valueForKey:@"isActive"] boolValue]);
+}
+
+- (void)testLoadingAValueEndsAMention
+{
+  id mentions = [_input valueForKey:@"mentionCoordinator"];
+  [mentions performSelector:NSSelectorFromString(@"setIndicators:") withObject:@[ @"@" ]];
+  [self typeText:@"@al"];
+  XCTAssertTrue([[mentions valueForKey:@"isActive"] boolValue]);
+
+  [_input setValue:@"```\nabc\n```"];
+  [_input insertMention:@"Alice" url:@"u://1"];
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"```\nabc\n```");
+}
+
+- (void)testUrlsAreLinksAgainWhenTheirLineLeavesCode
+{
+  id detectors = [_input valueForKey:@"detectorPipeline"];
+  NSUInteger (^linkCount)(void) = ^{ return [[detectors valueForKey:@"allTransientFormattingRanges"] count]; };
+  NSArray<void (^)(void)> *toggles = @[
+    ^{ [self->_input toggleCodeBlock]; },
+    ^{ [self->_input toggleHeading:1]; },
+    ^{ [self->_input toggleBlockquote]; },
+    ^{ [self->_input toggleUnorderedList]; },
+  ];
+  for (void (^toggle)(void) in toggles) {
+    [_input setValue:@"```\nhttps://x.dev https://y.dev\n```"];
+    [self select:NSMakeRange(0, 0)];
+    XCTAssertEqual(linkCount(), 0u);
+
+    toggle();
+
+    XCTAssertEqual(linkCount(), 2u);
+  }
+}
+
+- (void)testABlankFirstCodeLineIsCopiedInsideTheBlock
+{
+  [_input setValue:@"```js\n\na\n```"];
+
+  [self select:NSMakeRange(0, 2)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"```js\n\na\n```");
+  [self select:NSMakeRange(1, 1)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"```js\na\n```");
 }
 
 - (void)testToggleDropsAStyleTurnedOnAtTheCaret

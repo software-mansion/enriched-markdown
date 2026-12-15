@@ -747,6 +747,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   ENRMInputParser *parser = [[ENRMInputParser alloc] init];
   ENRMParseResult *parsed = [parser parseToPlainTextAndRanges:markdown];
 
+  [self clearActiveMention:nil];
   [_editSession enterPhase:ENRMEditPhaseImporting];
 
   [_editSession enterPhase:ENRMEditPhaseFormatting];
@@ -1159,9 +1160,21 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   [self toggleBlockType:ENRMBlockTypeForHeadingLevel(level) level:level];
 }
 
+- (BOOL)hasCodeLineInRange:(NSRange)range
+{
+  for (ENRMBlockRange *block in _blockStore.allRanges) {
+    if (block.type == ENRMInputBlockTypeCodeBlock && NSIntersectionRange(block.range, range).length > 0) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
 - (void)toggleBlockType:(ENRMInputBlockType)type level:(NSInteger)level
 {
   NSString *text = ENRMGetPlainText(_textView);
+  NSRange toggledLines = [text paragraphRangeForRange:_textView.selectedRange];
+  BOOL hadCodeLine = [self hasCodeLineInRange:toggledLines];
   BOOL alreadyActive = [_blockCoordinator toggleBlockType:type
                                                     level:level
                                            selectionRange:_textView.selectedRange
@@ -1182,6 +1195,9 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   }
 
   [self applyFormatting];
+  if (hadCodeLine) {
+    [_detectorPipeline processTextChange:text modificationRange:toggledLines];
+  }
   [_typingController syncWithCursorBlock];
   [self updatePlaceholderVisibility];
   if (alreadyActive) {

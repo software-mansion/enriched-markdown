@@ -84,7 +84,8 @@
   for (ENRMBlockRange *blockRange in _blockStore.allRanges) {
     NSUInteger rangeStart = blockRange.range.location;
     NSUInteger rangeEnd = NSMaxRange(blockRange.range);
-    if (rangeEnd <= selection.location || rangeStart >= selEnd) {
+    BOOL isBeforeSelection = rangeStart < selection.location && rangeEnd <= selection.location;
+    if (isBeforeSelection || rangeStart >= selEnd) {
       continue;
     }
     BOOL isPartOfTheLine =
