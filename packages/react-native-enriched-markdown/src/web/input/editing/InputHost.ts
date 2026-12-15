@@ -1165,7 +1165,7 @@ export class InputHost {
   // still copies as a heading.
   private serializeRange(start: number, end: number): string {
     const clip = <T extends { start: number; end: number }>(range: T) =>
-      range.end <= start || range.start >= end
+      (range.start < start && range.end <= start) || range.start >= end
         ? []
         : [
             {

@@ -857,6 +857,21 @@ describe('the clipboard', () => {
     expect(copied(6, 16)).toBe('```js\na = 1;\nlet\n```');
   });
 
+  it('copies a blank first code line inside the block', async () => {
+    const { host, root } = mount();
+    await host.setValue('```js\n\na\n```\n\nb');
+    const copied = (start: number, end: number) => {
+      selectRangeFocused(root, start, end);
+      const { event, written } = clipboardEvent('copy');
+      root.dispatchEvent(event);
+      return written.get('text/markdown');
+    };
+
+    expect(host.value).toBe('\na\n\nb');
+    expect(copied(0, 2)).toBe('```js\n\na\n```');
+    expect(copied(1, 2)).toBe('```js\na\n```');
+  });
+
   it('cuts with both flavors and deletes once', async () => {
     const { host, root } = mount();
     await host.setValue('a **b** c');
