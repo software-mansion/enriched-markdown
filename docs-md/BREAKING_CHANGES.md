@@ -9,13 +9,24 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 - `StyleState` has a new required member, `codeBlock`, and `EnrichedMarkdownTextInputInstance` has a new required
   method, `toggleCodeBlock()`.
-- `markdownShortcuts={true}` also turns three backticks and a space into a code block.
+- On iOS and Android, `markdownShortcuts={true}` also turns three backticks and a space into a code block.
 - On iOS and macOS, Return on an empty list item or quote line turns that line into a paragraph. It used to add
   another empty line below it as well, so the saved markdown has one empty line less. Android and web already
   worked this way.
 
 **Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
-To keep three backticks as text, pass a config object to `markdownShortcuts` and leave `codeBlock` out.
+To keep three backticks as text and the other shortcuts on, replace `markdownShortcuts={true}` with:
+
+```tsx
+<EnrichedMarkdownTextInput
+  markdownShortcuts={{
+    heading: true,
+    unorderedList: true,
+    orderedList: true,
+    blockquote: true,
+  }}
+/>
+```
 
 ### EnrichedMarkdownTextInput on iOS and Android writes and reads markdown with the shared web rules
 
@@ -50,8 +61,8 @@ What changes in how markdown is read:
   - Code spans and rules lose their markers and keep their content as plain lines
     (`` `code` `` loads as `code`).
   - A fenced code block stays a code block and keeps the language after its opening fence. Any text after the
-    language is dropped (```` ```js title="x" ```` is saved as ```` ```js ````). Inside a quote or list item it
-    loses the quote or list.
+    language is dropped (```` ```js title="x" ```` is saved as ```` ```js ````), and so is a language longer than
+    256 bytes. Inside a quote or list item it loses the quote or list.
   - A quote stays a quote, one level deep. It loses its alert type, and a heading or list item inside it loses
     the quote (`> [!NOTE]` above `> x` loads as `> x`).
   - A table loses its markers and the text of its cells runs together (`| a | b |` above `| 1 | 2 |` loads as
