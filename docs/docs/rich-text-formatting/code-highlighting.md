@@ -26,7 +26,7 @@ def greet(name):
 
 A block with **no** language tag, or one whose grammar is not [compiled in](#supported-languages), renders as plain, uncolored code - the tag is the switch.
 
-Highlighting itself is **independent of the [flavor](/react-native/guides/markdown-flavors)**: it works the same under `commonmark` and `github`. In the React Native package, only the header bar and copy button below need `flavor="github"`.
+Highlighting itself is **independent of the [flavor](/react-native/guides/markdown-flavors)**: it works the same under `commonmark` and `github`. In the React Native package, only the header bar and copy button below need `flavor="github"`, and only on iOS, Android and macOS.
 
 In the React Native package, set token colors through the `syntaxColors` map on the code-block style:
 
@@ -70,7 +70,7 @@ In the React Native package, under [`flavor="github"`](/react-native/guides/mark
 [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress) fires for the header button, the long-press **Copy** action, and the assistive-technology copy action. It does **not** fire for **Copy as Markdown**, which copies the code without reporting it.
 
 :::note
-Under the default `flavor="commonmark"` the whole document is drawn as a single text view, where a code block is inline text with no header - and therefore no copy button. The web build has no header or copy button either, in either flavor, so `onCopyPress` can never fire there.
+Under the default `flavor="commonmark"` the whole document is drawn as a single text view, where a code block is inline text with no header - and therefore no copy button. The web build ignores the flavor: every code block there has the header and the copy button - see [Web](#web).
 :::
 
 ## iOS and Android SDKs {#ios-and-android-sdks}
@@ -102,7 +102,7 @@ The [web build](/react-native/guides/web-support) highlights with the same C++ h
 - The grammar set is fixed at the 14 [default languages](#supported-languages), the opt-in grammars are not available, and `enableCodeHighlight` / `codeHighlightLanguages` do not apply.
 - The highlighter (about 100 KB gzipped) loads with the first code block in a [supported language](#supported-languages), and each grammar loads as its own chunk the first time a block uses it - from a few KB for JSON to about 260 KB gzipped for Bash. That takes a bundler that splits dynamic `import()` into chunks, as Vite, webpack, Rollup, Metro and esbuild with `--splitting` do; one that inlines them adds about 11 MB to your bundle. Until its grammar loads, a block renders plain. A chunk that fails to download is fetched again three times within about 10 seconds, and after that only when a block that needs it mounts or its code changes. Safari remembers a failed import of an ES module, so with a bundler that emits native ES modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Highlighting only recolors text, so the layout does not shift when the colors arrive, but a text selection inside the block is cleared.
 - Nothing is highlighted during server rendering, where the component renders nothing until the parser loads in the browser.
-- There is no header bar or copy button.
+- Every code block has the header bar and copy button, whatever the flavor. The button copies the code as plain text and fires [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress). The [line wrap toggle](/react-native/api-reference/enriched-markdown-text#enablecodeblockwraptoggle) sits next to it. There is no long-press menu and no **Copy as Markdown**.
 
 See [Web support](/react-native/guides/web-support#code-highlighting-wasm) for what this asks of your bundler.
 

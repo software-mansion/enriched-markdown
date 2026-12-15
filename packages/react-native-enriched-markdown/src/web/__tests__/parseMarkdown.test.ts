@@ -1,4 +1,8 @@
-import { parseMarkdown } from '../parseMarkdown';
+import {
+  displayLanguageName,
+  loadParser,
+  parseMarkdown,
+} from '../parseMarkdown';
 import type { ASTNode } from '../types';
 
 function nodeTypes(node: ASTNode): string[] {
@@ -86,6 +90,35 @@ describe('parseMarkdown character references', () => {
     expect(find(ast, 'Image')?.attributes).toMatchObject({
       url: '/p.png?x&y',
       title: 'c ©',
+    });
+  });
+});
+
+describe('displayLanguageName', () => {
+  beforeAll(() => loadParser());
+
+  it('names a known fence language as native does', () => {
+    expect(displayLanguageName('ts')).toBe('TypeScript');
+    expect(displayLanguageName('JS')).toBe('JavaScript');
+    expect(displayLanguageName('cpp')).toBe('C++');
+    expect(displayLanguageName('objc')).toBe('Objective-C');
+  });
+
+  it('capitalizes a language it does not know', () => {
+    expect(displayLanguageName('mermaid')).toBe('Mermaid');
+    expect(displayLanguageName('FOO-bar')).toBe('Foo-bar');
+    expect(displayLanguageName('żółw')).toBe('żółw');
+  });
+
+  it('is empty for no language', () => {
+    expect(displayLanguageName('')).toBe('');
+  });
+
+  it('is empty until the parser loads', () => {
+    jest.isolateModules(() => {
+      const fresh =
+        require('../parseMarkdown') as typeof import('../parseMarkdown');
+      expect(fresh.displayLanguageName('ts')).toBe('');
     });
   });
 });

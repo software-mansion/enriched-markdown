@@ -18,7 +18,7 @@ import {
   HEADING_DEFAULTS,
 } from './headingDefaults';
 
-const SYSTEM_FONT =
+export const SYSTEM_FONT =
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const MONOSPACE_FONT =
   'ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace';

@@ -19,7 +19,9 @@ Most `EnrichedMarkdownText` features are supported on web (see [Not supported on
 - Videos: `<video src>` renders as a `<video>` element with the browser's controls
 - Most `markdownStyle` customisation options
 - Spoilers (`||text||`), concealed by drifting particles (or a solid cover with `spoilerOverlay="solid"`, under `prefers-reduced-motion`, or when the browser can't draw on a canvas) and revealed by a click or Enter/Space. Links and images inside stay inert until then. A revealed spoiler stays revealed while more Markdown streams in after it, but conceals again when its own text, or the structure of the Markdown before it, changes
-- `onLinkPress`, `onLinkLongPress` (mapped to `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress`, `onLatexError` callbacks
+- `onLinkPress`, `onLinkLongPress` (mapped to `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress`, `onLatexError`, `onCopyPress` callbacks
+- Code-block header — every code block has a header bar with the language name and a copy button, with no `flavor` needed. The button starts copying the block's code as plain text and fires `onCopyPress` right away, without waiting for the clipboard write to finish. It dims while pressed and is disabled while a streamed block has no closing fence yet. Copying uses `navigator.clipboard`, which needs a secure context (HTTPS or `localhost`). Elsewhere `onCopyPress` still fires but nothing is copied. A code block replaced through `renderers` has no header
+- Code-block line wrap toggle — a button next to the copy button wraps that block's long lines at the block width instead of scrolling them, and a second click goes back to scrolling. The state belongs to the block's position in the document. It survives appended markdown and a ticked task checkbox, and resets when anything else in an earlier line changes. `enableCodeBlockWrapToggle={false}` hides the toggle. Its labels default to `"Wrap lines"` and `"Disable line wrap"`, and `accessibilityLabels.codeBlock` translates them. The other `accessibilityLabels` groups are ignored on web
 - `onImagePress` — makes rendered images focusable and keyboard-activatable (Enter/Space) with a button role; the browser's right-click menu is preserved
 - `onCodeBlockPress` — makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role, receiving the block's `code` and `language`; clicking while code text is selected does not fire
 - `enableTaskListItemToggle` — set to `false` to render task list checkboxes read-only (the click is fully inert: no toggle, no `onTaskListItemPress`). The checkbox keeps its normal appearance, marked `readOnly` / `aria-disabled` and pointer-inert rather than `disabled`, matching iOS and Android
@@ -68,10 +70,9 @@ warnings.
 | `selectionHandleColor` | Android-only - desktop browsers don't render selection handles. |
 | `linkContextMenuItems` | Native-only - link long-press menus (iOS 17+). |
 | `imageRequestHeaders` | Not supported - browsers don't allow custom headers on `<img>` requests. |
-| `accessibilityLabels` | VoiceOver / TalkBack announcement strings. The web renderer uses semantic HTML and native `aria-*` instead. |
 | `textBreakStrategy` / `lineBreakStrategyIOS` / `writingDirection` | Native line-breaking and paragraph-direction controls. Use `dir` for web text direction. |
 | `enableBlockContextMenu` | Native-only long-press copy popup on block views. |
-| `onCopyPress` / `onStreamingEnd` | Native-only callbacks. |
+| `onStreamingEnd` | Native-only callback. |
 
 The stripping covers this library's own props only. Generic React Native
 `ViewProps` that the native interface inherits - `accessibilityLabel`,
