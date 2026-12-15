@@ -768,7 +768,9 @@ class EnrichedMarkdownTextInputView(
 
   private fun toggleListType(type: BlockType) {
     val editable = text ?: return
-    blockCoordinator.toggleList(editable, type, selectionStart, selectionStart, selectionEnd)
+    detectLinksOnLinesLeavingCode(editable, selectionStart, selectionEnd) {
+      blockCoordinator.toggleList(editable, type, selectionStart, selectionStart, selectionEnd)
+    }
     syncEmptyListAnchor(restamp = false)
     syncCursorSizeWithBlock()
     applyFormattingAndEmit()
@@ -1057,6 +1059,20 @@ class EnrichedMarkdownTextInputView(
     toggleBlockType(blockType, level)
   }
 
+  private fun <T> detectLinksOnLinesLeavingCode(
+    editable: Editable,
+    selStart: Int,
+    selEnd: Int,
+    changeBlocks: () -> T,
+  ): T {
+    val start = blockCoordinator.lineStartOf(editable, selStart)
+    val end = blockCoordinator.lineEndOf(editable, selEnd)
+    val hadCodeLine = blockStore.allRanges.any { it.type == BlockType.CODE_BLOCK && it.start < end && it.end > start }
+    val result = changeBlocks()
+    if (hadCodeLine) detectorPipeline.processTextChange(editable, editable.toString(), start, end - start)
+    return result
+  }
+
   private fun toggleBlockType(
     type: BlockType,
     level: Int,
@@ -1064,16 +1080,11 @@ class EnrichedMarkdownTextInputView(
     val editable = text ?: return
     val selStart = selectionStart.coerceIn(0, editable.length)
     val selEnd = selectionEnd.coerceIn(selStart, editable.length)
-    val turnedOff = blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
-    if (type == BlockType.CODE_BLOCK) {
-      if (turnedOff) {
-        val start = blockCoordinator.lineStartOf(editable, selStart)
-        val end = blockCoordinator.lineEndOf(editable, selEnd)
-        detectorPipeline.processTextChange(editable, editable.toString(), start, end - start)
-      } else {
-        clearPendingStyles()
+    val turnedOff =
+      detectLinksOnLinesLeavingCode(editable, selStart, selEnd) {
+        blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
       }
-    }
+    if (type == BlockType.CODE_BLOCK && !turnedOff) clearPendingStyles()
     if (type in BlockType.LINE_ANCHORED) syncEmptyListAnchor(restamp = false)
     // Resize the caret first: on an empty heading line the measured height comes
     // from the paint's text size.
@@ -1275,6 +1286,7 @@ class EnrichedMarkdownTextInputView(
   fun setValueFromJS(markdown: String) {
     val parsed = InputParser.parseToPlainTextAndRanges(markdown)
     imageLoader.retryFailedImages()
+    dispatchMentionEvents(mentionCoordinator.clear())
     editSession.scoped(EditPhase.Importing) {
       formattingStore.clearAll()
       formattingStore.setRanges(parsed.formattingRanges)

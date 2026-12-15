@@ -63,7 +63,8 @@ class ClipboardCoordinator(
 
     val clippedBlockRanges = mutableListOf<BlockRange>()
     for (block in blockStore.allRanges) {
-      if (block.end <= selStart || block.start >= selEnd) continue
+      val isBeforeSelection = block.start < selStart && block.end <= selStart
+      if (isBeforeSelection || block.start >= selEnd) continue
       val isPartOfTheLine = selStart >= block.start && selEnd <= block.end && selEnd - selStart < block.length
       if (block.type == BlockType.CODE_BLOCK && isPartOfTheLine) continue
       val clippedStart = maxOf(block.start, selStart)

@@ -443,6 +443,40 @@ class CodeBlockInputTest {
   }
 
   @Test
+  fun endsAMentionWhenAValueIsLoaded() {
+    view.setMentionIndicators(listOf("@"))
+    type("@al")
+
+    view.setValueFromJS("```\nabc\n```")
+    view.insertMention("Alice", "u://1")
+
+    assertEquals("abc", view.text.toString())
+  }
+
+  @Test
+  fun detectsLinksWhenACodeLineBecomesAnotherBlock() {
+    val toggles = listOf({ view.toggleHeading(1) }, { view.toggleBlockquote() }, { view.toggleUnorderedList() })
+    for (toggle in toggles) {
+      view.setValueFromJS("```\nwww.a.com www.b.com\n```")
+      assertEquals(0, autoLinkCount())
+
+      toggle()
+
+      assertEquals(2, autoLinkCount())
+    }
+  }
+
+  @Test
+  fun copiesABlankFirstCodeLineInsideTheBlock() {
+    val starts = listOf({ view.setValueFromJS("```\n\na\n```") }, { togglePlainLines("\na") }, { pasteAsCode("\na") })
+    for (start in starts) {
+      start()
+
+      assertEquals("```\n\na\n```", copiedMarkdown(0, view.text!!.length))
+    }
+  }
+
+  @Test
   fun copiesBlankCodeLinesWithoutTheirAnchor() {
     view.setValueFromJS("```\na\n\nb\n```")
     view.setSelection(0, view.text!!.length)
@@ -573,6 +607,19 @@ class CodeBlockInputTest {
     paste("```\nx\n```")
 
     assertEquals("- a\n```\nx\n```", markdown())
+  }
+
+  private fun togglePlainLines(text: String) {
+    view.setValueFromJS("")
+    type(text)
+    view.setSelection(0, view.text!!.length)
+    view.toggleCodeBlock()
+  }
+
+  private fun pasteAsCode(text: String) {
+    view.setValueFromJS("")
+    view.toggleCodeBlock()
+    paste(text)
   }
 
   private fun copiedMarkdown(
