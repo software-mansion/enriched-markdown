@@ -31,6 +31,7 @@ size_t highlightQueriesCompiled() {
 #include <tree_sitter/api.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <future>
 #include <memory>
@@ -236,6 +237,21 @@ std::vector<uint32_t> buildUtf16PrefixMap(const std::string &code) {
 using ParserPtr = std::unique_ptr<TSParser, decltype(&ts_parser_delete)>;
 using TreePtr = std::unique_ptr<TSTree, decltype(&ts_tree_delete)>;
 using CursorPtr = std::unique_ptr<TSQueryCursor, decltype(&ts_query_cursor_delete)>;
+using Clock = std::chrono::steady_clock;
+
+template <typename State> bool pastDeadline(State *state) {
+  return Clock::now() >= *static_cast<const Clock::time_point *>(state->payload);
+}
+
+const char *readSource(void *payload, uint32_t byte, TSPoint, uint32_t *length) {
+  const std::string_view &source = *static_cast<const std::string_view *>(payload);
+  if (byte >= source.size()) {
+    *length = 0;
+    return "";
+  }
+  *length = static_cast<uint32_t>(source.size() - byte);
+  return source.data() + byte;
+}
 
 } // namespace
 
@@ -284,7 +300,11 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     }
     const HighlightQuery &q = *highlightQuery;
 
-    TreePtr tree(ts_parser_parse_string(parser.get(), nullptr, code.c_str(), static_cast<uint32_t>(code.size())),
+    std::string_view source(code);
+    Clock::time_point deadline = Clock::now() + kHighlightTimeBudget;
+    TreePtr tree(ts_parser_parse_with_options(parser.get(), nullptr,
+                                              TSInput{&source, readSource, TSInputEncodingUTF8, nullptr},
+                                              TSParseOptions{&deadline, pastDeadline<TSParseState>}),
                  ts_tree_delete);
     if (!tree) {
       return {};
@@ -294,7 +314,8 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     if (!cursor) {
       return {};
     }
-    ts_query_cursor_exec(cursor.get(), q.query.get(), ts_tree_root_node(tree.get()));
+    const TSQueryCursorOptions cursorOptions{&deadline, pastDeadline<TSQueryCursorState>};
+    ts_query_cursor_exec_with_options(cursor.get(), q.query.get(), ts_tree_root_node(tree.get()), &cursorOptions);
 
     struct Capture {
       TSNode node;
@@ -311,6 +332,9 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       }
       all.push_back({match.captures[index].node, match.captures[index].index, match.pattern_index});
     }
+    if (Clock::now() >= deadline) {
+      return {};
+    }
 
     // Per node, as in tree-sitter-highlight: locals track scopes and definitions,
     // the last highlight wins, and a local skips #is-not? local patterns.
@@ -326,7 +350,6 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       HighlightTokenType type;
     };
     std::vector<Span> captures;
-    const std::string_view source(code);
 
     for (size_t i = 0; i < all.size();) {
       const TSNode node = all[i].node;

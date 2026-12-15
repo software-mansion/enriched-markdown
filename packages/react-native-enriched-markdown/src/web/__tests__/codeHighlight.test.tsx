@@ -8,7 +8,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { TextEncoder } from 'util';
 import type { EnrichedMarkdownTextProps } from '../../types/MarkdownTextProps.web';
 import { createMarkdownStream } from '../../markdownStream';
-import { prepareHighlighting, SYNTAX_TOKEN_KEYS } from '../codeHighlight';
+import {
+  configureCodeHighlight,
+  prepareHighlighting,
+  SYNTAX_TOKEN_KEYS,
+} from '../codeHighlight';
 import { loadParser } from '../parseMarkdown';
 
 jest.mock('react-native', () => ({
@@ -352,8 +356,43 @@ it('links the next grammar after one fails to link', async () => {
   expect(spanCounts()[0]).toBe(0);
 });
 
-// Last: once the highlighter aborts, it stays off for the rest of the file.
-it('keeps rendering once the highlighter aborts, plain from then on', async () => {
+it.each([
+  ['bash', `echo ${'a'.repeat(50 * 1024)}`],
+  ['tsx', Array(2001).fill('a;').join('\n')],
+])(
+  'downloads no %s grammar for code past the size caps',
+  async (language, code) => {
+    await loaded('python');
+    render({ markdown: `\`\`\`${language}\n${code}\n\`\`\`\n` });
+    await wait(60);
+
+    expect(mockDownloads.has(language)).toBe(false);
+    expect(spanCounts()).toEqual([0]);
+  }
+);
+
+it('highlights only the grammars configureCodeHighlight allows', async () => {
+  await loaded('python');
+  await loaded('js');
+  try {
+    configureCodeHighlight({ codeHighlightLanguages: ['python'] });
+    render({
+      markdown: `${PYTHON}\n\`\`\`js\nlet a = 1;\n\`\`\`\n\n\`\`\`tsx\nlet b = 2;\n\`\`\`\n`,
+    });
+    await wait(60);
+    expect(spanCounts().map(Boolean)).toEqual([true, false, false]);
+    expect(mockDownloads.has('tsx')).toBe(false);
+
+    act(() => configureCodeHighlight({ enableCodeHighlight: false }));
+    expect(spanCounts()).toEqual([0, 0, 0]);
+  } finally {
+    act(() => configureCodeHighlight({}));
+  }
+  await waitFor(() => spanCounts().every((count) => count > 0));
+});
+
+// Last: the restart downloads every loaded grammar again.
+it('restarts the highlighter when a block aborts it, leaving that block plain', async () => {
   render({ markdown: PYTHON });
   await loaded('python');
 
@@ -371,7 +410,9 @@ it('keeps rendering once the highlighter aborts, plain from then on', async () =
     'aborts = 1\n'
   );
 
-  render({ markdown: '```python\ny = 2\n```\n' });
-  await loaded('python');
-  expect(coloredRuns()).toEqual([]);
+  render({
+    markdown: '```python\ny = 2\n```\n\n```python\naborts = 1\nb = 2\n```\n',
+  });
+  await waitFor(() => spanCounts()[0]! > 0);
+  expect(spanCounts()[1]).toBe(0);
 });

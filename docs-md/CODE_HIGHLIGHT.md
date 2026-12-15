@@ -123,7 +123,10 @@ puts each in its own chunk, loaded the first time a block needs it, one that inl
 11 MB to the bundle. A chunk that fails to download is fetched again three times within about 10 s,
 and after that only when a block that needs it mounts or its code changes, its blocks stay plain until it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
 modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Only the
-default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. A block
+default languages are built. The `package.json` keys do not reach a web bundle, so pass the same ones to
+`configureCodeHighlight` once at startup: with `enableCodeHighlight: false` nothing loads, and
+`codeHighlightLanguages` loads only the grammars it lists. A bundler that inlines the chunks still
+bundles them all. A block
 streaming in through `stream` stays plain until its closing fence arrives or the stream ends, as
 natively with `flavor="github"`. Web ignores the `streaming` prop, so with a growing `markdown` an
 unclosed block is colored while it grows and highlighted again on every update.
@@ -152,7 +155,7 @@ into the installed package, sha256-verified and idempotent. See [Native assets](
 for the install-time behavior, network requirements, and how to recover an offline/pnpm install.
 
 Highlighting runs synchronously when a code block is applied and is cached per block, with a size cap
-(~50 KB / ~2000 lines) that falls back to plain rendering for pathological inputs. Maintainers re-pin
+(~50 KB / ~2000 lines) and a 100 ms time budget that fall back to plain rendering for pathological inputs. Maintainers re-pin
 by editing `vendor/grammar-versions.json` (for a runtime bump, also update `runtime.sha256` — a full
 `node vendor/vendor-grammars.mjs --force` run prints the correct digest on mismatch) and re-running
 the script; for native there is nothing generated to commit. Web's compiled highlighter is

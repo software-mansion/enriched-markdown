@@ -800,7 +800,7 @@ re-render. A block whose closing fence has not arrived yet is re-highlighted
 in full on every update, so streaming a long block costs more per update as
 it grows, and the text of an unfinished multi-line string or comment takes
 its final color only once the closing delimiter arrives. A block over 50 KB
-or 2,000 lines is left plain.
+or 2,000 lines, or one that takes over 100 ms to highlight, is left plain.
 
 `markdownSyntaxHighlighting` takes a `Bool`, so a setting can drive it
 without rebuilding the view: `.markdownSyntaxHighlighting(isHighlightingOn)`.

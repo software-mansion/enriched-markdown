@@ -66,6 +66,8 @@ export {
 export { createMarkdownStream } from './markdownStream';
 export { registerKaTeX } from './native/registerKaTeX';
 export type { KaTeXInstance } from './web/katex';
+export { configureCodeHighlight } from './native/configureCodeHighlight';
+export type { CodeHighlightConfig } from './web/codeHighlight';
 export type { MarkdownStream } from './markdownStream';
 export type {
   MeasureCallback,

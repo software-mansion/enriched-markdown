@@ -244,13 +244,16 @@ export const EnrichedMarkdownText = ({
   useLinksChange(collected.links, onLinksChange, collected !== EMPTY);
 
   const streaming = streamSnapshot != null && !streamSnapshot.ended;
-  const openCodeBlock = useMemo(
-    () =>
-      ast && streaming && endsInsideOpenCodeFence(markdown, latexMath)
+  const openCodeBlock = useMemo(() => {
+    if (!ast || !streaming) return undefined;
+    try {
+      return endsInsideOpenCodeFence(markdown, latexMath)
         ? trailingCodeBlock(ast)
-        : undefined,
-    [ast, streaming, markdown, latexMath]
-  );
+        : undefined;
+    } catch {
+      return trailingCodeBlock(ast);
+    }
+  }, [ast, streaming, markdown, latexMath]);
 
   const codeBlockWrap = useCodeBlockWrap(
     ast,

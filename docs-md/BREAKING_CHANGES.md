@@ -49,6 +49,20 @@ What changes in how markdown is read:
 
 **Migrate:** nothing is required. If you store markdown and compare it, re-save once, or compare the parsed value.
 
+### Web code blocks are syntax-highlighted with the dark default palette
+
+On web, `codeBlock.syntaxColors` used to be ignored and code rendered in the code block's `color`. The web build now
+[highlights](./CODE_HIGHLIGHT.md#web) the default languages like iOS and Android, so the default `syntaxColors` apply
+there too. That palette is made for the default dark code block: on a light `codeBlock.backgroundColor` several token
+colors are hard to read. Nothing changes for code blocks without a
+[supported language](./CODE_HIGHLIGHT.md#supported-languages).
+
+**Migrate:** if your code blocks are light on web, pass `codeBlock.syntaxColors` with colors for a light background, as
+iOS and Android already need. A key you omit keeps its dark default, except `operator`, `punctuation`, `variable` and
+`embedded`, which use `codeBlock.color`, so give that a color that contrasts with the background too. If you set them
+only for native (with `Platform.select`, say), set them for web too. To keep web code plain instead, call
+`configureCodeHighlight({ enableCodeHighlight: false })` once at startup.
+
 ### `streamingAnimation` is deprecated in favor of `streaming`, and no longer only animates
 
 `streamingAnimation` still works as an alias of `streaming` and logs a warning in development. Like
