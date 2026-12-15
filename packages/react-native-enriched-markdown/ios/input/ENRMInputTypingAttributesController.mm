@@ -132,7 +132,7 @@
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
     CGFloat indent = _formatterStyle.blockquoteBorderWidth + _formatterStyle.blockquoteGapWidth;
     if (listItem) {
-      indent = (block.level + 1) * kENRMListIndentPerDepth;
+      indent = [_formatterStyle listIndentForType:blockType depth:block.level];
     } else if (code) {
       indent = _formatterStyle.codeBlockInset;
       paragraph.tailIndent = -indent;

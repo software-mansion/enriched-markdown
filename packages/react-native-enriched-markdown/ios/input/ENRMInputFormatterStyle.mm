@@ -203,6 +203,15 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
                                    : round(kENRMTaskListCheckboxFontSizeRatio * _baseFont.pointSize);
 }
 
+- (CGFloat)listIndentForType:(ENRMInputBlockType)type depth:(NSInteger)depth
+{
+  CGFloat markerWidth = kENRMListIndentPerDepth;
+  if (type == ENRMInputBlockTypeTaskListItem) {
+    markerWidth = MAX(markerWidth, self.effectiveTaskListCheckboxSize + kENRMListCheckboxGap);
+  }
+  return depth * kENRMListIndentPerDepth + markerWidth;
+}
+
 - (void)clearHeadingFontCache
 {
   _codeBlockFontCache = nil;

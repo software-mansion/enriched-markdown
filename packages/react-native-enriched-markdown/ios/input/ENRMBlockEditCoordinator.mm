@@ -225,7 +225,7 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
   return turningOff;
 }
 
-- (BOOL)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text
+- (NSArray<ENRMBlockRange *> *)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text
 {
   NSMutableArray<ENRMBlockRange *> *items = [NSMutableArray array];
   void (^collectTaskItem)(NSRange) = ^(NSRange line) {
@@ -242,7 +242,7 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
   for (ENRMBlockRange *item in items) {
     item.checked = checked;
   }
-  return items.count > 0;
+  return items;
 }
 
 - (ENRMDepthChangeResult)changeDepthBy:(NSInteger)delta

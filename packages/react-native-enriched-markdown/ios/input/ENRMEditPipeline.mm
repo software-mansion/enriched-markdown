@@ -222,8 +222,9 @@
   NSRange originalParagraph = [text paragraphRangeForRange:NSMakeRange(newlineLocation, 0)];
   NSRange newParagraph = [text paragraphRangeForRange:NSMakeRange(newLineLocation, 0)];
 
-  ENRMBlockRange *source = [_blockStore blockStartingAtLocation:originalParagraph.location]
-                               ?: [_blockStore blockStartingAtLocation:newParagraph.location];
+  ENRMBlockRange *original = [_blockStore blockStartingAtLocation:originalParagraph.location];
+  ENRMBlockRange *next = [_blockStore blockStartingAtLocation:newParagraph.location];
+  ENRMBlockRange *source = original ?: next;
   NSString *language = source.type == blockType ? source.language : nil;
   BOOL checked = source.type == blockType && source.checked;
   BOOL textMovedDown =
@@ -234,6 +235,9 @@
                     checked:checked && !textMovedDown
           forParagraphRange:originalParagraph
                      inText:text];
+  if (original != nil && next != nil) {
+    return;
+  }
   [_blockStore setBlockType:blockType
                       level:blockLevel
                    language:language
