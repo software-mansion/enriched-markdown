@@ -164,7 +164,7 @@ class EnrichedMarkdownTextInputView(
   private var keyboardSyncPending = false
   private var detectScrollMovement = false
   private var checkboxPress: MotionEvent? = null
-  private var checkboxPressLineStart = 0
+  private var checkboxPressLineStart: Int? = null
   var scrollEnabled: Boolean = true
 
   /** Typed `# `, `- `, `1. ` become blocks (opt-in per family from JS). */
@@ -382,7 +382,7 @@ class EnrichedMarkdownTextInputView(
     val isTap = abs(ev.x - press.x) <= touchSlop && abs(ev.y - press.y) <= touchSlop
     when (ev.actionMasked) {
       MotionEvent.ACTION_MOVE -> if (isTap) return true else super.onTouchEvent(press)
-      MotionEvent.ACTION_UP -> if (isTap) toggleTaskItemsChecked(checkboxPressLineStart, checkboxPressLineStart)
+      MotionEvent.ACTION_UP -> if (isTap) checkboxPressLineStart?.let { toggleTaskItemsChecked(it, it) }
       MotionEvent.ACTION_CANCEL -> Unit
       else -> return true
     }
@@ -833,8 +833,9 @@ class EnrichedMarkdownTextInputView(
     end: Int,
   ) {
     val editable = text ?: return
-    if (!blockCoordinator.toggleTaskItemsChecked(editable, start, end)) return
-    applyFormatting()
+    val items = blockCoordinator.toggleTaskItemsChecked(editable, start, end)
+    if (items.isEmpty()) return
+    formatter.applyBlockFormatting(editable, blockStore.allRanges, items.first().start, items.last().end)
     if (emitMarkdown) eventEmitter.emitChangeMarkdown()
     eventEmitter.emitState()
   }
@@ -1371,6 +1372,7 @@ class EnrichedMarkdownTextInputView(
   fun allFormattingRangesForSerialization(): List<FormattingRange> = clipboardCoordinator.allRangesForSerialization(text)
 
   fun setValueFromJS(markdown: String) {
+    checkboxPressLineStart = null
     val parsed = InputParser.parseToPlainTextAndRanges(markdown)
     imageLoader.retryFailedImages()
     dispatchMentionEvents(mentionCoordinator.clear())

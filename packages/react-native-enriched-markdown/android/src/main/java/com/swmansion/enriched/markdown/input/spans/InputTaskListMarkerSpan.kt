@@ -17,14 +17,20 @@ class InputTaskListMarkerSpan(
   val depth: Int,
   val checked: Boolean,
   private val style: InputFormatterStyle,
-  private val density: Float,
+  density: Float,
+  textSizePx: Float,
 ) : CharacterStyle(),
   LeadingMarginSpan,
   MarkdownSpan {
-  private val indentPerDepth = LIST_INDENT_PER_DEPTH_DP * density
-  private val markerWidth = LIST_MARKER_WIDTH_DP * density
   private val markerGap = LIST_MARKER_GAP_DP * density
-  private val checkboxSize = style.taskListCheckboxSize * density
+  private val checkboxSize =
+    if (style.taskListCheckboxSize > 0f) {
+      style.taskListCheckboxSize * density
+    } else {
+      (textSizePx / density * DEFAULT_SIZE_RATIO).roundToInt() * density
+    }
+  private val slotStart = depth * LIST_INDENT_PER_DEPTH_DP * density
+  private val checkboxEnd = slotStart + maxOf(LIST_MARKER_WIDTH_DP * density - markerGap, checkboxSize)
   private val cornerRadius = style.taskListCheckboxBorderRadius * density
   private val tapSlop = TAP_SLOP_DP * density
 
@@ -34,10 +40,10 @@ class InputTaskListMarkerSpan(
     if (style.taskListCheckedStrikethrough) tp.isStrikeThruText = true
   }
 
-  override fun getLeadingMargin(first: Boolean): Int = (depth * indentPerDepth + markerWidth).toInt()
+  override fun getLeadingMargin(first: Boolean): Int = (checkboxEnd + markerGap).toInt()
 
   fun isInCheckboxTapArea(distanceFromLeadingEdge: Float): Boolean =
-    distanceFromLeadingEdge >= depth * indentPerDepth - tapSlop && distanceFromLeadingEdge < getLeadingMargin(true)
+    distanceFromLeadingEdge >= slotStart - tapSlop && distanceFromLeadingEdge < checkboxEnd
 
   override fun drawLeadingMargin(
     canvas: Canvas,
@@ -56,8 +62,8 @@ class InputTaskListMarkerSpan(
     if (!first) return
     if (text is Spanned && text.getSpanStart(this) != start) return
 
-    val size = if (checkboxSize > 0f) checkboxSize else (paint.textSize / density * DEFAULT_SIZE_RATIO).roundToInt() * density
-    val trailingEdge = x + (depth * indentPerDepth + markerWidth - markerGap) * dir
+    val size = checkboxSize
+    val trailingEdge = x + checkboxEnd * dir
     val leadingEdge = trailingEdge - size * dir
     val centerY = baseline + paint.ascent() * CAP_HEIGHT_RATIO / 2f
     box.set(minOf(leadingEdge, trailingEdge), centerY - size / 2f, maxOf(leadingEdge, trailingEdge), centerY + size / 2f)

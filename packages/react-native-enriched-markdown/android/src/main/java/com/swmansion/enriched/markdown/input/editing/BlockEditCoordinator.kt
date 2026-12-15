@@ -202,14 +202,18 @@ class BlockEditCoordinator(
     text: CharSequence,
     selStart: Int,
     selEnd: Int,
-  ): Boolean {
+  ): List<BlockRange> {
+    val start = minOf(selStart, selEnd)
+    val end = maxOf(selStart, selEnd)
     val items = mutableListOf<BlockRange>()
-    forEachLine(text, minOf(selStart, selEnd), maxOf(selStart, selEnd)) { ls, _ ->
-      blockStore.blockStartingAt(ls)?.takeIf { it.type == BlockType.TASK_LIST_ITEM }?.let { items.add(it) }
+    forEachLine(text, start, end) { ls, _ ->
+      val selected = ls < end || start == end || (ls until text.length).all { text[it] == ZWSP }
+      val item = blockStore.blockStartingAt(ls)
+      if (selected && item?.type == BlockType.TASK_LIST_ITEM) items.add(item)
     }
-    val checked = !(items.firstOrNull() ?: return false).checked
+    val checked = items.firstOrNull()?.checked == false
     for (item in items) item.checked = checked
-    return true
+    return items
   }
 
   // ── Line utilities ───────────────────────────────────────────────────
