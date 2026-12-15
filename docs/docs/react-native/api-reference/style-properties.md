@@ -592,7 +592,7 @@ Android uses a slightly smaller default `fontScale` (`0.65`) compared to iOS (`0
 
 ## Editor styles (`EnrichedMarkdownTextInput`) {#editor-styles}
 
-The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks and the size of images, so only those elements are styleable - there is no `paragraph`, `code`, `table`, and so on. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
+The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks and the size of images, so only those elements are styleable - there is no `paragraph`, `code`, `table`, and so on. Every field is optional. The defaults match the renderer, so content looks the same while editing and once rendered. Task lists differ in one way: ticked text keeps the input's text color, while the renderer draws it black.
 
 The base text appearance (font size, family, color) comes from the input's [`style`](/react-native/api-reference/enriched-markdown-text-input#style) prop, not from `markdownStyle`.
 

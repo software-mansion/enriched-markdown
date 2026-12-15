@@ -5,6 +5,28 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 ## Unreleased
 
+### EnrichedMarkdownTextInput supports task lists
+
+- `StyleState` has a new required member, `taskList`, and `EnrichedMarkdownTextInputInstance` has two new required
+  methods, `toggleTaskList()` and `toggleTaskListItemChecked()`.
+- On iOS and Android, `markdownShortcuts={true}` also turns `[ ] `, `[] `, `[x] ` and `[X] ` into a task item, at the
+  start of a paragraph and at the start of a bullet or numbered item.
+
+**Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
+To keep the brackets as text and the other shortcuts on, replace `markdownShortcuts={true}` with:
+
+```tsx
+<EnrichedMarkdownTextInput
+  markdownShortcuts={{
+    heading: true,
+    unorderedList: true,
+    orderedList: true,
+    blockquote: true,
+    codeBlock: true,
+  }}
+/>
+```
+
 ### EnrichedMarkdownTextInput supports code blocks
 
 - `StyleState` has a new required member, `codeBlock`, and `EnrichedMarkdownTextInputInstance` has a new required
@@ -24,6 +46,7 @@ To keep three backticks as text and the other shortcuts on, replace `markdownSho
     unorderedList: true,
     orderedList: true,
     blockquote: true,
+    taskList: true,
   }}
 />
 ```
@@ -70,8 +93,8 @@ What changes in how markdown is read:
     `ab12`).
   - An image stays an image. It loses its title (`![logo](a.png "Home")` loads as `![logo](a.png)`).
   - An HTML block is dropped. HTML inside a line stays as text.
-  - A task list item stays a task list item and keeps its tick. A numbered one loses its number
-    (`1. [x] done` is saved as `- [x] done`).
+  - A task list item stays a task list item and keeps its tick. A numbered one loses its number, and the numbered
+    items below it start again from 1 (`1. a`, `2. [x] b`, `3. c` is saved as `1. a`, `- [x] b`, `1. c`).
 - A list item with no text is kept (`- a`, `- `, `- c` loads as three items) instead of being dropped.
 - Blank lines between blocks are kept as empty lines, one per blank line. Between a list or quote and a paragraph
   below it, the first blank line only separates the two and is not shown. Below a list, it is shown when the

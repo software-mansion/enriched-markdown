@@ -194,7 +194,7 @@ Whether the input accepts multiple lines.
 
 ### `markdownShortcuts`
 
-Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block, `[ ] ` or `[x] ` into a task item - and the prefix plus its space is removed from the text. `[ ] ` also works after `- `, and at the start of a bullet or numbered item.
+Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block, `[ ] `, `[] `, `[x] ` or `[X] ` into a task item - and the prefix plus its space is removed from the text. The task prefixes also work after `- `, and at the start of a bullet or numbered item.
 
 `true` enables all six. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
 
@@ -207,7 +207,7 @@ interface MarkdownShortcutsConfig {
   orderedList?: boolean; // `1.` or `1)` + space
   blockquote?: boolean; // `>` + space
   codeBlock?: boolean; // ``` + space
-  taskList?: boolean; // `[ ]` or `[x]` + space
+  taskList?: boolean; // `[ ]`, `[]`, `[x]` or `[X]` + space
 }
 ```
 
@@ -271,7 +271,7 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, and the size of images. Every field is optional. The defaults match the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. Task lists differ in one way: ticked text keeps the input's text color, while the renderer draws it black. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
@@ -716,7 +716,9 @@ Return continues the code block; Return on an empty last line ends it. Code is p
 
 Turns every paragraph the selection touches into task items, or back into regular paragraphs. A bullet or numbered item becomes a task item at the same depth, and a heading, quote or code line becomes one at depth 0. New items are unticked.
 
-A task item is a list item: Return, Backspace and Tab work as they do for bullets, and the item Return adds starts unticked. Tapping a checkbox ticks or unticks its item without moving the caret. A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`.
+A task item is a list item: Return, Backspace and Tab work as they do for bullets, and the item Return adds starts unticked. Tapping a checkbox ticks or unticks its item without moving the caret. A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`, and numbered items below it start again from 1.
+
+A tick is reported through [`onChangeMarkdown`](#onchangemarkdown). [`onChangeText`](#onchangetext) does not fire, because the text stays the same.
 
 <LivePreview src={ToggleTaskListSrc} />
 
