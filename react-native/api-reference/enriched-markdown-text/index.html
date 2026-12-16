@@ -11,7 +11,7 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.3ab365fb.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.b96c9f14.js" defer="defer"></script>
 <script src="/enriched-markdown/assets/js/main.a0e46fb2.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
@@ -181,8 +181,8 @@
 </li>
 <li class=""><code>animation</code> - how new content appears. Reduce Motion turns it off. See <a class="" href="/enriched-markdown/rich-text-formatting/markdown-streaming#animations">Animations</a>.<!-- -->
 <ul>
-<li class=""><code>&#x27;fade&#x27;</code> <strong>(default)</strong> fades each new word in over its own 200 ms (<code>duration</code> in milliseconds), and fades in new blocks and table rows and grows a block drawn by <a href="#renderers" class=""><code>renderers</code></a> into place. <code>duration</code> applies to text only: blocks and table rows keep a 200 ms fade.</li>
-<li class=""><code>&#x27;gradient&#x27;</code> runs the last 20 characters (<code>length</code>) from their own color to transparent, following the end of the text. <code>startColor</code> replaces their own color, and <code>endColor</code> (transparent by default) is the newest character&#x27;s color. Blocks fade in as with <code>&#x27;fade&#x27;</code>.</li>
+<li class=""><code>&#x27;fade&#x27;</code> <strong>(default)</strong> fades each new word in over its own 200 ms (<code>duration</code> in milliseconds), and fades in new blocks and table rows and grows a block drawn by <a href="#renderers" class=""><code>renderers</code></a> into place. <code>duration</code> applies to text and the objects in it (images, inline math, <code>---</code> rules, link icons and pills): blocks and table rows keep a 200 ms fade.</li>
+<li class=""><code>&#x27;gradient&#x27;</code> runs the last 20 characters (<code>length</code>) from their own color to transparent, following the end of the text. <code>startColor</code> replaces their own color, and <code>endColor</code> (transparent by default) is the newest character&#x27;s color. Blocks, images, inline math, <code>---</code> rules, link icons and pills fade in as with <code>&#x27;fade&#x27;</code>, over 200 ms.</li>
 <li class=""><code>&#x27;none&#x27;</code> shows new content at once, as does a <code>duration</code> or <code>length</code> of 0.</li>
 </ul>
 </li>
