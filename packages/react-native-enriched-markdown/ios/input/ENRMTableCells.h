@@ -97,7 +97,7 @@ NS_INLINE NSString *ENRMTableEmptyRowText(NSUInteger columns)
 NS_INLINE NSString *ENRMTableTextWithoutCellBreaks(NSString *text)
 {
   NSMutableString *result = [text mutableCopy];
-  for (NSString *cellBreak in @[ @"\t", @"\n", @"\r" ]) {
+  for (NSString *cellBreak in @[ @"\t", @"\n", @"\r", @"\u2028", @"\u2029" ]) {
     [result replaceOccurrencesOfString:cellBreak withString:@" " options:0 range:NSMakeRange(0, result.length)];
   }
   return result;

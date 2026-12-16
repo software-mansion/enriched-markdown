@@ -35,10 +35,7 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
 @implementation ENRMInputTableDrawer {
 #if !TARGET_OS_OSX
   ENRMTrailingTableRowView *_trailingView;
-  CGFloat _trailingOriginX;
-  CGFloat _trailingTop;
-  CGFloat _trailingHeight;
-  CGFloat _trailingContainerWidth;
+  CGRect _trailingRect;
 #endif
 }
 
@@ -52,57 +49,91 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
   return _trailingRow.bottomInset;
 }
 
-- (void)drawRow:(ENRMInputTableRowLayout *)row
-               top:(CGFloat)top
-            bottom:(CGFloat)bottom
-           originX:(CGFloat)originX
-    containerWidth:(CGFloat)containerWidth
-               rtl:(BOOL)rtl
+- (void)fillRow:(ENRMInputTableRowLayout *)row
+                inRect:(CGRect)rowRect
+                 color:(RCTUIColor *)color
+    withRectsFromBlock:(void (^)(void (^fill)(CGFloat fromX, CGFloat fromY, CGFloat toX, CGFloat toY)))block
 {
   CGContextRef context = UIGraphicsGetCurrentContext();
-  if (!context || row.columnEdges.count < 2 || bottom <= top) {
+  if (!context || color == nil || row.columnEdges.count < 2 || rowRect.size.height <= 0) {
     return;
   }
-  CGFloat border = row.borderWidth;
-  CGFloat left = row.columnEdges.firstObject.doubleValue;
-  CGFloat right = row.columnEdges.lastObject.doubleValue + border;
-  void (^fill)(CGFloat, CGFloat, CGFloat, CGFloat) = ^(CGFloat fromX, CGFloat fromY, CGFloat toX, CGFloat toY) {
-    CGFloat x = rtl ? containerWidth - toX : fromX;
-    CGRect rect = CGRectMake(originX + x, fromY, toX - fromX, toY - fromY);
-    CGContextFillRect(context, ENRMTablePixelAlignedRect(context, rect));
-  };
-
   CGContextSaveGState(context);
   CGContextSetShouldAntialias(context, NO);
-  if (row.isHeader && _style.tableHeaderBackgroundColor != nil) {
-    [_style.tableHeaderBackgroundColor setFill];
-    fill(left, top, right, bottom);
-  }
-  if (border > 0 && _style.tableBorderColor != nil) {
-    [_style.tableBorderColor setFill];
-    fill(left, top, right, top + border);
-    if (row.isLastRow) {
-      fill(left, bottom - border, right, bottom);
-    }
-    for (NSNumber *edge in row.columnEdges) {
-      fill(edge.doubleValue, top, edge.doubleValue + border, bottom);
-    }
-  }
+  [color setFill];
+  block(^(CGFloat fromX, CGFloat fromY, CGFloat toX, CGFloat toY) {
+    CGFloat x = row.rightToLeft ? CGRectGetMaxX(rowRect) - toX : CGRectGetMinX(rowRect) + fromX;
+    CGContextFillRect(context, ENRMTablePixelAlignedRect(context, CGRectMake(x, fromY, toX - fromX, toY - fromY)));
+  });
   CGContextRestoreGState(context);
 }
 
-- (void)drawCellBreaksInParagraph:(NSRange)paragraph
-                    layoutManager:(NSLayoutManager *)layoutManager
-                        container:(NSTextContainer *)container
-                           origin:(CGPoint)origin
+- (void)drawHeaderBackgroundOfRow:(ENRMInputTableRowLayout *)row inRect:(CGRect)rect
+{
+  if (!row.isHeader) {
+    return;
+  }
+  [self fillRow:row
+                  inRect:rect
+                   color:_style.tableHeaderBackgroundColor
+      withRectsFromBlock:^(void (^fill)(CGFloat, CGFloat, CGFloat, CGFloat)) {
+        fill(0, CGRectGetMinY(rect), row.columnEdges.lastObject.doubleValue + row.borderWidth, CGRectGetMaxY(rect));
+      }];
+}
+
+- (void)drawGridOfRow:(ENRMInputTableRowLayout *)row inRect:(CGRect)rect
+{
+  CGFloat border = row.borderWidth;
+  if (border <= 0) {
+    return;
+  }
+  CGFloat top = CGRectGetMinY(rect);
+  CGFloat bottom = CGRectGetMaxY(rect);
+  [self fillRow:row
+                  inRect:rect
+                   color:_style.tableBorderColor
+      withRectsFromBlock:^(void (^fill)(CGFloat, CGFloat, CGFloat, CGFloat)) {
+        CGFloat right = row.columnEdges.lastObject.doubleValue + border;
+        fill(0, top, right, top + border);
+        if (row.isLastRow) {
+          fill(0, bottom - border, right, bottom);
+        }
+        for (NSNumber *edge in row.columnEdges) {
+          fill(edge.doubleValue, top, edge.doubleValue + border, bottom);
+        }
+      }];
+}
+
+- (CGFloat)centerOfCellBreakAtIndex:(NSUInteger)index
+                              ofRow:(ENRMInputTableRowLayout *)row
+                      layoutManager:(NSLayoutManager *)layoutManager
+{
+  NSUInteger glyph = [layoutManager glyphIndexForCharacterAtIndex:index];
+  NSTextContainer *container = [layoutManager textContainerForGlyphAtIndex:glyph effectiveRange:NULL];
+  if (row.wraps) {
+    return CGRectGetMidX([layoutManager boundingRectForGlyphRange:NSMakeRange(glyph, 1) inTextContainer:container]);
+  }
+  NSString *string = layoutManager.textStorage.string;
+  NSUInteger column = 1;
+  for (NSUInteger at = [string paragraphRangeForRange:NSMakeRange(index, 0)].location; at < index; at++) {
+    column += [string characterAtIndex:at] == kENRMTableCellSeparator ? 1 : 0;
+  }
+  column = MIN(column, row.columnEdges.count - 1);
+  CGFloat distance = container.lineFragmentPadding + row.columnEdges[column].doubleValue + row.borderWidth / 2;
+  return row.rightToLeft ? container.size.width - distance : distance;
+}
+
+- (void)drawCellBreaksOfRow:(ENRMInputTableRowLayout *)row
+                inParagraph:(NSRange)paragraph
+              layoutManager:(NSLayoutManager *)layoutManager
+                    atPoint:(CGPoint)origin
 {
   CGContextRef context = UIGraphicsGetCurrentContext();
   CGFloat border = ENRMTableBorderWidth(_style);
   if (!context || border <= 0 || _style.tableBorderColor == nil) {
     return;
   }
-  NSTextStorage *storage = layoutManager.textStorage;
-  NSString *string = storage.string;
+  NSString *string = layoutManager.textStorage.string;
   CGContextSaveGState(context);
   CGContextSetShouldAntialias(context, NO);
   [_style.tableBorderColor setFill];
@@ -112,30 +143,27 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
     }
     NSUInteger glyph = [layoutManager glyphIndexForCharacterAtIndex:at];
     CGRect line = [layoutManager lineFragmentRectForGlyphAtIndex:glyph effectiveRange:NULL];
-    CGRect gap = [layoutManager boundingRectForGlyphRange:NSMakeRange(glyph, 1) inTextContainer:container];
-    CGFloat kern = 0;
-    if (at > paragraph.location) {
-      kern = [[storage attribute:NSKernAttributeName atIndex:at - 1 effectiveRange:NULL] doubleValue];
-    }
-    if (kern <= 0 && at + 1 < NSMaxRange(paragraph)) {
-      kern = [[storage attribute:NSKernAttributeName atIndex:at + 1 effectiveRange:NULL] doubleValue];
-    }
-    CGFloat middle = CGRectGetMidX(gap) - kern / 2;
-    CGRect rect = CGRectMake(origin.x + middle - border / 2, origin.y + CGRectGetMinY(line), border, line.size.height);
+    CGFloat center = [self centerOfCellBreakAtIndex:at ofRow:row layoutManager:layoutManager];
+    CGRect rect = CGRectMake(origin.x + center - border / 2, origin.y + CGRectGetMinY(line), border, line.size.height);
     CGContextFillRect(context, ENRMTablePixelAlignedRect(context, rect));
   }
   CGContextRestoreGState(context);
 }
 
-- (void)drawBackgroundForGlyphRange:(NSRange)glyphRange
-                      layoutManager:(NSLayoutManager *)layoutManager
-                            atPoint:(CGPoint)origin
+- (void)enumerateRowsInGlyphRange:(NSRange)glyphRange
+                    layoutManager:(NSLayoutManager *)layoutManager
+                          atPoint:(CGPoint)origin
+                       usingBlock:(void (^)(ENRMInputTableRowLayout *row, CGRect rect, NSRange paragraph))block
 {
   NSTextStorage *storage = layoutManager.textStorage;
   NSUInteger length = storage.length;
   if (length == 0 || glyphRange.length == 0) {
     return;
   }
+  CGRect (^rowRect)(NSTextContainer *, CGFloat, CGFloat) = ^(NSTextContainer *container, CGFloat top, CGFloat bottom) {
+    return CGRectMake(origin.x + container.lineFragmentPadding, origin.y + top,
+                      container.size.width - 2 * container.lineFragmentPadding, bottom - top);
+  };
   NSString *string = storage.string;
   NSRange characters = [layoutManager characterRangeForGlyphRange:glyphRange actualGlyphRange:NULL];
   NSUInteger position = [string paragraphRangeForRange:NSMakeRange(characters.location, 0)].location;
@@ -156,32 +184,45 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
     CGRect first = [layoutManager lineFragmentRectForGlyphAtIndex:glyphs.location effectiveRange:NULL];
     CGRect last = [layoutManager lineFragmentRectForGlyphAtIndex:NSMaxRange(glyphs) - 1 effectiveRange:NULL];
     NSTextContainer *container = [layoutManager textContainerForGlyphAtIndex:glyphs.location effectiveRange:NULL];
-    NSParagraphStyle *paragraphStyle = [storage attribute:NSParagraphStyleAttributeName
-                                                  atIndex:paragraph.location
-                                           effectiveRange:NULL];
-    [self drawRow:row
-                   top:origin.y + CGRectGetMinY(first)
-                bottom:origin.y + CGRectGetMaxY(last)
-               originX:origin.x + container.lineFragmentPadding
-        containerWidth:container.size.width - 2 * container.lineFragmentPadding
-                   rtl:paragraphStyle.baseWritingDirection == NSWritingDirectionRightToLeft];
-    if (row.wraps) {
-      [self drawCellBreaksInParagraph:paragraph layoutManager:layoutManager container:container origin:origin];
-    }
+    block(row, rowRect(container, CGRectGetMinY(first), CGRectGetMaxY(last)), paragraph);
   }
 
 #if TARGET_OS_OSX
   NSTextContainer *trailingContainer = layoutManager.extraLineFragmentTextContainer;
   if (_trailingRow != nil && trailingContainer != nil && NSMaxRange(characters) >= length) {
-    CGRect trailingRect = layoutManager.extraLineFragmentRect;
-    [self drawRow:_trailingRow
-                   top:origin.y + CGRectGetMinY(trailingRect)
-                bottom:origin.y + CGRectGetMaxY(trailingRect)
-               originX:origin.x + trailingContainer.lineFragmentPadding
-        containerWidth:trailingContainer.size.width - 2 * trailingContainer.lineFragmentPadding
-                   rtl:NO];
+    CGRect trailing = layoutManager.extraLineFragmentRect;
+    block(_trailingRow, rowRect(trailingContainer, CGRectGetMinY(trailing), CGRectGetMaxY(trailing)),
+          NSMakeRange(length, 0));
   }
 #endif
+}
+
+- (void)drawHeaderBackgroundForGlyphRange:(NSRange)glyphRange
+                            layoutManager:(NSLayoutManager *)layoutManager
+                                  atPoint:(CGPoint)origin
+{
+  [self enumerateRowsInGlyphRange:glyphRange
+                    layoutManager:layoutManager
+                          atPoint:origin
+                       usingBlock:^(ENRMInputTableRowLayout *row, CGRect rect, NSRange paragraph) {
+                         [self drawHeaderBackgroundOfRow:row inRect:rect];
+                       }];
+}
+
+- (void)drawGridForGlyphRange:(NSRange)glyphRange layoutManager:(NSLayoutManager *)layoutManager atPoint:(CGPoint)origin
+{
+  [self enumerateRowsInGlyphRange:glyphRange
+                    layoutManager:layoutManager
+                          atPoint:origin
+                       usingBlock:^(ENRMInputTableRowLayout *row, CGRect rect, NSRange paragraph) {
+                         [self drawGridOfRow:row inRect:rect];
+                         if (row.wraps) {
+                           [self drawCellBreaksOfRow:row
+                                         inParagraph:paragraph
+                                       layoutManager:layoutManager
+                                             atPoint:origin];
+                         }
+                       }];
 }
 
 - (void)drawEmptyEditorDecorationsWithInset:(UIEdgeInsets)inset layoutManager:(NSLayoutManager *)layoutManager
@@ -202,12 +243,9 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
 #else
   CGFloat originX = inset.left + container.lineFragmentPadding;
 #endif
-  [self drawRow:_trailingRow
-                 top:inset.top
-              bottom:inset.top + height
-             originX:originX
-      containerWidth:container.size.width - 2 * container.lineFragmentPadding
-                 rtl:NO];
+  CGRect rect = CGRectMake(originX, inset.top, container.size.width - 2 * container.lineFragmentPadding, height);
+  [self drawHeaderBackgroundOfRow:_trailingRow inRect:rect];
+  [self drawGridOfRow:_trailingRow inRect:rect];
 }
 
 #if !TARGET_OS_OSX
@@ -217,12 +255,8 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
   if (_trailingRow == nil) {
     return;
   }
-  [self drawRow:_trailingRow
-                 top:_trailingTop
-              bottom:_trailingTop + _trailingHeight
-             originX:_trailingOriginX
-      containerWidth:_trailingContainerWidth
-                 rtl:NO];
+  [self drawHeaderBackgroundOfRow:_trailingRow inRect:_trailingRect];
+  [self drawGridOfRow:_trailingRow inRect:_trailingRect];
 }
 
 - (void)showTrailingRowInTextView:(UITextView *)textView layoutManager:(NSLayoutManager *)layoutManager
@@ -246,10 +280,8 @@ static CGRect ENRMTablePixelAlignedRect(CGContextRef context, CGRect rect)
   CGFloat bottom = ceil((inset.top + CGRectGetMaxY(lineRect)) * scale) / scale;
   _trailingView.frame = CGRectMake(0, top, textView.bounds.size.width, bottom - top);
   _trailingView.drawer = self;
-  _trailingOriginX = inset.left + container.lineFragmentPadding;
-  _trailingTop = inset.top + CGRectGetMinY(lineRect) - top;
-  _trailingHeight = lineRect.size.height;
-  _trailingContainerWidth = container.size.width - 2 * container.lineFragmentPadding;
+  _trailingRect = CGRectMake(inset.left + container.lineFragmentPadding, inset.top + CGRectGetMinY(lineRect) - top,
+                             container.size.width - 2 * container.lineFragmentPadding, lineRect.size.height);
   _trailingView.hidden = NO;
   [textView sendSubviewToBack:_trailingView];
   [_trailingView setNeedsDisplay];

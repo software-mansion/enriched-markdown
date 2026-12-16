@@ -8,7 +8,14 @@
 NSAttributedStringKey const ENRMTableRowLayoutAttributeName = @"ENRMTableRowLayout";
 
 static const CGFloat kENRMTableMinimumCellTextWidth = 24;
-static const CGFloat kENRMTableMinimumWrappedTabInterval = 8;
+static const CGFloat kENRMTableMinimumWrappedCellGap = 8;
+
+BOOL ENRMIsTableCellBreakAtIndex(NSAttributedString *text, NSInteger index)
+{
+  return index >= 0 && index < (NSInteger)text.length &&
+         [text.string characterAtIndex:index] == kENRMTableCellSeparator &&
+         [text attribute:ENRMTableRowLayoutAttributeName atIndex:index effectiveRange:NULL] != nil;
+}
 
 CGFloat ENRMTableBorderWidth(ENRMInputFormatterStyle *style)
 {
@@ -33,11 +40,43 @@ static CGFloat ENRMTableCellTextWidth(NSTextStorage *textStorage, NSRange range)
   NSMutableAttributedString *cell = [[textStorage attributedSubstringFromRange:range] mutableCopy];
   NSRange whole = NSMakeRange(0, cell.length);
   [cell removeAttribute:NSParagraphStyleAttributeName range:whole];
-  [cell removeAttribute:NSKernAttributeName range:whole];
   CGRect bounds = [cell boundingRectWithSize:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)
                                      options:NSStringDrawingUsesLineFragmentOrigin
                                      context:nil];
   return ceil(bounds.size.width);
+}
+
+static NSArray<NSNumber *> *ENRMTableCellTextWidths(NSTextStorage *textStorage, NSRange row)
+{
+  NSString *string = textStorage.string;
+  NSMutableArray<NSNumber *> *widths = [NSMutableArray array];
+  NSUInteger start = row.location;
+  for (NSUInteger at = row.location; at <= NSMaxRange(row); at++) {
+    if (at == NSMaxRange(row) || [string characterAtIndex:at] == kENRMTableCellSeparator) {
+      [widths addObject:@(ENRMTableCellTextWidth(textStorage, NSMakeRange(start, at - start)))];
+      start = at + 1;
+    }
+  }
+  return widths;
+}
+
+static BOOL ENRMTableRowTouchesScope(NSRange row, NSRange scope)
+{
+  return row.length > 0 ? NSIntersectionRange(row, scope).length > 0
+                        : row.location >= scope.location && row.location <= NSMaxRange(scope);
+}
+
+static BOOL ENRMTableIsRightToLeft(NSArray<ENRMBlockRange *> *rows, NSString *string, ENRMInputFormatterStyle *style)
+{
+  BOOL followsText = style.writingDirectionMode == ENRMWritingDirectionModeFirstStrong ||
+                     style.writingDirectionMode == ENRMWritingDirectionModeAuto;
+  for (NSUInteger index = 0; followsText && index < rows.count; index++) {
+    NSWritingDirection direction = ENRMFirstStrongDirection([string substringWithRange:rows[index].range]);
+    if (direction != NSWritingDirectionNatural) {
+      return direction == NSWritingDirectionRightToLeft;
+    }
+  }
+  return style.emptyLineIsRightToLeft;
 }
 
 static void ENRMTableSetAttribute(NSTextStorage *textStorage, NSAttributedStringKey key, id value, NSRange range)
@@ -50,40 +89,15 @@ static void ENRMTableSetAttribute(NSTextStorage *textStorage, NSAttributedString
   [textStorage addAttribute:key value:value range:range];
 }
 
-static BOOL ENRMTableIsRightToLeftAt(NSString *string, NSUInteger index)
-{
-  unichar unit = [string characterAtIndex:index];
-  if (CFStringIsSurrogateLowCharacter(unit) && index > 0) {
-    unit = [string characterAtIndex:index - 1];
-  }
-  return (unit >= 0x0590 && unit <= 0x08FF) || (unit >= 0xFB1D && unit <= 0xFDFF) ||
-         (unit >= 0xFE70 && unit <= 0xFEFF) || unit == 0xD802 || unit == 0xD803 || unit == 0xD83A || unit == 0xD83B;
-}
-
-static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row, NSUInteger at)
-{
-  NSRange none = NSMakeRange(NSNotFound, 0);
-  if ([string characterAtIndex:at] != kENRMTableCellSeparator || at == row.location ||
-      [string characterAtIndex:at - 1] == kENRMTableCellSeparator) {
-    return none;
-  }
-  if (!ENRMTableIsRightToLeftAt(string, at - 1)) {
-    return [string rangeOfComposedCharacterSequenceAtIndex:at - 1];
-  }
-  BOOL hasTextAfter = at + 1 < NSMaxRange(row) && [string characterAtIndex:at + 1] != kENRMTableCellSeparator;
-  if (hasTextAfter && ENRMTableIsRightToLeftAt(string, at + 1)) {
-    return [string rangeOfComposedCharacterSequenceAtIndex:at + 1];
-  }
-  return none;
-}
-
 @implementation ENRMInputTableRowLayout
 
 - (instancetype)initWithColumnEdges:(NSArray<NSNumber *> *)columnEdges
+                         cellWidths:(NSArray<NSNumber *> *)cellWidths
                               style:(ENRMInputFormatterStyle *)style
                            isHeader:(BOOL)isHeader
                           isLastRow:(BOOL)isLastRow
                               wraps:(BOOL)wraps
+                        rightToLeft:(BOOL)rightToLeft
 {
   if (self = [super init]) {
     CGFloat padding = ENRMTableVerticalPadding(style);
@@ -94,6 +108,9 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
     _isHeader = isHeader;
     _isLastRow = isLastRow;
     _wraps = wraps;
+    _wrappedCellGap = MAX(_borderWidth + 2 * MAX(style.tableCellPaddingHorizontal, 0), kENRMTableMinimumWrappedCellGap);
+    _rightToLeft = rightToLeft;
+    _cellWidths = [cellWidths copy];
   }
   return self;
 }
@@ -109,12 +126,19 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
   ENRMInputTableRowLayout *other = object;
   return _borderWidth == other.borderWidth && _topInset == other.topInset && _bottomInset == other.bottomInset &&
          _isHeader == other.isHeader && _isLastRow == other.isLastRow && _wraps == other.wraps &&
-         [_columnEdges isEqualToArray:other.columnEdges];
+         _wrappedCellGap == other.wrappedCellGap && _rightToLeft == other.rightToLeft &&
+         [_columnEdges isEqualToArray:other.columnEdges] && [_cellWidths isEqualToArray:other.cellWidths];
 }
 
 - (NSUInteger)hash
 {
-  return _columnEdges.hash ^ (NSUInteger)(_isHeader ? 1 : 0) ^ (NSUInteger)(_isLastRow ? 2 : 0);
+  NSUInteger hash = (_isHeader ? 1 : 0) + (_isLastRow ? 2 : 0);
+  for (NSArray<NSNumber *> *values in @[ _columnEdges, _cellWidths ]) {
+    for (NSNumber *value in values) {
+      hash = hash * 31 + value.hash;
+    }
+  }
+  return hash;
 }
 
 @end
@@ -141,9 +165,7 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
     while (index < count && blockRanges[index].type == ENRMInputBlockTypeTableRow &&
            (index == first || blockRanges[index].range.location == NSMaxRange(blockRanges[index - 1].range) + 1)) {
       NSRange row = blockRanges[index].range;
-      BOOL touchesScope = row.length > 0 ? NSIntersectionRange(row, scope).length > 0
-                                         : row.location >= scope.location && row.location <= NSMaxRange(scope);
-      isInScope = isInScope || touchesScope;
+      isInScope = isInScope || ENRMTableRowTouchesScope(row, scope);
       isInText = isInText && NSMaxRange(row) <= length;
       index++;
     }
@@ -151,6 +173,7 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
       [self layOutRows:[blockRanges subarrayWithRange:NSMakeRange(first, index - first)]
            inTextStorage:textStorage
                    style:style
+                   scope:scope
           availableWidth:availableWidth];
     }
   }
@@ -159,29 +182,29 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
 + (void)layOutRows:(NSArray<ENRMBlockRange *> *)rows
      inTextStorage:(NSTextStorage *)textStorage
              style:(ENRMInputFormatterStyle *)style
+             scope:(NSRange)scope
     availableWidth:(CGFloat)availableWidth
 {
   NSString *string = textStorage.string;
   NSUInteger length = string.length;
   CGFloat border = ENRMTableBorderWidth(style);
   CGFloat padding = MAX(style.tableCellPaddingHorizontal, 0);
-  CGFloat textInset = ENRMTableTextInset(style);
 
-  NSUInteger columns = 0;
+  NSMutableArray<ENRMInputTableRowLayout *> *unchangedLayouts = [NSMutableArray arrayWithCapacity:rows.count];
+  NSMutableArray<NSArray<NSNumber *> *> *cellWidths = [NSMutableArray arrayWithCapacity:rows.count];
+  std::vector<CGFloat> columnWidths;
   for (ENRMBlockRange *row in rows) {
-    columns = MAX(columns, ENRMTableCellCount(string, row.range));
-  }
-  std::vector<CGFloat> columnWidths(columns, kENRMTableMinimumCellTextWidth);
-  std::vector<CGFloat> firstCellWidths(rows.count, 0);
-  for (NSUInteger rowIndex = 0; rowIndex < rows.count; rowIndex++) {
-    NSRange line = rows[rowIndex].range;
-    ENRMTableCell cell;
-    for (NSUInteger column = 0; ENRMTableCellAtIndex(string, line, column, &cell); column++) {
-      CGFloat width = ENRMTableCellTextWidth(textStorage, cell.range);
-      columnWidths[column] = MAX(columnWidths[column], width);
-      if (column == 0) {
-        firstCellWidths[rowIndex] = width;
-      }
+    ENRMInputTableRowLayout *layout = nil;
+    if (row.range.location < length && !ENRMTableRowTouchesScope(row.range, scope)) {
+      layout = [textStorage attribute:ENRMTableRowLayoutAttributeName atIndex:row.range.location effectiveRange:NULL];
+    }
+    [unchangedLayouts addObject:layout ?: (id)[NSNull null]];
+    [cellWidths addObject:layout.cellWidths ?: ENRMTableCellTextWidths(textStorage, row.range)];
+    columnWidths.resize(MAX(columnWidths.size(), cellWidths.lastObject.count), kENRMTableMinimumCellTextWidth);
+    NSUInteger column = 0;
+    for (NSNumber *width in cellWidths.lastObject) {
+      columnWidths[column] = MAX(columnWidths[column], width.doubleValue);
+      column++;
     }
   }
 
@@ -195,6 +218,7 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
   if (wraps) {
     edges = [@[ @0, @(MAX(availableWidth - border, 0)) ] mutableCopy];
   }
+  BOOL rightToLeft = ENRMTableIsRightToLeft(rows, string, style);
 
   for (NSUInteger rowIndex = 0; rowIndex < rows.count; rowIndex++) {
     ENRMBlockRange *row = rows[rowIndex];
@@ -207,55 +231,62 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
     }
 
     ENRMInputTableRowLayout *layout = [[ENRMInputTableRowLayout alloc] initWithColumnEdges:edges
+                                                                                cellWidths:cellWidths[rowIndex]
                                                                                      style:style
                                                                                   isHeader:rowIndex == 0
                                                                                  isLastRow:rowIndex == rows.count - 1
-                                                                                     wraps:wraps];
-    NSMutableParagraphStyle *paragraphStyle = getOrCreateParagraphStyle(textStorage, range.location);
-    if (wraps) {
-      paragraphStyle.tabStops = @[];
-      paragraphStyle.defaultTabInterval = MAX(border + 2 * padding, kENRMTableMinimumWrappedTabInterval);
-      paragraphStyle.firstLineHeadIndent = textInset;
-      paragraphStyle.headIndent = textInset;
-      paragraphStyle.tailIndent = -textInset;
-    } else {
-      NSMutableArray<NSTextTab *> *tabStops = [NSMutableArray arrayWithCapacity:columns];
-      for (NSUInteger column = 1; column < columns; column++) {
-        CGFloat textStart = edges[column].doubleValue + textInset;
-        NSTextAlignment alignment = NSTextAlignmentLeft;
-        CGFloat location = textStart;
-        unichar code = ENRMTableAlignmentAtColumn(row.alignments, column);
-        if (code == 'r') {
-          alignment = NSTextAlignmentRight;
-          location = textStart + columnWidths[column];
-        } else if (code == 'c') {
-          alignment = NSTextAlignmentCenter;
-          location = textStart + columnWidths[column] / 2;
-        }
-        [tabStops addObject:[[NSTextTab alloc] initWithTextAlignment:alignment location:location options:@{}]];
-      }
-      CGFloat firstCellSpace = columnWidths[0] - firstCellWidths[rowIndex];
-      unichar firstCode = ENRMTableAlignmentAtColumn(row.alignments, 0);
-      CGFloat firstCellOffset = firstCode == 'r' ? firstCellSpace : (firstCode == 'c' ? firstCellSpace / 2 : 0);
-      paragraphStyle.tabStops = tabStops;
-      paragraphStyle.defaultTabInterval = 0;
-      paragraphStyle.firstLineHeadIndent = textInset + firstCellOffset;
-      paragraphStyle.headIndent = textInset;
-      paragraphStyle.tailIndent = 0;
+                                                                                     wraps:wraps
+                                                                               rightToLeft:rightToLeft];
+    if ([unchangedLayouts[rowIndex] isEqual:layout]) {
+      continue;
     }
+    NSMutableParagraphStyle *paragraphStyle = getOrCreateParagraphStyle(textStorage, range.location);
+    [self fitParagraphStyle:paragraphStyle
+                      toRow:layout
+                 alignments:row.alignments
+               columnWidths:columnWidths
+                      style:style];
     ENRMTableSetAttribute(textStorage, NSParagraphStyleAttributeName, paragraphStyle, range);
     ENRMTableSetAttribute(textStorage, ENRMTableRowLayoutAttributeName, layout, range);
-
-    ENRMRemoveAttributeIfPresent(textStorage, NSKernAttributeName, range, nil);
-    if (wraps && padding > 0) {
-      for (NSUInteger at = row.range.location; at < NSMaxRange(row.range); at++) {
-        NSRange kerned = ENRMTableKernedRangeBesideSeparator(string, row.range, at);
-        if (kerned.length > 0) {
-          [textStorage addAttribute:NSKernAttributeName value:@(padding) range:kerned];
-        }
-      }
-    }
   }
+}
+
++ (void)fitParagraphStyle:(NSMutableParagraphStyle *)paragraphStyle
+                    toRow:(ENRMInputTableRowLayout *)row
+               alignments:(nullable NSString *)alignments
+             columnWidths:(const std::vector<CGFloat> &)columnWidths
+                    style:(ENRMInputFormatterStyle *)style
+{
+  CGFloat textInset = ENRMTableTextInset(style);
+  paragraphStyle.baseWritingDirection = row.rightToLeft ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+  paragraphStyle.headIndent = textInset;
+  if (row.wraps) {
+    paragraphStyle.tabStops = @[];
+    paragraphStyle.defaultTabInterval = 0;
+    paragraphStyle.firstLineHeadIndent = textInset;
+    paragraphStyle.tailIndent = -textInset;
+    return;
+  }
+
+  unichar farCode = row.rightToLeft ? 'l' : 'r';
+  NSTextAlignment nearAlignment = row.rightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
+  NSTextAlignment farAlignment = row.rightToLeft ? NSTextAlignmentLeft : NSTextAlignmentRight;
+  NSMutableArray<NSTextTab *> *tabStops = [NSMutableArray arrayWithCapacity:columnWidths.size()];
+  for (NSUInteger column = 0; column < columnWidths.size(); column++) {
+    unichar code = ENRMTableAlignmentAtColumn(alignments, column);
+    CGFloat portion = code == 'c' ? 0.5 : (code == farCode ? 1 : 0);
+    if (column == 0) {
+      CGFloat space = columnWidths[0] - row.cellWidths.firstObject.doubleValue;
+      paragraphStyle.firstLineHeadIndent = textInset + portion * space;
+      continue;
+    }
+    NSTextAlignment alignment = code == 'c' ? NSTextAlignmentCenter : (portion == 1 ? farAlignment : nearAlignment);
+    CGFloat location = row.columnEdges[column].doubleValue + textInset + portion * columnWidths[column];
+    [tabStops addObject:[[NSTextTab alloc] initWithTextAlignment:alignment location:location options:@{}]];
+  }
+  paragraphStyle.tabStops = tabStops;
+  paragraphStyle.defaultTabInterval = 0;
+  paragraphStyle.tailIndent = 0;
 }
 
 + (ENRMInputTableRowLayout *)layoutForEmptyLastRowBelow:(nullable ENRMInputTableRowLayout *)rowAbove
@@ -263,16 +294,20 @@ static NSRange ENRMTableKernedRangeBesideSeparator(NSString *string, NSRange row
 {
   CGFloat width =
       ENRMTableBorderWidth(style) + 2 * MAX(style.tableCellPaddingHorizontal, 0) + kENRMTableMinimumCellTextWidth;
-  return [[ENRMInputTableRowLayout alloc] initWithColumnEdges:rowAbove.columnEdges ?: @[ @0, @(width) ]
-                                                        style:style
-                                                     isHeader:rowAbove == nil
-                                                    isLastRow:YES
-                                                        wraps:rowAbove.wraps];
+  return [[ENRMInputTableRowLayout alloc]
+      initWithColumnEdges:rowAbove.columnEdges ?: @[ @0, @(width) ]
+               cellWidths:@[ @0 ]
+                    style:style
+                 isHeader:rowAbove == nil
+                isLastRow:YES
+                    wraps:rowAbove.wraps
+              rightToLeft:rowAbove ? rowAbove.rightToLeft : style.emptyLineIsRightToLeft];
 }
 
-+ (NSParagraphStyle *)paragraphStyleForEmptyRowWithStyle:(ENRMInputFormatterStyle *)style
++ (NSParagraphStyle *)paragraphStyleForEmptyRow:(ENRMInputTableRowLayout *)row style:(ENRMInputFormatterStyle *)style
 {
   NSMutableParagraphStyle *paragraphStyle = [[NSMutableParagraphStyle alloc] init];
+  paragraphStyle.baseWritingDirection = row.rightToLeft ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
   paragraphStyle.firstLineHeadIndent = ENRMTableTextInset(style);
   paragraphStyle.headIndent = ENRMTableTextInset(style);
   ENRMApplyLineHeightToParagraphStyle(paragraphStyle, style.baseLineHeight);
