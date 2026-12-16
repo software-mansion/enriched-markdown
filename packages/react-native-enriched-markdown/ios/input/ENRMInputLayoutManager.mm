@@ -38,8 +38,8 @@
 
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
 {
-  [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
   [_codeBlockDrawer drawBackgroundForGlyphRange:glyphsToShow layoutManager:self atPoint:origin];
+  [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
 }
 
 - (void)setExtraLineFragmentRect:(CGRect)fragmentRect
