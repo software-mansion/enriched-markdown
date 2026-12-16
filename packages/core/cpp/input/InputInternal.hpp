@@ -32,10 +32,6 @@ std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRan
 // quote, then a paragraph.
 std::vector<BlockRange> normalizeBlockRanges(std::u16string_view text, const std::vector<BlockRange> &blocks);
 
-// Walks md4c's AST into `result`, leaving list metadata to
-// `normalizeListMetadata`. False when the AST nests too deep.
-bool parseResultFromAst(const Markdown::MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options = {});
-
 // md4c drops leading whitespace or reads it as an indented code block. To keep
 // it as text, each tab and space is swapped for a private-use stand-in before
 // parsing and back afterwards, so offsets don't move.
@@ -43,6 +39,15 @@ struct WhitespaceStandIns {
   char16_t tab = 0xE000;
   char16_t space = 0xE001;
 };
+
+constexpr size_t kItemContinuationIndent = 2;
+size_t itemContinuationIndentOf(std::u16string_view line, WhitespaceStandIns standIns);
+
+// Walks md4c's AST into `result`, leaving list metadata to
+// `normalizeListMetadata`. False when the AST nests too deep.
+bool parseResultFromAst(const Markdown::MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options = {},
+                        WhitespaceStandIns standIns = {});
+
 // The first two private-use characters absent from the markdown, also as
 // numeric references. nullopt when none are free.
 std::optional<WhitespaceStandIns> chooseWhitespaceStandIns(std::u16string_view markdown);

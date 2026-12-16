@@ -235,6 +235,16 @@ TEST_CASE("blocks: a paragraph below a list is set off by one more empty line") 
   CHECK(serialize(u"a\nb", {}, {item, code(2, 3)}) == u"- a\n```\nb\n```");
 }
 
+TEST_CASE("blocks: an indented line below a list item stays in the item") {
+  const BlockRange item = block(BlockType::UnorderedListItem, 0, 1);
+  CHECK(serialize(u"a\n  b", {}, {item}) == u"- a\n  b");
+  CHECK(serialize(u"a\n\tb", {}, {item}) == u"- a\n\tb");
+  CHECK(serialize(u"a\n\n  b", {}, {item}) == u"- a\n\n  b");
+  CHECK(serialize(u"a\n b", {}, {item}) == u"- a\n\n b");
+  CHECK(serialize(u"a\n  b\nc", {}, {item, block(BlockType::UnorderedListItem, 6, 7)}) == u"- a\n  b\n- c");
+  CHECK(serialize(u"a\n  b", {}, {block(BlockType::Blockquote, 0, 1)}) == u"> a\n\n  b");
+}
+
 TEST_CASE("blocks: an empty item right below a quote is marked") {
   const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 1),
                                           block(BlockType::UnorderedListItem, 2, 2)};

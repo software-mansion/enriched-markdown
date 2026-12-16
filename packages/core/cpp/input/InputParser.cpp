@@ -1,4 +1,5 @@
 #include "InputInternal.hpp"
+#include "InputUnicode.hpp"
 #include "MD4CParser.hpp"
 #include "Utf16.hpp"
 #include <algorithm>
@@ -116,6 +117,8 @@ struct WalkState {
   size_t lastItemLineEnd = std::u16string::npos;
   bool tooDeep = false;
   bool images = false;
+  WhitespaceStandIns standIns;
+  size_t itemContinuationStart = std::u16string::npos;
 };
 
 void append(WalkState &state, std::u16string_view chunk) {
@@ -129,6 +132,37 @@ void append(WalkState &state, std::u16string_view chunk) {
     state.pendingItemLines.clear();
   }
   state.text.append(chunk);
+}
+
+bool activeStylesCanOpenAfterIndent(const WalkState &state, std::u16string_view chunk) {
+  const auto areAll = [&](StyleType first, StyleType second) {
+    return std::all_of(state.activeStyles.begin(), state.activeStyles.end(),
+                       [&](const ActiveStyle &style) { return style.type == first || style.type == second; });
+  };
+  if (areAll(StyleType::Link, StyleType::Spoiler)) {
+    return true;
+  }
+  const size_t length = chunk.size() > 1 && isHighSurrogate(chunk[0]) ? 2 : 1;
+  return areAll(StyleType::Strong, StyleType::Em) && classify(chunk.substr(0, length)) == Neighbor::Word;
+}
+
+void indentItemContinuation(WalkState &state, std::u16string_view chunk) {
+  const size_t lineStart = state.text.size();
+  if (state.itemContinuationStart != lineStart || chunk.empty() || !activeStylesCanOpenAfterIndent(state, chunk)) {
+    return;
+  }
+  const size_t missing = kItemContinuationIndent - itemContinuationIndentOf(chunk, state.standIns);
+  state.text.append(missing, u' ');
+  for (ActiveStyle &style : state.activeStyles) {
+    if (style.startPosition == lineStart) {
+      style.startPosition += missing;
+    }
+  }
+}
+
+void appendInline(WalkState &state, std::u16string_view chunk) {
+  indentItemContinuation(state, chunk);
+  append(state, chunk);
 }
 
 size_t blankLineCount(const MarkdownASTNode &node) {
@@ -192,6 +226,15 @@ void appendAltText(const MarkdownASTNode &node, std::string &alt, WalkState &sta
   }
 }
 
+void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool orderedContainer, int depth);
+
+bool startsWithItemContinuationIndent(const MarkdownASTNode &paragraph, const WalkState &state, int depth) {
+  WalkState walked;
+  walked.images = state.images;
+  walkNode(paragraph, walked, 0, false, depth);
+  return itemContinuationIndentOf(walked.text, state.standIns) == kItemContinuationIndent;
+}
+
 void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool orderedContainer, int depth) {
   if (depth > kMaxWalkDepth) {
     state.tooDeep = true;
@@ -200,17 +243,17 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
     return;
   }
   if (state.images && node.type == NodeType::Image) {
+    appendInline(state, std::u16string_view(&kImagePlaceholder, 1));
     FormattingRange image;
     image.type = StyleType::Image;
-    image.start = static_cast<uint32_t>(state.text.size());
-    image.end = image.start + 1;
+    image.end = static_cast<uint32_t>(state.text.size());
+    image.start = image.end - 1;
     if (const std::string *url = attributeOf(node, "url")) {
       image.url = Markdown::toUtf16(*url);
     }
     std::string alt;
     appendAltText(node, alt, state, depth + 1);
     image.alt = Markdown::toUtf16(alt);
-    append(state, std::u16string_view(&kImagePlaceholder, 1));
     state.formattingRanges.push_back(std::move(image));
     return;
   }
@@ -253,9 +296,13 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
   }
 
   if (node.type == NodeType::Text) {
-    append(state, Markdown::toUtf16(node.content));
+    appendInline(state, Markdown::toUtf16(node.content));
   } else if (node.type == NodeType::LineBreak || node.type == NodeType::SoftBreak) {
+    const bool endsItemLine = state.quoteDepth == 0 && !state.pendingItemLines.empty();
     append(state, u"\n");
+    if (endsItemLine) {
+      state.itemContinuationStart = state.text.size();
+    }
   }
 
   // A code block's text ends in a newline; the walk writes block boundaries
@@ -291,8 +338,9 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
       if (isQuote && !wroteChild) {
         append(state, std::u16string(state.pendingBlankLines, u'\n'));
       } else if (childListDepth > 0 || !state.text.empty() || state.wroteBlock) {
-        if (child.type == NodeType::Paragraph && (state.afterQuote || endsOnItemLine(state)) && state.quoteDepth == 0 &&
-            state.pendingBlankLines > 0) {
+        if (child.type == NodeType::Paragraph && state.quoteDepth == 0 && state.pendingBlankLines > 0 &&
+            (state.afterQuote ||
+             (endsOnItemLine(state) && !startsWithItemContinuationIndent(child, state, depth + 1)))) {
           state.pendingBlankLines--;
         }
         append(state, std::u16string(1 + state.pendingBlankLines, u'\n'));
@@ -555,8 +603,25 @@ bool continuesFence(std::u16string &text, size_t lineStart, size_t lineEnd, Open
 
 } // namespace
 
-bool parseResultFromAst(const MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options) {
+size_t itemContinuationIndentOf(std::u16string_view line, WhitespaceStandIns standIns) {
+  size_t indent = 0;
+  while (indent < kItemContinuationIndent && indent < line.size()) {
+    const char16_t c = line[indent];
+    if (c == u'\t' || c == standIns.tab) {
+      return kItemContinuationIndent;
+    }
+    if (c != u' ' && c != standIns.space) {
+      break;
+    }
+    indent++;
+  }
+  return indent;
+}
+
+bool parseResultFromAst(const MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options,
+                        WhitespaceStandIns standIns) {
   WalkState state;
+  state.standIns = standIns;
   state.images = options.images;
   walkNode(ast, state, 0, false, 0);
   if (state.tooDeep) {
@@ -692,7 +757,7 @@ ParseResult parse(std::u16string_view markdown, const ParseOptions &options) {
     Markdown::MD4CParser parser;
     const std::shared_ptr<MarkdownASTNode> ast = parser.parse(
         Markdown::toUtf8(standIns ? protectLeadingWhitespace(markdown, *standIns) : std::u16string(markdown)), flags);
-    if (ast && parseResultFromAst(*ast, result, options)) {
+    if (ast && parseResultFromAst(*ast, result, options, standIns.value_or(WhitespaceStandIns{u'\t', u' '}))) {
       if (standIns) {
         restoreLeadingWhitespace(result.plainText, *standIns);
         // A link destination or an image's alt text can sit on an indented line.

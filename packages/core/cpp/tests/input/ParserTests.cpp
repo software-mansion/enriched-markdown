@@ -207,7 +207,7 @@ TEST_CASE("AST: an item's range ends at a soft break inside its paragraph") {
                         {node(NodeType::ListItem, {node(NodeType::Paragraph, {text("fetch"), node(NodeType::SoftBreak),
                                                                               text("then rebase")})})})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"fetch\nthen rebase");
+  CHECK(result.plainText == u"fetch\n  then rebase");
   CHECK(describe(result.blockRanges) == "ul:0-5/0 ");
 }
 
@@ -463,7 +463,6 @@ TEST_CASE("parse: one blank line between a quote and a paragraph below it only s
 
 TEST_CASE("parse: one blank line between a list and a paragraph below it only separates them") {
   CHECK(textOf("- a\n\nb") == "a\nb");
-  CHECK(textOf("- a\nb") == "a\nb");
   CHECK(textOf("- a\n\n\nb") == "a\n\nb");
   CHECK(textOf("- a\n  - b\n\nc") == "a\nb\nc");
   CHECK(textOf("- a\n  b\n\nc") == "a\n  b\n\nc");
@@ -474,6 +473,45 @@ TEST_CASE("parse: one blank line between a list and a paragraph below it only se
   const ParseResult result = parseUtf8("- \n\nb");
   CHECK(result.plainText == u"\nb");
   CHECK(describe(result.blockRanges) == "ul:0-0/0 ");
+}
+
+TEST_CASE("parse: a blank line above an indented paragraph of a list item stays") {
+  CHECK(textOf("- a\n\n  b") == "a\n\n  b");
+  CHECK(textOf("- a\n\n\tb") == "a\n\n\tb");
+  CHECK(textOf("1. a\n\n   **b**\n- c") == "a\n\n   b\nc");
+  CHECK(textOf("- a\n\n b") == "a\n b");
+  CHECK(textOf("> a\n\n  b") == "a\n  b");
+  CHECK(textOf("- a\n\n[](u)  b") == "a\n\n  b");
+}
+
+TEST_CASE("parse: a line that continues a list item is indented") {
+  CHECK(textOf("- a\n  b\n- c") == "a\n  b\nc");
+  CHECK(textOf("- a\nb\n- c") == "a\n  b\nc");
+  CHECK(textOf("- a\n b") == "a\n  b");
+  CHECK(textOf("- a\n\tb") == "a\n\tb");
+  CHECK(textOf("- a\\\nb") == "a\n  b");
+  CHECK(textOf("- a\nb\nc") == "a\n  b\nc");
+  CHECK(textOf("- a\n  - b\nc") == "a\nb\n  c");
+  CHECK(textOf("a\nb") == "a\nb");
+  CHECK(textOf("> - a\n> b") == "a\nb");
+  const ParseResult bold = parseUtf8("- a\n**b**");
+  CHECK(bold.plainText == u"a\n  b");
+  CHECK(describe(bold.formattingRanges) == "strong:4-5 ");
+  const ParseResult across = parseUtf8("- *a\nb*");
+  CHECK(across.plainText == u"a\n  b");
+  CHECK(describe(across.formattingRanges) == "em:0-5 ");
+}
+
+TEST_CASE("parse: a line that continues a list item keeps a style that could not open after an indent") {
+  for (const std::string markdown : {"- a\n~~b~~", "- a\n_b_", "- a\n**,b**", "- a\n**[b](u)c**", "- a\n**||b||c**"}) {
+    const ParseResult result = parseUtf8(markdown);
+    INFO(markdown);
+    CHECK(result.plainText.find(u"\n  ") == std::u16string::npos);
+    const std::u16string saved = serialize(result.plainText, result.formattingRanges, result.blockRanges);
+    const ParseResult again = parse(saved);
+    CHECK(again.plainText == result.plainText);
+    CHECK(describe(again.formattingRanges) == describe(result.formattingRanges));
+  }
 }
 
 TEST_CASE("parse: CRLF line endings read as LF ones") {
