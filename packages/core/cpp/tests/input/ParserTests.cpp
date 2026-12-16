@@ -258,43 +258,34 @@ TEST_CASE("parse: escapes and entities decode to text") {
   CHECK(textOf("## Use \\#") == "Use #");
 }
 
-TEST_CASE("whitespace stand-ins: the first two private-use characters the markdown leaves free") {
+TEST_CASE("whitespace stand-ins: the first two rare spaces the markdown leaves free") {
   auto standIns = chooseWhitespaceStandIns(u"plain text");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE000);
-  CHECK(standIns->space == 0xE001);
+  CHECK(standIns->tab == 0x1680);
+  CHECK(standIns->space == 0x2000);
 
-  standIns = chooseWhitespaceStandIns(u"a\uE000 b\uE002");
+  standIns = chooseWhitespaceStandIns(u"a\u1680 b\u2001");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE001);
-  CHECK(standIns->space == 0xE003);
+  CHECK(standIns->tab == 0x2000);
+  CHECK(standIns->space == 0x2006);
 
   // A numeric reference decodes to its character, so it takes it too; a named
   // entity or a malformed reference does not.
-  standIns = chooseWhitespaceStandIns(u"&#xE000; &#57345; &#xE002 &#xE003x; &amp;");
+  standIns = chooseWhitespaceStandIns(u"&#x1680; &#8192; &#x2001 &#x2006x; &amp;");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE002);
-  CHECK(standIns->space == 0xE003);
+  CHECK(standIns->tab == 0x2001);
+  CHECK(standIns->space == 0x2006);
 
-  std::u16string everything;
-  for (char16_t c = 0xE000; c <= 0xF8FF; c++) {
-    everything.push_back(c);
-  }
-  CHECK_FALSE(chooseWhitespaceStandIns(everything));
-  everything.erase(5, 1);
-  CHECK_FALSE(chooseWhitespaceStandIns(everything));
-  everything.erase(7, 1);
-  standIns = chooseWhitespaceStandIns(everything);
+  CHECK_FALSE(chooseWhitespaceStandIns(u"\u1680\u2000\u2001\u2006\u202F\u3000"));
+  CHECK_FALSE(chooseWhitespaceStandIns(u"\u1680\u2000\u2001\u202F\u3000"));
+  standIns = chooseWhitespaceStandIns(u"\u1680\u2000\u2001\u3000");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE005);
-  CHECK(standIns->space == 0xE008);
+  CHECK(standIns->tab == 0x2006);
+  CHECK(standIns->space == 0x202F);
 }
 
-TEST_CASE("parse: with every private-use character taken, the markdown parses as given") {
-  std::u16string markdown = u"x ";
-  for (char16_t c = 0xE000; c <= 0xF8FF; c++) {
-    markdown.push_back(c);
-  }
+TEST_CASE("parse: with every stand-in taken, the markdown parses as given") {
+  const std::u16string markdown = u"x \u1680\u2000\u2001\u2006\u202F\u3000y";
   CHECK(parse(markdown).plainText == markdown);
 }
 
@@ -502,16 +493,28 @@ TEST_CASE("parse: a line that continues a list item is indented") {
   CHECK(describe(across.formattingRanges) == "em:0-5 ");
 }
 
-TEST_CASE("parse: a line that continues a list item keeps a style that could not open after an indent") {
-  for (const std::string markdown : {"- a\n~~b~~", "- a\n_b_", "- a\n**,b**", "- a\n**[b](u)c**", "- a\n**||b||c**"}) {
-    const ParseResult result = parseUtf8(markdown);
-    INFO(markdown);
-    CHECK(result.plainText.find(u"\n  ") == std::u16string::npos);
-    const std::u16string saved = serialize(result.plainText, result.formattingRanges, result.blockRanges);
-    const ParseResult again = parse(saved);
-    CHECK(again.plainText == result.plainText);
-    CHECK(describe(again.formattingRanges) == describe(result.formattingRanges));
+TEST_CASE("parse: a style at the start of a line that continues a list item is kept") {
+  for (const std::string style : {"~~b~~", "_b_", "**,b**", "**[b](u)c**", "**||b||c**", "*)*"}) {
+    INFO(style);
+    const ParseResult lazy = parseUtf8("- a\n" + style);
+    const ParseResult indented = parseUtf8("- a\n  " + style);
+    CHECK(lazy.plainText.rfind(u"a\n  ", 0) == 0);
+    CHECK(lazy.plainText == indented.plainText);
+    CHECK_FALSE(lazy.formattingRanges.empty());
+    CHECK(describe(lazy.formattingRanges) == describe(indented.formattingRanges));
+    const ParseResult again = parse(serialize(lazy.plainText, lazy.formattingRanges, lazy.blockRanges));
+    CHECK(again.plainText == lazy.plainText);
+    CHECK(describe(again.formattingRanges) == describe(lazy.formattingRanges));
   }
+}
+
+TEST_CASE("parse: a style opens after leading whitespace but does not close right after it") {
+  CHECK(describe(parseUtf8("  ~~a~~").formattingRanges) == "strikethrough:2-3 ");
+  CHECK(describe(parseUtf8("\t**,a**").formattingRanges) == "strong:1-3 ");
+  CHECK(describe(parseUtf8("- \t_a_").formattingRanges) == "underline:1-2 ");
+  const ParseResult open = parseUtf8(" _b\n _");
+  CHECK(open.plainText == u" _b\n _");
+  CHECK(open.formattingRanges.empty());
 }
 
 TEST_CASE("parse: CRLF line endings read as LF ones") {

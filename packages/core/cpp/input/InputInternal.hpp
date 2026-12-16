@@ -33,11 +33,11 @@ std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRan
 std::vector<BlockRange> normalizeBlockRanges(std::u16string_view text, const std::vector<BlockRange> &blocks);
 
 // md4c drops leading whitespace or reads it as an indented code block. To keep
-// it as text, each tab and space is swapped for a private-use stand-in before
+// it as text, each tab and space is swapped for a rare space before
 // parsing and back afterwards, so offsets don't move.
 struct WhitespaceStandIns {
-  char16_t tab = 0xE000;
-  char16_t space = 0xE001;
+  char16_t tab = 0x1680;
+  char16_t space = 0x2000;
 };
 
 constexpr size_t kItemContinuationIndent = 2;
@@ -48,8 +48,8 @@ size_t itemContinuationIndentOf(std::u16string_view line, WhitespaceStandIns sta
 bool parseResultFromAst(const Markdown::MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options = {},
                         WhitespaceStandIns standIns = {});
 
-// The first two private-use characters absent from the markdown, also as
-// numeric references. nullopt when none are free.
+// The first two rare spaces absent from the markdown, also as numeric
+// references. nullopt when fewer are free.
 std::optional<WhitespaceStandIns> chooseWhitespaceStandIns(std::u16string_view markdown);
 std::u16string protectLeadingWhitespace(std::u16string_view markdown, WhitespaceStandIns standIns);
 void restoreLeadingWhitespace(std::u16string &text, WhitespaceStandIns standIns);

@@ -1,8 +1,8 @@
 #include "InputInternal.hpp"
-#include "InputUnicode.hpp"
 #include "MD4CParser.hpp"
 #include "Utf16.hpp"
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <charconv>
 #include <memory>
@@ -24,13 +24,9 @@ constexpr int kMaxWalkDepth = 512;
 // Every code line holds a copy of its block's language, so a longer info word is dropped.
 constexpr size_t kMaxLanguageBytes = 256;
 
-// The BMP private-use area, where the whitespace stand-ins come from.
-constexpr char16_t kPrivateUseFirst = 0xE000;
-constexpr char16_t kPrivateUseLast = 0xF8FF;
-
-bool isPrivateUse(uint32_t c) {
-  return c >= kPrivateUseFirst && c <= kPrivateUseLast;
-}
+// Where the whitespace stand-ins come from: spaces md4c never reads as an indent
+// but lets a style open after. None has a named entity.
+constexpr std::array<char16_t, 6> kStandInSpaces = {0x1680, 0x2000, 0x2001, 0x2006, 0x202F, 0x3000};
 
 std::optional<StyleType> styleTypeOf(NodeType type) {
   switch (type) {
@@ -134,21 +130,9 @@ void append(WalkState &state, std::u16string_view chunk) {
   state.text.append(chunk);
 }
 
-bool activeStylesCanOpenAfterIndent(const WalkState &state, std::u16string_view chunk) {
-  const auto areAll = [&](StyleType first, StyleType second) {
-    return std::all_of(state.activeStyles.begin(), state.activeStyles.end(),
-                       [&](const ActiveStyle &style) { return style.type == first || style.type == second; });
-  };
-  if (areAll(StyleType::Link, StyleType::Spoiler)) {
-    return true;
-  }
-  const size_t length = chunk.size() > 1 && isHighSurrogate(chunk[0]) ? 2 : 1;
-  return areAll(StyleType::Strong, StyleType::Em) && classify(chunk.substr(0, length)) == Neighbor::Word;
-}
-
 void indentItemContinuation(WalkState &state, std::u16string_view chunk) {
   const size_t lineStart = state.text.size();
-  if (state.itemContinuationStart != lineStart || chunk.empty() || !activeStylesCanOpenAfterIndent(state, chunk)) {
+  if (state.itemContinuationStart != lineStart || chunk.empty()) {
     return;
   }
   const size_t missing = kItemContinuationIndent - itemContinuationIndentOf(chunk, state.standIns);
@@ -710,21 +694,22 @@ void restoreLeadingWhitespace(std::u16string &text, WhitespaceStandIns standIns)
 }
 
 std::optional<WhitespaceStandIns> chooseWhitespaceStandIns(std::u16string_view markdown) {
-  std::bitset<kPrivateUseLast - kPrivateUseFirst + 1> taken;
+  std::bitset<kStandInSpaces.size()> taken;
   for (size_t i = 0; i < markdown.size(); i++) {
     uint32_t c = markdown[i];
     if (c == u'&') {
       c = numericReferenceAt(markdown, i).value_or(c);
     }
-    if (isPrivateUse(c)) {
-      taken.set(c - kPrivateUseFirst);
+    const auto space = std::find(kStandInSpaces.begin(), kStandInSpaces.end(), c);
+    if (space != kStandInSpaces.end()) {
+      taken.set(static_cast<size_t>(space - kStandInSpaces.begin()));
     }
   }
   WhitespaceStandIns standIns;
   size_t found = 0;
   for (size_t i = 0; i < taken.size() && found < 2; i++) {
     if (!taken.test(i)) {
-      (found++ == 0 ? standIns.tab : standIns.space) = static_cast<char16_t>(kPrivateUseFirst + i);
+      (found++ == 0 ? standIns.tab : standIns.space) = kStandInSpaces[i];
     }
   }
   if (found < 2) {

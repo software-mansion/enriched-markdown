@@ -164,18 +164,18 @@ TEST_CASE("leading whitespace goes out as typed and comes back as text") {
   }
 }
 
-TEST_CASE("private-use characters the user typed are not taken for leading whitespace") {
-  // Leading whitespace is swapped for private-use stand-ins while md4c parses;
+TEST_CASE("rare spaces the user typed are not taken for leading whitespace") {
+  // Leading whitespace is swapped for rare spaces while md4c parses;
   // the stand-ins must not be characters the text already has.
   for (std::u16string_view text :
-       {u"\uE000x", u"\uE001y\n\uE000z", u"\t\uE000foo", u"  \uE001\uE000 bar", u"\uE000\uE001\uE002\tq"}) {
+       {u"\u1680x", u"\u2000y\n\u1680z", u"\t\u1680foo", u"  \u2000\u1680 bar", u"\u1680\u2000\u2001\tq"}) {
     INFO("text: " << show(text));
     const ParseResult parsed = parse(serialize(text, {}, {}));
     CHECK(show(parsed.plainText) == show(text));
   }
   const std::vector<BlockRange> item = {block(BlockType::UnorderedListItem, 0, 2)};
-  const ParseResult parsed = parse(serialize(u"\uE000x", {}, item));
-  CHECK(show(parsed.plainText) == show(u"\uE000x"));
+  const ParseResult parsed = parse(serialize(u"\u1680x", {}, item));
+  CHECK(show(parsed.plainText) == show(u"\u1680x"));
 }
 
 TEST_CASE("whitespace after a marker-like line in a code block comes back as text") {
@@ -190,9 +190,9 @@ TEST_CASE("whitespace after a marker-like line in a code block comes back as tex
   }
 }
 
-TEST_CASE("a private-use character written as a numeric reference is not taken for leading whitespace") {
-  CHECK(show(parse(u"&#xE000;x\n&#57345;y").plainText) == show(u"\uE000x\n\uE001y"));
-  CHECK(show(parse(u"  &#xe000;x").plainText) == show(u"  \uE000x"));
+TEST_CASE("a rare space written as a numeric reference is not taken for leading whitespace") {
+  CHECK(show(parse(u"&#x1680;x\n&#8192;y").plainText) == show(u"\u1680x\n\u2000y"));
+  CHECK(show(parse(u"  &#x202f;x").plainText) == show(u"  \u202Fx"));
 }
 
 TEST_CASE("link urls come back as given") {

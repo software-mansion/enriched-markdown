@@ -279,23 +279,6 @@ Model makeModel(uint32_t seed, bool rough) {
       model.ranges.push_back(std::move(range));
     }
   }
-  // Known limitation (see known-limitations.json): a delimiter can't open right
-  // after leading whitespace, so no style covers a line that starts with it.
-  model.ranges.erase(std::remove_if(model.ranges.begin(), model.ranges.end(),
-                                    [&](const FormattingRange &range) {
-                                      if (range.type == StyleType::Link || range.type == StyleType::Spoiler) {
-                                        return false;
-                                      }
-                                      for (size_t i = 0; i < lines.size(); i++) {
-                                        const bool leading = !lines[i].text.empty() && lines[i].text[0] == u' ';
-                                        if (leading && range.start < lineOffsets[i] + lines[i].text.size() &&
-                                            range.end > lineOffsets[i]) {
-                                          return true;
-                                        }
-                                      }
-                                      return false;
-                                    }),
-                     model.ranges.end());
   model.ranges = normalizeFormattingRanges(std::move(model.ranges));
   return model;
 }
