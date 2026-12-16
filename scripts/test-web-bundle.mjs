@@ -161,14 +161,19 @@ console.log(
 if (typeof instance._parseStreamingMarkdown !== 'function') {
   fail('the bundle has no parseStreamingMarkdown export');
 }
+const parseStreaming = instance.cwrap('parseStreamingMarkdown', 'string', [
+  'string',
+  ...Array(13).fill('number'),
+]);
 compareWithGolden({
   fixturesDir: STREAMING_FIXTURES,
   goldenPath: STREAMING_GOLDEN,
   variants: STREAMING_VARIANTS,
-  parse: instance.cwrap('parseStreamingMarkdown', 'string', [
-    'string',
-    ...Array(12).fill('number'),
-  ]),
+  parse: (markdown, ...flags) =>
+    parseStreaming(markdown, ...flags, 0).replace(
+      /,"document":\d+,"sharedBlocks":0}$/,
+      '}'
+    ),
   document: (file) => file.replace(/\n$/, ''),
 });
 

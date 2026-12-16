@@ -54,6 +54,8 @@ export class StreamingAnimator {
   private isAnimating = false;
   private isDisposed = false;
   private frame = 0;
+  private animatedFrom = Number.POSITIVE_INFINITY;
+  private version = 0;
   private arrivingRows = new Set<ASTNode>();
   private readonly segments = new Map<number, AnimatedSegment>();
   private readonly nodes = new Map<
@@ -87,6 +89,10 @@ export class StreamingAnimator {
     }
     this.noteArrivals(ast, !streaming || showsOnlyFinishedBlocks);
     if (!streaming && !this.changesOverTime(now())) this.clear();
+  }
+
+  animationKey(block: number): number {
+    return block >= this.animatedFrom ? this.version : 0;
   }
 
   fragments(node: ASTNode): TextFragment[] | null {
@@ -165,6 +171,7 @@ export class StreamingAnimator {
     this.segments.forEach(({ effects }) => effects.dispose());
     this.segments.clear();
     this.nodes.clear();
+    this.animatedFrom = Number.POSITIVE_INFINITY;
     this.elements.forEach(({ isText }, element) => clearLook(element, isText));
   }
 
@@ -211,6 +218,8 @@ export class StreamingAnimator {
     const { segments, endsWithText } = collectStreamingText(ast);
     const unused = new Set(this.segments.keys());
     this.nodes.clear();
+    this.animatedFrom = Number.POSITIVE_INFINITY;
+    this.version++;
     segments.forEach(({ firstBlock, text, positions }, index) => {
       unused.delete(firstBlock);
       const segment = this.segmentAt(firstBlock);
@@ -223,6 +232,10 @@ export class StreamingAnimator {
       if (!isEnd || settlesEnd) effects.finish(time);
       segment.animated = effects.animatedRange(time);
       if (!segment.animated) return;
+      this.animatedFrom = Math.min(
+        this.animatedFrom,
+        blockAt(ast, firstBlock, positions, segment.animated.start)
+      );
       positions.forEach((position, node) =>
         this.nodes.set(node, { ...position, segment })
       );
@@ -295,6 +308,22 @@ export class StreamingAnimator {
       ? mixColors(tint, tintAmount, 'currentColor')
       : '';
   }
+}
+
+function blockAt(
+  ast: ASTNode,
+  firstBlock: number,
+  positions: Map<ASTNode, TextPosition>,
+  start: number
+): number {
+  const blocks = ast.children ?? [];
+  let block = firstBlock;
+  for (let index = firstBlock + 1; index < blocks.length; index++) {
+    const position = positions.get(blocks[index]!);
+    if (!position || position.start > start) break;
+    block = index;
+  }
+  return block;
 }
 
 function collectArrivingRows(
