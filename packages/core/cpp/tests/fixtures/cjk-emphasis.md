@@ -19,3 +19,7 @@ Korean particles attach to the bold word with no space between them.
 변수_이름_은 그대로 둔다.
 
 English stays **"quoted"**as before, and so does a*"b"*c.
+
+**한**a와 a**한**도 그대로 된다.
+
+人々**「重要」**です。
