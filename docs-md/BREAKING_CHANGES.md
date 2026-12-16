@@ -9,8 +9,8 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 - `StyleState` has a new required member, `taskList`, and `EnrichedMarkdownTextInputInstance` has two new required
   methods, `toggleTaskList()` and `toggleTaskListItemChecked()`.
-- On iOS and Android, `markdownShortcuts={true}` also turns `[ ] `, `[] `, `[x] ` and `[X] ` into a task item, at the
-  start of a paragraph and at the start of a bullet or numbered item.
+- On iOS, macOS and Android, `markdownShortcuts={true}` also turns `[ ] `, `[] `, `[x] ` and `[X] ` into a task item,
+  at the start of a paragraph and at the start of a bullet or numbered item.
 
 **Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
 To keep the brackets as text and the other shortcuts on, replace `markdownShortcuts={true}` with:
