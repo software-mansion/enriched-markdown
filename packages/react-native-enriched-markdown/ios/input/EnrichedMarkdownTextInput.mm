@@ -1160,21 +1160,34 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   [self toggleBlockType:ENRMBlockTypeForHeadingLevel(level) level:level];
 }
 
-- (BOOL)hasCodeLineInRange:(NSRange)range
+- (NSArray<NSValue *> *)codeLineRangesInRange:(NSRange)range
 {
+  NSMutableArray<NSValue *> *lines = [NSMutableArray array];
   for (ENRMBlockRange *block in _blockStore.allRanges) {
     if (block.type == ENRMInputBlockTypeCodeBlock && NSIntersectionRange(block.range, range).length > 0) {
-      return YES;
+      [lines addObject:[NSValue valueWithRange:block.range]];
     }
   }
-  return NO;
+  return lines;
+}
+
+- (void)detectLinksInLines:(NSArray<NSValue *> *)lines text:(NSString *)text
+{
+  if (lines.count == 0) {
+    return;
+  }
+  NSTextStorage *storage = _textView.textStorage;
+  [storage beginEditing];
+  for (NSValue *line in lines) {
+    [_detectorPipeline processTextChange:text modificationRange:line.rangeValue];
+  }
+  [storage endEditing];
 }
 
 - (void)toggleBlockType:(ENRMInputBlockType)type level:(NSInteger)level
 {
   NSString *text = ENRMGetPlainText(_textView);
-  NSRange toggledLines = [text paragraphRangeForRange:_textView.selectedRange];
-  BOOL hadCodeLine = [self hasCodeLineInRange:toggledLines];
+  NSArray<NSValue *> *codeLines = [self codeLineRangesInRange:[text paragraphRangeForRange:_textView.selectedRange]];
   BOOL alreadyActive = [_blockCoordinator toggleBlockType:type
                                                     level:level
                                            selectionRange:_textView.selectedRange
@@ -1195,9 +1208,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
   }
 
   [self applyFormatting];
-  if (hadCodeLine) {
-    [_detectorPipeline processTextChange:text modificationRange:toggledLines];
-  }
+  [self detectLinksInLines:codeLines text:text];
   [_typingController syncWithCursorBlock];
   [self updatePlaceholderVisibility];
   if (alreadyActive) {

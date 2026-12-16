@@ -1091,6 +1091,51 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   }
 }
 
+- (NSUInteger)storageEditsWhileTogglingLines:(NSUInteger)lines of:(NSString *)line toggle:(void (^)(void))toggle
+{
+  NSString *body = [@"" stringByPaddingToLength:lines * (line.length + 1)
+                                     withString:[line stringByAppendingString:@"\n"]
+                                startingAtIndex:0];
+  [_input setValue:[NSString stringWithFormat:@"```\n%@```", body]];
+  [self select:NSMakeRange(0, _textView.textStorage.length)];
+  __block NSUInteger edits = 0;
+  id observer = [NSNotificationCenter.defaultCenter addObserverForName:NSTextStorageDidProcessEditingNotification
+                                                                object:_textView.textStorage
+                                                                 queue:nil
+                                                            usingBlock:^(NSNotification *note) { edits++; }];
+  toggle();
+  [NSNotificationCenter.defaultCenter removeObserver:observer];
+  return edits;
+}
+
+- (void)testLinkDetectionOnLinesLeavingCodeEditsTheTextOnce
+{
+  NSArray<void (^)(void)> *toggles = @[
+    ^{ [self->_input toggleCodeBlock]; },
+    ^{ [self->_input toggleBlockquote]; },
+  ];
+  for (NSString *line in @[ @"let a b", @"see x.dev now" ]) {
+    for (void (^toggle)(void) in toggles) {
+      XCTAssertEqual([self storageEditsWhileTogglingLines:40 of:line toggle:toggle],
+                     [self storageEditsWhileTogglingLines:4 of:line toggle:toggle]);
+    }
+  }
+}
+
+- (void)testTogglingABlockDetectsLinksOnlyOnTheLinesThatWereCode
+{
+  [_input setValue:@"see x.dev\n```\ny.dev\n```\nz.dev"];
+  NSMutableArray<NSString *> *detected = [NSMutableArray array];
+  [[_input valueForKey:@"autoLinkDetector"]
+      setValue:^(NSString *text, NSString *url, NSRange range) { [detected addObject:text]; }
+        forKey:@"onLinkDetected"];
+  [self select:NSMakeRange(0, _textView.textStorage.length)];
+
+  [_input toggleBlockquote];
+
+  XCTAssertEqualObjects(detected, @[ @"y.dev" ]);
+}
+
 - (void)testABlankFirstCodeLineIsCopiedInsideTheBlock
 {
   [_input setValue:@"```js\n\na\n```"];
