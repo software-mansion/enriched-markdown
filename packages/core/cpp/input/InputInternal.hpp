@@ -38,6 +38,9 @@ std::vector<BlockRange> normalizeBlockRanges(std::u16string_view text, const std
 struct WhitespaceStandIns {
   char16_t tab = 0x1680;
   char16_t space = 0x2000;
+  // Keeps a line from being read as a table's delimiter row; dropped on import.
+  // 0 when no third character is free.
+  char16_t guard = 0x2001;
 };
 
 constexpr size_t kItemContinuationIndent = 2;
@@ -49,8 +52,8 @@ size_t itemContinuationIndentOf(std::u16string_view line, WhitespaceStandIns sta
 bool parseResultFromAst(const Markdown::MarkdownASTNode &ast, ParseResult &result, const ParseOptions &options = {},
                         WhitespaceStandIns standIns = {});
 
-// The first two rare spaces absent from the markdown, also as numeric
-// references. nullopt when fewer are free.
+// The first rare spaces absent from the markdown, also as numeric
+// references. nullopt when fewer than two are free.
 std::optional<WhitespaceStandIns> chooseWhitespaceStandIns(std::u16string_view markdown);
 std::u16string protectLeadingWhitespace(std::u16string_view markdown, WhitespaceStandIns standIns);
 void restoreLeadingWhitespace(std::u16string &text, WhitespaceStandIns standIns);
