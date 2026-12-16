@@ -354,7 +354,7 @@ New content is found by **length**, not by diffing: everything past the previous
 
 ### `streamingConfig`
 
-Fine-grained control over streaming: how incomplete tables, fenced code blocks and media blocks are handled, and how new content appears. Only takes effect while [`streaming`](#streaming) is `true`, in both flavors. Web reads everything but `smooth`.
+Fine-grained control over streaming: how incomplete tables, fenced code blocks and media blocks are handled, and how new content appears. Only takes effect while [`streaming`](#streaming) is `true`, in both flavors.
 
 <PropInfo type="StreamingConfig" default="{ tableMode: 'progressive', codeBlockMode: 'progressive', mediaMode: 'progressive', animation: 'fade', smooth: false }" />
 
@@ -949,7 +949,7 @@ interface LatexErrorEvent {
 
 ### `onStreamingEnd`
 
-Callback fired when the view stops [`streaming`](#streaming): once `streaming` turns `false` or the [`stream`](#stream) ends, and with [`smooth`](#streamingconfig) pacing, once the last words have appeared. It fires after the final render shows the whole text, so a handler can scroll to the end or measure. Use it to save the finished message or show actions under it. It fires once per stream, and not when the view unmounts while streaming. iOS and Android only.
+Callback fired when the view stops [`streaming`](#streaming): once `streaming` turns `false` or the [`stream`](#stream) ends, and with [`smooth`](#streamingconfig) pacing, once the last words have appeared. It fires after the final render shows the whole text, so a handler can scroll to the end or measure. If a new stream starts in the same view before that, it fires right away. Use it to save the finished message or show actions under it. It fires once per stream, and not when the view unmounts while streaming.
 
 <PropInfo type="() => void" />
 

@@ -124,8 +124,9 @@ puts each in its own chunk, loaded the first time a block needs it, one that inl
 and after that only when a block that needs it mounts or its code changes, its blocks stay plain until it loads. Safari remembers a failed import of an ES module, so with a bundler that emits native ES
 modules (Vite, Rollup, esbuild) a failed chunk stays failed there until the page reloads. Only the
 default languages are built, `enableCodeHighlight` and `codeHighlightLanguages` do not apply. While
-`streaming` is on, or a `stream` has not ended, a block stays plain until its closing fence arrives,
-as natively with `flavor="github"`.
+the view streams, a block stays plain until its closing fence arrives or streaming stops, as natively
+with `flavor="github"`. The view streams while `streaming` is `true`, or, with `streaming` unset, until
+its `stream` ends, and with `smooth` pacing until the last words have appeared.
 
 ## How it works
 

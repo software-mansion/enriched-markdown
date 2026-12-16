@@ -64,7 +64,7 @@ const LONG_PUBLISH_INTERVAL_MS = 60;
 const SHORT_TEXT_BYTES = 4 * 1024;
 const LONG_TEXT_BYTES = 16 * 1024;
 
-const publishInterval = (length: number) =>
+export const publishInterval = (length: number) =>
   PUBLISH_INTERVAL_MS +
   (LONG_PUBLISH_INTERVAL_MS - PUBLISH_INTERVAL_MS) *
     Math.min(
@@ -80,10 +80,26 @@ const now: () => number =
     ? () => performance.now()
     : () => Date.now();
 
+const PAUSED_FRAME_MS = 100;
+
 const scheduleFrame: (callback: () => void) => void =
-  typeof requestAnimationFrame === 'function'
-    ? (callback) => requestAnimationFrame(callback)
-    : (callback) => setTimeout(callback, 16);
+  typeof requestAnimationFrame !== 'function'
+    ? (callback) => setTimeout(callback, 16)
+    : typeof document === 'undefined'
+      ? (callback) => requestAnimationFrame(callback)
+      : scheduleBrowserFrame;
+
+function scheduleBrowserFrame(callback: () => void): void {
+  let frame = 0;
+  const timer = setTimeout(() => {
+    cancelAnimationFrame(frame);
+    callback();
+  }, PAUSED_FRAME_MS);
+  frame = requestAnimationFrame(() => {
+    clearTimeout(timer);
+    callback();
+  });
+}
 
 type NativeStream = { id: number; module: NativeStreams | null };
 

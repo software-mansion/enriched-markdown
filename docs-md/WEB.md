@@ -27,8 +27,9 @@ Most `EnrichedMarkdownText` features are supported on web (see [Not supported on
 - `enableTaskListItemToggle` — set to `false` to render task list checkboxes read-only (the click is fully inert: no toggle, no `onTaskListItemPress`). The checkbox keeps its normal appearance, marked `readOnly` / `aria-disabled` and pointer-inert rather than `disabled`, matching iOS and Android
 - `admonitionTitles` — localized or renamed admonition header titles, as on native
 - `allowTrailingMargin`, `containerStyle`, `selectable`, `selectionColor`, `md4cFlags` (`underline`, `superscript`, `subscript`, `strikethrough`, `latexMath`, `highlight`, `hardSoftBreaks`, `preserveBlankLines`, `admonitions`; `strikethrough` is accepted but has no effect, because web always parses GFM)
-- `streaming` and `streamingConfig`: the unfinished end of the markdown is held back or repaired by the same C++ streaming session as on native, so half-written `**`, `||` or `==` and half-arrived tables, code blocks and images do not show as raw text. `tableMode`, `codeBlockMode` and `mediaMode` apply, and a block drawn by `renderers.code` gets `isComplete: false` until its closing fence arrives. New content appears with `animation` as on native, and its gradient colors take any CSS color, `var()` included. A block drawn by `renderers` appears at once. `smooth` is ignored, and `onStreamingEnd` does not fire
+- `streaming` and `streamingConfig`: the unfinished end of the markdown is held back or repaired by the same C++ streaming session as on native, so half-written `**`, `||` or `==` and half-arrived tables, code blocks and images do not show as raw text. `tableMode`, `codeBlockMode`, `mediaMode` and `smooth` apply, and a block drawn by `renderers.code` gets `isComplete: false` until its closing fence arrives. New content appears with `animation` as on native, and its gradient colors take any CSS color, `var()` included. A block drawn by `renderers` appears at once
 - `stream` from `createMarkdownStream()`: the view renders the text appended so far and streams until `end()`, as on native
+- `onStreamingEnd`: called after the final render shows the whole text, as on native
 - RTL and mixed-direction (bidi) content, resolved per block as on native — see [RTL Support](RTL.md)
 
 ### Accessibility
@@ -72,7 +73,6 @@ warnings.
 | `imageRequestHeaders` | Not supported - browsers don't allow custom headers on `<img>` requests. |
 | `textBreakStrategy` / `lineBreakStrategyIOS` / `writingDirection` | Native line-breaking and paragraph-direction controls. Use `dir` for web text direction. |
 | `enableBlockContextMenu` | Native-only long-press copy popup on block views. |
-| `onStreamingEnd` | Not yet implemented on web. |
 
 The stripping covers this library's own props only. Generic React Native
 `ViewProps` that the native interface inherits - `accessibilityLabel`,
