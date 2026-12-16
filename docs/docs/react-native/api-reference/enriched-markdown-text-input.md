@@ -714,7 +714,7 @@ Nests the current item one level deeper, up to a maximum depth of 5. On a non-li
 Lifts the current item out one level. Outdenting a depth-0 item removes the bullet. Equivalent to **Shift+Tab**. The [`indentList()` example](#indentlist) above includes an outdent button.
 
 :::note
-Pressing **Return** inside an item starts a new item at the same depth; pressing it on an empty item exits the list. **Backspace** at the start of an item outdents it. List items are single-line: Markdown imported with multi-paragraph (loose) items keeps only each item's first line as a list item.
+Pressing **Return** inside an item starts a new item at the same depth; pressing it on an empty item exits the list. **Backspace** at the start of an item outdents it. List items are single-line: Markdown imported with multi-paragraph (loose) items keeps only each item's first line as a list item. An indented line below an item is saved as part of that item.
 :::
 
 ### `undo()` <WebBadge /> {#undo}

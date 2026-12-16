@@ -9,10 +9,10 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 - `StyleState` has a new required member, `codeBlock`, and `EnrichedMarkdownTextInputInstance` has a new required
   method, `toggleCodeBlock()`.
-- On iOS and Android, `markdownShortcuts={true}` also turns three backticks and a space into a code block.
+- On iOS, macOS and Android, `markdownShortcuts={true}` also turns three backticks and a space into a code block.
 - On iOS and macOS, Return on an empty list item or quote line turns that line into a paragraph. It used to add
-  another empty line below it as well, so the saved markdown has one empty line less. Android and web already
-  worked this way.
+  another empty line below it as well. Android and web already worked this way. A paragraph typed right after a
+  list is still saved with a blank line before it (`- a`, blank line, `b`).
 
 **Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
 To keep three backticks as text and the other shortcuts on, replace `markdownShortcuts={true}` with:
@@ -48,7 +48,8 @@ What changes in the markdown the input writes:
 - Nested list items indent by the width of their parent's marker (`- ` is 2 columns, `1. ` is 3, `10. ` is 4)
   instead of 3 columns per level.
 - A paragraph right below a list is written with a blank line before it (`- a`, blank line, `b`), so it does not
-  become part of the last item after a reload.
+  become part of the last item after a reload. A line indented by two spaces or a tab belongs to the item above
+  it, so it is written without the blank line.
 - Spaces after a list marker are kept as text (`1.  x`) instead of collapsing to one.
 - Text such as `- > x` (a list item that starts with a quote marker) is saved as `- \> x`; it is no longer stripped.
 
@@ -72,7 +73,11 @@ What changes in how markdown is read:
   - A task list item loses its checkbox (`- [x] done` loads as `- done`).
 - A list item with no text is kept (`- a`, `- `, `- c` loads as three items) instead of being dropped.
 - Blank lines between blocks are kept as empty lines, one per blank line. Between a list or quote and a paragraph
-  below it, the first blank line only separates the two and is not shown.
+  below it, the first blank line only separates the two and is not shown. Below a list, it is shown when the
+  paragraph is indented.
+- A line that continues a list item without an indent loads with two spaces before it, so it stays in the item
+  (`- a` above `b` is saved as `- a` above two spaces and `b`). If it starts with underline or strikethrough, it
+  loads as a paragraph.
 - On Android, an empty list item loaded this way shows its marker right away, like one created by pressing Enter.
   Copying part of an ordered list keeps the numbers (items 3 and 4 copy as `3.` and `4.`).
 
