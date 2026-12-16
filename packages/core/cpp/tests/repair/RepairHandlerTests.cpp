@@ -89,6 +89,7 @@ TEST_CASE("inline code") {
   CHECK(inlineCode("```js\ncode") == "```js\ncode");
   CHECK(inlineCode("```code``") == "```code```");
   CHECK(inlineCode("\\`not code") == "\\`not code");
+  CHECK(inlineCode("`C:\\` and more") == "`C:\\` and more");
 }
 
 TEST_CASE("strikethrough and single tilde") {

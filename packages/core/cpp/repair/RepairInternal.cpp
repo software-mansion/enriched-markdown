@@ -330,7 +330,7 @@ CodeLookup::CodeLookup(std::string_view text) : insideAt_(text.size() + 1, 0) {
   Fence fence;
   size_t i = 0;
   while (i < n) {
-    if (text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
+    if (!inInline && text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
       const uint8_t state = (inInline || fence.c != 0) ? 1 : 0;
       insideAt_[i + 1] = state;
       insideAt_[i + 2] = state;
@@ -495,7 +495,7 @@ CompleteInlineCodeLookup::CompleteInlineCodeLookup(std::string_view text) : insi
   Fence fence;
   size_t spanStart = npos;
   for (size_t i = 0; i < n; ++i) {
-    if (text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
+    if (spanStart == npos && text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
       ++i;
       continue;
     }
@@ -939,6 +939,16 @@ void RepairContext::closeAt(size_t openerIndex, std::string_view closer, size_t 
                   Closer{openerIndex, rest.size(), std::string(closer.substr(0, arrived))});
 }
 
+size_t RepairContext::closerPosition(size_t openerIndex) const {
+  size_t position = closersPosition();
+  for (const Closer &closer : closers_) {
+    if (closer.openerIndex < openerIndex)
+      break;
+    position += closer.length;
+  }
+  return position;
+}
+
 void RepairContext::insertIntoTail(size_t position, std::string_view inserted) {
   text_.insert(position, inserted);
   // The lookups are prefix-based and clamp past their end, so inserting into
@@ -1007,7 +1017,7 @@ bool isPartOfTriple(std::string_view text, size_t i) {
 size_t countSingleBackticks(std::string_view text) {
   size_t count = 0;
   scanOutsideFences(text, [&](size_t &i) {
-    if (text[i] == '\\' && i + 1 < text.size() && text[i + 1] == '`') {
+    if (count % 2 == 0 && text[i] == '\\' && i + 1 < text.size() && text[i + 1] == '`') {
       ++i;
     } else if (text[i] == '`' && !isPartOfTriple(text, i)) {
       ++count;
