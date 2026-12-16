@@ -57,3 +57,18 @@ export interface ModelCase {
 // Behavior of the reference that looks wrong and is pinned on purpose.
 export const knownLimitations = (): Array<ChainCase | ModelCase> =>
   cases('known-limitations.json') as Array<ChainCase | ModelCase>;
+
+export interface TableEditCase {
+  name: string;
+  markdown: string;
+  text: string;
+  select: [start: number, end: number];
+  delete?: 'backward' | 'forward';
+  type?: string;
+  paste?: string;
+  insertTable?: [rows: number, columns: number];
+  result: { text: string; caret: number; markdown: string };
+}
+
+export const tableEdits = (): TableEditCase[] =>
+  cases('table-edits.json') as TableEditCase[];

@@ -323,7 +323,9 @@ describe('DomRenderer table rows', () => {
 
     renderer.render(projectParagraphs('ax\tb', [], [row(0, 4)]));
 
-    expect([...root.firstElementChild!.children]).toEqual(before);
+    const after = [...root.firstElementChild!.children];
+    expect(after).toHaveLength(before.length);
+    expect(after.every((part, index) => part === before[index])).toBe(true);
     expect(parts(root.firstElementChild!)).toEqual([
       'enrm-cell:ax',
       'enrm-cell-separator:\t',
@@ -345,6 +347,33 @@ describe('DomRenderer table rows', () => {
     ]);
     expect(short.textContent).toBe('d');
     expect((short.children[1] as HTMLElement).contentEditable).toBe('false');
+  });
+
+  it('breaks inside words only for a long word or a table that is too wide', () => {
+    const { root, renderer } = mountRenderer();
+    let width = 400;
+    Object.defineProperty(root, 'clientWidth', { get: () => 300 });
+    Object.defineProperty(root, 'scrollWidth', { get: () => width });
+    const isTight = () => root.hasAttribute('data-tight-tables');
+    const long = 'x'.repeat(21);
+
+    renderer.render(projectParagraphs('wide', [], []));
+    expect(isTight()).toBe(false);
+
+    renderer.render(projectParagraphs(`a\t${long}`, [], [row(0, 23)]));
+    expect(isTight()).toBe(true);
+    const [first, , second] = root.firstElementChild!.children;
+    expect((first as HTMLElement).dataset.longWord).toBeUndefined();
+    expect((second as HTMLElement).dataset.longWord).toBe('');
+
+    width = 300;
+    renderer.fitTables();
+    expect(isTight()).toBe(false);
+
+    width = 400;
+    renderer.fitTables();
+    renderer.render(projectParagraphs('wide', [], []));
+    expect(isTight()).toBe(false);
   });
 
   it('turns a row into a paragraph and back', () => {

@@ -119,5 +119,5 @@ export function emptyRowText(columns: number): string {
 
 // Text typed or pasted into a cell stays in it.
 export function withoutCellBreaks(text: string): string {
-  return text.replace(/[\t\n]/g, ' ');
+  return text.replace(/[\t\n\r\u2028\u2029]/g, ' ');
 }
