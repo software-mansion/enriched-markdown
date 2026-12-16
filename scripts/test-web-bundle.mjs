@@ -29,6 +29,10 @@ const STREAMING_GOLDEN = join(
   REPO_ROOT,
   'packages/core/cpp/tests/golden/streaming.txt'
 );
+const STREAMING_PREFIXES_GOLDEN = join(
+  REPO_ROOT,
+  'packages/core/cpp/tests/golden/streaming-prefixes.txt'
+);
 
 // parseMarkdown() in md4c_wasm.cpp exposes nine of the parser's flags; isGFM
 // keeps its default (true). That reaches the golden dump's three -gfm
@@ -63,6 +67,10 @@ function readGolden(path) {
   return sections;
 }
 
+function unfinishedDocument(file) {
+  return file.replace(/\n$/, '');
+}
+
 function firstDifference(actual, expected) {
   const limit = Math.min(actual.length, expected.length);
   let at = limit;
@@ -90,6 +98,77 @@ function fail(message) {
   console.error();
   console.error('    yarn build:wasm');
   process.exit(1);
+}
+
+function prefixDigest(markdown, parse) {
+  const encoder = new TextEncoder();
+  let hash = 2166136261;
+  let prefixes = 0;
+  let end = 0;
+  for (const character of markdown) {
+    end += character.length;
+    for (const byte of encoder.encode(`${parse(markdown.slice(0, end))}\n`)) {
+      hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+    }
+    prefixes++;
+  }
+  return `${prefixes} prefixes, fnv-1a ${hash.toString(16).padStart(8, '0')}`;
+}
+
+function checkReusedBlocks(fixturesDir, variants, parseStreaming) {
+  let compared = 0;
+  for (const fixture of readdirSync(fixturesDir).sort()) {
+    if (!fixture.endsWith('.md')) continue;
+    const markdown = unfinishedDocument(
+      readFileSync(join(fixturesDir, fixture), 'utf8')
+    );
+    for (const [variant, flags] of Object.entries(variants)) {
+      let previous;
+      let end = 0;
+      for (const character of markdown) {
+        end += character.length;
+        const prefix = markdown.slice(0, end);
+        const result = JSON.parse(
+          parseStreaming(prefix, ...flags, previous?.document ?? 0)
+        );
+        const reused = previous?.ast.children ?? [];
+        if (result.sharedBlocks > reused.length) {
+          fail(`${fixture} [${variant}] shared blocks it was not given`);
+        }
+        const children = [
+          ...reused.slice(0, result.sharedBlocks),
+          ...(result.ast.children ?? []),
+        ];
+        const ast =
+          children.length > 0 ? { ...result.ast, children } : result.ast;
+        const fresh = JSON.parse(parseStreaming(prefix, ...flags, 0));
+        const joined = JSON.stringify({
+          endsInsideOpenCodeFence: result.endsInsideOpenCodeFence,
+          showsOnlyFinishedBlocks: result.showsOnlyFinishedBlocks,
+          ast,
+        });
+        const expected = JSON.stringify({
+          endsInsideOpenCodeFence: fresh.endsInsideOpenCodeFence,
+          showsOnlyFinishedBlocks: fresh.showsOnlyFinishedBlocks,
+          ast: fresh.ast,
+        });
+        if (joined !== expected) {
+          const diff = firstDifference(joined, expected);
+          console.error(
+            `FAIL: ${fixture} [${variant}] after ${end} characters, at character ${diff.at}:`
+          );
+          console.error();
+          console.error(`  reused: …${diff.actual}…`);
+          console.error(`  fresh:  …${diff.expected}…`);
+          console.error();
+          fail('reusing the previous blocks changes the streamed AST');
+        }
+        previous = { document: result.document, ast };
+        compared++;
+      }
+    }
+  }
+  console.log(`    ${compared} prefixes match a fresh parse`);
 }
 
 function compareWithGolden({
@@ -165,17 +244,35 @@ const parseStreaming = instance.cwrap('parseStreamingMarkdown', 'string', [
   'string',
   ...Array(13).fill('number'),
 ]);
+const parseStreamingFresh = (markdown, ...flags) =>
+  parseStreaming(markdown, ...flags, 0).replace(
+    /,"document":\d+,"sharedBlocks":0}$/,
+    '}'
+  );
 compareWithGolden({
   fixturesDir: STREAMING_FIXTURES,
   goldenPath: STREAMING_GOLDEN,
   variants: STREAMING_VARIANTS,
-  parse: (markdown, ...flags) =>
-    parseStreaming(markdown, ...flags, 0).replace(
-      /,"document":\d+,"sharedBlocks":0}$/,
-      '}'
-    ),
-  document: (file) => file.replace(/\n$/, ''),
+  parse: parseStreamingFresh,
+  document: unfinishedDocument,
 });
+
+console.log(
+  '==> Comparing its AST of every prefix of those documents against the digests'
+);
+compareWithGolden({
+  fixturesDir: STREAMING_FIXTURES,
+  goldenPath: STREAMING_PREFIXES_GOLDEN,
+  variants: STREAMING_VARIANTS,
+  parse: (markdown, ...flags) =>
+    prefixDigest(markdown, (prefix) => parseStreamingFresh(prefix, ...flags)),
+  document: unfinishedDocument,
+});
+
+console.log(
+  '==> Checking that the blocks it reuses equal a fresh parse at every prefix'
+);
+checkReusedBlocks(STREAMING_FIXTURES, STREAMING_VARIANTS, parseStreaming);
 
 console.log();
 console.log('PASS');
