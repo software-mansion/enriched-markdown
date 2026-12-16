@@ -319,6 +319,7 @@ public:
   // cross a blank line or leave a heading, so the closer would only be a stray
   // marker in a later block. (The reference appends regardless.)
   void closeAt(size_t openerIndex, std::string_view closer, size_t arrived = 0);
+  size_t closerPosition(size_t openerIndex) const;
   // The rule closeAt() applies, for the handlers that erase instead of
   // closing: an opener in an earlier block is literal, not a reason to drop
   // the text after it.
@@ -326,6 +327,7 @@ public:
   // Start of the last block of textBeforeClosers(): the text after the last
   // blank line or the last line that interrupts a paragraph.
   size_t lastBlockStart();
+  size_t lastTableCellStart();
 
 private:
   struct Closer {
@@ -352,6 +354,7 @@ private:
   std::vector<Closer> closers_; // in text order, contiguous from closersStart_
   size_t closersStart_ = 0;
   std::optional<size_t> blockStart_; // start of the last block, cached for openerCanStillClose()
+  std::optional<size_t> tableCellStart_;
 };
 
 // Visits every byte index outside fences (see consumeFence()), in order. The

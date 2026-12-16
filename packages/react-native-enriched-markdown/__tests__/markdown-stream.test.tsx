@@ -284,6 +284,21 @@ it('publishes about every other frame, and the end at once', () => {
   expect(view(root).props.streaming).toBe(false);
 });
 
+it('publishes on frames alone, with no timer behind them', () => {
+  jest.useFakeTimers({
+    doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'],
+  });
+  const stream = createMarkdownStream('a');
+  const root = render(<EnrichedMarkdownText stream={stream} />);
+  stream.append('b');
+  clock += 200;
+  act(() => jest.advanceTimersByTime(200));
+  expect(view(root).props.streamLength).toBe(1);
+  nextFrame();
+  expect(view(root).props.streamLength).toBe(2);
+  jest.useRealTimers();
+});
+
 it('sends a markdown unique to the stream, so leaving it sends markdown again', () => {
   const stream = createMarkdownStream('same');
   const root = render(<EnrichedMarkdownText stream={stream} />);

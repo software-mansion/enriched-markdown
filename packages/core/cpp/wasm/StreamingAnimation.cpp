@@ -90,7 +90,7 @@ int streamingEffectsLookEnd(Markdown::StreamingEffects *effects, int index) {
 
 const float *streamingEffectsLooks(Markdown::StreamingEffects *effects, int start, int count, double time) {
   size_t first = nonNegative(start);
-  size_t total = nonNegative(count);
+  size_t total = std::min(nonNegative(count), effects->textLength());
   g_looks.resize(std::max<size_t>(total, 1) * kLookFloats);
   for (size_t i = 0; i < total; i++) {
     Markdown::CharacterLook look = effects->lookAt(first + i, time);

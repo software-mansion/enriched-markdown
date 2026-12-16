@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { TextEncoder } from 'util';
 import { createMarkdownStream } from '../../markdownStream';
 import { loadParser } from '../parseMarkdown';
+import { StreamingPacerCore } from '../streamingAnimationCore';
 
 globalThis.TextEncoder ??= TextEncoder as typeof globalThis.TextEncoder;
 const { EnrichedMarkdownText } =
@@ -247,6 +248,19 @@ describe('gradient', () => {
       [...container.querySelectorAll('p span')].map((span) => span.textContent)
     ).toEqual(['H', 'i', ' ', '👩‍👩‍👧']);
   });
+
+  it('keeps a code point whole without Intl.Segmenter', () => {
+    const { Segmenter } = Intl;
+    Object.assign(Intl, { Segmenter: undefined });
+    try {
+      show('Hi 👋🏽', 'gradient');
+    } finally {
+      Object.assign(Intl, { Segmenter });
+    }
+    expect(
+      [...container.querySelectorAll('p span')].map((span) => span.textContent)
+    ).toEqual(['H', 'i', ' ', '👋', '🏽']);
+  });
 });
 
 describe('blocks', () => {
@@ -286,6 +300,17 @@ describe('without an animation', () => {
     show('Hello world\n\n> Quote');
     expect(animate).not.toHaveBeenCalled();
     expect(container.querySelector('p')?.innerHTML).toBe('Hello world');
+  });
+
+  it('renders static text without cancelAnimationFrame', () => {
+    const { cancelAnimationFrame } = globalThis;
+    Object.assign(globalThis, { cancelAnimationFrame: undefined });
+    try {
+      act(() => root.render(<EnrichedMarkdownText markdown="Hello" />));
+    } finally {
+      Object.assign(globalThis, { cancelAnimationFrame });
+    }
+    expect(container.textContent).toBe('Hello');
   });
 });
 
@@ -403,15 +428,23 @@ describe('onStreamingEnd', () => {
   });
 
   it('fires for a `stream` that ends while the page gets no frames', () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let lastFrame = 0;
     const requestFrame = jest
       .spyOn(window, 'requestAnimationFrame')
-      .mockReturnValue(0);
+      .mockImplementation((callback) => {
+        frames.set(++lastFrame, callback);
+        return lastFrame;
+      });
+    const cancelFrame = jest
+      .spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation((frame) => frames.delete(frame!));
     const onStreamingEnd = jest.fn();
     const stream = createMarkdownStream('One ');
     show('', undefined, {
       stream,
       streaming: undefined,
-      streamingConfig: { smooth: true },
+      streamingConfig: { smooth: true, animation: 'none' },
       onStreamingEnd: () => onStreamingEnd(container.textContent),
     });
     stream.append('two three four');
@@ -419,7 +452,9 @@ describe('onStreamingEnd', () => {
     wait(100);
     wait(300);
     expect(onStreamingEnd.mock.calls).toEqual([['One two three four']]);
+    expect(frames.size).toBe(0);
     requestFrame.mockRestore();
+    cancelFrame.mockRestore();
   });
 
   it('fires for a `stream` when frames run synchronously', () => {
@@ -439,6 +474,7 @@ describe('onStreamingEnd', () => {
   });
 
   it('does not fire when the view unmounts while streaming', () => {
+    const disposePacer = jest.spyOn(StreamingPacerCore.prototype, 'dispose');
     const onStreamingEnd = jest.fn();
     show('One', undefined, {
       streamingConfig: { smooth: true },
@@ -450,6 +486,8 @@ describe('onStreamingEnd', () => {
     });
     act(() => root.render(null));
     expect(jest.getTimerCount()).toBe(0);
+    expect(disposePacer).toHaveBeenCalledTimes(1);
     expect(onStreamingEnd).not.toHaveBeenCalled();
+    disposePacer.mockRestore();
   });
 });

@@ -6,6 +6,8 @@
 #include "ASTSerializer.hpp"
 #include "MD4CParser.hpp"
 #include "StreamingParse.hpp"
+#include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -84,8 +86,8 @@ std::string unfinishedDocument(std::string file) {
   return file;
 }
 
-int dumpStreaming(int argc, char **argv) {
-  const std::vector<StreamingVariant> variants = {
+std::vector<StreamingVariant> streamingVariants() {
+  return {
       {"progressive", Markdown::Md4cFlags{}, hidden(false, false, false)},
       {"hidden-tables", Markdown::Md4cFlags{}, hidden(true, false, false)},
       {"hidden-code-blocks", Markdown::Md4cFlags{}, hidden(false, true, false)},
@@ -93,7 +95,38 @@ int dumpStreaming(int argc, char **argv) {
       {"extensions-off", allDisabled(), hidden(false, false, false)},
       {"extensions-on", allEnabled(), hidden(false, false, false)},
   };
+}
 
+Markdown::StreamingOptions streamingOptions(const StreamingVariant &variant) {
+  Markdown::StreamingOptions options;
+  options.blocks = variant.blocks;
+  options.flags = variant.flags;
+  return options;
+}
+
+uint32_t fnv1a(uint32_t hash, const std::string &text) {
+  for (const unsigned char byte : text) {
+    hash = (hash ^ byte) * 16777619u;
+  }
+  return hash;
+}
+
+std::string prefixDigest(const std::string &markdown, const Markdown::StreamingOptions &options) {
+  uint32_t hash = 2166136261u;
+  size_t prefixes = 0;
+  for (size_t end = 1; end <= markdown.size(); end++) {
+    if (end < markdown.size() && (static_cast<unsigned char>(markdown[end]) & 0xC0) == 0x80) {
+      continue;
+    }
+    hash = fnv1a(hash, Markdown::parseStreamingMarkdownToJson(markdown.substr(0, end), options) + "\n");
+    prefixes++;
+  }
+  char digest[48];
+  std::snprintf(digest, sizeof(digest), "%zu prefixes, fnv-1a %08x", prefixes, hash);
+  return digest;
+}
+
+int dumpStreaming(int argc, char **argv, bool everyPrefix) {
   for (int i = 2; i < argc; i++) {
     std::string file;
     if (!readFile(argv[i], file)) {
@@ -101,12 +134,12 @@ int dumpStreaming(int argc, char **argv) {
     }
     const std::string markdown = unfinishedDocument(std::move(file));
 
-    for (const StreamingVariant &variant : variants) {
-      Markdown::StreamingOptions options;
-      options.blocks = variant.blocks;
-      options.flags = variant.flags;
+    for (const StreamingVariant &variant : streamingVariants()) {
+      const Markdown::StreamingOptions options = streamingOptions(variant);
       std::cout << "=== " << basename(argv[i]) << " [" << variant.name << "] ===\n"
-                << Markdown::parseStreamingMarkdownToJson(markdown, options) << "\n";
+                << (everyPrefix ? prefixDigest(markdown, options)
+                                : Markdown::parseStreamingMarkdownToJson(markdown, options))
+                << "\n";
     }
   }
   return 0;
@@ -116,7 +149,10 @@ int dumpStreaming(int argc, char **argv) {
 
 int main(int argc, char **argv) {
   if (argc > 1 && std::string(argv[1]) == "--streaming") {
-    return dumpStreaming(argc, argv);
+    return dumpStreaming(argc, argv, false);
+  }
+  if (argc > 1 && std::string(argv[1]) == "--streaming-prefixes") {
+    return dumpStreaming(argc, argv, true);
   }
 
   const std::vector<Variant> variants = {

@@ -76,7 +76,12 @@ export class StreamingEffectsCore {
     );
   }
 
-  noteArrival(text: string, start: number, end: number, time: number): void {
+  noteArrival(
+    text: string,
+    start: number,
+    end: number,
+    timeSeconds: number
+  ): void {
     if (this.handle === 0) return;
     const last = Math.min(end, text.length);
     const added = start < last ? text.slice(start, last) : '';
@@ -88,7 +93,7 @@ export class StreamingEffectsCore {
         this.handle,
         start,
         last,
-        time,
+        timeSeconds,
         pointer,
         added.length,
         previous
@@ -98,9 +103,9 @@ export class StreamingEffectsCore {
     }
   }
 
-  finish(time: number): void {
+  finish(timeSeconds: number): void {
     if (this.handle === 0) return;
-    this.module._streamingEffectsFinish(this.handle, time);
+    this.module._streamingEffectsFinish(this.handle, timeSeconds);
   }
 
   reset(): void {
@@ -108,17 +113,18 @@ export class StreamingEffectsCore {
     this.module._streamingEffectsReset(this.handle);
   }
 
-  changesOverTime(time: number): boolean {
+  changesOverTime(timeSeconds: number): boolean {
     return (
       this.handle !== 0 &&
-      this.module._streamingEffectsChangesOverTime(this.handle, time) !== 0
+      this.module._streamingEffectsChangesOverTime(this.handle, timeSeconds) !==
+        0
     );
   }
 
-  animatedRange(time: number): CharacterRange | null {
+  animatedRange(timeSeconds: number): CharacterRange | null {
     if (this.handle === 0) return null;
     const pointer =
-      this.module._streamingEffectsAnimatedRange(this.handle, time) >> 2;
+      this.module._streamingEffectsAnimatedRange(this.handle, timeSeconds) >> 2;
     const ints = this.module.HEAP32;
     const length = ints[pointer + 1]!;
     return length > 0 ? { start: ints[pointer]!, length } : null;
@@ -129,10 +135,15 @@ export class StreamingEffectsCore {
     return this.module._streamingEffectsLookEnd(this.handle, index);
   }
 
-  looks(start: number, count: number, time: number): Float32Array {
+  looks(start: number, count: number, timeSeconds: number): Float32Array {
     if (this.handle === 0 || count <= 0) return new Float32Array(0);
     const pointer =
-      this.module._streamingEffectsLooks(this.handle, start, count, time) >> 2;
+      this.module._streamingEffectsLooks(
+        this.handle,
+        start,
+        count,
+        timeSeconds
+      ) >> 2;
     return this.module.HEAPF32.slice(pointer, pointer + count * LOOK_FLOATS);
   }
 
@@ -156,7 +167,7 @@ export class StreamingPacerCore {
     text: string,
     streaming: boolean,
     smooth: boolean,
-    time: number
+    timeSeconds: number
   ): boolean {
     if (this.handle === 0) return false;
     const pointer = writeUnits(this.module, text);
@@ -168,7 +179,7 @@ export class StreamingPacerCore {
           text.length,
           flag(streaming),
           flag(smooth),
-          time
+          timeSeconds
         ) !== 0
       );
     } finally {
@@ -176,22 +187,22 @@ export class StreamingPacerCore {
     }
   }
 
-  drained(time: number): boolean {
+  drained(timeSeconds: number): boolean {
     return (
       this.handle !== 0 &&
-      this.module._streamingPacerDrained(this.handle, time) !== 0
+      this.module._streamingPacerDrained(this.handle, timeSeconds) !== 0
     );
   }
 
-  revealed(time: number): number {
+  revealed(timeSeconds: number): number {
     if (this.handle === 0) return 0;
-    return this.module._streamingPacerRevealed(this.handle, time);
+    return this.module._streamingPacerRevealed(this.handle, timeSeconds);
   }
 
-  waiting(time: number): boolean {
+  waiting(timeSeconds: number): boolean {
     return (
       this.handle !== 0 &&
-      this.module._streamingPacerWaiting(this.handle, time) !== 0
+      this.module._streamingPacerWaiting(this.handle, timeSeconds) !== 0
     );
   }
 

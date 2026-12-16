@@ -5,12 +5,16 @@
 #include "StreamingParse.hpp"
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // Static buffer for the JSON result.
 // Safe for single-threaded WASM execution — the caller must consume (copy)
 // the returned string before calling parseMarkdown again.
 static std::string g_resultBuffer;
+
+static std::unordered_map<int, std::weak_ptr<const Markdown::ParsedDocument>> g_streamedDocuments;
+static int g_lastStreamedDocument = 0;
 
 // The input's markdown import and export (Markdown::Input). Everything crosses
 // the boundary as plain memory in the wasm heap, no JSON: text, URLs and image
@@ -201,14 +205,28 @@ const char *parseMarkdown(const char *markdown, int underline, int latexMath, in
 
 const char *parseStreamingMarkdown(const char *markdown, int underline, int latexMath, int superscript, int subscript,
                                    int highlight, int hardSoftBreaks, int preserveBlankLines, int admonitions,
-                                   int permissiveAutolinks, int hideTables, int hideCodeBlocks, int hideMedia) {
+                                   int permissiveAutolinks, int hideTables, int hideCodeBlocks, int hideMedia,
+                                   int previousDocument) {
   Markdown::StreamingOptions options;
   options.flags = md4cFlags(underline, latexMath, superscript, subscript, highlight, hardSoftBreaks, preserveBlankLines,
                             admonitions, permissiveAutolinks);
   options.blocks.tableMode = blockMode(hideTables);
   options.blocks.codeBlockMode = blockMode(hideCodeBlocks);
   options.blocks.mediaMode = blockMode(hideMedia);
-  g_resultBuffer = Markdown::parseStreamingMarkdownToJson(markdown ? markdown : "", options);
+  std::shared_ptr<const Markdown::ParsedDocument> previous;
+  if (auto found = g_streamedDocuments.find(previousDocument); found != g_streamedDocuments.end())
+    previous = found->second.lock();
+  Markdown::StreamingParse result = Markdown::parseStreaming(markdown ? markdown : "", options, previous.get());
+  int document = previousDocument;
+  if (result.document != previous) {
+    document = ++g_lastStreamedDocument;
+    g_streamedDocuments[document] = result.document;
+  }
+  for (auto entry = g_streamedDocuments.begin(); entry != g_streamedDocuments.end();)
+    entry = entry->second.expired() ? g_streamedDocuments.erase(entry) : std::next(entry);
+  result.json.insert(result.json.size() - 1, ",\"document\":" + std::to_string(document) +
+                                                 ",\"sharedBlocks\":" + std::to_string(result.sharedBlocks));
+  g_resultBuffer = std::move(result.json);
   return g_resultBuffer.c_str();
 }
 

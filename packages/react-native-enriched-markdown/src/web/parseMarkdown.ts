@@ -24,6 +24,7 @@ type StreamingParseFn = (
     hideTables: number,
     hideCodeBlocks: number,
     hideMedia: number,
+    previousDocument: number,
   ]
 ) => string;
 
@@ -72,7 +73,7 @@ function initializeParser(): Promise<ParseFn> {
         loadedStreamingParser = wasmModule.cwrap(
           'parseStreamingMarkdown',
           'string',
-          ['string', ...Array<string>(12).fill('number')]
+          ['string', ...Array<string>(13).fill('number')]
         ) as StreamingParseFn;
         return wasmModule.cwrap('parseMarkdown', 'string', [
           'string',
@@ -183,12 +184,15 @@ export interface StreamingParseResult {
   ast: ASTNode;
   endsInsideOpenCodeFence: boolean;
   showsOnlyFinishedBlocks: boolean;
+  document: number;
+  sharedBlocks: number;
 }
 
 export function parseStreamingMarkdownSync(
   markdown: string,
   flags: WebMd4cFlags = {},
-  { tableMode, codeBlockMode, mediaMode }: StreamingBlockModes = {}
+  { tableMode, codeBlockMode, mediaMode }: StreamingBlockModes = {},
+  previous?: StreamingParseResult
 ): StreamingParseResult {
   if (!loadedStreamingParser) {
     throw new Error('WASM parser is not loaded');
@@ -199,25 +203,40 @@ export function parseStreamingMarkdownSync(
       ...flagArguments(flags),
       tableMode === 'hidden' ? 1 : 0,
       codeBlockMode === 'hidden' ? 1 : 0,
-      mediaMode === 'hidden' ? 1 : 0
+      mediaMode === 'hidden' ? 1 : 0,
+      previous?.document ?? 0
     )
   );
   if (
     typeof result !== 'object' ||
     result === null ||
     !('ast' in result) ||
-    !isASTNode(result.ast)
+    !isASTNode(result.ast) ||
+    !('document' in result) ||
+    typeof result.document !== 'number' ||
+    !('sharedBlocks' in result) ||
+    typeof result.sharedBlocks !== 'number'
   ) {
     throw new Error('WASM parser returned invalid AST');
   }
+  const reused = previous?.ast.children ?? [];
+  if (result.sharedBlocks > reused.length) {
+    throw new Error('WASM parser shared blocks it was not given');
+  }
+  const children = [
+    ...reused.slice(0, result.sharedBlocks),
+    ...(result.ast.children ?? []),
+  ];
   return {
-    ast: result.ast,
+    ast: children.length > 0 ? { ...result.ast, children } : result.ast,
     endsInsideOpenCodeFence:
       'endsInsideOpenCodeFence' in result &&
       result.endsInsideOpenCodeFence === true,
     showsOnlyFinishedBlocks:
       'showsOnlyFinishedBlocks' in result &&
       result.showsOnlyFinishedBlocks === true,
+    document: result.document,
+    sharedBlocks: result.sharedBlocks,
   };
 }
 
