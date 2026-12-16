@@ -9,6 +9,8 @@ NS_ASSUME_NONNULL_BEGIN
 @protocol ENRMStyleHandler;
 @protocol ENRMBlockHandler;
 
+extern NSAttributedStringKey const ENRMInlineColorAttributeName;
+
 void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
                                   NSMutableIndexSet *_Nullable changed);
 

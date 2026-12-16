@@ -14,6 +14,17 @@
 
 static NSString *const kENRMTableTestMarkdown = @"| a | b |\n| --- | --- |\n| c | d |";
 
+static NSArray<NSDictionary *> *ENRMTableTestEditCases(void)
+{
+  NSString *packages = @(__FILE__);
+  for (NSUInteger level = 0; level < 4; level++) {
+    packages = packages.stringByDeletingLastPathComponent;
+  }
+  NSString *path = [packages stringByAppendingPathComponent:@"core/cpp/tests/fixtures/input/table-edits.json"];
+  NSData *data = [NSData dataWithContentsOfFile:path];
+  return data == nil ? @[] : [NSJSONSerialization JSONObjectWithData:data options:0 error:nil][@"cases"];
+}
+
 typedef NS_ENUM(NSInteger, ENRMTableTestColor) {
   ENRMTableTestColorRed,
   ENRMTableTestColorBlue,
@@ -149,7 +160,7 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertFalse(ENRMTableRowIsEmpty(text, line));
   XCTAssertTrue(ENRMTableRowIsEmpty(@"\t\t", NSMakeRange(0, 2)));
   XCTAssertEqualObjects(ENRMTableEmptyRowText(3), @"\t\t");
-  XCTAssertEqualObjects(ENRMTableTextWithoutCellBreaks(@"a\tb\nc\rd"), @"a b c d");
+  XCTAssertEqualObjects(ENRMTableTextWithoutCellBreaks(@"a\tb\nc\rd\u2028e\u2029f"), @"a b c d e f");
 }
 
 - (void)testAlignmentNamesAndCodes
@@ -424,24 +435,125 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   }
 }
 
-- (void)testAWrappedRowKeepsRightToLeftLettersJoined
+- (void)testAWrappedRowLeavesTheSameGapBetweenCellsInBothDirections
 {
-  NSString *wide =
-      @"\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645 \u0627\u0644\u0643\u0628\u064a\u0631 "
-      @"\u062c\u062f\u0627 "
-      @"\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645 \u0627\u0644\u0643\u0628\u064a\u0631";
-  [self importMarkdown:[NSString stringWithFormat:@"| %@ | %@ | z |\n| --- | --- | --- |", wide, wide]];
-  NSUInteger firstTab = wide.length;
-  NSUInteger secondTab = wide.length * 2 + 1;
-  XCTAssertTrue([self rowLayoutAtIndex:0].wraps);
-  XCTAssertEqual([_textView.text characterAtIndex:firstTab], (unichar)'\t');
-  XCTAssertEqual([_textView.text characterAtIndex:secondTab], (unichar)'\t');
+  NSString *hebrew = @"\u05e9\u05dc\u05d5\u05dd";
+  for (NSString *header in @[ @"a", hebrew ]) {
+    [self importMarkdown:[NSString stringWithFormat:@"| %@ |  |  |\n| --- | --- | --- |\n| %@ | 12 | a |\n| "
+                                                    @"one two three four five six seven eight | b | c |",
+                                                    header, hebrew]];
+    NSUInteger start = [_textView.text rangeOfString:@"\n"].location + 1;
+    XCTAssertTrue([self rowLayoutAtIndex:start].wraps);
+    CGRect first = [self textRectForRange:NSMakeRange(start + 4, 1)];
+    CGRect second = [self textRectForRange:NSMakeRange(start + 7, 1)];
+    XCTAssertEqualWithAccuracy(first.size.width, 25, 0.01);
+    XCTAssertEqualWithAccuracy(second.size.width, 25, 0.01);
+    XCTAssertEqual(CGRectGetMinX(second) < CGRectGetMinX(first), header == hebrew);
+  }
+}
 
-  XCTAssertNil([self attribute:NSKernAttributeName atIndex:firstTab - 1]);
-  XCTAssertEqualObjects([self attribute:NSKernAttributeName atIndex:firstTab + 1], @12);
-  XCTAssertNil([self attribute:NSKernAttributeName atIndex:firstTab + 2]);
-  XCTAssertNil([self attribute:NSKernAttributeName atIndex:secondTab - 1]);
-  XCTAssertNil([self attribute:NSKernAttributeName atIndex:secondTab + 1]);
+- (NSArray<NSArray<NSNumber *> *> *)inkAcrossRowAtIndex:(NSUInteger)index
+{
+  CGRect line = [self lineRectAtIndex:index];
+  NSMutableArray<NSArray<NSNumber *> *> *ink = [NSMutableArray array];
+  for (CGFloat y = CGRectGetMinY(line) + 2; y < CGRectGetMaxY(line) - 2; y++) {
+    [ink addObjectsFromArray:ENRMTableTestRuns(_textView, ENRMTableTestColorBlue, NO, y)];
+  }
+  return ink;
+}
+
+- (void)assertColumnsOfRowAtIndex:(NSUInteger)start mirrored:(BOOL)mirrored
+{
+  ENRMInputTableRowLayout *row = [self rowLayoutAtIndex:start];
+  XCTAssertEqual(row.rightToLeft, mirrored);
+  XCTAssertEqual([self paragraphStyleAtIndex:start].baseWritingDirection,
+                 mirrored ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight);
+  NSArray<NSArray<NSNumber *> *> *text = [self inkAcrossRowAtIndex:start];
+  for (NSUInteger column = 0; column < 4; column++) {
+    CGFloat near = row.columnEdges[column].doubleValue + 13;
+    CGFloat far = row.columnEdges[column + 1].doubleValue - 12;
+    CGFloat left = mirrored ? 320 - far : near;
+    CGFloat right = mirrored ? 320 - near : far;
+    CGFloat textLeft = CGFLOAT_MAX;
+    CGFloat textRight = 0;
+    for (NSArray<NSNumber *> *run in text) {
+      if (run[0].doubleValue >= left - 4 && run[1].doubleValue <= right + 4) {
+        textLeft = MIN(textLeft, run[0].doubleValue);
+        textRight = MAX(textRight, run[1].doubleValue);
+      }
+    }
+    NSArray<NSNumber *> *distances = @[
+      @(mirrored ? textRight - right : textLeft - left), @(textLeft - left),
+      @((textLeft + textRight) / 2 - (left + right) / 2), @(textRight - right)
+    ];
+    XCTAssertEqualWithAccuracy(distances[column].doubleValue, 0, 2.5, @"column %lu", (unsigned long)column);
+  }
+}
+
+- (void)testARightToLeftTableIsMirroredAndKeepsPhysicalAlignments
+{
+  _style.baseTextColor = [UIColor blueColor];
+  [self importMarkdown:
+            @"| \u05d0\u05d0\u05d0\u05d0\u05d0 | \u05d1\u05d1\u05d1\u05d1\u05d1 | "
+            @"\u05d2\u05d2\u05d2\u05d2\u05d2 | \u05d3\u05d3\u05d3\u05d3\u05d3 |\n"
+            @"| --- | :-- | :-: | --: |\n| \u05d0 | \u05d1 | \u05d2 | \u05d3 |\n| a | b | c | d |"];
+
+  [self assertColumnsOfRowAtIndex:24 mirrored:YES];
+  [self assertColumnsOfRowAtIndex:32 mirrored:YES];
+
+  ENRMInputTableRowLayout *row = [self rowLayoutAtIndex:24];
+  NSArray<NSArray<NSNumber *> *> *lines =
+      ENRMTableTestRuns(_textView, ENRMTableTestColorRed, NO, CGRectGetMinY([self lineRectAtIndex:24]) + 4);
+  XCTAssertEqual(lines.count, 5u);
+  for (NSUInteger index = 0; index < MIN(lines.count, 5u); index++) {
+    XCTAssertEqualWithAccuracy(lines[4 - index][1].doubleValue, 320 - row.columnEdges[index].doubleValue, 0.5);
+  }
+}
+
+- (void)testTheFirstRowWithALetterSetsTheDirectionOfEveryRow
+{
+  _style.baseTextColor = [UIColor blueColor];
+  NSString *body = @"| --- | :-- | :-: | --: |\n| \u05d0 | \u05d1 | \u05d2 | \u05d3 |\n| a | b | c | d |";
+  [self importMarkdown:[@"| aaaaa | bbbbb | ccccc | ddddd |\n" stringByAppendingString:body]];
+  [self assertColumnsOfRowAtIndex:24 mirrored:NO];
+  [self assertColumnsOfRowAtIndex:32 mirrored:NO];
+
+  [self importMarkdown:[@"| 11111 | 22222 | 33333 | 44444 |\n" stringByAppendingString:body]];
+  [self assertColumnsOfRowAtIndex:24 mirrored:YES];
+  [self assertColumnsOfRowAtIndex:32 mirrored:YES];
+}
+
+- (void)testATableWithNoLettersTakesTheDirectionOfTheInput
+{
+  _style.layoutDirection = NSWritingDirectionRightToLeft;
+  [self importMarkdown:@"| 1 | 2 |\n| --- | --- |"];
+  XCTAssertTrue([self rowLayoutAtIndex:0].rightToLeft);
+
+  _style.writingDirectionMode = ENRMWritingDirectionModeLTR;
+  [self importMarkdown:@"| \u05d0 | 2 |\n| --- | --- |"];
+  XCTAssertFalse([self rowLayoutAtIndex:0].rightToLeft);
+}
+
+- (void)testALinkInTheHeaderKeepsItsColorWhenItIsTheTextColor
+{
+  _style.linkColor = _style.baseTextColor;
+  _style.tableHeaderTextColor = [UIColor redColor];
+
+  [self importMarkdown:@"| a [b](https://x.io) |\n| --- |"];
+
+  XCTAssertEqualObjects([self attribute:NSForegroundColorAttributeName atIndex:0], [UIColor redColor]);
+  XCTAssertEqualObjects([self attribute:NSForegroundColorAttributeName atIndex:2], _style.baseTextColor);
+}
+
+- (void)testTheHeaderBackgroundIsPaintedBelowTheBackgroundOfItsText
+{
+  _style.linkBackgroundColor = [UIColor redColor];
+  _style.tableBorderColor = nil;
+
+  [self importMarkdown:@"| [link](https://x.io) |\n| --- |"];
+
+  CGRect text = [self textRectForRange:NSMakeRange(0, 4)];
+  XCTAssertGreaterThan(ENRMTableTestRuns(_textView, ENRMTableTestColorRed, YES, CGRectGetMinX(text) + 1).count, 0u);
 }
 
 - (void)testATableThatFitsAgainGoesBackToColumns
@@ -449,14 +561,12 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   NSString *wide = @"one two three four five six seven eight nine ten";
   [self importMarkdown:[NSString stringWithFormat:@"| %@ | %@ |\n| --- | --- |", wide, wide]];
   XCTAssertTrue([self rowLayoutAtIndex:0].wraps);
-  XCTAssertNotNil([self attribute:NSKernAttributeName atIndex:wide.length - 1]);
 
   [self importMarkdown:kENRMTableTestMarkdown];
 
   XCTAssertFalse([self rowLayoutAtIndex:0].wraps);
   XCTAssertEqual([self paragraphStyleAtIndex:0].tabStops.count, 1u);
   XCTAssertEqual([self paragraphStyleAtIndex:0].tailIndent, 0);
-  XCTAssertNil([self attribute:NSKernAttributeName atIndex:0]);
 }
 
 - (void)testTextBesideATableKeepsItsOwnParagraphStyle
@@ -515,6 +625,7 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   UITextView *_textView;
   ENRMBlockStore *_blockStore;
   ENRMFormattingStore *_formattingStore;
+  NSMutableArray<NSValue *> *_editedRanges;
 }
 
 - (void)setUp
@@ -909,6 +1020,70 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqualObjects([_input currentMarkdown], @"| a | b |\n| --- | --: |\n| c |  |");
 }
 
+#pragma mark - Shared edits
+
+- (void)applyEdit:(NSDictionary *)edit
+{
+  [_input setValue:edit[@"markdown"]];
+  XCTAssertEqualObjects(_textView.text, edit[@"text"], @"%@", edit[@"name"]);
+  NSUInteger start = [edit[@"select"][0] unsignedIntegerValue];
+  NSUInteger end = [edit[@"select"][1] unsignedIntegerValue];
+  [self select:NSMakeRange(start, end - start)];
+
+  if ([edit[@"delete"] isEqualToString:@"backward"]) {
+    [self pressBackspace];
+  } else if (edit[@"delete"] != nil) {
+    [self pressForwardDelete];
+  } else if (edit[@"type"] != nil) {
+    [self typeText:edit[@"type"]];
+  } else if (edit[@"paste"] != nil) {
+    [_input insertText:edit[@"paste"]];
+  } else {
+    NSArray<NSNumber *> *size = edit[@"insertTable"];
+    [_input insertTable:size[0].integerValue columns:size[1].integerValue];
+  }
+}
+
+- (void)testTheSharedEditsInAndAroundTables
+{
+  NSArray<NSDictionary *> *cases = ENRMTableTestEditCases();
+  XCTAssertGreaterThan(cases.count, 0u);
+  for (NSDictionary *edit in cases) {
+    [self applyEdit:edit];
+
+    NSDictionary *result = edit[@"result"];
+    XCTAssertEqualObjects(_textView.text, result[@"text"], @"%@", edit[@"name"]);
+    XCTAssertEqual([self caretOffset], [result[@"caret"] unsignedIntegerValue], @"%@", edit[@"name"]);
+    XCTAssertEqualObjects([_input currentMarkdown], result[@"markdown"], @"%@", edit[@"name"]);
+  }
+}
+
+- (NSArray<NSString *> *)laidOutGlyphs
+{
+  NSLayoutManager *layoutManager = _textView.layoutManager;
+  [layoutManager ensureLayoutForTextContainer:_textView.textContainer];
+  NSMutableArray<NSString *> *glyphs = [NSMutableArray array];
+  for (NSUInteger glyph = 0; glyph < layoutManager.numberOfGlyphs; glyph++) {
+    CGRect line = [layoutManager lineFragmentRectForGlyphAtIndex:glyph effectiveRange:NULL];
+    CGPoint location = [layoutManager locationForGlyphAtIndex:glyph];
+    [glyphs addObject:[NSString stringWithFormat:@"%@ %@", NSStringFromCGRect(line), NSStringFromCGPoint(location)]];
+  }
+  return glyphs;
+}
+
+- (void)testTheSharedEditsLeaveTheLayoutOfAFreshPass
+{
+  for (NSDictionary *edit in ENRMTableTestEditCases()) {
+    [self applyEdit:edit];
+    NSArray<NSString *> *edited = [self laidOutGlyphs];
+
+    [_input applyFormatting];
+    [_input _performRelayout];
+
+    XCTAssertEqualObjects(edited, [self laidOutGlyphs], @"%@", edit[@"name"]);
+  }
+}
+
 #pragma mark - Deleting
 
 - (void)testBackspaceAtTheStartOfACellMovesToTheCellBefore
@@ -1118,22 +1293,76 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqualObjects([_input currentMarkdown], @"| ax | d |\n| --- | --- |\n| e | f |");
 }
 
-- (void)testDeletingASelectionAcrossRowsJoinsWhatIsLeftOfThem
+- (void)testDeletingASelectionAcrossRowsKeepsTheRowsApart
 {
   [_input setValue:@"| a | b | c |\n| --- | --- | --- |\n| d | e | f |"];
 
   [self select:NSMakeRange(1, 8)];
   [self pressBackspace];
 
-  XCTAssertEqualObjects(_textView.text, @"a\tf");
-  XCTAssertEqual([self rowBlockCount], 1u);
+  XCTAssertEqualObjects(_textView.text, @"a\t\t\n\t\tf");
+  XCTAssertEqual([self caretOffset], 1u);
+  XCTAssertEqual([self rowBlockCount], 2u);
+}
 
-  [_input setValue:@"| a | b | c |\n| --- | --- | --- |\n| d | e | f |\n| g | h | i |"];
-  [self select:NSMakeRange(7, 8)];
+- (void)testDeletingCellsOfABoldRowLeavesNoStyleInTheEmptiedCells
+{
+  [_input setValue:@"| **ab** | c |\n| --- | --- |\n| d | e |"];
+
+  [self select:NSMakeRange(1, 5)];
+  [self pressBackspace];
+  XCTAssertEqualObjects(_textView.text, @"a\t\n\te");
+  [self caret:2];
+  [self typeText:@"x"];
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"| **a** | x |\n| --- | --- |\n|  | e |");
+}
+
+- (void)testDeletingASelectionThatStartsInALinkEmptiesEveryCellOfIt
+{
+  [_input setValue:@"| [ab](https://e.com) | c |\n| --- | --- |\n| d | e |"];
+
+  [self select:NSMakeRange(0, 6)];
   [self pressBackspace];
 
-  XCTAssertEqualObjects(_textView.text, @"a\tb\tc\nd\ti");
-  XCTAssertEqualObjects([_input currentMarkdown], @"| a | b | c |\n| --- | --- | --- |\n| d | i |  |");
+  XCTAssertEqualObjects(_textView.text, @"\te");
+  XCTAssertEqualObjects([_input currentMarkdown], @"|  | e |\n| --- | --- |");
+}
+
+- (void)testAWordDeleteStopsAtTheEdgeOfATable
+{
+  [_input setValue:[NSString stringWithFormat:@"xy\n\n%@\n\nz", kENRMTableTestMarkdown]];
+  XCTAssertEqualObjects(_textView.text, @"xy\na\tb\nc\td\nz");
+
+  [self caret:1];
+  [self deleteRange:NSMakeRange(1, 3)];
+  XCTAssertEqualObjects(_textView.text, @"x\na\tb\nc\td\nz");
+  XCTAssertEqual([self caretOffset], 1u);
+
+  [self caret:10];
+  [self deleteRange:NSMakeRange(8, 2)];
+  XCTAssertEqualObjects(_textView.text, @"x\na\tb\nc\td\nz");
+  XCTAssertEqual([self caretOffset], 9u);
+
+  [_input setValue:[NSString stringWithFormat:@"%@\n\n\nz", kENRMTableTestMarkdown]];
+  [self caret:8];
+  [self deleteRange:NSMakeRange(6, 2)];
+  XCTAssertEqualObjects(_textView.text, @"a\tb\nc\td\nz");
+  XCTAssertEqual([self caretOffset], 7u);
+}
+
+- (void)testComposingOverSelectedRowsKeepsThemApart
+{
+  [_input setValue:[kENRMTableTestMarkdown stringByAppendingString:@"\n| e | f |"]];
+
+  [self select:NSMakeRange(2, 3)];
+  [_textView setMarkedText:@"k" selectedRange:NSMakeRange(1, 0)];
+  [_input textViewDidChange:_textView];
+  XCTAssertEqualObjects(_textView.text, @"a\tk\n\td\ne\tf");
+  [_textView unmarkText];
+  [_input textViewDidChange:_textView];
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"| a | k |\n| --- | --- |\n|  | d |\n| e | f |");
 }
 
 #pragma mark - Commands
@@ -1406,6 +1635,30 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqualObjects([_input markdownForSelectedRange], kENRMTableTestMarkdown);
 }
 
+- (void)testCopyingRowsSelectedInPartTakesTheirText
+{
+  [_input setValue:@"| a | b |\n| --- | --: |\n| c | d |\n| e | f |"];
+
+  [self select:NSMakeRange(2, 9)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"b\n\n| c | d |\n| --- | --: |\n| e | f |");
+
+  [self select:NSMakeRange(2, 2)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"b\n");
+}
+
+- (void)testCopyingATableTakesItsEmptyRows
+{
+  NSString *markdown = @"|  |\n| --- |\n| a |\n|  |";
+  [_input setValue:markdown];
+  XCTAssertEqualObjects(_textView.text, @"\na\n");
+
+  [self select:NSMakeRange(0, 3)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], markdown);
+
+  [self select:NSMakeRange(0, 2)];
+  XCTAssertEqualObjects([_input markdownForSelectedRange], @"|  |\n| --- |\n| a |");
+}
+
 - (void)testPastingATableIntoAnEmptyInputMakesATable
 {
   [_input pasteMarkdown:kENRMTableTestMarkdown];
@@ -1552,6 +1805,155 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
 
   XCTAssertEqual(ENRMTableTestRuns(_textView, ENRMTableTestColorRed, YES, 0.25).count, 0u);
   XCTAssertEqualWithAccuracy([_input measureSize:320].height, plain, 0.5);
+}
+
+- (void)testTheEmptyRowsOfARightToLeftInputAreMirrored
+{
+  ENRMInputFormatterStyle *style = [_input valueForKey:@"formatterStyle"];
+  style.layoutDirection = NSWritingDirectionRightToLeft;
+  [_input insertTable:1 columns:1];
+  XCTAssertEqualObjects(_textView.text, @"");
+  NSArray<NSArray<NSNumber *> *> *top = ENRMTableTestRuns(_textView, ENRMTableTestColorRed, NO, 0.25);
+  XCTAssertEqualWithAccuracy(top.lastObject[1].doubleValue, 320, 0.5);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX([self caretRectAtIndex:0]), 320 - 13, 2);
+
+  [_input setValue:@"| \u05d0 |\n| --- |"];
+  style.layoutDirection = NSWritingDirectionLeftToRight;
+  [self caret:1];
+  [self pressReturn];
+  XCTAssertEqualObjects(_textView.text, @"\u05d0\n");
+  NSArray<NSArray<NSNumber *> *> *right = ENRMTableTestRuns(_textView, ENRMTableTestColorRed, YES, 319.75);
+  XCTAssertEqual(right.count, 1u);
+  XCTAssertEqualWithAccuracy(right.firstObject[1].doubleValue, [_input measureSize:320].height, 1);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX([self caretRectAtIndex:2]), 320 - 13, 2);
+}
+
+#pragma mark - Taps
+
+- (void)assertTapsInCellsAtMiddles:(NSArray<NSNumber *> *)middles
+                      ofRowAtIndex:(NSUInteger)index
+                           offsets:(NSArray<NSNumber *> *)offsets
+{
+  NSLayoutManager *layoutManager = _textView.layoutManager;
+  CGRect line = [layoutManager lineFragmentRectForGlyphAtIndex:[layoutManager glyphIndexForCharacterAtIndex:index]
+                                                effectiveRange:NULL];
+  for (NSUInteger tap = 0; tap < middles.count; tap++) {
+    UITextPosition *position =
+        [_textView closestPositionToPoint:CGPointMake(middles[tap].doubleValue, CGRectGetMidY(line))];
+    NSInteger offset = [_textView offsetFromPosition:_textView.beginningOfDocument toPosition:position];
+    XCTAssertEqual(offset, offsets[tap].integerValue, @"x %@", middles[tap]);
+  }
+}
+
+- (void)testATapOnABlankPartOfACellStaysInTheCell
+{
+  [_input setValue:@"| aaaaa | bbbbb | ccccc |\n| --- | --- | --: |\n| a |  | c |\n|  |  |  |"];
+  XCTAssertEqualObjects(_textView.text, @"aaaaa\tbbbbb\tccccc\na\t\tc\n\t\t");
+  NSArray<NSNumber *> *edges =
+      ((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:18]).columnEdges;
+  CGFloat second = edges[1].doubleValue;
+  CGFloat third = edges[2].doubleValue;
+
+  [self assertTapsInCellsAtMiddles:@[ @(second - 4), @(second + 4), @(third - 4), @(third + 4) ]
+                      ofRowAtIndex:18
+                           offsets:@[ @19, @20, @20, @21 ]];
+  [self assertTapsInCellsAtMiddles:@[ @4, @(second - 4), @(second + 4), @(third - 4), @(third + 4) ]
+                      ofRowAtIndex:23
+                           offsets:@[ @23, @23, @24, @24, @25 ]];
+}
+
+- (void)testATapOnABlankPartOfARightToLeftCellStaysInTheCell
+{
+  [_input setValue:
+              @"| \u05d0\u05d0\u05d0\u05d0 | \u05d1\u05d1\u05d1\u05d1 |\n| --- | --- |\n| \u05d0 | \u05d1 |\n"
+              @"|  | \u05d1 |"];
+  CGFloat middle = 320 - ((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:10])
+                             .columnEdges[1]
+                             .doubleValue;
+
+  [self assertTapsInCellsAtMiddles:@[ @(middle + 4), @(middle - 4) ] ofRowAtIndex:10 offsets:@[ @11, @12 ]];
+  [self assertTapsInCellsAtMiddles:@[ @316, @(middle + 4), @(middle - 4) ] ofRowAtIndex:14 offsets:@[ @14, @14, @15 ]];
+}
+
+- (void)testATapOnABlankPartOfAWrappedCellStaysInTheCell
+{
+  [_input setValue:@"| one two three four five six seven eight nine | b |\n| --- | --- |\n| a | b |\n|  | b |"];
+  NSUInteger start = [_textView.text rangeOfString:@"\n"].location + 1;
+  XCTAssertTrue(((ENRMInputTableRowLayout *)[self attribute:ENRMTableRowLayoutAttributeName atIndex:start]).wraps);
+  CGFloat end = CGRectGetMinX([self caretRectAtIndex:start + 1]);
+
+  [self assertTapsInCellsAtMiddles:@[ @(end + 9), @(end + 16) ]
+                      ofRowAtIndex:start
+                           offsets:@[ @(start + 1), @(start + 2) ]];
+  [self assertTapsInCellsAtMiddles:@[ @4, @22, @29 ]
+                      ofRowAtIndex:start + 4
+                           offsets:@[ @(start + 4), @(start + 4), @(start + 5) ]];
+}
+
+- (void)testTheTapWordSnapStopsAtTheEdgesOfACell
+{
+  [_input setValue:@"x  y\n\n| a |  | c |\n| --- | --- | --- |"];
+  XCTAssertEqualObjects(_textView.text, @"x  y\na\t\tc");
+  BOOL (^isWordBoundary)(NSInteger) = ^(NSInteger offset) {
+    UITextPosition *position = [self->_textView positionFromPosition:self->_textView.beginningOfDocument offset:offset];
+    return [self->_textView.tokenizer isPosition:position
+                                      atBoundary:UITextGranularityWord
+                                     inDirection:UITextStorageDirectionBackward];
+  };
+  XCTAssertTrue(isWordBoundary(7));
+  XCTAssertFalse(isWordBoundary(2));
+}
+
+#pragma mark - Typing cost
+
+- (void)storageDidProcessEditing:(NSNotification *)notification
+{
+  [_editedRanges addObject:[NSValue valueWithRange:((NSTextStorage *)notification.object).editedRange]];
+}
+
+- (void)testTypingInACellEditsTheAttributesOfItsRowOnly
+{
+  NSString *rows =
+      @"| %@ | wide cell | c |\n| --- | --: | :-: |\n| d | e | f |\n| g | h | i |\n\nx\n\n"
+      @"| a | b |\n| --- | --- |\n| c | d |";
+  for (NSString *first in @[ @"wide cell", @"one two three four five six seven eight nine" ]) {
+    [_input setValue:[NSString stringWithFormat:rows, first]];
+    NSRange row = [_textView.text paragraphRangeForRange:[_textView.text rangeOfString:@"d\te\tf"]];
+    [self caret:row.location + 3];
+    [self typeText:@"e"];
+    row.length += 2;
+
+    _editedRanges = [NSMutableArray array];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(storageDidProcessEditing:)
+                                               name:NSTextStorageDidProcessEditingNotification
+                                             object:_textView.textStorage];
+    [self typeText:@"e"];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+
+    XCTAssertGreaterThan(_editedRanges.count, 0u);
+    for (NSValue *edited in _editedRanges) {
+      XCTAssertTrue(NSEqualRanges(NSUnionRange(edited.rangeValue, row), row), @"%@ outside %@", edited,
+                    NSStringFromRange(row));
+    }
+  }
+}
+
+- (void)testRowLayoutsOfDifferentWidthsHashApart
+{
+  ENRMInputFormatterStyle *style = [_input valueForKey:@"formatterStyle"];
+  NSMutableSet<NSNumber *> *hashes = [NSMutableSet set];
+  for (NSUInteger width = 1; width <= 100; width++) {
+    ENRMInputTableRowLayout *layout = [[ENRMInputTableRowLayout alloc] initWithColumnEdges:@[ @0, @(width) ]
+                                                                                cellWidths:@[ @(width) ]
+                                                                                     style:style
+                                                                                  isHeader:NO
+                                                                                 isLastRow:NO
+                                                                                     wraps:NO
+                                                                               rightToLeft:NO];
+    [hashes addObject:@(layout.hash)];
+  }
+  XCTAssertGreaterThan(hashes.count, 90u);
 }
 
 #pragma mark - Relayout

@@ -27,6 +27,47 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
 
 @end
 
+@interface ENRMTableReplacement ()
+@property (nonatomic, readwrite) BOOL staysInRow;
+@property (nonatomic, readwrite) NSRange range;
+@property (nonatomic, copy, readwrite) NSString *textBefore;
+@property (nonatomic, copy, readwrite) NSString *insertedText;
+@property (nonatomic, copy, readwrite) NSString *textAfter;
+@property (nonatomic, readwrite) NSUInteger caret;
+@property (nonatomic, readwrite) NSRange replacedLineStarts;
+@property (nonatomic, strong, readwrite) NSMutableArray<ENRMBlockRange *> *blocks;
+@end
+
+@implementation ENRMTableReplacement
+
+- (instancetype)initWithRange:(NSRange)range insertedText:(NSString *)insertedText
+{
+  if (self = [super init]) {
+    _range = range;
+    _textBefore = @"";
+    _insertedText = [insertedText copy];
+    _textAfter = @"";
+    _caret = range.location + insertedText.length;
+    _blocks = [NSMutableArray array];
+  }
+  return self;
+}
+
+- (NSUInteger)insertionStart
+{
+  return _range.location + _textBefore.length;
+}
+
+- (void)setBlock:(nullable ENRMBlockRange *)block atLineStart:(NSUInteger)lineStart
+{
+  NSRange line = NSMakeRange(lineStart, 0);
+  ENRMBlockRange *moved = [block copy] ?: [ENRMBlockRange rangeWithType:ENRMInputBlockTypeParagraph range:line];
+  moved.range = line;
+  [_blocks addObject:moved];
+}
+
+@end
+
 @implementation ENRMTableEditCoordinator {
   ENRMBlockStore *_blockStore;
   __weak id<ENRMTableEditHost> _host;
@@ -79,13 +120,41 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   }
   NSRange line = ENRMTableLineRange(text, caret);
   BOOL atEdge = direction < 0 ? caret == line.location : caret == NSMaxRange(line);
-  BOOL hasLineBeside = direction < 0 ? caret > 0 : caret < text.length;
-  if (!atEdge || !hasLineBeside) {
-    return NO;
+  BOOL isRowAbove = [self isRowAboveLine:line];
+  BOOL isRowBelow = [self isRowBelowLine:line];
+  return atEdge && (direction < 0 ? isRowAbove : isRowBelow) &&
+         (![self isEmptyParagraph:line] || (isRowAbove && isRowBelow));
+}
+
+- (BOOL)isEmptyParagraph:(NSRange)line
+{
+  return line.length == 0 && [_blockStore blockStartingAtLocation:line.location] == nil;
+}
+
+- (BOOL)isRowAboveLine:(NSRange)line
+{
+  return line.location > 0 && [self isRowAtPosition:line.location - 1];
+}
+
+- (BOOL)isRowBelowLine:(NSRange)line
+{
+  return NSMaxRange(line) < [_host plainText].length && [self isRowAtPosition:NSMaxRange(line) + 1];
+}
+
+- (NSRange)rangeForDeletingRange:(NSRange)range fromCaret:(NSUInteger)caret
+{
+  if (![self isRowAtPosition:range.location] && ![self isRowAtPosition:NSMaxRange(range)]) {
+    return range;
   }
-  BOOL isEmptyParagraph = line.length == 0 && [_blockStore blockStartingAtLocation:line.location] == nil;
-  NSUInteger beside = direction < 0 ? caret - 1 : caret + 1;
-  return !isEmptyParagraph && [self isRowAtPosition:beside];
+  ENRMTableCell cell;
+  if ([self cell:&cell atPosition:caret]) {
+    return NSIntersectionRange(range, cell.range);
+  }
+  NSRange line = ENRMTableLineRange([_host plainText], caret);
+  if ([self isEmptyParagraph:line]) {
+    return NSMakeRange(range.location == caret ? caret : caret - 1, 1);
+  }
+  return NSIntersectionRange(range, line);
 }
 
 - (NSUInteger)rowCount
@@ -364,34 +433,160 @@ static NSUInteger ENRMClampedTableSize(NSInteger size)
   return step;
 }
 
+#pragma mark - Replacing a range
+
+- (nullable ENRMTableReplacement *)replacementForRange:(NSRange)range
+                                                  text:(NSString *)text
+                                           blockRanges:(NSArray<ENRMBlockRange *> *)blockRanges
+{
+  NSString *plainText = [_host plainText];
+  NSUInteger start = range.location;
+  NSUInteger end = NSMaxRange(range);
+  NSRange first = ENRMTableLineRange(plainText, start);
+  NSRange last = ENRMTableLineRange(plainText, end);
+  BOOL startsInRow = [_blockStore isTableRowStartingAtLocation:first.location];
+  BOOL endsInRow = [_blockStore isTableRowStartingAtLocation:last.location];
+
+  if (startsInRow && first.location == last.location) {
+    ENRMTableReplacement *inRow = [[ENRMTableReplacement alloc] initWithRange:range
+                                                                 insertedText:ENRMTableTextWithoutCellBreaks(text)];
+    inRow.staysInRow = YES;
+    inRow.textAfter = ENRMTableSeparators(ENRMTableSeparatorCount(plainText, range));
+    return inRow;
+  }
+
+  ENRMBlockRange *firstInserted = blockRanges.firstObject;
+  ENRMBlockRange *lastInserted = blockRanges.lastObject;
+  BOOL insertsRowFirst = firstInserted.type == ENRMInputBlockTypeTableRow && firstInserted.range.location == 0;
+  BOOL insertsRowLast =
+      lastInserted.type == ENRMInputBlockTypeTableRow && NSMaxRange(lastInserted.range) == text.length;
+  BOOL inserts = text.length > 0 || blockRanges.count > 0;
+  if (!startsInRow && !endsInRow && !insertsRowFirst && !insertsRowLast) {
+    return nil;
+  }
+
+  BOOL isRowAbove = [self isRowAboveLine:first];
+  BOOL isRowBelow = [self isRowBelowLine:last];
+  NSRange empty = [self isEmptyParagraph:first] ? first : last;
+  BOOL removesEmptyLine = !inserts && NSMaxRange(first) == start && end == start + 1 && end == last.location &&
+                          [self isEmptyParagraph:empty];
+  if (removesEmptyLine && !([self isRowAboveLine:empty] && [self isRowBelowLine:empty])) {
+    return nil;
+  }
+
+  ENRMTablePosition *table = startsInRow ? [self tableAtPosition:start] : nil;
+  NSUInteger tableEnd = NSMaxRange([table.rows.lastObject rangeValue]);
+  BOOL endsInSameTable = startsInRow && end <= tableEnd;
+  BOOL coversTable = startsInRow && table.rowIndex == 0 && start == first.location && end >= tableEnd;
+  BOOL insertsInCell = startsInRow && inserts && !coversTable;
+  BOOL insertsLines = inserts && !insertsInCell;
+  BOOL keepsFirstRow = startsInRow && (insertsInCell || start > first.location);
+  BOOL keepsFirstLine = keepsFirstRow || !startsInRow || insertsLines;
+  BOOL keepsLastRow = endsInRow && end < NSMaxRange(last);
+
+  if (!keepsFirstLine && endsInRow && !keepsLastRow &&
+      (endsInSameTable ? isRowAbove || isRowBelow : isRowAbove != isRowBelow)) {
+    NSRange lines = isRowBelow ? NSMakeRange(start, end + 1 - start) : NSMakeRange(start - 1, end + 1 - start);
+    ENRMTableReplacement *removal = [[ENRMTableReplacement alloc] initWithRange:lines insertedText:@""];
+    removal.replacedLineStarts = NSMakeRange(first.location, last.location + 1 - first.location);
+    return removal;
+  }
+
+  BOOL joinsParagraph = !endsInRow && !keepsFirstRow && keepsFirstLine;
+  BOOL endsAsRow = keepsFirstRow || (insertsLines && insertsRowLast);
+  BOOL isOtherTable = insertsLines || !endsInSameTable;
+  NSUInteger breaks = 1;
+  if (joinsParagraph) {
+    breaks = endsAsRow && (end < NSMaxRange(last) || isRowBelow) ? 1 : 0;
+  } else if (!keepsFirstLine) {
+    breaks = isRowAbove && keepsLastRow && isOtherTable ? 1 : 0;
+  } else if (endsInRow && endsAsRow && isOtherTable) {
+    breaks = keepsLastRow ? 2 : (isRowBelow ? 1 : 0);
+  } else if (endsInRow && !keepsLastRow) {
+    breaks = 0;
+  }
+
+  ENRMTableReplacement *replacement =
+      [[ENRMTableReplacement alloc] initWithRange:range
+                                     insertedText:insertsInCell ? ENRMTableTextWithoutCellBreaks(text) : text];
+  replacement.replacedLineStarts = NSMakeRange(first.location, last.location + 1 - first.location);
+  BOOL startsNewLine = insertsLines && insertsRowFirst && (start > first.location || isRowAbove);
+  if (startsNewLine) {
+    replacement.textBefore = @"\n";
+    replacement.caret += 1;
+  }
+  NSUInteger firstSeparators =
+      keepsFirstRow ? ENRMTableSeparatorCount(plainText, NSMakeRange(start, NSMaxRange(first) - start)) : 0;
+  NSUInteger lastSeparators =
+      keepsLastRow ? ENRMTableSeparatorCount(plainText, NSMakeRange(last.location, end - last.location)) : 0;
+  NSString *lineBreaks = [@"" stringByPaddingToLength:breaks withString:@"\n" startingAtIndex:0];
+  replacement.textAfter = [NSString stringWithFormat:@"%@%@%@", ENRMTableSeparators(firstSeparators), lineBreaks,
+                                                     ENRMTableSeparators(lastSeparators)];
+
+  BOOL keepsFirstBlock = keepsFirstRow || (!startsInRow && !(startsNewLine && start == first.location));
+  [replacement setBlock:keepsFirstBlock ? [_blockStore blockStartingAtLocation:first.location] : nil
+            atLineStart:first.location];
+  if (insertsLines) {
+    for (ENRMBlockRange *block in blockRanges) {
+      [replacement setBlock:block atLineStart:replacement.insertionStart + block.range.location];
+    }
+  }
+  if (!keepsFirstLine || breaks > 0) {
+    BOOL keepsLastBlock = keepsLastRow || (!endsInRow && !joinsParagraph && end < NSMaxRange(last));
+    [replacement setBlock:keepsLastBlock ? [_blockStore blockStartingAtLocation:last.location] : nil
+              atLineStart:replacement.caret + firstSeparators + breaks];
+  }
+  return replacement;
+}
+
+- (ENRMTableStep)performReplacement:(ENRMTableReplacement *)replacement
+{
+  for (ENRMBlockRange *block in _blockStore.allRanges) {
+    if (NSLocationInRange(block.range.location, replacement.replacedLineStarts)) {
+      [_blockStore removeBlock:block];
+    }
+  }
+  NSUInteger start = replacement.range.location;
+  [self replaceRange:replacement.range withText:replacement.insertedText];
+  [self replaceRange:NSMakeRange(start + replacement.insertedText.length, 0) withText:replacement.textAfter];
+  [self replaceRange:NSMakeRange(start, 0) withText:replacement.textBefore];
+  for (ENRMBlockRange *block in replacement.blocks) {
+    [self restoreBlock:block.type == ENRMInputBlockTypeParagraph ? nil : block atLineStart:block.range.location];
+  }
+  return [self finishChangeWithCaret:replacement.caret];
+}
+
 #pragma mark - Commands
 
 - (ENRMTableStep)insertTableWithRows:(NSInteger)rows columns:(NSInteger)columns atPosition:(NSUInteger)position
 {
-  NSString *text = [_host plainText];
-  if (position > text.length || [self tableAtPosition:position] != nil) {
+  NSString *plainText = [_host plainText];
+  if (position > plainText.length || [self isRowAtPosition:position]) {
     return kENRMTableStepUnhandled;
   }
   NSUInteger rowCount = ENRMClampedTableSize(rows);
   NSUInteger columnCount = ENRMClampedTableSize(columns);
-  NSRange line = ENRMTableLineRange(text, position);
-  BOOL replacesLine = line.length == 0 && [_blockStore blockStartingAtLocation:line.location] == nil;
+  NSRange line = ENRMTableLineRange(plainText, position);
+  BOOL replacesLine = [self isEmptyParagraph:line];
 
   NSString *rowText = ENRMTableEmptyRowText(columnCount);
-  NSMutableArray<NSString *> *rowTexts = [NSMutableArray arrayWithCapacity:rowCount];
+  NSMutableString *text = [NSMutableString string];
+  NSMutableArray<ENRMBlockRange *> *blocks = [NSMutableArray arrayWithCapacity:rowCount];
   for (NSUInteger row = 0; row < rowCount; row++) {
-    [rowTexts addObject:rowText];
+    if (row > 0 || !replacesLine) {
+      [text appendString:@"\n"];
+    }
+    ENRMBlockRange *block = [ENRMBlockRange rangeWithType:ENRMInputBlockTypeTableRow
+                                                    range:NSMakeRange(text.length, rowText.length)];
+    block.alignments = ENRMTableAlignmentsForColumns(nil, columnCount);
+    [blocks addObject:block];
+    [text appendString:rowText];
   }
-  NSString *tableText = [rowTexts componentsJoinedByString:@"\n"];
-  NSUInteger first = replacesLine ? line.location : NSMaxRange(line) + 1;
-  [self replaceRange:NSMakeRange(NSMaxRange(line), 0)
-            withText:replacesLine ? tableText : [@"\n" stringByAppendingString:tableText]];
-
-  NSString *alignments = ENRMTableAlignmentsForColumns(nil, columnCount);
-  for (NSUInteger row = 0; row < rowCount; row++) {
-    [self setRowWithAlignments:alignments atLineStart:first + row * (rowText.length + 1)];
-  }
-  return [self finishChangeWithCaret:first];
+  ENRMTableReplacement *replacement = [self replacementForRange:NSMakeRange(NSMaxRange(line), 0)
+                                                           text:text
+                                                    blockRanges:blocks];
+  replacement.caret = replacement.insertionStart + blocks.firstObject.range.location;
+  return [self performReplacement:replacement];
 }
 
 - (ENRMTableStep)insertRowAtPosition:(NSUInteger)position

@@ -39,7 +39,6 @@
 #import "SelectionColorUtils.h"
 #import "StyleConfig.h"
 #import <QuartzCore/CABase.h>
-#import <React/RCTI18nUtil.h>
 #import <objc/runtime.h>
 #if TARGET_OS_OSX
 #import <React/RCTBackedTextInputDelegate.h>
@@ -175,8 +174,6 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   ENRMClipboardCoordinator *_clipboardCoordinator;
 
   ENRMMarkdownShortcutsConfig _markdownShortcutsConfig;
-  ENRMWritingDirectionMode _writingDirectionMode;
-  NSWritingDirection _resolvedLayoutDirection;
 
   ENRMInputSelectionMenuConfig _inputSelectionMenuConfig;
   ENRMFormatMenuConfig _formatMenuConfig;
@@ -223,9 +220,6 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     _lastSelectedRange = NSMakeRange(0, 0);
     _mentionCoordinator = [[ENRMMentionCoordinator alloc] initWithFormattingStore:_formattingStore];
 
-    _writingDirectionMode = ENRMWritingDirectionModeFirstStrong;
-    _resolvedLayoutDirection =
-        [[RCTI18nUtil sharedInstance] isRTL] ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
     _inputSelectionMenuConfig = (ENRMInputSelectionMenuConfig){.format = YES, .copyAsMarkdown = YES};
     _formatMenuConfig = (ENRMFormatMenuConfig){
         .bold = YES, .italic = YES, .underline = YES, .strikethrough = YES, .spoiler = YES, .link = YES};
@@ -410,16 +404,17 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   BOOL sizedByMeasure = fabs(contentHeight - _measuredHeight) <= 1.0 / RCTScreenScale();
   _laidOutHeight = sizedByMeasure ? NAN : contentHeight;
 
-  NSWritingDirection resolved = _resolvedLayoutDirection;
+  NSWritingDirection resolved = _formatterStyle.layoutDirection;
   if (layoutMetrics.layoutDirection == LayoutDirection::RightToLeft) {
     resolved = NSWritingDirectionRightToLeft;
   } else if (layoutMetrics.layoutDirection == LayoutDirection::LeftToRight) {
     resolved = NSWritingDirectionLeftToRight;
   }
 
-  if (resolved != _resolvedLayoutDirection) {
-    _resolvedLayoutDirection = resolved;
-    if (_writingDirectionMode == ENRMWritingDirectionModeFirstStrong && _textView.textStorage.length > 0) {
+  if (resolved != _formatterStyle.layoutDirection) {
+    _formatterStyle.layoutDirection = resolved;
+    if (_formatterStyle.writingDirectionMode == ENRMWritingDirectionModeFirstStrong &&
+        _textView.textStorage.length > 0) {
       [self applyFormatting];
     }
   }
@@ -470,7 +465,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   // toward the height, as in RN TextInput.
   StyleConfig *config = [[StyleConfig alloc] init];
   CGSize size = ENRMMeasureAttributedTextViewFree(measuredText, maxWidth, config, NO, 0, RCTScreenScale(), 0,
-                                                  NSLineBreakByWordWrapping, NO);
+                                                  NSLineBreakByWordWrapping, NO, _textView.layoutManager.delegate);
   CGFloat codeBlockInsets = 2 * _formatterStyle.codeBlockInset * [_blockCoordinator codeRunCount];
   return CGSizeMake(maxWidth, size.height + codeBlockInsets + [self tableRowInsets]);
 }
@@ -629,7 +624,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   BOOL writingDirectionChanged = NO;
   if (newViewProps.writingDirection != oldViewProps.writingDirection) {
     NSString *value = [[NSString alloc] initWithUTF8String:newViewProps.writingDirection.c_str()];
-    _writingDirectionMode = ENRMResolveWritingDirectionMode(value);
+    _formatterStyle.writingDirectionMode = ENRMResolveWritingDirectionMode(value);
     writingDirectionChanged = YES;
   }
 
@@ -881,33 +876,32 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
           formattingRanges:(NSArray<ENRMFormattingRange *> *)ranges
                blockRanges:(NSArray<ENRMBlockRange *> *)blockRanges
 {
-  NSUInteger editLocation = selection.location;
+  ENRMTableReplacement *replacement = [_tableCoordinator replacementForRange:selection
+                                                                        text:text
+                                                                 blockRanges:blockRanges];
+  NSUInteger editLocation = replacement != nil ? replacement.insertionStart : selection.location;
+  NSUInteger tableCaret = NSNotFound;
 
-  [_editSession enterPhase:ENRMEditPhaseFormatting];
-  ENRMReplaceTextInRange(_textView, text, selection);
-  [_editSession exitPhase];
-
-  NSString *plainText = [self adjustStoresForEditAtLocation:editLocation
-                                              deletedLength:selection.length
-                                             insertedLength:text.length];
+  if (replacement != nil) {
+    tableCaret = [_tableCoordinator performReplacement:replacement].caret;
+  } else {
+    [self replaceTableTextInRange:selection withText:text];
+    NSString *plainText = ENRMGetPlainText(_textView);
+    for (ENRMBlockRange *block in blockRanges) {
+      NSRange shifted = NSMakeRange(block.range.location + editLocation, block.range.length);
+      [_blockStore setBlock:block forParagraphRange:shifted inText:plainText];
+    }
+    if (blockRanges.count > 0) {
+      [_blockStore normalizeToLineBoundsInText:plainText];
+    }
+  }
 
   for (ENRMFormattingRange *range in ranges) {
     NSRange shifted = NSMakeRange(range.range.location + editLocation, range.range.length);
     [_formattingStore addRange:[range rangeMovedTo:shifted]];
   }
 
-  BOOL startsLine = editLocation == 0 || [plainText characterAtIndex:editLocation - 1] == '\n';
-  for (ENRMBlockRange *block in blockRanges) {
-    if (block.type == ENRMInputBlockTypeTableRow && block.range.location == 0 && !startsLine) {
-      continue;
-    }
-    NSRange shifted = NSMakeRange(block.range.location + editLocation, block.range.length);
-    [_blockStore setBlock:block forParagraphRange:shifted inText:plainText];
-  }
-  if (blockRanges.count > 0) {
-    [_blockStore normalizeToLineBoundsInText:plainText];
-  }
-
+  NSString *plainText = ENRMGetPlainText(_textView);
   _lastTextLength = plainText.length;
   _lastSelectedRange = _textView.selectedRange;
 
@@ -915,6 +909,11 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 
   [_detectorPipeline processTextChange:plainText modificationRange:NSMakeRange(editLocation, text.length)];
 
+  if (tableCaret != NSNotFound) {
+    [self moveCaretTo:tableCaret];
+    [_typingController syncWithCursorBlock];
+    [self updateEmptyBulletMarker];
+  }
   [self updatePlaceholderVisibility];
   [_inputEventEmitter emitOnChangeText];
   [_inputEventEmitter emitOnChangeSelection];
@@ -928,26 +927,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
                   withText:(NSString *)text
           formattingRanges:(NSArray<ENRMFormattingRange *> *)ranges
 {
-  if ([_tableCoordinator isRowAtPosition:selection.location]) {
-    [self replaceRowTextInRange:selection withText:text formattingRanges:ranges];
-    return;
-  }
   [self replaceTextInRange:selection withText:text formattingRanges:ranges blockRanges:@[]];
-}
-
-- (void)replaceRowTextInRange:(NSRange)range
-                     withText:(NSString *)text
-             formattingRanges:(NSArray<ENRMFormattingRange *> *)ranges
-{
-  NSString *replaced = [ENRMGetPlainText(_textView) substringWithRange:range];
-  NSString *inserted = ENRMTableTextWithoutCellBreaks(text);
-  NSUInteger keptSeparators =
-      [replaced containsString:@"\n"] ? 0 : ENRMTableSeparatorCount(replaced, NSMakeRange(0, replaced.length));
-  [self replaceTextInRange:range
-                  withText:[inserted stringByAppendingString:ENRMTableSeparators(keptSeparators)]
-          formattingRanges:ranges
-               blockRanges:@[]];
-  [self moveCaretTo:range.location + inserted.length];
 }
 
 - (void)moveCaretTo:(NSUInteger)caret
@@ -1002,7 +982,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
       lead > 0 || [ENRMGetPlainText(_textView) paragraphRangeForRange:NSMakeRange(location, 0)].location == location;
   NSMutableArray<ENRMBlockRange *> *parsedBlocks = [NSMutableArray arrayWithCapacity:parsed.blockRanges.count];
   for (ENRMBlockRange *block in parsed.blockRanges) {
-    if (startsLine || block.range.location > 0) {
+    if (startsLine || block.range.location > 0 || block.type == ENRMInputBlockTypeTableRow) {
       [parsedBlocks addObject:block];
     }
   }
@@ -1035,12 +1015,10 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
         formattingRanges:(NSArray<ENRMFormattingRange *> *)formattingRanges
              blockRanges:(NSArray<ENRMBlockRange *> *)blockRanges
 {
-  NSRange selection = _textView.selectedRange;
-  if ([_tableCoordinator isRowAtPosition:selection.location]) {
-    [self replaceRowTextInRange:selection withText:text formattingRanges:formattingRanges];
-    return;
-  }
-  [self replaceTextInRange:selection withText:text formattingRanges:formattingRanges blockRanges:blockRanges];
+  [self replaceTextInRange:_textView.selectedRange
+                  withText:text
+          formattingRanges:formattingRanges
+               blockRanges:blockRanges];
 }
 
 - (BOOL)selectionStartsOnCodeLine
@@ -1205,7 +1183,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     return;
   }
   [textStorage beginEditing];
-  ENRMApplyWritingDirectionMode(textStorage, _writingDirectionMode, _resolvedLayoutDirection);
+  ENRMApplyWritingDirectionMode(textStorage, _formatterStyle.writingDirectionMode, _formatterStyle.layoutDirection);
   [textStorage endEditing];
 }
 
@@ -1681,7 +1659,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   listDrawer.emptyBullet = show ? (emptyLastItem ?: cursorListBlock) : nil;
   listDrawer.emptyBulletFont = _formatterStyle.baseFont;
   listDrawer.emptyBulletColor = _formatterStyle.baseTextColor;
-  listDrawer.emptyBulletRTL = [self emptyListLineIsRTL];
+  listDrawer.emptyBulletRTL = _formatterStyle.emptyLineIsRightToLeft;
   listDrawer.listItemSpacing = _formatterStyle.listItemSpacing;
 
   BOOL isTrailing = show && text.length > 0 && location >= text.length;
@@ -1733,7 +1711,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     return;
   }
   drawer.trailingQuote = show;
-  drawer.trailingQuoteRTL = [self emptyListLineIsRTL];
+  drawer.trailingQuoteRTL = _formatterStyle.emptyLineIsRightToLeft;
 #if TARGET_OS_OSX
   ENRMSetNeedsDisplay(_textView);
 #else
@@ -1854,24 +1832,6 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   }
 #endif
   ENRMSetNeedsDisplay(_textView);
-}
-
-/// Writing direction the empty list line resolves to, for mirroring its marker.
-/// An empty line has no strong character, so Auto and FirstStrong fall back the
-/// same way the formatter's direction pass would.
-- (BOOL)emptyListLineIsRTL
-{
-  switch (_writingDirectionMode) {
-    case ENRMWritingDirectionModeLTR:
-      return NO;
-    case ENRMWritingDirectionModeRTL:
-      return YES;
-    case ENRMWritingDirectionModeFirstStrong:
-      return _resolvedLayoutDirection == NSWritingDirectionRightToLeft;
-    case ENRMWritingDirectionModeAuto:
-    default:
-      return ENRMParagraphIsRTL(nil);
-  }
 }
 
 - (NSInteger)headingLevelForCursorParagraph
@@ -2027,6 +1987,9 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 {
   [_editSession enterPhase:ENRMEditPhaseFormatting];
   ENRMReplaceTextInRange(_textView, text, range);
+  NSTextStorage *textStorage = _textView.textStorage;
+  NSRange editedLines = [textStorage.string paragraphRangeForRange:NSMakeRange(range.location, text.length)];
+  [textStorage removeAttribute:NSParagraphStyleAttributeName range:editedLines];
   [_editSession exitPhase];
   [self adjustStoresForEditAtLocation:range.location deletedLength:range.length insertedLength:text.length];
 }
@@ -2105,38 +2068,41 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   return NO;
 }
 
-- (BOOL)replaceKeepingCellsInRange:(NSRange)range withText:(NSString *)text
+- (BOOL)replaceKeepingRowsInRange:(NSRange)range withText:(NSString *)text
 {
-  NSString *plainText = ENRMGetPlainText(_textView);
-  if (_editSession.shouldSuppressFormatting || _editSession.isComposing || NSMaxRange(range) > plainText.length) {
+  if (_editSession.shouldSuppressFormatting || _editSession.isComposing ||
+      NSMaxRange(range) > ENRMGetPlainText(_textView).length) {
     return NO;
   }
 
   NSRange selection = _textView.selectedRange;
   BOOL deletesFromCaret = text.length == 0 && selection.length == 0 && range.length > 0 &&
                           (NSMaxRange(range) == selection.location || range.location == selection.location);
-  ENRMTableCell cell;
-  if (deletesFromCaret && [_tableCoordinator cell:&cell atPosition:selection.location]) {
-    NSRange inCell = NSIntersectionRange(range, cell.range);
-    if (NSEqualRanges(inCell, range)) {
+  NSRange edited =
+      deletesFromCaret ? [_tableCoordinator rangeForDeletingRange:range fromCaret:selection.location] : range;
+  if (NSEqualRanges(edited, range)) {
+    ENRMTableReplacement *replacement = [_tableCoordinator replacementForRange:range text:text blockRanges:@[]];
+    BOOL isPlainEdit = replacement == nil || (replacement.staysInRow && replacement.textAfter.length == 0 &&
+                                              [replacement.insertedText isEqualToString:text]);
+    if (isPlainEdit) {
       return NO;
     }
-    if (inCell.length > 0) {
-      [self replaceRowTextInRange:inCell withText:@"" formattingRanges:@[]];
-    }
+  }
+  if (deletesFromCaret && edited.length == 0) {
     return YES;
   }
-
-  if (![_tableCoordinator isRowAtPosition:range.location]) {
-    return NO;
+  if (!deletesFromCaret || ![self deleteLinkForReplacementRange:edited replacementText:text]) {
+    [self replaceTextInRange:edited withText:text formattingRanges:@[]];
   }
-  NSString *replaced = [plainText substringWithRange:range];
-  BOOL keepsCells = [replaced containsString:@"\t"] && ![replaced containsString:@"\n"];
-  if (!keepsCells && [ENRMTableTextWithoutCellBreaks(text) isEqualToString:text]) {
-    return NO;
-  }
-  [self replaceRowTextInRange:range withText:text formattingRanges:@[]];
   return YES;
+}
+
+- (void)clearSelectedCellsForComposition
+{
+  NSRange selection = _textView.selectedRange;
+  if (selection.length > 0 && [self replaceKeepingRowsInRange:selection withText:@" "]) {
+    _textView.selectedRange = NSMakeRange(_textView.selectedRange.location - 1, 1);
+  }
 }
 
 - (void)insertTable:(NSInteger)rows columns:(NSInteger)columns
@@ -2597,9 +2563,9 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 - (BOOL)handlesEditInRange:(NSRange)range replacementText:(NSString *)text
 {
   return [self handleTableKeyForReplacementRange:range replacementText:text] ||
-         [self deleteLinkForReplacementRange:range replacementText:text] ||
          [self handleBlockKeyForReplacementRange:range replacementText:text] ||
-         [self replaceKeepingCellsInRange:range withText:text];
+         [self replaceKeepingRowsInRange:range withText:text] ||
+         [self deleteLinkForReplacementRange:range replacementText:text];
 }
 
 #if !TARGET_OS_OSX

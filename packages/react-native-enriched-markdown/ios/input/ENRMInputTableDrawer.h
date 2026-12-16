@@ -13,9 +13,17 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) CGFloat trailingLineTopInset;
 @property (nonatomic, readonly) CGFloat trailingLineBottomInset;
 
-- (void)drawBackgroundForGlyphRange:(NSRange)glyphRange
-                      layoutManager:(NSLayoutManager *)layoutManager
-                            atPoint:(CGPoint)origin;
+- (void)drawHeaderBackgroundForGlyphRange:(NSRange)glyphRange
+                            layoutManager:(NSLayoutManager *)layoutManager
+                                  atPoint:(CGPoint)origin;
+
+- (void)drawGridForGlyphRange:(NSRange)glyphRange
+                layoutManager:(NSLayoutManager *)layoutManager
+                      atPoint:(CGPoint)origin;
+
+- (CGFloat)centerOfCellBreakAtIndex:(NSUInteger)index
+                              ofRow:(ENRMInputTableRowLayout *)row
+                      layoutManager:(NSLayoutManager *)layoutManager;
 
 - (void)drawEmptyEditorDecorationsWithInset:(UIEdgeInsets)inset layoutManager:(NSLayoutManager *)layoutManager;
 
