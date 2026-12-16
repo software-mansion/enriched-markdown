@@ -280,7 +280,7 @@ jobs:
           OUTPUTS: packages/react-native-enriched-markdown/web-highlight packages/react-native-enriched-markdown/src/web/codeHighlightGrammars.ts
         run: |
           git add --intent-to-add -- $OUTPUTS
-          if ! git diff --exit-code --stat -- $OUTPUTS; then
+          if ! git diff HEAD --exit-code --stat -- $OUTPUTS; then
             echo "::error::The committed web highlighter differs from a fresh build. Run node packages/core/cpp/wasm/build-highlight.mjs and commit the result."
             exit 1
           fi
