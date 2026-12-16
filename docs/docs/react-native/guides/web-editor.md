@@ -176,9 +176,10 @@ on punctuation right before a letter (`**Note:**text`). The text itself is kept.
 
 ## Keyboard
 
-- **Tab** / **Shift+Tab** on a list line indent and outdent the item. On any
-  other line, Tab inserts a tab character, and Shift+Tab moves focus out of the
-  editor as usual.
+- **Tab** / **Shift+Tab** on a list line indent and outdent the item. In a table
+  they move to the next and the previous cell, and Tab in the last cell adds a
+  row. On any other line, Tab inserts a tab character, and Shift+Tab moves focus
+  out of the editor as usual.
 - **Cmd+B** / **Cmd+I** / **Cmd+U** (Ctrl on Windows and Linux) toggle bold,
   italic and underline, and so do the browser's own formatting commands.
 
