@@ -923,6 +923,14 @@ size_t RepairContext::lastBlockStart() {
   return *blockStart_;
 }
 
+size_t RepairContext::lastTableCellStart() {
+  if (!tableCellStart_) {
+    const std::string_view before = text().substr(0, closersPosition());
+    tableCellStart_ = tables_ && endsInTableRow(before, lastBlockStart()) ? tableCellStart(before) : npos;
+  }
+  return *tableCellStart_;
+}
+
 bool RepairContext::openerCanStillClose(size_t openerIndex) {
   return openerIndex >= lastBlockStart();
 }
@@ -1010,6 +1018,7 @@ void RepairContext::invalidate() {
   dropLookups();
   closers_.clear();
   blockStart_.reset();
+  tableCellStart_.reset();
 }
 
 bool isWithinHtmlTag(std::string_view text, size_t position) {
