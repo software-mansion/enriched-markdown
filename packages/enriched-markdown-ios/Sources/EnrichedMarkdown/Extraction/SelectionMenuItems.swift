@@ -14,7 +14,7 @@ struct MenuItemSpec: Equatable {
 }
 
 /// Pure builder for the custom selection-menu items; UIKit menu construction
-/// stays in the coordinator so this logic is unit-testable.
+/// stays in `SelectionMenuBuilder` so this logic is unit-testable.
 enum SelectionMenuItems {
     static let copyMarkdownIdentifier = "com.swmansion.enriched.markdown.copyMarkdown"
     static let copyImageURLIdentifier = "com.swmansion.enriched.markdown.copyImageURL"
