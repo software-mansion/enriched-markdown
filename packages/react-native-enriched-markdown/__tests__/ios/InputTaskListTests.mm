@@ -840,6 +840,21 @@
   XCTAssertEqualObjects([_input currentMarkdown], @"- [x] a\n  - [x] b");
 }
 
+- (void)testATickKeepsTheScrollPositionWhenTheCaretIsOutOfView
+{
+  UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 320, 480)];
+  [window addSubview:_input];
+  [_input setValue:[@"" stringByPaddingToLength:40 * 8 withString:@"- [ ] a\n" startingAtIndex:0]];
+  XCTAssertTrue([_textView becomeFirstResponder]);
+  [self select:NSMakeRange(0, 0)];
+  [_textView layoutIfNeeded];
+  _textView.contentOffset = CGPointMake(0, 300);
+
+  XCTAssertTrue([self tapAt:[self pointAtX:8 onLineAtIndex:50]]);
+  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+  XCTAssertEqual(_textView.contentOffset.y, 300);
+}
+
 - (void)testOnlyTheFirstLineOfAWrappedItemAndItsOwnDepthSlotAreTheHitArea
 {
   NSString *words = [@"" stringByPaddingToLength:119 withString:@"word " startingAtIndex:0];

@@ -78,6 +78,7 @@ static const NSTimeInterval kENRMAtomicSnapPollInterval = 0.1;
 // Near the caret, UIKit's long press recognizes after 0.07s instead of 0.5s.
 static const NSTimeInterval kENRMCaretGrabMaxDelay = 0.2;
 static const CGFloat kENRMCheckboxTapMaxMovement = 10.0;
+static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 
 @interface ENRMCheckboxTapGestureRecognizer : UITapGestureRecognizer
 @end
@@ -90,6 +91,7 @@ static const CGFloat kENRMCheckboxTapMaxMovement = 10.0;
 {
   [super touchesBegan:touches withEvent:event];
   _start = [touches.anyObject locationInView:nil];
+  [self performSelector:@selector(failHeldTap) withObject:nil afterDelay:kENRMCheckboxTapMaxDuration];
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
@@ -99,6 +101,17 @@ static const CGFloat kENRMCheckboxTapMaxMovement = 10.0;
   if (hypot(point.x - _start.x, point.y - _start.y) > kENRMCheckboxTapMaxMovement) {
     self.state = UIGestureRecognizerStateFailed;
   }
+}
+
+- (void)failHeldTap
+{
+  self.state = UIGestureRecognizerStateFailed;
+}
+
+- (void)reset
+{
+  [super reset];
+  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(failHeldTap) object:nil];
 }
 
 @end
@@ -730,7 +743,8 @@ static const CGFloat kENRMCheckboxTapMaxMovement = 10.0;
 
 - (void)handleCheckboxTap:(UITapGestureRecognizer *)recognizer
 {
-  [self toggleTaskItemCheckboxAtPoint:[recognizer locationInView:_textView]];
+  CGPoint point = [recognizer locationInView:_textView];
+  [(ENRMInputTextView *)_textView performKeepingScrollPosition:^{ [self toggleTaskItemCheckboxAtPoint:point]; }];
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
