@@ -14,6 +14,7 @@ import com.swmansion.enriched.markdown.input.model.cellByIndex
 import com.swmansion.enriched.markdown.input.model.cellCount
 import com.swmansion.enriched.markdown.input.model.cellRanges
 import com.swmansion.enriched.markdown.input.model.emptyRowText
+import com.swmansion.enriched.markdown.input.model.isBlank
 import com.swmansion.enriched.markdown.input.model.isEmptyRow
 import com.swmansion.enriched.markdown.input.model.lastCell
 
@@ -107,19 +108,90 @@ class TableEditCoordinator(
     val line = lineAt(text, caret)
     val atEdge = if (direction < 0) caret == line.start else caret == line.end
     val beside = caret + direction
-    if (!atEdge || beside < 0 || beside > text.length) return false
-    val isEmptyParagraph = line.start == line.end && blockStore.blockStartingAt(line.start) == null
-    return isTableRowAt(text, beside) && !isEmptyParagraph
+    if (!atEdge || beside < 0 || beside > text.length || !isTableRowAt(text, beside)) return false
+    return !isSpareLine(text, line)
   }
 
-  fun cellPieces(
+  fun deleteFromCaret(
     text: CharSequence,
     start: Int,
     end: Int,
-  ): List<TableLine>? {
-    if (end <= start || end > text.length || !isTableRowAt(text, start)) return null
-    if ((start until end).any { text[it] == '\n' }) return null
-    return cellRanges(text, start, end).takeIf { it.size > 1 }
+    caret: Int,
+  ): TableAction.Change? {
+    val cells = selectedCells(text, start, end) ?: return null
+    val deleted = cells.firstOrNull { caret <= it.end } ?: cells.last()
+    val stepsBack = deleted.length == 0 && deleted.start == end
+    return TableAction.Change(deletions(listOf(deleted))) { if (stepsBack) end - 1 else deleted.start }
+  }
+
+  fun replaceSelection(
+    text: CharSequence,
+    start: Int,
+    end: Int,
+    insertsText: Boolean,
+  ): TableAction.Change? {
+    val first = lineAt(text, start)
+    if (end <= first.end) return selectedCells(text, start, end)?.let { cells -> TableAction.Change(deletions(cells)) { start } }
+    val last = lineAt(text, end)
+    val table = tableAt(text, start)?.rows
+    val endsInRow = rowBlockStartingAt(last.start) != null
+    if (table == null && !endsInRow) return null
+    if (!insertsText && end == start + 1 && (isSpareLine(text, first) || isSpareLine(text, last))) return null
+
+    val coversFirst = isBlank(text, first.start, start)
+    val becomesText =
+      insertsText && table != null && coversFirst && first.start == table.first().start && end >= table.last().end
+    val keepsFirst = table == null || !coversFirst || (insertsText && (!becomesText || endsInRow))
+    val keepsLast = !endsInRow || end < last.end
+    val keepsFirstCells = keepsFirst && table != null && !becomesText
+    val keepsLastCells = keepsLast && endsInRow
+    val rowAbove = if (keepsFirst) keepsFirstCells else hasRowAbove(text, first)
+    val rowBelow = if (keepsLast) keepsLastCells else hasRowBelow(text, last)
+    val isOneTable = table != null && table.last().end >= last.end
+    val keepsTablesApart = rowAbove && rowBelow && !isOneTable
+
+    var from = if (keepsFirst || insertsText) start else first.start
+    var to = if (keepsLast) end else last.end
+    var lineBreaks = 0
+    if (keepsFirst && keepsLast) lineBreaks++
+    if (keepsFirst || keepsLast) {
+      if (keepsTablesApart) lineBreaks++
+    } else if (!keepsTablesApart) {
+      if (rowBelow) {
+        to++
+      } else if (rowAbove) {
+        from--
+      }
+    }
+
+    val keptLineBreaks = listOf(first.end, last.start - 1).take(lineBreaks)
+    val kept =
+      (from until to).filter {
+        it in keptLineBreaks ||
+          (text[it] == TABLE_CELL_SEPARATOR && ((keepsFirstCells && it < first.end) || (keepsLastCells && it >= last.start)))
+      }
+    val edits = deletions((listOf(from - 1) + kept).zip(kept + to) { before, after -> TableLine(before + 1, after) })
+    val firstBlock = blockStore.blockStartingAt(first.start)?.takeIf { keepsFirst && !becomesText }
+    val keepsLastBlock = if (endsInRow) keepsLast else !becomesText && !isBlank(text, end, last.end)
+    val lastBlock = blockStore.blockStartingAt(last.start)?.takeIf { keepsLastBlock }
+    val endAfter = to - edits.sumOf { it.end - it.start }
+    return TableAction.Change(edits, cleared = TableLine(first.start, last.end)) { edited ->
+      firstBlock?.let { blockStore.setBlock(it, first.start, first.start, edited) }
+      lastBlock?.let { blockStore.setBlock(it, endAfter, endAfter, edited) }
+      from
+    }
+  }
+
+  fun lineBreaksAround(
+    text: CharSequence,
+    start: Int,
+    end: Int,
+  ): Pair<String, String> {
+    val first = lineAt(text, start)
+    val last = lineAt(text, end)
+    val above = if (!isBlank(text, first.start, start) || hasRowAbove(text, first)) "\n" else ""
+    val below = if (!isBlank(text, end, last.end) || hasRowBelow(text, last)) "\n" else ""
+    return above to below
   }
 
   fun moveForward(
@@ -162,10 +234,10 @@ class TableEditCoordinator(
     if (rowBlockStartingAt(line.start) != null) return null
     val rowCount = rows.coerceIn(1, MAX_TABLE_SIZE)
     val columnCount = columns.coerceIn(1, MAX_TABLE_SIZE)
-    val replacesLine = line.start == line.end && blockStore.blockStartingAt(line.start) == null
+    val replacesLine = isEmptyParagraph(line) && !hasRowAbove(text, line)
     val rowText = emptyRowText(columnCount)
     val tableText = List(rowCount) { rowText }.joinToString("\n")
-    val insertedText = if (replacesLine) tableText else "\n$tableText"
+    val insertedText = (if (replacesLine) "" else "\n") + tableText + if (hasRowBelow(text, line)) "\n" else ""
     val first = if (replacesLine) line.start else line.end + 1
     val alignments = alignmentsForColumns("", columnCount)
     val edits = if (insertedText.isEmpty()) emptyList() else listOf(TextEdit(line.end, line.end, insertedText))
@@ -297,6 +369,35 @@ class TableEditCoordinator(
     if (row == null) return fallback.coerceAtMost(text.length)
     return (cellByIndex(text, row, column) ?: lastCell(text, row)).end
   }
+
+  private fun selectedCells(
+    text: CharSequence,
+    start: Int,
+    end: Int,
+  ): List<TableLine>? {
+    if (!isTableRowAt(text, start) || end > lineAt(text, start).end) return null
+    return cellRanges(text, start, end).takeIf { it.size > 1 }
+  }
+
+  private fun deletions(pieces: List<TableLine>): List<TextEdit> =
+    pieces.asReversed().filter { it.length > 0 }.map { TextEdit(it.start, it.end, "") }
+
+  private fun isEmptyParagraph(line: TableLine): Boolean = line.length == 0 && blockStore.blockStartingAt(line.start) == null
+
+  private fun isSpareLine(
+    text: CharSequence,
+    line: TableLine,
+  ): Boolean = isEmptyParagraph(line) && !(hasRowAbove(text, line) && hasRowBelow(text, line))
+
+  private fun hasRowAbove(
+    text: CharSequence,
+    line: TableLine,
+  ): Boolean = line.start > 0 && isTableRowAt(text, line.start - 1)
+
+  private fun hasRowBelow(
+    text: CharSequence,
+    line: TableLine,
+  ): Boolean = line.end < text.length && rowBlockStartingAt(line.end + 1) != null
 
   private fun rowBlockStartingAt(lineStart: Int): BlockRange? =
     blockStore.blockStartingAt(lineStart)?.takeIf { it.type == BlockType.TABLE_ROW }

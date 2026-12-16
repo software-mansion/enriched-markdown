@@ -24,7 +24,7 @@ class OnChangeStateEvent(
   private val isBlockquote: Boolean,
   private val isCodeBlock: Boolean,
   private val taskList: TaskListState,
-  private val table: TableState,
+  internal val table: TableState,
 ) : Event<OnChangeStateEvent>(surfaceId, viewId) {
   override fun getEventName(): String = EVENT_NAME
 

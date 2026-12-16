@@ -80,6 +80,13 @@ class BlockStore {
     ranges.add(sortedInsertionIndex(ranges, start), block)
   }
 
+  fun setBlock(
+    block: BlockRange,
+    paragraphStart: Int,
+    paragraphEnd: Int,
+    text: CharSequence,
+  ) = setBlock(block.type, block.level, paragraphStart, paragraphEnd, text, block.language, block.checked, block.alignments)
+
   /**
    * Clears any block on the paragraphs the given range touches (reverting them to
    * the implicit paragraph default).
