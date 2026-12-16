@@ -1,6 +1,6 @@
 # Markdown Streaming
 
-`EnrichedMarkdownText` renders markdown while it streams, token by token from an LLM for example: new text fades in, incomplete blocks are held back and half-written inline syntax is repaired, all in native code. On web the same core holds back and repairs the text, but new text appears without the fade.
+`EnrichedMarkdownText` renders markdown while it streams, token by token from an LLM for example: new text fades in, incomplete blocks are held back and half-written inline syntax is repaired, all in native code. On web the same core does all three. Web ignores `streamingConfig.smooth`, and `onStreamingEnd` does not fire there.
 
 ## Migrating from react-native-streamdown
 

@@ -543,7 +543,7 @@ Markdown flavor. Set to `'github'` to enable GitHub Flavored Markdown features: 
 
 ### `streaming`
 
-Set to `true` while `markdown` is still arriving (an LLM answer streaming in). Incomplete syntax at the end is held back or repaired instead of rendering as raw markdown, and new content fades in. Set it back to `false` when the stream ends: the final render shows everything. Replaces `streamingAnimation`, which still works on native but is deprecated, and web ignores it. When both are set, `streaming` wins. On web the same syntax is held back and repaired, but new content appears without the fade.
+Set to `true` while `markdown` is still arriving (an LLM answer streaming in). Incomplete syntax at the end is held back or repaired instead of rendering as raw markdown, and new content fades in. Set it back to `false` when the stream ends: the final render shows everything. Replaces `streamingAnimation`, which still works on native but is deprecated, and web ignores it. When both are set, `streaming` wins. Web holds back, repairs and fades in the same way. On macOS new content appears without the fade.
 
 | Type      | Default Value | Platform  |
 | --------- | ------------- | --------- |
@@ -551,7 +551,7 @@ Set to `true` while `markdown` is still arriving (an LLM answer streaming in). I
 
 ### `streamingConfig`
 
-Configuration for streaming behavior. Controls how incomplete tables, fenced code blocks and media are handled during streaming, in both flavors (tables exist only in `github`). The settings only take effect when `streaming` is `true`. Web reads `tableMode`, `codeBlockMode` and `mediaMode` and ignores `animation` and `smooth`.
+Configuration for streaming behavior. Controls how incomplete tables, fenced code blocks and media are handled during streaming, in both flavors (tables exist only in `github`). The settings only take effect when `streaming` is `true`. Web reads everything but `smooth`.
 
 | Type                                        | Default Value                                          | Platform |
 | ------------------------------------------- | ------------------------------------------------------ | -------- |
@@ -593,7 +593,7 @@ An unterminated block-math (`$$`) block is always withheld until its closing `$$
 
 Controls how newly arrived content appears while `streaming` is `true`. Reduce Motion turns it off.
 
-- **`'fade'`** (default): each new word fades in over its own 200 ms; new blocks and table rows fade in, and blocks drawn by `renderers` grow into place. `{ type: 'fade', duration }` sets the text's time in milliseconds; blocks and table rows keep a 200 ms fade.
+- **`'fade'`** (default): each new word fades in over its own 200 ms; new blocks and table rows fade in. On iOS and Android blocks drawn by `renderers` grow into place, on web they appear at once. `{ type: 'fade', duration }` sets the text's time in milliseconds; blocks and table rows keep a 200 ms fade.
 - **`'gradient'`**: the last 20 characters run from their own color to transparent, following the end of the text. `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and its colors.
 - **`'none'`**: new content appears at once, as with a `duration` or `length` of 0.
 

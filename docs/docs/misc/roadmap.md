@@ -36,7 +36,7 @@ SwiftUI and Jetpack Compose apps, and have their own columns.
 | [Videos](/react-native/api-reference/element-structure#videos) | Yes | Planned | Planned | Yes | Yes |
 | [LaTeX math](/rich-text-formatting/latex-math) | Yes | Yes | Yes | Inline only | Yes |
 | [Code-block highlighting](/rich-text-formatting/code-highlighting) | Yes | Yes | Yes | Yes | Yes |
-| [Markdown streaming](/rich-text-formatting/markdown-streaming) | Yes | Planned | Planned | Instant reveal | Instant reveal |
+| [Markdown streaming](/rich-text-formatting/markdown-streaming) | Yes | Planned | Planned | Instant reveal | No `smooth` pacing |
 | [Smart copy](/user-experience/copy-options) | Yes | Plain text + HTML | Yes | Yes | Planned |
 | [Accessibility](/user-experience/accessibility) | Yes | Yes | Partial | Planned | Partial |
 | [RTL](/user-experience/rtl) | Yes | Yes | Yes | Yes | Container-level |
@@ -107,9 +107,9 @@ editor. Still to come:
   custom menus and `markdownStyle.linkVariants`.
 - **Code-block menu.** Code blocks have the header bar, the copy button and
   the line wrap toggle, but not the **Copy** / **Copy as Markdown** menu.
-- **Streaming animations** (`'fade'`, `'gradient'`), `smooth` pacing and
-  `onStreamingEnd`. [Streaming](/rich-text-formatting/markdown-streaming) itself
-  holds back and repairs the unfinished end as on native, with an instant reveal.
+- **`smooth` pacing and `onStreamingEnd`.**
+  [Streaming](/rich-text-formatting/markdown-streaming) itself holds back,
+  repairs and animates the unfinished end as on native.
 - **[Smart copy](/user-experience/copy-options)**, which has no web
   implementation.
 - **Localizable accessibility strings.** `accessibilityLabels` only translates
