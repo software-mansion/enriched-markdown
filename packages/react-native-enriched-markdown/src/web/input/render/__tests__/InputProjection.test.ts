@@ -101,6 +101,7 @@ describe('projectParagraphs', () => {
           checked: false,
           alignments: '',
           columns: 0,
+          cells: 0,
           runs: [],
         },
       ],
@@ -120,6 +121,7 @@ describe('projectParagraphs', () => {
           checked: false,
           alignments: '',
           columns: 0,
+          cells: 0,
           runs: [{ startInLine: 0, endInLine: 9, styles: [] }],
         },
         {
@@ -130,6 +132,7 @@ describe('projectParagraphs', () => {
           checked: false,
           alignments: '',
           columns: 0,
+          cells: 0,
           runs: [{ startInLine: 0, endInLine: 6, styles: [] }],
         },
       ],
@@ -148,6 +151,7 @@ describe('projectParagraphs', () => {
       checked: false,
       alignments: '',
       columns: 0,
+      cells: 0,
       runs: [],
     });
     expect(lineStarts).toEqual([0, 4]);
@@ -258,6 +262,7 @@ describe('table rows', () => {
     expect(paragraphs[0]).toMatchObject({
       blockType: 'paragraph',
       columns: 0,
+      cells: 0,
       alignments: '',
     });
   });

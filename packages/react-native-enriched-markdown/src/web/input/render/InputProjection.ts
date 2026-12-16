@@ -158,16 +158,21 @@ export interface ParagraphProjection {
   readonly level: number;
   readonly ordinal: number;
   readonly checked: boolean;
-  // A table row's column alignments, and how many columns its table has: a
-  // row with fewer cells than that is drawn with empty ones after them. ''
-  // and 0 on any other line.
+  // A table row's column alignments, how many columns its table has, and how
+  // many cells the row has itself: one with fewer is drawn with empty cells
+  // after them. '' and 0 on any other line.
   readonly alignments: string;
   readonly columns: number;
+  readonly cells: number;
   readonly runs: readonly StyleRun[];
 }
 
 function alignmentsOf(block: BlockRange | undefined): string {
   return block?.type === 'table-row' ? (block.alignments ?? '') : '';
+}
+
+function cellsOf(blockType: BlockType, text: string): number {
+  return blockType === 'table-row' ? cellCount(text) : 0;
 }
 
 // Sets `columns` on every line: the widest row of each table, 0 elsewhere.
@@ -188,7 +193,7 @@ function withTableColumns(paragraphs: ParagraphProjection[]): void {
       index < paragraphs.length &&
       paragraphs[index]!.blockType === 'table-row'
     ) {
-      columns = Math.max(columns, cellCount(paragraphs[index]!.text));
+      columns = Math.max(columns, paragraphs[index]!.cells);
       index++;
     }
     for (let row = first; row < index; row++) {
@@ -274,6 +279,7 @@ export function projectParagraphs(
       checked: block?.checked === true,
       alignments: alignmentsOf(block),
       columns: 0,
+      cells: cellsOf(block?.type ?? 'paragraph', line),
       runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
     });
     lineStart = lineEnd + 1;
@@ -419,7 +425,18 @@ export class ParagraphProjector {
           kept.checked === checked &&
           kept.alignments === alignments
             ? kept
-            : { ...kept, blockType, level, ordinal, checked, alignments };
+            : {
+                ...kept,
+                blockType,
+                level,
+                ordinal,
+                checked,
+                alignments,
+                cells:
+                  kept.blockType === blockType
+                    ? kept.cells
+                    : cellsOf(blockType, kept.text),
+              };
         continue;
       }
 
@@ -433,14 +450,16 @@ export class ParagraphProjector {
         }
         nextRange++;
       }
+      const line = text.slice(lineStart, lineEnd);
       paragraphs[i] = {
-        text: text.slice(lineStart, lineEnd),
+        text: line,
         blockType,
         level,
         ordinal,
         checked,
         alignments,
         columns: 0,
+        cells: cellsOf(blockType, line),
         runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
       };
     }

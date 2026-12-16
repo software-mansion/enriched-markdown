@@ -38,6 +38,7 @@ import {
   TABLE_CELL_CLASS,
   TABLE_CELL_FILLER_CLASS,
   TABLE_CELL_SEPARATOR_CLASS,
+  TIGHT_TABLES_ATTRIBUTE,
 } from './DomRenderer';
 import { inputStyleVar } from './inputStyleVariables';
 
@@ -247,6 +248,13 @@ ${TABLE_CELL} {
   vertical-align: top;
   border: var(${inputStyleVar.tableBorderWidth}, ${DEFAULT_TABLE_BORDER_WIDTH}px) solid var(${inputStyleVar.tableBorderColor}, ${DEFAULT_TABLE_BORDER_COLOR});
   padding: var(${inputStyleVar.tableCellPaddingVertical}, ${DEFAULT_TABLE_CELL_PADDING_VERTICAL}px) var(${inputStyleVar.tableCellPaddingHorizontal}, ${DEFAULT_TABLE_CELL_PADDING_HORIZONTAL}px);
+}
+${TABLE_ROW} > [data-long-word] {
+  overflow-wrap: anywhere;
+}
+.${ENRM_INPUT_CLASS}[${TIGHT_TABLES_ATTRIBUTE}] > [data-block="table-row"] > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 ${TABLE_ROW} > .${TABLE_CELL_SEPARATOR_CLASS} {
   display: none;
