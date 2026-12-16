@@ -116,6 +116,10 @@ describe('once the WASM has loaded', () => {
       padding: 8,
     } as const;
 
+    let initialClamp: HTMLDivElement | undefined;
+    let initialBlock: HTMLDivElement | undefined;
+    let initialParagraphs: Element[] | undefined;
+
     function check(props: EnrichedMarkdownTextProps, expectedLines?: number) {
       act(() =>
         root.render(
@@ -145,26 +149,39 @@ describe('once the WASM has loaded', () => {
       expect(style.WebkitBoxOrient).toBeFalsy();
       expect(style.WebkitLineClamp).toBeFalsy();
 
-      if (expectedLines === undefined) {
-        expect(wrapper.querySelectorAll(':scope > p')).toHaveLength(3);
-        return;
-      }
-
       expect(wrapper.childElementCount).toBe(1);
       const clamp = wrapper.firstElementChild as HTMLDivElement;
       expect(clamp.tagName).toBe('DIV');
       const clampStyle = clamp.style as typeof style;
-      expect(clampStyle.display).toBe('-webkit-box');
-      expect(clampStyle.WebkitBoxOrient).toBe('vertical');
-      expect(String(clampStyle.WebkitLineClamp)).toBe(String(expectedLines));
-      expect(clampStyle.overflow).toBe('hidden');
       expect(clampStyle.padding).toBe('');
 
       expect(clamp.childElementCount).toBe(1);
       const block = clamp.firstElementChild as HTMLDivElement;
       expect(block.tagName).toBe('DIV');
+      const paragraphs = [...block.querySelectorAll(':scope > p')];
+      expect(paragraphs).toHaveLength(3);
+
+      initialClamp ??= clamp;
+      initialBlock ??= block;
+      initialParagraphs ??= paragraphs;
+      expect(clamp).toBe(initialClamp);
+      expect(block).toBe(initialBlock);
+      expect(paragraphs).toEqual(initialParagraphs);
+
+      if (expectedLines === undefined) {
+        expect(clampStyle.display).toBe('contents');
+        expect(clampStyle.WebkitBoxOrient).toBeFalsy();
+        expect(clampStyle.WebkitLineClamp).toBeFalsy();
+        expect(clampStyle.overflow).toBe('');
+        expect(block.style.display).toBe('contents');
+        return;
+      }
+
+      expect(clampStyle.display).toBe('-webkit-box');
+      expect(clampStyle.WebkitBoxOrient).toBe('vertical');
+      expect(String(clampStyle.WebkitLineClamp)).toBe(String(expectedLines));
+      expect(clampStyle.overflow).toBe('hidden');
       expect(block.style.display).toBe('block');
-      expect(block.querySelectorAll(':scope > p')).toHaveLength(3);
     }
 
     check({});
@@ -176,6 +193,91 @@ describe('once the WASM has loaded', () => {
     check({ numberOfLines: 2, ellipsizeMode: 'clip' }, 2);
     check({ numberOfLines: 1.5 });
     check({ numberOfLines: -1 });
+  });
+
+  it('preserves checkbox and spoiler state when toggling numberOfLines', () => {
+    const markdown = '- [ ] first\n- [ ] second\n\n||alpha|| and ||beta||';
+
+    function renderWithLines(numberOfLines: number) {
+      act(() =>
+        root.render(
+          <EnrichedMarkdownText
+            markdown={markdown}
+            numberOfLines={numberOfLines}
+          />
+        )
+      );
+    }
+
+    function isSpoilerRevealed(spoiler: HTMLElement): boolean {
+      return (
+        spoiler.hasAttribute('data-revealed') &&
+        (spoiler.firstElementChild as HTMLElement).style.opacity === ''
+      );
+    }
+
+    renderWithLines(0);
+    const [firstCheckbox, secondCheckbox] = [
+      ...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    const [firstSpoiler, secondSpoiler] = [
+      ...container.querySelectorAll<HTMLElement>('.enrm-spoiler'),
+    ];
+    expect(firstCheckbox).toBeDefined();
+    expect(secondCheckbox).toBeDefined();
+    expect(firstSpoiler).toBeDefined();
+    expect(secondSpoiler).toBeDefined();
+
+    expect(firstCheckbox!.checked).toBe(false);
+    expect(secondCheckbox!.checked).toBe(false);
+    expect(isSpoilerRevealed(firstSpoiler!)).toBe(false);
+    expect(isSpoilerRevealed(secondSpoiler!)).toBe(false);
+
+    act(() => {
+      firstCheckbox!.click();
+      firstSpoiler!.click();
+    });
+    expect(firstCheckbox!.checked).toBe(true);
+    expect(isSpoilerRevealed(firstSpoiler!)).toBe(true);
+    expect(secondCheckbox!.checked).toBe(false);
+    expect(isSpoilerRevealed(secondSpoiler!)).toBe(false);
+
+    // 0 -> positive must not remount the document subtree.
+    renderWithLines(2);
+    expect([...container.querySelectorAll('input[type="checkbox"]')]).toEqual([
+      firstCheckbox,
+      secondCheckbox,
+    ]);
+    expect([...container.querySelectorAll('.enrm-spoiler')]).toEqual([
+      firstSpoiler,
+      secondSpoiler,
+    ]);
+    expect(firstCheckbox!.checked).toBe(true);
+    expect(isSpoilerRevealed(firstSpoiler!)).toBe(true);
+    expect(secondCheckbox!.checked).toBe(false);
+    expect(isSpoilerRevealed(secondSpoiler!)).toBe(false);
+
+    act(() => {
+      secondCheckbox!.click();
+      secondSpoiler!.click();
+    });
+    expect(secondCheckbox!.checked).toBe(true);
+    expect(isSpoilerRevealed(secondSpoiler!)).toBe(true);
+
+    // positive -> 0 must also keep state from before and during clamping.
+    renderWithLines(0);
+    expect([...container.querySelectorAll('input[type="checkbox"]')]).toEqual([
+      firstCheckbox,
+      secondCheckbox,
+    ]);
+    expect([...container.querySelectorAll('.enrm-spoiler')]).toEqual([
+      firstSpoiler,
+      secondSpoiler,
+    ]);
+    expect(firstCheckbox!.checked).toBe(true);
+    expect(secondCheckbox!.checked).toBe(true);
+    expect(isSpoilerRevealed(firstSpoiler!)).toBe(true);
+    expect(isSpoilerRevealed(secondSpoiler!)).toBe(true);
   });
 
   it('draws admonitionTitles, skipping an empty one', () => {
