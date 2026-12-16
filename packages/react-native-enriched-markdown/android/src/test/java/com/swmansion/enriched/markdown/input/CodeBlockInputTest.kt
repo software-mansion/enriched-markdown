@@ -467,6 +467,16 @@ class CodeBlockInputTest {
   }
 
   @Test
+  fun detectsLinksOnlyOnTheLinesThatWereCode() {
+    view.setValueFromJS("see www.a.com\n```\nwww.b.com\n```\nwww.c.com")
+    view.setSelection(0, view.text!!.length)
+
+    view.toggleBlockquote()
+
+    assertEquals("> see www.a.com\n> [www.b.com](https://www.b.com)\n> www.c.com", markdown())
+  }
+
+  @Test
   fun copiesABlankFirstCodeLineInsideTheBlock() {
     val starts = listOf({ view.setValueFromJS("```\n\na\n```") }, { togglePlainLines("\na") }, { pasteAsCode("\na") })
     for (start in starts) {

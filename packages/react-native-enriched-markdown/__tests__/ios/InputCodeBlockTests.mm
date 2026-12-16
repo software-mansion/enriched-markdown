@@ -1134,6 +1134,7 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   [_input toggleBlockquote];
 
   XCTAssertEqualObjects(detected, @[ @"y.dev" ]);
+  XCTAssertEqualObjects([_input currentMarkdown], @"> see x.dev\n> [y.dev](https://y.dev)\n> z.dev");
 }
 
 - (void)testABlankFirstCodeLineIsCopiedInsideTheBlock

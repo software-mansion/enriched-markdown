@@ -1067,9 +1067,15 @@ class EnrichedMarkdownTextInputView(
   ): T {
     val start = blockCoordinator.lineStartOf(editable, selStart)
     val end = blockCoordinator.lineEndOf(editable, selEnd)
-    val hadCodeLine = blockStore.allRanges.any { it.type == BlockType.CODE_BLOCK && it.start < end && it.end > start }
+    val codeLines =
+      blockStore.allRanges
+        .filter { it.type == BlockType.CODE_BLOCK && it.start < end && it.end > start }
+        .map { it.copy() }
     val result = changeBlocks()
-    if (hadCodeLine) detectorPipeline.processTextChange(editable, editable.toString(), start, end - start)
+    if (codeLines.isNotEmpty()) {
+      val content = editable.toString()
+      codeLines.forEach { detectorPipeline.processTextChange(editable, content, it.start, it.length) }
+    }
     return result
   }
 
