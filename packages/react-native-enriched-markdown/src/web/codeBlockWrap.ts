@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { resolveAccessibilityLabels } from '../accessibilityLabelDefaults';
 import type {
   AccessibilityLabels,
@@ -89,18 +89,21 @@ export function useCodeBlockWrap(
     );
   }, [ast, indices]);
 
-  const toggle = useCallback(
-    (node: ASTNode) => {
-      const index = ast ? collectCodeBlocks(ast).indexOf(node) : -1;
-      if (index < 0) return;
-      setState((current) => {
-        const next = new Set(current.indices);
-        if (!next.delete(index)) next.add(index);
-        return next.size > 0 ? { indices: next, markdown, ast } : UNWRAPPED;
-      });
-    },
-    [ast, markdown]
-  );
+  const latest = useRef({ ast, markdown });
+  useLayoutEffect(() => {
+    latest.current = { ast, markdown };
+  });
+
+  const toggle = useCallback((node: ASTNode) => {
+    const shown = latest.current;
+    const index = shown.ast ? collectCodeBlocks(shown.ast).indexOf(node) : -1;
+    if (index < 0) return;
+    setState((current) => {
+      const next = new Set(current.indices);
+      if (!next.delete(index)) next.add(index);
+      return next.size > 0 ? { indices: next, ...shown } : UNWRAPPED;
+    });
+  }, []);
 
   return useMemo(
     () => (enabled ? { wrapped, toggle, labels: { wrap, unwrap } } : undefined),

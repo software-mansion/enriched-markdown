@@ -52,6 +52,8 @@ echo "==> Building the vendored parser and the AST dumper"
   "$CPP_ROOT/parser/StreamingSession.cpp" \
   "$CPP_ROOT/parser/StreamingFilter.cpp" \
   "$CPP_ROOT/parser/BlockKinds.cpp" \
+  "$CPP_ROOT/parser/BlockSlots.cpp" \
+  "$CPP_ROOT/parser/DocumentStore.cpp" \
   "$CPP_ROOT"/repair/*.cpp \
   "$CPP_ROOT/wasm/ASTSerializer.cpp" \
   "$CPP_ROOT/wasm/StreamingParse.cpp" \
