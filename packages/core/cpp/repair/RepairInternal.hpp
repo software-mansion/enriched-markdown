@@ -327,6 +327,7 @@ public:
   // Start of the last block of textBeforeClosers(): the text after the last
   // blank line or the last line that interrupts a paragraph.
   size_t lastBlockStart();
+  size_t lastTableCellStart();
 
 private:
   struct Closer {
@@ -353,6 +354,7 @@ private:
   std::vector<Closer> closers_; // in text order, contiguous from closersStart_
   size_t closersStart_ = 0;
   std::optional<size_t> blockStart_; // start of the last block, cached for openerCanStillClose()
+  std::optional<size_t> tableCellStart_;
 };
 
 // Visits every byte index outside fences (see consumeFence()), in order. The
