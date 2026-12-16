@@ -1,5 +1,6 @@
 package com.swmansion.enriched.markdown.input
 
+import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BlendMode
@@ -10,6 +11,8 @@ import android.text.Editable
 import android.text.InputType
 import android.text.Layout
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
+import android.text.TextDirectionHeuristic
 import android.text.TextPaint
 import android.util.Log
 import android.util.TypedValue
@@ -57,13 +60,13 @@ import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
 import com.swmansion.enriched.markdown.input.layout.InputEventEmitter
 import com.swmansion.enriched.markdown.input.layout.InputLayoutManager
 import com.swmansion.enriched.markdown.input.layout.InputMeasurementStore
+import com.swmansion.enriched.markdown.input.layout.InputTextDirection
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
-import com.swmansion.enriched.markdown.input.model.TABLE_CELL_SEPARATOR
 import com.swmansion.enriched.markdown.input.model.TableAlignment
 import com.swmansion.enriched.markdown.input.model.TableCell
 import com.swmansion.enriched.markdown.input.model.TableLine
@@ -74,12 +77,13 @@ import com.swmansion.enriched.markdown.input.model.cellAt
 import com.swmansion.enriched.markdown.input.model.cellByIndex
 import com.swmansion.enriched.markdown.input.model.isAtCellEnd
 import com.swmansion.enriched.markdown.input.model.isAtCellStart
+import com.swmansion.enriched.markdown.input.model.isBlank
 import com.swmansion.enriched.markdown.input.model.lastCell
 import com.swmansion.enriched.markdown.input.model.withoutCellBreaks
 import com.swmansion.enriched.markdown.input.spans.InputImage
 import com.swmansion.enriched.markdown.input.spans.InputImageLoader
 import com.swmansion.enriched.markdown.input.spans.InputImageSpan
-import com.swmansion.enriched.markdown.input.spans.InputTableRowSpan
+import com.swmansion.enriched.markdown.input.spans.InputTableSpan
 import com.swmansion.enriched.markdown.input.spans.InputTaskListMarkerSpan
 import com.swmansion.enriched.markdown.input.spans.applyBodyLineHeightSpan
 import com.swmansion.enriched.markdown.input.spans.bodyLineMinimumFontMetrics
@@ -180,6 +184,7 @@ class EnrichedMarkdownTextInputView(
       InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
       InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
   private var keyboardSyncPending = false
+  private var isPastingText = false
   private var detectScrollMovement = false
   private var checkboxPress: MotionEvent? = null
   private var checkboxPressLineStart: Int? = null
@@ -189,6 +194,8 @@ class EnrichedMarkdownTextInputView(
   var markdownShortcuts: MarkdownShortcutsConfig = MarkdownShortcutsConfig()
 
   private val clipboardCoordinator = ClipboardCoordinator(formattingStore, blockStore, detectorPipeline)
+
+  private var inputTextDirection: InputTextDirection? = null
 
   private var bodySizeBeforeHeadingOverridePx: Float? = null
   private var baseHintColor: Int? = null
@@ -400,6 +407,17 @@ class EnrichedMarkdownTextInputView(
     return minOf(beforeLength, available(cell.start, caret)) to minOf(afterLength, available(caret, cell.end))
   }
 
+  internal fun deleteKeepingTables(
+    start: Int,
+    end: Int,
+  ): Boolean {
+    val editable = text ?: return false
+    if (start >= end || listOf(start, end).none { tableCoordinator.isTableRowAt(editable, it) }) return false
+    setSelection(start, end)
+    editable.delete(start, end)
+    return true
+  }
+
   /**
    * Hardware-keyboard block editing: Tab indents a list item, Shift+Tab outdents it,
    * and Backspace at the start of a list item or quote line (or on its empty,
@@ -588,6 +606,13 @@ class EnrichedMarkdownTextInputView(
     return offsetInTableCellAt(x, offset) ?: offset
   }
 
+  // Hidden, but there, before API 29.
+  @SuppressLint("NewApi")
+  override fun getTextDirectionHeuristic(): TextDirectionHeuristic {
+    val own = super.getTextDirectionHeuristic()
+    return inputTextDirection?.takeIf { it.own === own } ?: InputTextDirection(own) { text }.also { inputTextDirection = it }
+  }
+
   private fun offsetInTableCellAt(
     x: Float,
     offset: Int,
@@ -596,11 +621,8 @@ class EnrichedMarkdownTextInputView(
     val textLayout = layout ?: return null
     if (offset < 0) return null
     val row = blockOnParagraphAt(offset)?.takeIf { it.type == BlockType.TABLE_ROW } ?: return null
-    val rowSpan =
-      editable
-        .getSpans(row.start, row.start, InputTableRowSpan::class.java)
-        .firstOrNull { editable.getSpanStart(it) == row.start } ?: return null
-    val column = rowSpan.columnAt(x - totalPaddingLeft + scrollX, textLayout.width) ?: return null
+    val table = editable.getSpans(row.start, row.end, InputTableSpan::class.java).firstOrNull()?.table ?: return null
+    val column = table.columnAt(x - totalPaddingLeft + scrollX, textLayout.width) ?: return null
     val line = TableLine(row.start, row.end)
     val cell = cellByIndex(editable, line, column) ?: lastCell(editable, line)
     return offset.coerceIn(cell.start, cell.end)
@@ -656,22 +678,25 @@ class EnrichedMarkdownTextInputView(
     if (takesReturnInTable(editStart, deletedLength, insertedLength)) return
 
     editSession.scoped(EditPhase.Processing) {
-      val edit = editKeepingTableCells(editStart, deletedLength, insertedLength)
-      if (edit == null) {
+      val change = tableChangeFor(editStart, deletedLength, insertsText = insertedLength > 0)
+      if (change != null && !deleteAround(change, editStart, deletedLength, insertedLength)) {
         applyFormatting()
         editSession.isTextChanging = false
         return@scoped
       }
+      val start = editStart.coerceAtMost(lastProcessedText.length)
+      spaceOutCellBreaks(start, insertedLength)
       val context =
         EditContext(
-          editStart = edit.start,
-          deletedLength = edit.deletedLength,
+          editStart = start,
+          deletedLength = if (change == null) deletedLength else 0,
           insertedLength = insertedLength,
-          preEditText = edit.preEditText,
+          preEditText = lastProcessedText,
           preEditSelectionStart = preEditSelectionStart,
           preEditSelectionEnd = preEditSelectionEnd,
           pendingStyles = pendingStyles.toSet(),
           pendingStyleRemovals = pendingStyleRemovals.toSet(),
+          movedLines = change != null,
         )
       editPipeline.processTextChange(context)
       // Measure only once the pipeline has settled the text and its formatting
@@ -696,7 +721,7 @@ class EnrichedMarkdownTextInputView(
     insertedLength: Int,
   ): Boolean {
     val editable = text ?: return false
-    if (insertedLength != 1 || editStart >= editable.length || !editable[editStart].isLineBreak()) return false
+    if (isPastingText || insertedLength != 1 || editStart >= editable.length || !editable[editStart].isLineBreak()) return false
     if (!tableCoordinator.isTableRowAt(lastProcessedText, editStart)) return false
 
     editSession.scoped(EditPhase.Processing) {
@@ -711,47 +736,46 @@ class EnrichedMarkdownTextInputView(
     return true
   }
 
-  private class CellEdit(
-    val start: Int,
-    val deletedLength: Int,
-    val preEditText: String,
-  )
+  private fun tableChangeFor(
+    editStart: Int,
+    deletedLength: Int,
+    insertsText: Boolean,
+  ): TableAction.Change? {
+    if (deletedLength == 0) return null
+    val editEnd = editStart + deletedLength
+    if (!insertsText && preEditSelectionStart == preEditSelectionEnd) {
+      tableCoordinator.deleteFromCaret(lastProcessedText, editStart, editEnd, preEditSelectionStart)?.let { return it }
+    }
+    return tableCoordinator.replaceSelection(lastProcessedText, editStart, editEnd, insertsText)
+  }
 
-  private fun editKeepingTableCells(
+  // The deleted text goes back behind the inserted one, which keeps its composing span.
+  private fun deleteAround(
+    change: TableAction.Change,
     editStart: Int,
     deletedLength: Int,
     insertedLength: Int,
-  ): CellEdit? {
-    val preEditText = lastProcessedText
-    val whole = CellEdit(editStart, deletedLength, preEditText)
-    val editable = text ?: return whole
-    if (!tableCoordinator.isTableRowAt(preEditText, editStart)) return whole
+  ): Boolean {
+    val editable = text ?: return false
+    editable.insert(editStart + insertedLength, lastProcessedText.substring(editStart, editStart + deletedLength))
+    for (edit in change.edits) editable.delete(edit.start + insertedLength, edit.end + insertedLength)
 
-    for (index in editStart until editStart + insertedLength) {
+    val remaining = SpannableStringBuilder(lastProcessedText)
+    val caret = applyTableChange(change, remaining) ?: editStart
+    lastProcessedText = remaining.toString()
+    setSelection(caret + insertedLength)
+    return insertedLength > 0 || change.edits.isNotEmpty()
+  }
+
+  private fun spaceOutCellBreaks(
+    start: Int,
+    length: Int,
+  ) {
+    val editable = text ?: return
+    if (!tableCoordinator.isTableRowAt(lastProcessedText, start)) return
+    for (index in start until start + length) {
       if (editable[index].breaksCell()) editable.replace(index, index + 1, " ")
     }
-    val editEnd = editStart + deletedLength
-    val pieces = tableCoordinator.cellPieces(preEditText, editStart, editEnd) ?: return whole
-
-    if (insertedLength == 0 && preEditSelectionStart == preEditSelectionEnd) {
-      val deleted = pieces.firstOrNull { preEditSelectionStart <= it.end } ?: pieces.last()
-      editable.insert(editStart, preEditText.substring(deleted.end, editEnd))
-      editable.insert(editStart, preEditText.substring(editStart, deleted.start))
-      setSelection(if (deleted.length == 0 && deleted.start == editEnd) deleted.start - 1 else deleted.start)
-      return if (deleted.length == 0) null else CellEdit(deleted.start, deleted.length, preEditText)
-    }
-
-    val emptied = StringBuilder(preEditText)
-    for (piece in pieces.drop(1).asReversed()) {
-      if (piece.length == 0) continue
-      emptied.delete(piece.start, piece.end)
-      formattingStore.adjustForEdit(piece.start, piece.length, 0, emptied)
-      blockStore.adjustForEdit(piece.start, piece.length, 0)
-    }
-    editable.insert(editStart + insertedLength, TABLE_CELL_SEPARATOR.toString().repeat(pieces.size - 1))
-    setSelection(editStart + insertedLength)
-    val changesNothing = insertedLength == 0 && pieces.all { it.length == 0 }
-    return if (changesNothing) null else CellEdit(editStart, pieces.first().length, emptied.toString())
   }
 
   override fun onSelectionChanged(
@@ -888,7 +912,7 @@ class EnrichedMarkdownTextInputView(
   ) {
     val editable = text ?: return
     editSession.scoped(EditPhase.Processing) {
-      replaceKeepingTableCells(editable, start, end, newText)
+      replaceKeepingTables(editable, start, end, newText)
       postAdjust(editable)
       lastProcessedText = editable.toString()
       applyFormattingAndEmit()
@@ -903,22 +927,26 @@ class EnrichedMarkdownTextInputView(
     emitSelectionIfChanged()
   }
 
-  private fun replaceKeepingTableCells(
+  private fun replaceKeepingTables(
     editable: Editable,
     start: Int,
     end: Int,
     newText: String,
   ) {
+    val replacedEnd = makeRoomForText(editable, start, end)
     val inserted = if (tableCoordinator.isTableRowAt(editable, start)) withoutCellBreaks(newText) else newText
-    val pieces = tableCoordinator.cellPieces(editable, start, end)
-    for (piece in pieces.orEmpty().drop(1).asReversed()) {
-      if (piece.length == 0) continue
-      editable.delete(piece.start, piece.end)
-      adjustStoresForEdit(piece.start, piece.length, 0)
-    }
-    val replacedEnd = pieces?.first()?.end ?: end
     editable.replace(start, replacedEnd, inserted)
     adjustStoresForEdit(start, replacedEnd - start, inserted.length)
+  }
+
+  private fun makeRoomForText(
+    editable: Editable,
+    start: Int,
+    end: Int,
+  ): Int {
+    val change = tableCoordinator.replaceSelection(editable, start, end, insertsText = true) ?: return end
+    editSession.scoped(EditPhase.Processing) { applyTableChange(change, editable) }
+    return start
   }
 
   fun applyFormatting() {
@@ -1130,13 +1158,7 @@ class EnrichedMarkdownTextInputView(
   private fun changeTable(change: TableAction.Change) {
     val editable = text ?: return
     editSession.scoped(EditPhase.Processing) {
-      change.cleared?.let { blockStore.removeBlock(it.start, it.end, editable) }
-      for (edit in change.edits) {
-        editable.replace(edit.start, edit.end, edit.text)
-        adjustStoresForEdit(edit.start, edit.end - edit.start, edit.text.length)
-      }
-      val caret = change.finish(editable)
-      blockStore.normalizeToLineBounds(editable)
+      val caret = applyTableChange(change, editable)
       caret?.let { setSelection(it.coerceIn(0, editable.length)) }
       for (rowStart in blockStore.emptyTableRowStarts().asReversed()) insertEmptyListAnchor(editable, rowStart)
       lastProcessedText = editable.toString()
@@ -1146,6 +1168,21 @@ class EnrichedMarkdownTextInputView(
     }
     emitSelectionIfChanged()
     dispatchMentionUpdate()
+  }
+
+  private fun applyTableChange(
+    change: TableAction.Change,
+    editable: Editable,
+  ): Int? {
+    change.cleared?.let { blockStore.removeBlock(it.start, it.end, editable) }
+    for (edit in change.edits) {
+      editable.replace(edit.start, edit.end, edit.text)
+      formattingStore.adjustForEdit(edit.start, edit.end - edit.start, edit.text.length, editable)
+      blockStore.adjustForEdit(edit.start, edit.end - edit.start, edit.text.length)
+    }
+    val caret = change.finish(editable)
+    blockStore.normalizeToLineBounds(editable)
+    return caret
   }
 
   private fun toggleListType(type: BlockType) {
@@ -1356,7 +1393,13 @@ class EnrichedMarkdownTextInputView(
       }
       return handled
     }
-    return super.onTextContextMenuItem(id)
+    if (id != android.R.id.pasteAsPlainText) return super.onTextContextMenuItem(id)
+    isPastingText = true
+    try {
+      return super.onTextContextMenuItem(id)
+    } finally {
+      isPastingText = false
+    }
   }
 
   fun markdownForSelectedRange(): String? {
@@ -1381,8 +1424,9 @@ class EnrichedMarkdownTextInputView(
    * line with the surrounding text. Callers decide separation by including (or
    * omitting) newlines in the string.
    */
-  fun pasteMarkdown(markdown: String) {
+  fun pasteMarkdown(pasted: String) {
     val editable = text ?: return
+    val markdown = pasted.replace("\r\n", "\n").replace('\r', '\n')
     blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.CODE_BLOCK }?.let { codeLine ->
       insertIntoCodeBlock(markdown, codeLine.language)
       return
@@ -1393,34 +1437,35 @@ class EnrichedMarkdownTextInputView(
     val parsed = InputParser.parseToPlainTextAndRanges(core)
     if (parsed.formattingRanges.any { it.type == StyleType.IMAGE }) imageLoader.retryFailedImages()
     val selStart = selectionStart.coerceIn(0, editable.length)
-    val selEnd = selectionEnd.coerceIn(selStart, editable.length)
+    val selEnd = makeRoomForText(editable, selStart, selectionEnd.coerceIn(selStart, editable.length))
 
     val intoCell = tableCoordinator.isTableRowAt(editable, selStart)
-    val plainText = if (intoCell) parsed.plainText else prefix + parsed.plainText + suffix
-    val contentStart = if (intoCell) selStart else selStart + prefix.length
-    val lineStart = blockCoordinator.lineStartOf(editable, selStart)
-    val startsLine = prefix.isNotEmpty() || (lineStart until selStart).all { editable[it] == ZWSP }
+    val blocks = if (intoCell) emptyList() else parsed.blockRanges
+    val (breakAbove, breakBelow) = tableCoordinator.lineBreaksAround(editable, selStart, selEnd)
+    val startsWithRow = prefix.isEmpty() && blocks.firstOrNull()?.let { it.type == BlockType.TABLE_ROW && it.start == 0 } == true
+    val endsWithRow =
+      suffix.isEmpty() && blocks.lastOrNull()?.let { it.type == BlockType.TABLE_ROW && it.end == parsed.plainText.length } == true
+    val before = if (startsWithRow) breakAbove else prefix
+    val afterEmptyText = isBlank(editable, blockCoordinator.lineStartOf(editable, selStart), selStart)
+    val startsLine = before.isNotEmpty() || afterEmptyText
+    val leavesEmptyLine = startsWithRow && before.isNotEmpty() && afterEmptyText
+    val contentStart = selStart + before.length
+    val caret = contentStart + parsed.plainText.length + suffix.length
+    val plainText = before + parsed.plainText + if (endsWithRow) breakBelow else suffix
 
     replaceTextInRange(selStart, selEnd, plainText) { editable ->
       for (range in parsed.formattingRanges) {
         formattingStore.addRange(range.withBounds(range.start + contentStart, range.end + contentStart))
       }
-      for (block in if (intoCell) emptyList() else parsed.blockRanges) {
+      if (leavesEmptyLine) blockStore.removeBlock(selStart, selStart, editable)
+      for (block in blocks) {
         if (block.start == 0 && !startsLine) continue
-        blockStore.setBlock(
-          block.type,
-          block.level,
-          block.start + contentStart,
-          block.end + contentStart,
-          editable,
-          block.language,
-          block.checked,
-          block.alignments,
-        )
+        blockStore.setBlock(block, block.start + contentStart, block.end + contentStart, editable)
       }
+      blockStore.normalizeToLineBounds(editable)
       // Empty list items arrive with their ZWSP anchor already seeded.
       zwspAnchorCount += parsed.plainText.count { it == ZWSP }
-      setSelection(selStart + plainText.length)
+      setSelection(caret)
       detectorPipeline.processTextChange(editable, editable.toString(), selStart, plainText.length)
     }
     // An empty item pasted into a line with text brings an anchor that line must not
@@ -1436,7 +1481,7 @@ class EnrichedMarkdownTextInputView(
     val editable = text ?: return
     val selStart = selectionStart.coerceIn(0, editable.length)
     val selEnd = selectionEnd.coerceIn(selStart, editable.length)
-    val inserted = MarkdownSerializer.stripZwsp(plainText).replace("\r\n", "\n").replace('\r', '\n')
+    val inserted = MarkdownSerializer.stripZwsp(plainText)
     val insertedEnd = selStart + inserted.length
 
     replaceTextInRange(selStart, selEnd, inserted) {

@@ -108,13 +108,19 @@ internal fun isAtCellStart(
   text: CharSequence,
   cell: TableCell,
   position: Int,
-): Boolean = (cell.start until position).all { text[it] == ZWSP }
+): Boolean = isBlank(text, cell.start, position)
 
 internal fun isAtCellEnd(
   text: CharSequence,
   cell: TableCell,
   position: Int,
-): Boolean = (position until cell.end).all { text[it] == ZWSP }
+): Boolean = isBlank(text, position, cell.end)
+
+internal fun isBlank(
+  text: CharSequence,
+  start: Int,
+  end: Int,
+): Boolean = (start until end).all { text[it] == ZWSP }
 
 internal fun emptyRowText(columns: Int): String = TABLE_CELL_SEPARATOR.toString().repeat(maxOf(columns, 1) - 1)
 
