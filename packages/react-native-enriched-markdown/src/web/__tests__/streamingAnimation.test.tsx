@@ -247,6 +247,19 @@ describe('gradient', () => {
       [...container.querySelectorAll('p span')].map((span) => span.textContent)
     ).toEqual(['H', 'i', ' ', '👩‍👩‍👧']);
   });
+
+  it('keeps a code point whole without Intl.Segmenter', () => {
+    const { Segmenter } = Intl;
+    Object.assign(Intl, { Segmenter: undefined });
+    try {
+      show('Hi 👋🏽', 'gradient');
+    } finally {
+      Object.assign(Intl, { Segmenter });
+    }
+    expect(
+      [...container.querySelectorAll('p span')].map((span) => span.textContent)
+    ).toEqual(['H', 'i', ' ', '👋', '🏽']);
+  });
 });
 
 describe('blocks', () => {
@@ -286,6 +299,17 @@ describe('without an animation', () => {
     show('Hello world\n\n> Quote');
     expect(animate).not.toHaveBeenCalled();
     expect(container.querySelector('p')?.innerHTML).toBe('Hello world');
+  });
+
+  it('renders static text without cancelAnimationFrame', () => {
+    const { cancelAnimationFrame } = globalThis;
+    Object.assign(globalThis, { cancelAnimationFrame: undefined });
+    try {
+      act(() => root.render(<EnrichedMarkdownText markdown="Hello" />));
+    } finally {
+      Object.assign(globalThis, { cancelAnimationFrame });
+    }
+    expect(container.textContent).toBe('Hello');
   });
 });
 
