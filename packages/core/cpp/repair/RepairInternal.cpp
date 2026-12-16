@@ -1,6 +1,7 @@
 // Counterpart of the reference's utils.ts and code-block-utils.ts.
 // Attribution is in MarkdownRepair.hpp.
 #include "RepairInternal.hpp"
+#include "BlockKinds.hpp"
 
 #include <algorithm>
 
@@ -699,23 +700,86 @@ void RepairContext::assign(std::string &&replacement) {
   invalidate();
 }
 
-std::string_view stripBlockquotes(std::string_view line, size_t &depth) {
+namespace {
+
+std::string_view stripBlockquoteMarkers(std::string_view line, size_t &depth) {
   depth = 0;
   for (;;) {
     size_t i = 0;
     while (i < line.size() && i < 3 && line[i] == ' ') {
       ++i;
     }
-    if (i < line.size() && line[i] == '>') {
-      ++depth;
-      line = line.substr(i + 1);
-      if (!line.empty() && line[0] == ' ') {
-        line.remove_prefix(1);
-      }
-      continue;
+    if (i >= line.size() || line[i] != '>') {
+      return line;
     }
-    return line.substr(i);
+    ++depth;
+    line = line.substr(i + 1);
+    if (!line.empty() && line[0] == ' ') {
+      line.remove_prefix(1);
+    }
   }
+}
+
+} // namespace
+
+std::string_view stripBlockquotes(std::string_view line, size_t &depth) {
+  line = stripBlockquoteMarkers(line, depth);
+  size_t i = 0;
+  while (i < line.size() && i < 3 && line[i] == ' ') {
+    ++i;
+  }
+  return line.substr(i);
+}
+
+bool endsInTableRow(std::string_view text, size_t blockStart) {
+  size_t depth = 0;
+  const size_t headerEnd = text.find('\n', blockStart);
+  if (headerEnd != npos) {
+    size_t headerDepth = 0;
+    stripBlockquoteMarkers(text.substr(blockStart, headerEnd - blockStart), headerDepth);
+    const size_t delimiterEnd = text.find('\n', headerEnd + 1);
+    const std::string_view delimiter =
+        text.substr(headerEnd + 1, delimiterEnd == npos ? npos : delimiterEnd - headerEnd - 1);
+    const std::string_view delimiterRow = stripBlockquoteMarkers(delimiter, depth);
+    if (depth != headerDepth) {
+      return false;
+    }
+    if (InlineSyntax::tableDelimiterColumns(delimiterRow) > 0) {
+      return true;
+    }
+  }
+  size_t lineStart = std::min(blockStart, text.size());
+  for (;;) {
+    const size_t lineEnd = text.find('\n', lineStart);
+    const std::string_view line = text.substr(lineStart, lineEnd == npos ? npos : lineEnd - lineStart);
+    if (!InlineSyntax::startsWithTableCellBoundary(jsTrimStart(stripBlockquotes(line, depth)))) {
+      return false;
+    }
+    if (lineEnd == npos) {
+      return true;
+    }
+    lineStart = lineEnd + 1;
+  }
+}
+
+size_t unclosedInlineCodeStart(std::string_view text) {
+  const size_t lastTick = text.rfind('`');
+  if (lastTick == npos || endsInsideFence(text)) { // isInsideIncompleteCodeBlock()
+    return npos;
+  }
+  const std::string_view content = text.substr(lastTick + 1);
+  if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
+    return npos;
+  }
+  return countSingleBackticks(text) % 2 == 1 ? lastTick : npos;
+}
+
+size_t tableCellStart(std::string_view text) {
+  const size_t lineStart = text.size() - lineBefore(text, text.size()).size();
+  const size_t code = unclosedInlineCodeStart(text);
+  const size_t rowEnd = code != npos && code >= lineStart ? code : text.size();
+  const std::vector<size_t> boundaries = InlineSyntax::tableCellBoundaries(text.substr(lineStart, rowEnd - lineStart));
+  return boundaries.empty() ? lineStart : lineStart + boundaries.back() + 1;
 }
 
 namespace {
@@ -838,16 +902,22 @@ bool RepairContext::openerCanStillClose(size_t openerIndex) {
   return openerIndex >= lastBlockStart();
 }
 
-void RepairContext::closeAt(size_t openerIndex, std::string_view closer) {
+size_t RepairContext::closersPosition() const {
+  if (!closers_.empty()) {
+    return closersStart_;
+  }
+  size_t position = text_.size();
+  while (position > 0 && isTrailingWhitespace(text_[position - 1])) {
+    --position;
+  }
+  return position;
+}
+
+void RepairContext::closeAt(size_t openerIndex, std::string_view closer, size_t arrived) {
   if (!openerCanStillClose(openerIndex)) {
     return;
   }
-  if (closers_.empty()) {
-    closersStart_ = text_.size();
-    while (closersStart_ > 0 && isTrailingWhitespace(text_[closersStart_ - 1])) {
-      --closersStart_;
-    }
-  }
+  closersStart_ = closersPosition();
   // Skip the closers of constructs opened later than ours; ours goes after them.
   size_t position = closersStart_;
   size_t slot = 0;
@@ -855,19 +925,33 @@ void RepairContext::closeAt(size_t openerIndex, std::string_view closer) {
     position += closers_[slot].length;
     ++slot;
   }
-  text_.insert(position, closer);
-  closers_.insert(closers_.begin() + static_cast<std::ptrdiff_t>(slot), Closer{openerIndex, closer.size()});
+  if (slot > 0) {
+    arrived = 0;
+  } else if (!closers_.empty() && !closers_.front().arrived.empty()) {
+    Closer &outer = closers_.front();
+    insertIntoTail(closersStart_, outer.arrived);
+    outer.length += outer.arrived.size();
+    outer.arrived.clear();
+  }
+  const std::string_view rest = closer.substr(arrived);
+  insertIntoTail(position, rest);
+  closers_.insert(closers_.begin() + static_cast<std::ptrdiff_t>(slot),
+                  Closer{openerIndex, rest.size(), std::string(closer.substr(0, arrived))});
+}
+
+void RepairContext::insertIntoTail(size_t position, std::string_view inserted) {
+  text_.insert(position, inserted);
   // The lookups are prefix-based and clamp past their end, so inserting into
   // the tail leaves them exact unless the closer itself is a delimiter they
   // track. Rebuilding only then keeps a run with several closers linear.
-  if (closer.find('`') != std::string_view::npos) {
+  if (inserted.find('`') != std::string_view::npos) {
     code_.reset();
     completeInline_.reset();
   }
-  if (closer.find('$') != std::string_view::npos) {
+  if (inserted.find('$') != std::string_view::npos) {
     math_.reset();
   }
-  if (closer.find('\n') != std::string_view::npos) { // display math's own-line closer moves the line starts
+  if (inserted.find('\n') != std::string_view::npos) { // display math's own-line closer moves the line starts
     markers_.reset();
   }
 }

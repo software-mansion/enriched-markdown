@@ -115,6 +115,7 @@ struct RepairOptions {
   bool highlight = false;
   bool superscript = false;
   bool subscript = false;
+  bool tables = true;
 
   // Remove half-written syntax at the end of a streamed prefix instead of
   // closing it; withholdMath also reads `$` with the parser's rules. With
