@@ -55,7 +55,7 @@ New content animates in through [`streamingConfig.animation`](/react-native/api-
 />
 ```
 
-- **`'fade'`** keeps time for each word on its own, so chunks arriving every frame still fade in fully, overlapping, and a word split across two chunks fades in as one. `duration` sets the text's time in milliseconds; blocks and table rows keep a 200 ms fade.
+- **`'fade'`** keeps time for each word on its own, so chunks arriving every frame still fade in fully, overlapping, and a word split across two chunks fades in as one. `duration` sets the time in milliseconds for text and the objects in it (images, inline math, `---` rules, link icons and pills). Blocks and table rows keep a 200 ms fade.
 - **`'gradient'`** depends on each character's distance from the end, not on time: it follows the end of the text as it grows, and settles to the text's own colors over 200 ms when the stream ends. Without `startColor` each character keeps its own color (links, code, bold) and only fades toward the end.
 - **`'none'`** shows new content at once; so does Reduce Motion.
 
