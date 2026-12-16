@@ -184,6 +184,7 @@ function loadGrammar(id: string): Promise<void> {
   return (
     loadModule()
       .then((module) => {
+        if (module !== loadedModule) return loadGrammar(id);
         let load = grammarLoads.get(id);
         if (!load) {
           load = install(
@@ -243,6 +244,7 @@ function highlight(code: string, language: string): HighlightTokens | null {
 function withinHighlightLimits(code: string): boolean {
   return (
     code.length <= MAX_HIGHLIGHT_BYTES &&
+    new TextEncoder().encode(code).length <= MAX_HIGHLIGHT_BYTES &&
     code.split('\n', MAX_HIGHLIGHT_LINES + 1).length <= MAX_HIGHLIGHT_LINES
   );
 }

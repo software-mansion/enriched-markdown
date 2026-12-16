@@ -359,6 +359,7 @@ it('links the next grammar after one fails to link', async () => {
 it.each([
   ['bash', `echo ${'a'.repeat(50 * 1024)}`],
   ['tsx', Array(2001).fill('a;').join('\n')],
+  ['java', '界'.repeat(18000)],
 ])(
   'downloads no %s grammar for code past the size caps',
   async (language, code) => {
@@ -396,6 +397,7 @@ it('restarts the highlighter when a block aborts it, leaving that block plain', 
   render({ markdown: PYTHON });
   await loaded('python');
 
+  prepareHighlighting('bash');
   mockHighlighter.aborts = true;
   render({ markdown: `${PYTHON}\n\`\`\`python\naborts = 1\n\`\`\`\n` });
   mockHighlighter.aborts = false;
@@ -411,8 +413,9 @@ it('restarts the highlighter when a block aborts it, leaving that block plain', 
   );
 
   render({
-    markdown: '```python\ny = 2\n```\n\n```python\naborts = 1\nb = 2\n```\n',
+    markdown:
+      '```python\ny = 2\n```\n\n```python\naborts = 1\nb = 2\n```\n\n```bash\necho "hi"\n```\n',
   });
-  await waitFor(() => spanCounts()[0]! > 0);
+  await waitFor(() => spanCounts()[0]! > 0 && spanCounts()[2]! > 0);
   expect(spanCounts()[1]).toBe(0);
 });
