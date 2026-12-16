@@ -40,9 +40,14 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
     _baseTextColor = [RCTUIColor labelColor];
     _linkVariants = @[];
     _inlineImageSize = kENRMDefaultInlineImageSize;
+    _writingDirectionMode = ENRMWritingDirectionModeFirstStrong;
+    _layoutDirection = ENRMParagraphIsRTL(nil) ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
     _tableBorderColor = [RCTUIColor colorWithRed:0xE5 / 255.0 green:0xE7 / 255.0 blue:0xEB / 255.0 alpha:1];
     _tableBorderWidth = 1;
-    _tableHeaderBackgroundColor = [RCTUIColor colorWithRed:0xF3 / 255.0 green:0xF4 / 255.0 blue:0xF6 / 255.0 alpha:1];
+    _tableHeaderBackgroundColor = [RCTUIColor colorWithRed:0x9C / 255.0
+                                                     green:0xA3 / 255.0
+                                                      blue:0xAF / 255.0
+                                                     alpha:0x1F / 255.0];
     _tableCellPaddingHorizontal = 12;
     _tableCellPaddingVertical = 8;
     _fontCache = [NSMutableDictionary dictionary];
@@ -96,6 +101,8 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   copy.tableCellPaddingHorizontal = _tableCellPaddingHorizontal;
   copy.tableCellPaddingVertical = _tableCellPaddingVertical;
   copy.inlineImageSize = _inlineImageSize;
+  copy.writingDirectionMode = _writingDirectionMode;
+  copy.layoutDirection = _layoutDirection;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];
     [copy setHeadingFontWeight:_headingFontWeights[level] forLevel:level];
@@ -266,6 +273,21 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   UIFont *derived = descriptor ? [UIFont fontWithDescriptor:descriptor size:0] : _baseFont;
   _fontCache[key] = derived;
   return derived;
+}
+
+- (BOOL)emptyLineIsRightToLeft
+{
+  switch (_writingDirectionMode) {
+    case ENRMWritingDirectionModeLTR:
+      return NO;
+    case ENRMWritingDirectionModeRTL:
+      return YES;
+    case ENRMWritingDirectionModeFirstStrong:
+      return _layoutDirection == NSWritingDirectionRightToLeft;
+    case ENRMWritingDirectionModeAuto:
+    default:
+      return ENRMParagraphIsRTL(nil);
+  }
 }
 
 @end

@@ -38,11 +38,30 @@
                      invalidatedRange:invalidatedCharRange];
 }
 
+- (NSUInteger)characterIndexForPoint:(CGPoint)point
+                             inTextContainer:(NSTextContainer *)container
+    fractionOfDistanceBetweenInsertionPoints:(CGFloat *)fraction
+{
+  NSUInteger index = [super characterIndexForPoint:point
+                                   inTextContainer:container
+          fractionOfDistanceBetweenInsertionPoints:fraction];
+  if (fraction == NULL || !ENRMIsTableCellBreakAtIndex(self.textStorage, index)) {
+    return index;
+  }
+  ENRMInputTableRowLayout *row = [self.textStorage attribute:ENRMTableRowLayoutAttributeName
+                                                     atIndex:index
+                                              effectiveRange:NULL];
+  BOOL isRightOfBreak = point.x > [_tableDrawer centerOfCellBreakAtIndex:index ofRow:row layoutManager:self];
+  *fraction = 0;
+  return isRightOfBreak == row.rightToLeft ? index : index + 1;
+}
+
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
 {
   [_codeBlockDrawer drawBackgroundForGlyphRange:glyphsToShow layoutManager:self atPoint:origin];
-  [_tableDrawer drawBackgroundForGlyphRange:glyphsToShow layoutManager:self atPoint:origin];
+  [_tableDrawer drawHeaderBackgroundForGlyphRange:glyphsToShow layoutManager:self atPoint:origin];
   [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
+  [_tableDrawer drawGridForGlyphRange:glyphsToShow layoutManager:self atPoint:origin];
 }
 
 - (void)setExtraLineFragmentRect:(CGRect)fragmentRect
@@ -134,7 +153,7 @@
               inTextContainer:(NSTextContainer *)textContainer
                 forGlyphRange:(NSRange)glyphRange
 {
-  if (glyphRange.length == 0) {
+  if (layoutManager != self || glyphRange.length == 0) {
     return NO;
   }
   NSRange characters = [self characterRangeForGlyphRange:glyphRange actualGlyphRange:NULL];
@@ -146,6 +165,28 @@
   lineFragmentUsedRect->size.height += insets.top + insets.bottom;
   *baselineOffset += insets.top;
   return YES;
+}
+
+- (NSControlCharacterAction)layoutManager:(NSLayoutManager *)layoutManager
+                          shouldUseAction:(NSControlCharacterAction)action
+               forControlCharacterAtIndex:(NSUInteger)index
+{
+  NSTextStorage *storage = layoutManager.textStorage;
+  ENRMInputTableRowLayout *row = [storage attribute:ENRMTableRowLayoutAttributeName atIndex:index effectiveRange:NULL];
+  return row.wraps && ENRMIsTableCellBreakAtIndex(storage, index) ? NSControlCharacterActionWhitespace : action;
+}
+
+- (CGRect)layoutManager:(NSLayoutManager *)layoutManager
+    boundingBoxForControlGlyphAtIndex:(NSUInteger)glyphIndex
+                     forTextContainer:(NSTextContainer *)textContainer
+                 proposedLineFragment:(CGRect)proposedRect
+                        glyphPosition:(CGPoint)glyphPosition
+                       characterIndex:(NSUInteger)index
+{
+  ENRMInputTableRowLayout *row = [layoutManager.textStorage attribute:ENRMTableRowLayoutAttributeName
+                                                              atIndex:index
+                                                       effectiveRange:NULL];
+  return CGRectMake(glyphPosition.x, glyphPosition.y, row.wrappedCellGap, 0);
 }
 
 #pragma mark - Empty Editor

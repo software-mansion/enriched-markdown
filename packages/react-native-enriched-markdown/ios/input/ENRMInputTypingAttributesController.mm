@@ -158,7 +158,6 @@
   } else {
     [self setNonListParagraphStyleInAttributes:attrs headingLevel:headingLevel];
   }
-  [attrs removeObjectForKey:NSKernAttributeName];
   if (!tableRow) {
     [attrs removeObjectForKey:ENRMTableRowLayoutAttributeName];
   }
@@ -237,8 +236,12 @@
     paragraphStyle = [storage attribute:NSParagraphStyleAttributeName atIndex:lineStart effectiveRange:NULL];
   }
   if (layout == nil || paragraphStyle == nil) {
-    layout = [ENRMInputTableLayout layoutForEmptyLastRowBelow:nil style:_formatterStyle];
-    paragraphStyle = [ENRMInputTableLayout paragraphStyleForEmptyRowWithStyle:_formatterStyle];
+    ENRMInputTableRowLayout *rowAbove = lineStart == 0 ? nil
+                                                       : [storage attribute:ENRMTableRowLayoutAttributeName
+                                                                    atIndex:lineStart - 1
+                                                             effectiveRange:NULL];
+    layout = [ENRMInputTableLayout layoutForEmptyLastRowBelow:rowAbove style:_formatterStyle];
+    paragraphStyle = [ENRMInputTableLayout paragraphStyleForEmptyRow:layout style:_formatterStyle];
   }
   attrs[ENRMTableRowLayoutAttributeName] = layout;
   attrs[NSParagraphStyleAttributeName] = paragraphStyle;

@@ -19,6 +19,8 @@
 #import "ENRMUnorderedListBlockHandler.h"
 #import "ParagraphStyleUtils.h"
 
+NSAttributedStringKey const ENRMInlineColorAttributeName = @"ENRMInlineColor";
+
 /// Sets `key` to `value` only on sub-runs whose value differs, recording each
 /// written range in `changed` so the caller can invalidate just what changed.
 static void ENRMSetAttributeIfChanged(NSMutableAttributedString *storage, NSAttributedStringKey key, id value,
@@ -156,6 +158,7 @@ static const CGFloat kENRMUnboundedTableWidth = 100000;
 
   // Reset to base; fonts are resolved per trait run below.
   ENRMSetAttributeIfChanged(textStorage, NSForegroundColorAttributeName, style.baseTextColor, scopeRange, changed);
+  ENRMRemoveAttributeIfPresent(textStorage, ENRMInlineColorAttributeName, scopeRange, nil);
   ENRMRemoveAttributeIfPresent(textStorage, NSUnderlineStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSStrikethroughStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSBackgroundColorAttributeName, scopeRange, changed);
@@ -321,7 +324,6 @@ static const CGFloat kENRMUnboundedTableWidth = 100000;
     [textStorage removeAttribute:NSParagraphStyleAttributeName range:range];
     [textStorage removeAttribute:NSBaselineOffsetAttributeName range:range];
     [textStorage removeAttribute:ENRMTableRowLayoutAttributeName range:range];
-    [textStorage removeAttribute:NSKernAttributeName range:range];
   }
 
   NSString *string = textStorage.string;
