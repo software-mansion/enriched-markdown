@@ -11,8 +11,8 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.86e3b4c1.js" defer="defer"></script>
-<script src="/enriched-markdown/assets/js/main.19e79371.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.fb400e17.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/main.0a635998.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
 <svg style="display: none;"><defs>
@@ -99,13 +99,19 @@ library needs nothing on top of it: its web build does not import
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="parser-wasm">Parser (WASM)<a href="#parser-wasm" class="hash-link" aria-label="Direct link to Parser (WASM)" title="Direct link to Parser (WASM)" translate="no">​</a></h3>
 <p>The inlined WebAssembly parser described above decodes and compiles once, on the
 first render. There is nothing to configure.</p>
+<p>On a page with a Content Security Policy, <code>script-src</code> needs
+<code>&#x27;wasm-unsafe-eval&#x27;</code> to compile the parser and the
+<a href="#code-highlighting-wasm" class="">code highlighter</a>. <code>&#x27;unsafe-eval&#x27;</code> is not needed.</p>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="code-highlighting-wasm">Code highlighting (WASM)<a href="#code-highlighting-wasm" class="hash-link" aria-label="Direct link to Code highlighting (WASM)" title="Direct link to Code highlighting (WASM)" translate="no">​</a></h3>
 <p>Code blocks are syntax-highlighted by the native highlighter compiled to
 WebAssembly. The highlighter and each language&#x27;s grammar are separate chunks,
 loaded the first time a block needs them - see
 <a class="" href="/enriched-markdown/rich-text-formatting/code-highlighting#web">Code-block highlighting</a>. That
 relies on your bundler splitting dynamic <code>import()</code> into chunks, which Vite,
-webpack, Rollup, Metro and esbuild with <code>--splitting</code> do with no configuration.</p>
+webpack, Rollup, Metro and esbuild with <code>--splitting</code> do with no configuration.
+To load no highlighter, or only some grammars, call
+<a class="" href="/enriched-markdown/rich-text-formatting/code-highlighting#web"><code>configureCodeHighlight</code></a> once at
+startup.</p>
 <p>The chunks are imported as <code>react-native-enriched-markdown/web-highlight/&lt;name&gt;.js</code>.
 If your bundler aliases the package name to a file, alias only the exact name
 (<code>&#x27;react-native-enriched-markdown$&#x27;</code> in webpack) so these imports still resolve.</p>

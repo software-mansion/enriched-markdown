@@ -11,8 +11,8 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.86e3b4c1.js" defer="defer"></script>
-<script src="/enriched-markdown/assets/js/main.19e79371.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.fb400e17.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/main.0a635998.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
 <svg style="display: none;"><defs>
@@ -39,8 +39,9 @@
 <ul>
 <li class="">the fence names no language;</li>
 <li class="">the language has no grammar in the list above. That includes languages a <code>.scrollable</code> panel still names in its header, such as <code>swift</code>, <code>cpp</code>, <code>ruby</code>, <code>php</code>, <code>csharp</code>, <code>sql</code>, and <code>kotlin</code> - <strong>Swift code is not highlighted</strong>;</li>
-<li class="">the block is larger than 50 KB or longer than 2,000 lines, which keeps a pathological block from stalling a render.</li>
+<li class="">the block is larger than 50 KB, is longer than 2,000 lines or takes more than 100 ms to highlight, which keeps a pathological block from stalling a render.</li>
 </ul>
+<p>The 100 ms budget is measured on the device, so on a slow phone or in a debug build a large block (30-50 KB) can stay plain too, and the same block can come out colored in one run and plain in another.</p>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="what-highlighting-changes">What highlighting changes<a href="#what-highlighting-changes" class="hash-link" aria-label="Direct link to What highlighting changes" title="Direct link to What highlighting changes" translate="no">​</a></h2>
 <p>Highlighting is <strong>foreground-only</strong>: it recolors runs of code and nothing else. Font, background, padding, border, corner radius, margins, and line height all still come from <a class="" href="/enriched-markdown/ios/api-reference/style-properties#codeblock"><code>CodeBlock()</code></a>, and text selection, copying, and VoiceOver behave exactly as they do for an uncolored block. The copied text is the plain code.</p>
 <p>Each run is classified as one of the <code>SyntaxTokenType</code> cases:</p>
