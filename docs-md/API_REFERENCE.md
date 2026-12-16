@@ -1033,7 +1033,7 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `taskList.checkedTextColor` — text color of ticked items; defaults to the input's text color. Text that has its own color, like a link, keeps it.
 - `taskList.checkedStrikethrough` — draws a line through the text of ticked items; defaults to `false`.
 - `table.borderColor`, `table.borderWidth` — the lines between and around table cells; default to `#E5E7EB` and `1`.
-- `table.headerBackgroundColor` — background of the header row; defaults to `#F3F4F6`.
+- `table.headerBackgroundColor` — background of the header row; defaults to `#9CA3AF1F`.
 - `table.headerTextColor` — text color of the header row; defaults to the input's text color. Text that has its own color, like a link, keeps it.
 - `table.cellPaddingHorizontal`, `table.cellPaddingVertical` — space between a cell's border and its text; default to `12` and `8`.
 
@@ -1524,7 +1524,7 @@ Inserts an image at the current cursor position, replacing the selection if ther
 
 ### `insertTable(rows?: number, columns?: number)`
 
-Inserts an empty table and puts the cursor in its first cell. `rows` and `columns` default to `2` and are limited to 1–64; the first row is the header. On an empty paragraph the table takes that line, otherwise it goes below the cursor's line. Does nothing when the cursor is already in a table. See [INPUT — Tables](INPUT.md#tables).
+Inserts an empty table and puts the cursor in its first cell. `rows` and `columns` default to `2` and are limited to 1–64; the first row is the header. On an empty paragraph the table takes that line, otherwise it goes below the cursor's line. Next to another table, an empty line keeps the two apart. Does nothing when the cursor is already in a table. See [INPUT — Tables](INPUT.md#tables).
 
 ### `insertTableRow()`
 

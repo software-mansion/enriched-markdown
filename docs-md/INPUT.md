@@ -182,20 +182,22 @@ Tables are saved as GFM tables and drawn as a grid. Each row is one line of the 
 Behavior notes:
 
 - **Return and Tab move to the next cell.** In the last cell they add a row. Pressing Return on an empty last row ends the table. Shift+Tab moves to the previous cell.
-- **Backspace at the start of a cell** moves to the previous cell and deletes nothing. On a row with no text it removes the row.
+- **Backspace at the start of a cell** moves to the previous cell and deletes nothing. In the first cell of a row with no text it removes the row.
 - A cell holds one line of text. Line breaks and tabs that are typed or pasted into a cell become spaces.
 - Bold, italic, links and the other inline styles work in cells. Headings, lists, quotes and code blocks do not: those commands and the [markdown shortcuts](#markdown-shortcuts) leave table rows alone. Markdown pasted into a cell keeps its inline styles and loses its blocks.
-- Deleting a selection that covers several cells of one row empties those cells and keeps them.
+- Deleting a selection inside one row empties the selected cells and keeps them. In a selection over several lines, rows that are selected from start to end are removed, and a row that is only partly selected keeps its other cells.
+- Text typed over several cells goes into the first one. Text typed over a whole table replaces the table.
 - Copying part of a row copies its text. Copying whole rows copies a table.
+- A table pasted into a line of text gets its own lines.
 - A row with fewer cells than the table has columns is saved with empty cells at its end.
-- **A table wider than the input** is not clipped and does not scroll. On iOS, Android and macOS its rows wrap like text, with a line between cells in place of the column grid. On web the text wraps inside the cells.
+- **A table wider than the input** is not clipped and does not scroll. On iOS, Android and macOS its rows wrap like text, with a line between cells in place of the column grid. On web the text wraps inside the cells, and words break when they would not fit otherwise.
 - A table inside a quote or list item loads as a table and loses the quote or list.
-- Two tables in a row load with an empty line between them, so they stay two tables.
+- Two tables always have an empty line between them. Backspace on that line moves to the end of the table above, and Delete does nothing.
 - In the text from `onChangeText`, the cells of a row are separated by a tab character.
 
 Whether the cursor is in a table, and in which cell, is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `table` (`{ isActive, row, column, alignment }`). `row` and `column` start at `0`, and row `0` is the header.
 
-Use [`markdownStyle.table`](API_REFERENCE.md#markdownstyle) to change the borders, the header and the cell padding.
+Use [`markdownStyle.table`](API_REFERENCE.md#markdownstyle-1) to change the borders, the header and the cell padding.
 
 ## Links
 
@@ -452,6 +454,6 @@ Available style properties:
 - `taskList.checkedTextColor` — text color of ticked items (defaults to the input's text color). Text that has its own color, like a link, keeps it.
 - `taskList.checkedStrikethrough` — draws a line through the text of ticked items (defaults to `false`).
 - `table.borderColor`, `table.borderWidth` — the lines between and around cells (defaults to `#E5E7EB` and `1`).
-- `table.headerBackgroundColor` — background of the header row (defaults to `#F3F4F6`).
+- `table.headerBackgroundColor` — background of the header row (defaults to `#9CA3AF1F`, a light gray tint that works on light and dark backgrounds).
 - `table.headerTextColor` — text color of the header row (defaults to the input's text color). Text that has its own color, like a link, keeps it.
 - `table.cellPaddingHorizontal`, `table.cellPaddingVertical` — space between a cell's border and its text (defaults to `12` and `8`).
