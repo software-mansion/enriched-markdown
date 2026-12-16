@@ -1,7 +1,8 @@
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
 import { useEffect, useState } from 'react';
 
-const full = 'Streaming responses fade their new characters in as they arrive.';
+const full =
+  'Half-written **bold text** and `inline code` never show their markers while the answer streams in.';
 
 export default function App() {
   const [markdown, setMarkdown] = useState('');

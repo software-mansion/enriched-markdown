@@ -91,4 +91,4 @@ In Jest, mock the `EnrichedMarkdownParser` native module and assert on the child
 
 ## Web
 
-Both props work on web with the same ids and placements. A renderer's element replaces the `<img>`, `<video>`, link paragraph or `<pre>` in the DOM and keeps that block's spacing. Web has no streaming filter, so incomplete blocks are not held back and a code block's `isComplete` is always `true` there. `resolveImageSource` changes the `src`. Headers are dropped, because `<img>` requests cannot carry them.
+Both props work on web with the same ids and placements. A renderer's element replaces the `<img>`, `<video>`, link paragraph or `<pre>` in the DOM and keeps that block's spacing. While streaming, blocks are held back as on native, and a code block's `isComplete` is `false` until its closing fence arrives. They appear at once instead of growing in. `resolveImageSource` changes the `src`. Headers are dropped, because `<img>` requests cannot carry them.

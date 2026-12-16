@@ -1,6 +1,7 @@
 import type { ASTNode, NodeType } from './types';
 import type {
   MarkdownBlock,
+  MarkdownCodeBlock,
   MarkdownImageOccurrence,
   MarkdownImagePlacement,
   MarkdownBlockPlacement,
@@ -46,10 +47,15 @@ export function blockIdentity(url: string, text = '', title = ''): string {
  * only the active ones; on web the renderer result map decides) and
  * `imageOccurrenceId` on every image, which the renderers read.
  */
-export function collectBlocks(root: ASTNode): CollectedBlocks {
+export function collectBlocks(
+  root: ASTNode,
+  endsInsideOpenCodeFence = false
+): CollectedBlocks {
   const slotIds = new IdCounter();
   const imageIds = new IdCounter();
   const result: CollectedBlocks = { blocks: [], images: [], links: [] };
+  let lastCodeBlock = null as ASTNode | null;
+  let lastCodeSlot = null as { node: ASTNode; block: MarkdownCodeBlock } | null;
 
   const recordImage = (
     image: ASTNode,
@@ -88,18 +94,20 @@ export function collectBlocks(root: ASTNode): CollectedBlocks {
     }
 
     if (node.type === 'CodeBlock') {
+      lastCodeBlock = node;
       if (inSlotContainer) {
         const language = node.attributes?.language ?? '';
         const id = slotIds.next('code', language);
-        result.blocks.push({
+        const block: MarkdownCodeBlock = {
           kind: 'code',
           id,
           language,
           code: extractNodeText(node).replace(/\n+$/, ''),
-          // Web has no streaming filter, so every fence counts as complete.
           isComplete: true,
           placement: slotPlacement(parentType),
-        });
+        };
+        result.blocks.push(block);
+        lastCodeSlot = { node, block };
         node.attributes = { ...node.attributes, blockSlotId: id };
       }
       return;
@@ -177,6 +185,9 @@ export function collectBlocks(root: ASTNode): CollectedBlocks {
   root.children?.forEach((child) =>
     visit(child, root.type, { inLink: false, inTable: false, inList: false })
   );
+  if (endsInsideOpenCodeFence && lastCodeSlot?.node === lastCodeBlock) {
+    lastCodeSlot.block.isComplete = false;
+  }
   return result;
 }
 

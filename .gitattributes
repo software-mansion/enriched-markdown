@@ -1,3 +1,4 @@
 *.pbxproj -text
 # specific for windows script files
 *.bat text eol=crlf
+packages/core/cpp/tests/fixtures/streaming/*.md whitespace=-blank-at-eof
