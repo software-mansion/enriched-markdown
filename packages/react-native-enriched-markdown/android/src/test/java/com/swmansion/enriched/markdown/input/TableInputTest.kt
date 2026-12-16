@@ -10,6 +10,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Looper
+import android.text.Layout
+import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
@@ -19,6 +21,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.common.ReactConstants
+import com.facebook.react.uimanager.events.Event
 import com.swmansion.enriched.markdown.input.editing.MarkdownShortcutsConfig
 import com.swmansion.enriched.markdown.input.editing.ZWSP
 import com.swmansion.enriched.markdown.input.events.OnChangeStateEvent
@@ -30,8 +33,11 @@ import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
 import com.swmansion.enriched.markdown.input.model.TableState
+import com.swmansion.enriched.markdown.input.spans.InputTableHeaderSpan
 import com.swmansion.enriched.markdown.input.spans.InputTableRowSpan
+import com.swmansion.enriched.markdown.input.spans.InputTableSpan
 import com.swmansion.enriched.markdown.input.spans.InputTableTabSpan
+import com.swmansion.enriched.markdown.input.spans.InputTableTabStopSpan
 import com.swmansion.enriched.markdown.test.EventRecordingContext
 import com.swmansion.enriched.markdown.utils.input.MarkdownStyleParser
 import org.junit.Assert.assertEquals
@@ -54,9 +60,9 @@ import kotlin.math.ceil
 @Config(sdk = [28])
 class TableInputTest {
   private val context: Context = RuntimeEnvironment.getApplication()
-  private val events = mutableListOf<String>()
+  private val events = mutableListOf<Event<*>>()
   private val view =
-    EnrichedMarkdownTextInputView(EventRecordingContext.create(context, events)).apply {
+    EnrichedMarkdownTextInputView(EventRecordingContext.create(context) { event -> events.add(event) }).apply {
       id = 1
       emitMarkdown = true
       setMarkdownStyleFromProps(style())
@@ -111,7 +117,7 @@ class TableInputTest {
     events.clear()
     caret(0)
     assertEquals(TableState(isActive = true, row = 0, column = 0, alignment = "none"), view.tableStateAtCursor())
-    assertTrue(OnChangeStateEvent.EVENT_NAME in events)
+    assertEquals(listOf(TableState(isActive = true, row = 0, column = 0, alignment = "none")), reportedTables())
   }
 
   @Test
@@ -177,6 +183,24 @@ class TableInputTest {
     view.insertTextAtCursor("p\tq")
     assertEquals("ax y z\tbp q\nc\td", text())
     assertEquals(2, view.blockStore.allRanges.size)
+  }
+
+  @Test
+  fun turnsAPastedLineBreakIntoASpace() {
+    val view = laidOutView(TABLE, width = 2000)
+    view.requestFocusProgrammatically()
+    view.setSelection(1)
+    clipboard().setPrimaryClip(ClipData.newPlainText("", "\n"))
+
+    assertTrue(view.onTextContextMenuItem(android.R.id.pasteAsPlainText))
+    assertEquals("a \tb\nc\td", view.text.toString())
+
+    assertTrue(view.onTextContextMenuItem(android.R.id.paste))
+    assertEquals("a  \tb\nc\td", view.text.toString())
+
+    view.insertTextAtCursor("x\r\ny")
+    assertEquals("a  x y\tb\nc\td", view.text.toString())
+    assertEquals(6, view.selectionStart)
   }
 
   @Test
@@ -430,7 +454,6 @@ class TableInputTest {
 
     assertEquals("a\tb\nc\td", text())
     assertEquals(1, caret())
-    assertEquals(2, tabSpans().size)
     assertEquals(TABLE, markdown())
   }
 
@@ -602,34 +625,79 @@ class TableInputTest {
   }
 
   @Test
-  fun joinsRowsWhenASelectionAcrossThemIsDeleted() {
+  fun emptiesTheSelectedCellsOfEveryRowAndKeepsTheRowsApart() {
     view.setValueFromJS("| a | b | c |\n| --- | --- | --- |\n| d | e | f |")
 
     view.setSelection(1, 9)
     backspace()
 
-    assertEquals("a\tf", text())
-    assertEquals(listOf(BlockType.TABLE_ROW), view.blockStore.allRanges.map { it.type })
-
-    view.setValueFromJS("| a | b | c |\n| --- | --- | --- |\n| d | e | f |\n| g | h | i |")
-    view.setSelection(7, 15)
-    backspace()
-
-    assertEquals("a\tb\tc\nd\ti", text())
-    assertEquals("| a | b | c |\n| --- | --- | --- |\n| d | i |  |", markdown())
+    assertEquals("a\t\t\n\t\tf", text())
+    assertEquals(listOf(Triple(BlockType.TABLE_ROW, 0, 3), Triple(BlockType.TABLE_ROW, 4, 7)), blocks())
+    assertEquals(listOf(0 to 3, 4 to 7), rowSpans().map { view.text!!.getSpanStart(it) to view.text!!.getSpanEnd(it) })
   }
 
   @Test
-  fun leavesTheRestOfATableWhenItsFirstRowJoinsTheLineAbove() {
-    view.setValueFromJS("x\n\n$TABLE")
+  fun emptiesTheCellsOfASelectionDeletedInCodePoints() {
+    view.setValueFromJS("| a😀 | b |\n| --- | --- |\n| c | d |")
 
-    view.setSelection(1, 3)
+    view.setSelection(1, 7)
+    val connection = view.onCreateInputConnection(EditorInfo())!!
+    connection.setSelection(7, 7)
+    connection.deleteSurroundingTextInCodePoints(5, 0)
+
+    assertEquals("a\t\n\td", text())
+    assertEquals(1, caret())
+  }
+
+  @Test
+  fun cutsTextAcrossRowsWithoutJoiningThem() {
+    val view = laidOutView(TABLE, width = 2000)
+    view.requestFocusProgrammatically()
+
+    view.setSelection(2, 5)
+    assertTrue(view.onTextContextMenuItem(android.R.id.cut))
+
+    assertEquals("a\t\n\td", view.text.toString())
+    assertEquals(2, view.selectionStart)
+    val copiedText = clipboard().primaryClip!!.getItemAt(0).text
+    assertEquals("b\nc", copiedText.toString())
+  }
+
+  @Test
+  fun keepsTheBlockAndTheStylesOfALineBesideADeletedPartOfATable() {
+    view.setValueFromJS("- x **y**\n\n$TABLE\n\n- p **q**\n  - r")
+
+    view.setSelection(3, 5)
+    backspace()
+    assertEquals("- x **y**\n\n|  | b |\n| --- | --- |\n| c | d |\n\n- p **q**\n  - r", markdown())
+
+    view.setSelection(8, 13)
+    backspace()
+    assertEquals("- x **y**\n\n|  | b |\n| --- | --- |\n| c |  |\n\n- **q**\n  - r", markdown())
+  }
+
+  @Test
+  fun leavesAPlainLineInPlaceOfAHeadingSelectedFromARow() {
+    view.setValueFromJS("$TABLE\n\n# hd")
+
+    view.setSelection(6, 10)
     backspace()
 
-    assertEquals("x\tb\nc\td", text())
-    assertEquals(listOf(Triple(BlockType.TABLE_ROW, 4, 7)), view.blockStore.allRanges.map { Triple(it.type, it.start, it.end) })
-    assertEquals(listOf(4 to 7), rowSpans().map { view.text!!.getSpanStart(it) to view.text!!.getSpanEnd(it) })
-    assertEquals(listOf(5), tabSpans().map { view.text!!.getSpanStart(it) })
+    assertEquals("a\tb\nc\t\n", text())
+    assertEquals("| a | b |\n| --- | --- |\n| c |  |\n", markdown())
+  }
+
+  @Test
+  fun deletesASelectedEmptyLineAboveATable() {
+    view.setValueFromJS("x\n\n\n$TABLE")
+
+    view.setSelection(2, 3)
+    val connection = view.onCreateInputConnection(EditorInfo())!!
+    connection.setSelection(3, 3)
+    connection.deleteSurroundingText(1, 0)
+
+    assertEquals("x\n\n$TABLE", markdown())
+    assertEquals(2, caret())
   }
 
   @Test
@@ -716,10 +784,8 @@ class TableInputTest {
 
   @Test
   fun padsAShortRowBeforeAddingAColumn() {
-    view.setValueFromJS("| a | b | c |\n| --- | --- | --- |\n| d | e | f |\n| g | h | i |")
-    view.setSelection(7, 15)
-    backspace()
-    assertEquals("a\tb\tc\nd\ti", text())
+    view.text!!.insert(0, "a\tb\tc\nd\ti")
+    for (start in listOf(0, 6)) view.blockStore.setBlock(BlockType.TABLE_ROW, 0, start, start, view.text!!)
 
     caret(5)
     view.insertTableColumn()
@@ -922,6 +988,37 @@ class TableInputTest {
   }
 
   @Test
+  fun reportsTheRowOfTheCaretAfterPastingATable() {
+    view.insertTextAtCursor(ALIGNED_TABLE)
+
+    assertEquals(listOf(1, 2), view.blockStore.allRanges.map { it.ordinal })
+    assertEquals(TableState(isActive = true, row = 1, column = 1, alignment = "right"), reportedTables().last())
+  }
+
+  @Test
+  fun copiesAPartOfARowWithTheLineBreakAfterItAsText() {
+    view.setValueFromJS("$TABLE\n| e | f |")
+
+    view.setSelection(2, 4)
+    assertEquals("b\n", view.markdownForSelectedRange())
+
+    view.setSelection(2, 9)
+    assertEquals("b\n\n| c | d |\n| --- | --- |\n\ne", view.markdownForSelectedRange())
+  }
+
+  @Test
+  fun copiesTheEmptyRowsOfATable() {
+    val markdown = "|  |\n| --- |\n| a |\n|  |"
+    view.setValueFromJS(markdown)
+
+    view.setSelection(1, text().length - 1)
+    assertEquals(markdown, view.markdownForSelectedRange())
+
+    view.setSelection(0, text().length)
+    assertEquals(markdown, view.markdownForSelectedRange())
+  }
+
+  @Test
   fun cutsARowAsATableAndKeepsItsEmptyCells() {
     val markdown = "| ab | cd | ef |\n| --- | --- | --- |"
     view.setValueFromJS(markdown)
@@ -936,21 +1033,21 @@ class TableInputTest {
   }
 
   @Test
-  fun stampsARowSpanOnEveryRowAndATabSpanOnEveryTab() {
+  fun stampsARowSpanOnEveryRowAndAStopPerColumn() {
     view.setValueFromJS(TABLE)
 
     assertEquals(listOf(0 to 3, 4 to 7), rowSpans().map { view.text!!.getSpanStart(it) to view.text!!.getSpanEnd(it) })
-    assertEquals(listOf(1, 5), tabSpans().map { view.text!!.getSpanStart(it) })
     assertEquals(listOf(true, false), rowSpans().map { it.isHeader })
-    assertEquals(listOf(false, true), rowSpans().map { it.isLastRow })
+    assertEquals(listOf(0 to 7), stopSpans().map { view.text!!.getSpanStart(it) to view.text!!.getSpanEnd(it) })
+    assertTrue(view.text!!.tabSpans().isEmpty())
 
     caret(7)
     type("\n")
     view.insertTableColumn()
 
     assertEquals(3, rowSpans().size)
-    assertEquals(view.text!!.count { it == '\t' }, tabSpans().size)
-    assertEquals(listOf(false, false, true), rowSpans().map { it.isLastRow })
+    assertEquals(2, stopSpans().size)
+    assertEquals(listOf(8, 8, 9), rowSpans().map { it.paddingBelow })
   }
 
   @Test
@@ -962,19 +1059,21 @@ class TableInputTest {
     type("\n")
 
     assertEquals(2, rowSpans().size)
-    assertEquals(2, tabSpans().size)
+    assertEquals(listOf(7), stopSpans().map { view.text!!.getSpanEnd(it) })
   }
 
   @Test
   fun keepsTheSpansOfRowsThatDidNotChange() {
     view.setValueFromJS(TABLE)
     val before = rowSpans()
+    val stops = stopSpans()
 
     caret(1)
     type("x")
 
     assertSame(before[1], rowSpans()[1])
     assertNotSame(before[0], rowSpans()[0])
+    assertEquals(stops, stopSpans())
   }
 
   @Test
@@ -982,16 +1081,16 @@ class TableInputTest {
     val text = stamped("a\tb\nc\td")
     val formatter = InputFormatter(DENSITY).apply { updateStyle(style()) }
     val rows = listOf(BlockRange(BlockType.TABLE_ROW, 0, 3), BlockRange(BlockType.TABLE_ROW, 4, 7))
-    val width = text.rowSpans()[0].table.width
+    val width = text.table().width
 
     val sameWidth = SpannableStringBuilder(text)
     formatter.measuring(textPaint(), width).applyBlockFormatting(sameWidth, rows)
     assertEquals(text.rowSpans(), sameWidth.rowSpans())
-    assertEquals(text.tabSpans(), sameWidth.tabSpans())
+    assertSame(text.table(), sameWidth.table())
 
     val narrower = SpannableStringBuilder(text)
     formatter.measuring(textPaint(), width - 1).applyBlockFormatting(narrower, rows)
-    assertTrue(narrower.rowSpans().all { it.table.wraps })
+    assertTrue(narrower.table().wraps)
     assertSame(text.rowSpans()[0].cellWidths, narrower.rowSpans()[0].cellWidths)
   }
 
@@ -999,16 +1098,13 @@ class TableInputTest {
   fun linesUpTheCellsOfAColumn() {
     val wide = "w".repeat(80)
     val text = stamped("a\tb\n$wide\tc")
-    val rows = text.rowSpans()
-    val table = rows[0].table
+    val table = text.table()
 
     assertFalse(table.wraps)
     assertEquals(ceil(textPaint().measureText(wide)).toInt(), table.columnWidth(0))
     assertEquals(dp(MIN_COLUMN_DP), table.columnWidth(1))
-    assertEquals(dp(BORDER_DP + PADDING_H_DP), rows[1].getLeadingMargin(true))
-    for (row in rows) {
-      assertNear(table.contentStart(1), row.getLeadingMargin(true) + row.cellWidths[0] + row.tabWidth(0))
-    }
+    assertEquals(dp(BORDER_DP + PADDING_H_DP), table.contentStart(0))
+    for (row in 0..1) assertEquals(listOf(table.contentStart(0), table.contentStart(1)), text.cellStarts(row))
     assertEquals(
       dp(3 * BORDER_DP + 4 * PADDING_H_DP + MIN_COLUMN_DP) + table.columnWidth(0),
       table.width,
@@ -1017,18 +1113,26 @@ class TableInputTest {
 
   @Test
   fun givesAnEmptyColumnAMinimumWidth() {
-    val rows = stamped("\t\n\t").rowSpans()
+    val text = stamped("\t\n\t")
 
-    assertEquals(dp(MIN_COLUMN_DP), rows[0].table.columnWidth(0))
-    assertEquals(dp(MIN_COLUMN_DP + 2 * PADDING_H_DP + BORDER_DP), rows[0].tabWidth(0))
+    assertEquals(dp(MIN_COLUMN_DP), text.table().columnWidth(0))
+    assertEquals(dp(MIN_COLUMN_DP + 3 * PADDING_H_DP + 2 * BORDER_DP), text.cellStarts(0)[1])
+  }
+
+  @Test
+  fun keepsTheCellsOfATableWithoutPaddingOrBordersApart() {
+    val wide = "w".repeat(80)
+    val text = stamped("$wide\tb", style = style().copy(tableBorderWidth = 0f, tableCellPaddingHorizontal = 0f))
+
+    assertTrue(text.cellStarts(0)[1] > textPaint().measureText(wide))
   }
 
   @Test
   fun drawsAShortRowWithEmptyCellsAfterItsOwn() {
-    val rows = stamped("a\tb\tc\nd").rowSpans()
+    val text = stamped("a\tb\tc\nd")
 
-    assertEquals(3, rows[1].table.columns)
-    assertEquals(1, rows[1].cellWidths.size)
+    assertEquals(3, text.table().columns)
+    assertEquals(1, text.rowSpans()[1].cellWidths.size)
   }
 
   @Test
@@ -1037,40 +1141,57 @@ class TableInputTest {
     val width = textPaint().measureText(wide)
     val cell = textPaint().measureText("d")
 
-    val right = stamped("$wide\t$wide\nc\td", alignments = "rr").rowSpans()[1]
-    assertNear(right.table.contentStart(0) + right.table.columnWidth(0), right.getLeadingMargin(true) + cell)
-    assertNear(
-      right.table.contentStart(1) + right.table.columnWidth(1),
-      right.getLeadingMargin(true) + right.cellWidths[0] + right.tabWidth(0) + cell,
-    )
+    val right = stamped("$wide\t$wide\nc\td", alignments = "rr")
+    for (column in 0..1) {
+      val columnEnd = right.table().contentStart(column) + right.table().columnWidth(column)
+      assertNear(columnEnd, right.cellStarts(1)[column] + cell)
+    }
 
-    val center = stamped("$wide\t$wide\nc\td", alignments = "-c").rowSpans()[1]
-    assertEquals(center.table.contentStart(0), center.getLeadingMargin(true))
-    assertNear(
-      center.table.contentStart(1) + (width - cell) / 2f,
-      center.getLeadingMargin(true) + center.cellWidths[0] + center.tabWidth(0),
-    )
+    val center = stamped("$wide\t$wide\nc\td", alignments = "-c")
+    assertEquals(center.table().contentStart(0), center.cellStarts(1)[0])
+    assertNear(center.table().contentStart(1) + (width - cell) / 2f, center.cellStarts(1)[1])
+  }
+
+  @Test
+  fun alignsTheTextOfARightToLeftTableToItsPhysicalSide() {
+    val wide = "ש".repeat(80)
+    val cell = textPaint().measureText("ג")
+    val text = stamped("$wide\t$wide\t$wide\t$wide\nב\tג\tד\tה", alignments = "lrc-")
+    val table = text.table()
+
+    assertTrue(table.isRtl)
+    val starts = text.cellStarts(1)
+    assertNear(table.contentStart(0) + table.columnWidth(0), starts[0] + cell)
+    assertEquals(table.contentStart(1), starts[1])
+    assertNear(table.contentStart(2) + (table.columnWidth(2) - cell) / 2f, starts[2])
+    assertEquals(table.contentStart(3), starts[3])
+  }
+
+  @Test
+  fun takesTheDirectionOfATableFromItsFirstStrongCharacter() {
+    assertFalse(stamped("a\tb\nא\tב").table().isRtl)
+    assertTrue(stamped("א\tב\na\tb").table().isRtl)
+    assertTrue(stamped("1\t\nא\tb").table().isRtl)
+    assertFalse(stamped("1\t\n\t2").table().isRtl)
   }
 
   @Test
   fun makesOnlyTheHeaderRowBold() {
     val text = stamped("${"w".repeat(80)}\tb\nc\td")
-    val header = text.rowSpans()[0]
+    val header = text.headerSpan()
     val paint = textPaint()
 
     header.updateMeasureState(paint)
-    assertEquals(Typeface.BOLD, paint.typeface.style)
 
-    val body = textPaint()
-    text.rowSpans()[1].updateMeasureState(body)
-    assertNull(body.typeface)
+    assertEquals(Typeface.BOLD, paint.typeface.style)
+    assertEquals(0 to 82, text.getSpanStart(header) to text.getSpanEnd(header))
   }
 
   @Test
   fun colorsTheHeaderTextOnlyWhenConfigured() {
     fun headerColor(style: InputFormatterStyle): Int {
       val paint = textPaint()
-      stamped("a\tb", style = style).rowSpans()[0].updateDrawState(paint)
+      stamped("a\tb", style = style).headerSpan().updateDrawState(paint)
       return paint.color
     }
 
@@ -1082,7 +1203,7 @@ class TableInputTest {
   fun keepsItalicInABoldHeader() {
     val paint = textPaint().apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC) }
 
-    stamped("a\tb").rowSpans()[0].updateDrawState(paint)
+    stamped("a\tb").headerSpan().updateDrawState(paint)
 
     assertEquals(Typeface.BOLD_ITALIC, paint.typeface.style)
   }
@@ -1105,12 +1226,11 @@ class TableInputTest {
   @Test
   fun drawsTheHeaderBackgroundAndTheGrid() {
     val text = stamped("a\tb\nc\td")
-    val rows = text.rowSpans()
-    val table = rows[0].table
+    val table = text.table()
     val width = table.width.toFloat()
     val border = dp(BORDER_DP).toFloat()
 
-    val header = RecordingCanvas().also { rows[0].drawBackground(it, Paint(), 0, 1000, 10, 30, 50, text, 0, 4, 0) }
+    val header = RecordingCanvas().also { text.tableSpan().drawBackground(it, Paint(), 0, 1000, 10, 30, 50, text, 0, 4, 0) }
     assertEquals(DrawnRect(RectF(0f, 10f, width, 50f), HEADER_COLOR), header.rects.first())
     assertEquals(
       (0..2).map { DrawnRect(RectF(table.columnEdge(it).toFloat(), 10f, table.columnEdge(it) + border, 50f), BORDER_COLOR) } +
@@ -1118,7 +1238,7 @@ class TableInputTest {
       header.rects.drop(1),
     )
 
-    val last = RecordingCanvas().also { rows[1].drawBackground(it, Paint(), 0, 1000, 50, 70, 90, text, 4, 7, 1) }
+    val last = RecordingCanvas().also { text.tableSpan().drawBackground(it, Paint(), 0, 1000, 50, 70, 90, text, 4, 7, 1) }
     assertEquals(
       listOf(DrawnRect(RectF(0f, 50f, width, 50f + border), BORDER_COLOR), DrawnRect(RectF(0f, 90f - border, width, 90f), BORDER_COLOR)),
       last.rects.drop(3),
@@ -1126,32 +1246,33 @@ class TableInputTest {
   }
 
   @Test
-  fun drawsARightToLeftRowFromTheRight() {
-    val text = stamped("א\tב")
-    val row = text.rowSpans()[0]
+  fun drawsEveryRowOfARightToLeftTableFromTheRight() {
+    val text = stamped("א\tב\na\tb")
     val canvas = RecordingCanvas()
 
-    row.drawBackground(canvas, Paint(), 0, 1000, 10, 30, 50, text, 0, 3, 0)
+    text.tableSpan().drawBackground(canvas, Paint(), 0, 1000, 10, 30, 50, text, 0, 4, 0)
+    text.tableSpan().drawBackground(canvas, Paint(), 0, 1000, 50, 70, 90, text, 4, 7, 1)
 
-    assertTrue(row.isRtl)
-    assertEquals(RectF(1000f - row.table.width, 10f, 1000f, 50f), canvas.rects.first().rect)
+    val width = text.table().width
+    assertEquals(RectF(1000f - width, 10f, 1000f, 50f), canvas.rects.first().rect)
+    assertEquals(RectF(1000f - width, 50f, 1000f, 50f + dp(BORDER_DP)), canvas.rects[canvas.rects.size - 2].rect)
   }
 
   @Test
   fun wrapsATableWiderThanTheViewWithABarBetweenItsCells() {
     val text = stamped("${"w".repeat(80)}\tb\nc\td", alignments = "rr", width = dp(100f))
-    val rows = text.rowSpans()
     val gap = dp(BORDER_DP + 2 * PADDING_H_DP)
 
-    assertTrue(rows[0].table.wraps)
-    assertEquals(listOf(dp(BORDER_DP + PADDING_H_DP), dp(BORDER_DP + PADDING_H_DP)), rows.map { it.getLeadingMargin(true) })
+    assertTrue(text.table().wraps)
+    assertTrue(text.getSpans(0, text.length, InputTableTabStopSpan::class.java).isEmpty())
+    assertEquals(listOf(dp(BORDER_DP + PADDING_H_DP), dp(BORDER_DP + PADDING_H_DP)), text.rowSpans().map { it.getLeadingMargin(true) })
     assertEquals(listOf(gap, gap), text.tabSpans().map { it.width })
 
     val bar = RecordingCanvas().also { text.tabSpans()[0].draw(it, text, 80, 81, 200f, 10, 30, 50, Paint()) }
     val barLeft = 200f + dp(PADDING_H_DP)
     assertEquals(listOf(DrawnRect(RectF(barLeft, 10f, barLeft + dp(BORDER_DP), 50f), BORDER_COLOR)), bar.rects)
 
-    val box = RecordingCanvas().also { rows[0].drawBackground(it, Paint(), 0, 200, 10, 30, 50, text, 0, 83, 0) }
+    val box = RecordingCanvas().also { text.tableSpan().drawBackground(it, Paint(), 0, 200, 10, 30, 50, text, 0, 83, 0) }
     assertEquals(
       listOf(
         DrawnRect(RectF(0f, 10f, 200f, 50f), HEADER_COLOR),
@@ -1165,20 +1286,10 @@ class TableInputTest {
 
   @Test
   fun fitsATableAsWideAsTheView() {
-    val fitting = stamped("a\tb").rowSpans()[0].table
+    val fitting = stamped("a\tb").table()
 
-    assertFalse(stamped("a\tb", width = fitting.width).rowSpans()[0].table.wraps)
-    assertTrue(stamped("a\tb", width = fitting.width - 1).rowSpans()[0].table.wraps)
-  }
-
-  @Test
-  fun drawsNoBarInATableThatFits() {
-    val text = stamped("a\tb")
-    val canvas = RecordingCanvas()
-
-    text.tabSpans()[0].draw(canvas, text, 1, 2, 0f, 0, 10, 20, Paint())
-
-    assertTrue(canvas.rects.isEmpty())
+    assertFalse(stamped("a\tb", width = fitting.width).table().wraps)
+    assertTrue(stamped("a\tb", width = fitting.width - 1).table().wraps)
   }
 
   @Test
@@ -1186,7 +1297,7 @@ class TableInputTest {
     val paint = textPaint()
     val metrics = Paint.FontMetricsInt()
 
-    stamped("\t").tabSpans()[0].getSize(paint, "\t", 0, 1, metrics)
+    stamped("\t", width = 1).tabSpans()[0].getSize(paint, "\t", 0, 1, metrics)
 
     assertEquals(paint.fontMetricsInt.ascent, metrics.ascent)
     assertEquals(paint.fontMetricsInt.descent, metrics.descent)
@@ -1196,26 +1307,36 @@ class TableInputTest {
   fun wrapsTheTableWhenTheViewGetsNarrowerThanIt() {
     val view = laidOutView("| ${"w".repeat(80)} | b |\n| --- | --- |", width = 2000)
     val text = view.text!!
-    assertFalse(text.rowSpans()[0].table.wraps)
+    assertFalse(text.table().wraps)
 
     view.layoutParams = FrameLayout.LayoutParams(40, ViewGroup.LayoutParams.WRAP_CONTENT)
     shadowOf(Looper.getMainLooper()).idle()
 
-    assertTrue(text.rowSpans()[0].table.wraps)
+    assertTrue(text.table().wraps)
   }
 
   @Test
   fun putsTheCaretInTheCellThatWasTapped() {
     val view = laidOutView("| a | b |\n| --- | --- |\n| ${"w".repeat(80)} | d |", width = 2000)
-    val table =
-      view.text!!
-        .rowSpans()[0]
-        .table
+    val table = view.text!!.table()
     val y = view.layout!!.getLineBottom(0) / 2f
 
     assertTrue(view.getOffsetForPosition(table.columnEdge(1) - 2f, y) in 0..1)
     assertTrue(view.getOffsetForPosition(table.columnEdge(1) + 2f, y) in 2..3)
     assertTrue(view.getOffsetForPosition(table.width + 50f, y) in 2..3)
+  }
+
+  @Test
+  fun putsTheCaretInTheTappedCellOfARightToLeftTable() {
+    val view = laidOutView("| א | ב |\n| --- | --- |\n| ${"w".repeat(80)} | d |", width = 2000)
+    val layout = view.layout!!
+    val table = view.text!!.table()
+    val y = (layout.getLineTop(1) + layout.getLineBottom(1)) / 2f
+
+    assertEquals(listOf(Layout.DIR_RIGHT_TO_LEFT, Layout.DIR_RIGHT_TO_LEFT), (0..1).map { layout.getParagraphDirection(it) })
+    assertTrue(view.getOffsetForPosition(layout.width - table.columnEdge(1) + 2f, y) in 4..84)
+    assertTrue(view.getOffsetForPosition(layout.width - table.columnEdge(1) - 2f, y) in 85..86)
+    assertTrue(view.getOffsetForPosition(10f, y) in 85..86)
   }
 
   @Test
@@ -1255,6 +1376,10 @@ class TableInputTest {
 
   private fun text() = view.text.toString()
 
+  private fun blocks() = view.blockStore.allRanges.map { Triple(it.type, it.start, it.end) }
+
+  private fun reportedTables() = events.filterIsInstance<OnChangeStateEvent>().map { it.table }
+
   private fun caret() = view.selectionStart.also { assertEquals(it, view.selectionEnd) }
 
   private fun caret(offset: Int) = view.setSelection(offset)
@@ -1285,7 +1410,15 @@ class TableInputTest {
 
   private fun rowSpans() = view.text!!.rowSpans()
 
-  private fun tabSpans() = view.text!!.tabSpans()
+  private fun stopSpans() = view.text!!.run { getSpans(0, length, InputTableTabStopSpan::class.java).toList() }
+
+  private fun Spanned.headerSpan() = getSpans(0, length, InputTableHeaderSpan::class.java).single()
+
+  private fun Spanned.cellStarts(row: Int): List<Int> {
+    val rowSpan = rowSpans()[row]
+    val stops = getSpans(getSpanStart(rowSpan), getSpanEnd(rowSpan), InputTableTabStopSpan::class.java).map { it.tabStop }.sorted()
+    return (listOf(0) + stops).map { rowSpan.leadingMargin + it }
+  }
 
   private fun Spanned.tabSpans() = getSpans(0, length, InputTableTabSpan::class.java).sortedBy { getSpanStart(it) }
 
@@ -1381,8 +1514,16 @@ internal fun stampedTable(
   style: InputFormatterStyle,
   paint: TextPaint,
   density: Float,
-): SpannableStringBuilder {
-  val spannable = SpannableStringBuilder(text)
+): SpannableStringBuilder = SpannableStringBuilder(text).also { stampTable(it, alignments, width, style, paint, density) }
+
+internal fun stampTable(
+  text: Spannable,
+  alignments: String,
+  width: Int,
+  style: InputFormatterStyle,
+  paint: TextPaint,
+  density: Float,
+) {
   val formatter = InputFormatter(density)
   formatter.updateStyle(style)
   formatter.textPaint = paint
@@ -1392,11 +1533,14 @@ internal fun stampedTable(
     text.split('\n').map { line ->
       BlockRange(BlockType.TABLE_ROW, lineStart, lineStart + line.length, alignments = alignments).also { lineStart += line.length + 1 }
     }
-  formatter.applyBlockFormatting(spannable, rows)
-  return spannable
+  formatter.applyBlockFormatting(text, rows)
 }
 
 internal fun Spanned.rowSpans() = getSpans(0, length, InputTableRowSpan::class.java).sortedBy { getSpanStart(it) }
+
+internal fun Spanned.tableSpan() = getSpans(0, length, InputTableSpan::class.java).single()
+
+internal fun Spanned.table() = tableSpan().table
 
 internal fun assertNear(
   expected: Number,

@@ -1,16 +1,25 @@
 package com.swmansion.enriched.markdown
 
+import android.graphics.Typeface
 import android.text.DynamicLayout
 import android.text.Layout
+import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import android.text.style.LineHeightSpan
+import android.text.style.StyleSpan
 import com.facebook.react.common.ReactConstants
 import com.swmansion.enriched.markdown.input.assertNear
+import com.swmansion.enriched.markdown.input.editing.InputEditable
+import com.swmansion.enriched.markdown.input.layout.InputTextDirection
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
-import com.swmansion.enriched.markdown.input.rowSpans
+import com.swmansion.enriched.markdown.input.stampTable
 import com.swmansion.enriched.markdown.input.stampedTable
+import com.swmansion.enriched.markdown.input.table
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,7 +38,7 @@ class InputTableLayoutTest {
   fun startsTheCellsOfAColumnAtTheSamePlace() {
     val text = table("a\tbb\tc\nlonger cell\t\tf\n\t\t")
     for (layout in listOf(staticLayout(text, WIDE), dynamicLayout(text, WIDE))) {
-      val table = text.rowSpan(0).table
+      val table = text.table()
 
       assertEquals(3, layout.lineCount)
       assertNear(table.contentStart(0), layout.getPrimaryHorizontal(0))
@@ -43,7 +52,7 @@ class InputTableLayoutTest {
   fun putsAlignedTextInTheMiddleOrAtTheRightOfItsColumn() {
     val text = table("wide cell\twide cell\tx\na\tb\tc", alignments = "cr-")
     val layout = dynamicLayout(text, WIDE)
-    val table = text.rowSpan(0).table
+    val table = text.table()
     val letter = paint.measureText("a")
 
     assertNear(table.contentStart(0) + (table.columnWidth(0) - letter) / 2f, layout.getPrimaryHorizontal(22))
@@ -65,14 +74,59 @@ class InputTableLayoutTest {
   }
 
   @Test
-  fun startsARightToLeftRowAtTheRight() {
-    val text = table("אב\tג\nab\tc")
-    val layout = dynamicLayout(text, WIDE)
-    val table = text.rowSpan(0).table
+  fun startsEveryRowOfARightToLeftTableAtTheRight() {
+    val text = table("אב\tג\nab\tcd")
+    val table = text.table()
 
-    assertEquals(Layout.DIR_RIGHT_TO_LEFT, layout.getParagraphDirection(0))
-    assertNear(WIDE - table.contentStart(0), layout.getPrimaryHorizontal(0))
-    assertNear(WIDE - table.contentStart(1), layout.getPrimaryHorizontal(3))
+    for (layout in listOf(staticLayout(text, WIDE), dynamicLayout(text, WIDE))) {
+      for (row in 0..1) assertEquals(Layout.DIR_RIGHT_TO_LEFT, layout.getParagraphDirection(row))
+      assertNear(WIDE - table.contentStart(0), layout.getPrimaryHorizontal(0))
+      assertNear(WIDE - table.contentStart(1), layout.getPrimaryHorizontal(3))
+      assertNear(WIDE - table.contentStart(0) - paint.measureText("b"), layout.getPrimaryHorizontal(6))
+      assertNear(WIDE - table.contentStart(1) - paint.measureText("d"), layout.getPrimaryHorizontal(9))
+    }
+  }
+
+  @Test
+  fun startsARightToLeftRowOfALeftToRightTableAtTheLeft() {
+    val text = table("ab\tc\nאב\tגד")
+    val layout = dynamicLayout(text, WIDE)
+    val table = text.table()
+
+    assertEquals(Layout.DIR_LEFT_TO_RIGHT, layout.getParagraphDirection(1))
+    assertNear(table.contentStart(0) + paint.measureText("ב"), layout.getPrimaryHorizontal(6))
+    assertNear(table.contentStart(1) + paint.measureText("ד"), layout.getPrimaryHorizontal(9))
+  }
+
+  @Test
+  fun movesTheOtherRowsWhenTheWidestCellGrows() {
+    val text = InputEditable("a\tb\nwidest\td\ne\tf").also(::stamp)
+    val layout = dynamicLayout(text, WIDE)
+    val before = text.table().contentStart(1)
+
+    text.insert(10, " cell")
+    stamp(text)
+
+    assertTrue(text.table().contentStart(1) > before)
+    for (cellStart in listOf(2, 16, 20)) assertNear(text.table().contentStart(1), layout.getPrimaryHorizontal(cellStart))
+  }
+
+  @Test
+  fun laysOutOnlyTheLineThatChanged() {
+    var laidOut = 0
+    val counter = LineHeightSpan { _, _, _, _, _, _ -> laidOut++ }
+    val text = InputEditable("text\n\nbold")
+    text.setSpan(StyleSpan(Typeface.BOLD), 6, 10, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    text.setSpan(counter, 6, 10, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    val layout = dynamicLayout(text, WIDE)
+    laidOut = 0
+
+    text.insert(4, "\nx")
+
+    assertEquals(0, laidOut)
+    assertEquals(4, layout.lineCount)
+    assertEquals(8, layout.getLineStart(3))
+    assertEquals(dynamicLayout(text, WIDE).height, layout.height)
   }
 
   @Test
@@ -80,7 +134,7 @@ class InputTableLayoutTest {
     val text = table("one two three four five\tsix seven eight nine ten\na\tb", width = NARROW)
     val layout = dynamicLayout(text, NARROW)
 
-    assertTrue(text.rowSpan(0).table.wraps)
+    assertTrue(text.table().wraps)
     assertTrue(layout.lineCount > 2)
     for (line in 0 until layout.lineCount) assertTrue(layout.getLineWidth(line) <= NARROW)
     assertNear(BORDER + PADDING_HORIZONTAL, layout.getPrimaryHorizontal(0))
@@ -97,17 +151,27 @@ class InputTableLayoutTest {
     width: Int = WIDE,
   ): SpannableStringBuilder = stampedTable(text, alignments, width, style(), paint, 1f)
 
-  private fun SpannableStringBuilder.rowSpan(row: Int) = rowSpans()[row]
+  private fun stamp(text: Spannable) = stampTable(text, "", WIDE, style(), paint, 1f)
 
   private fun staticLayout(
-    text: CharSequence,
+    text: Spanned,
     width: Int,
-  ): Layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width).build()
+  ): Layout =
+    StaticLayout.Builder
+      .obtain(text, 0, text.length, paint, width)
+      .setTextDirection(direction(text))
+      .build()
 
   private fun dynamicLayout(
-    text: CharSequence,
+    text: Spanned,
     width: Int,
-  ): Layout = DynamicLayout.Builder.obtain(text, paint, width).build()
+  ): Layout =
+    DynamicLayout.Builder
+      .obtain(text, paint, width)
+      .setTextDirection(direction(text))
+      .build()
+
+  private fun direction(text: Spanned) = InputTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR) { text }
 
   private fun style() =
     InputFormatterStyle(
