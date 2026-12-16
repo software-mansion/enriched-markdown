@@ -4,7 +4,8 @@
 // first use.
 //
 // Run from the repo root: node packages/core/cpp/wasm/build-highlight.mjs
-// Needs emscripten and the grammar packages installed.
+// Needs Emscripten 7.0.1 and the grammar packages installed. CI rebuilds with
+// that version and fails when the output differs from the committed files.
 //
 // Output, committed like md4c.js:
 //   web-highlight/highlighter.js         main module, wasm inlined
@@ -31,9 +32,18 @@ const packageDir = path.join(repoRoot, 'packages/react-native-enriched-markdown'
 const packageName = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')).name;
 const webDir = path.join(packageDir, 'src/web');
 const outDir = path.join(packageDir, 'web-highlight');
+const EMSCRIPTEN_VERSION = '7.0.1';
 
 function fail(message) {
   throw new Error(message);
+}
+
+function checkEmscripten() {
+  const result = spawnSync('emcc', ['--version'], { encoding: 'utf8' });
+  const version = /\) (\d+\.\d+\.\d+)/.exec(result.stdout ?? '')?.[1];
+  if (version !== EMSCRIPTEN_VERSION) {
+    fail(`needs Emscripten ${EMSCRIPTEN_VERSION}, found ${version ?? 'none'}. Output from another version does not match the committed files.`);
+  }
 }
 
 function run(command, args) {
@@ -169,6 +179,7 @@ async function renderLoaders(grammars, target) {
 }
 
 async function main() {
+  checkEmscripten();
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const defaults = Object.entries(manifest.grammars).filter(([, spec]) => spec.default);
   run('node', [path.join(repoRoot, 'vendor/vendor-grammars.mjs')]);
