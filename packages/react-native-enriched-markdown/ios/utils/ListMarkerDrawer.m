@@ -100,9 +100,12 @@ static NSString *const kAppleColorEmojiFontName = @"AppleColorEmoji";
                                  // A streaming effect's first character takes the marker with it.
                                  CGFloat visibility = 1;
                                  if ([layoutManager isKindOfClass:[TextViewLayoutManager class]]) {
-                                   visibility = [(TextViewLayoutManager *)layoutManager
-                                       visibilityOfCharactersInRange:
-                                           [storage.string rangeOfComposedCharacterSequenceAtIndex:charRange.location]];
+                                   TextViewLayoutManager *streaming = (TextViewLayoutManager *)layoutManager;
+                                   NSRange first =
+                                       [storage.string rangeOfComposedCharacterSequenceAtIndex:charRange.location];
+                                   visibility = attachment != nil
+                                                    ? [streaming visibilityOfObjectAtIndex:charRange.location]
+                                                    : [streaming visibilityOfCharactersInRange:first];
                                  }
                                  if (visibility <= 0)
                                    return;

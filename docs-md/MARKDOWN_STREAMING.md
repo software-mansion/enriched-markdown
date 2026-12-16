@@ -97,10 +97,10 @@ An unterminated `$$` block math is always withheld until its closing `$$` arrive
 | Value | Behavior |
 |---|---|
 | `'fade'` (default) | Each new word fades in over its own 200 ms; new blocks and table rows fade in. |
-| `'gradient'` | The last 20 characters run from their own color to transparent, following the end of the text as it grows, and settle to their own colors over 200 ms when the stream ends. |
+| `'gradient'` | The last 20 characters run from their own color to transparent, following the end of the text as it grows, and settle to their own colors over 200 ms when the stream ends. Images, inline math, `---` rules, link icons and pills fade in over 200 ms instead. |
 | `'none'` | Nothing animates; the incomplete-block handling above still applies. |
 
-A preset with its options: `{ type: 'fade', duration }` sets the text's fade in milliseconds (blocks and table rows keep 200 ms); `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and the colors at its start and end.
+A preset with its options: `{ type: 'fade', duration }` sets the fade of text, images, inline math, `---` rules, link icons and pills in milliseconds (blocks and table rows keep 200 ms); `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and the colors at its start and end.
 
 ```tsx
 <EnrichedMarkdownText

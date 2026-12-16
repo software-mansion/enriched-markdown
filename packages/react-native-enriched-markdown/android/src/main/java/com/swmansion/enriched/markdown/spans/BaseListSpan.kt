@@ -100,7 +100,7 @@ abstract class BaseListSpan(
     start: Int,
   ) {
     // A streaming effect's first character takes the marker with it.
-    val visibility = streamingVisibility(layout?.text, start, start + 1)
+    val visibility = streamingMarkerVisibility(layout?.text, start)
     if (visibility <= 0f) return
     val layer =
       if (visibility < 1f) {

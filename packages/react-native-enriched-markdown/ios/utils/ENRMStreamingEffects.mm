@@ -114,6 +114,11 @@ static std::optional<EffectColor> ENRMEffectColor(RCTUIColor *_Nullable color)
                             alpha:a * (1 + (look.tint.a - 1) * t) * look.opacity];
 }
 
+- (CGFloat)objectOpacityAtIndex:(NSUInteger)index time:(CFTimeInterval)time
+{
+  return _effects.lookAt(index, time).objectOpacity;
+}
+
 - (CGFloat)visibilityOfCharactersInRange:(NSRange)range time:(CFTimeInterval)time
 {
   if (range.length == 0) {
