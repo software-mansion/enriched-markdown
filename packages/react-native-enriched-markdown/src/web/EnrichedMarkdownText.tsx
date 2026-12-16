@@ -58,6 +58,18 @@ interface ParseResult {
   error: unknown;
 }
 
+let warnedStreamingParseFailed = false;
+
+function warnStreamingParseFailed(error: unknown) {
+  if (isDev && !warnedStreamingParseFailed) {
+    warnedStreamingParseFailed = true;
+    console.warn(
+      '[EnrichedMarkdownText] Streaming parse failed, rendering without streaming:',
+      error
+    );
+  }
+}
+
 // The server never loads the WASM, so hydration starts from "not ready" too.
 const isParserReadyOnServer = () => false;
 
@@ -177,21 +189,28 @@ export const EnrichedMarkdownText = ({
         preserveBlankLines,
         admonitions,
       };
+      const parsePlain = () => ({
+        ast: parseMarkdownSync(markdown, flags),
+        endsInsideOpenCodeFence: false,
+        showsOnlyFinishedBlocks: false,
+      });
+      const parseStreaming = () => {
+        try {
+          return parseStreamingMarkdownSync(markdown, flags, {
+            tableMode,
+            codeBlockMode,
+            mediaMode,
+          });
+        } catch (error) {
+          warnStreamingParseFailed(error);
+          return parsePlain();
+        }
+      };
       const {
         ast: result,
         endsInsideOpenCodeFence,
         showsOnlyFinishedBlocks,
-      } = streaming
-        ? parseStreamingMarkdownSync(markdown, flags, {
-            tableMode,
-            codeBlockMode,
-            mediaMode,
-          })
-        : {
-            ast: parseMarkdownSync(markdown, flags),
-            endsInsideOpenCodeFence: false,
-            showsOnlyFinishedBlocks: false,
-          };
+      } = streaming ? parseStreaming() : parsePlain();
       indexTaskItems(result);
       markInlineImages(result);
       const ast = recognizeTextLinks(

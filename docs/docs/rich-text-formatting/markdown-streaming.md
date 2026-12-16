@@ -120,6 +120,8 @@ A code block drawn by [`renderers.code`](/react-native/guides/custom-block-rende
 
 **Block math** has no mode key. An unterminated `$$` block is always withheld, truncated at the opening delimiter, until the closing `$$` arrives. On a page of LLM output that routinely contains LaTeX, this is the third incomplete-block case to expect.
 
+<LivePreview src={StreamingSrc} />
+
 ## Half-written inline syntax
 
 Inline Markdown still being typed at the end is repaired instead of showing as raw syntax:
@@ -129,8 +131,6 @@ Inline Markdown still being typed at the end is repaired instead of showing as r
 - an image, unclosed inline math (`$x^2`) and a lone marker line (`-`, `#`) wait until they can render.
 
 The repair applies only to the unfinished tail; blocks that have finished render as written.
-
-<LivePreview src={StreamingSrc} />
 
 ## Migrating from `react-native-streamdown`
 

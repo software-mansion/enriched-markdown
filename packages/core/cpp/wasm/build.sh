@@ -40,20 +40,28 @@ trap 'rm -rf "$WORK"' EXIT
 
 PREFIX_MAP="-ffile-prefix-map=$REPO_ROOT=."
 
+EMSCRIPTEN_VERSION=7.0.1
+EMSCRIPTEN_FOUND="$(emcc -dumpversion)"
+if [ "${EMSCRIPTEN_FOUND%%-*}" != "$EMSCRIPTEN_VERSION" ]; then
+  echo "warning: the committed md4c.js is built with emscripten $EMSCRIPTEN_VERSION, this is $EMSCRIPTEN_FOUND, so the bundle will differ byte for byte" >&2
+fi
+
 echo "Building md4c WASM…"
 
 # Compile the C file separately (no -std=c++17)
 emcc \
   -I "$CPP_ROOT" \
   "$PREFIX_MAP" \
-  -O2 \
+  -Oz \
+  -flto \
   -c "$CPP_ROOT/enrmrkd/enrmrkd.c" \
   -o "$WORK/enrmrkd.o"
 
 emcc \
   -I "$CPP_ROOT" \
   "$PREFIX_MAP" \
-  -O2 \
+  -Oz \
+  -flto \
   -c "$CPP_ROOT/enrmrkd/enrmrkd-entity.c" \
   -o "$WORK/enrmrkd-entity.o"
 
@@ -82,11 +90,13 @@ em++ \
   -I "$CPP_ROOT/input" \
   -I "$SCRIPT_DIR" \
   "$PREFIX_MAP" \
-  -O2 \
+  -Oz \
+  -flto \
   -std=c++17 \
   -Wswitch \
   -s WASM=1 \
   -s SINGLE_FILE=1 \
+  -s TEXTDECODER=1 \
   -s EXPORTED_FUNCTIONS='["_parseMarkdown","_parseStreamingMarkdown","_displayLanguageName","_parseInput","_serializeInput","_streamingEffectsCreate","_streamingEffectsDestroy","_streamingEffectsConfigure","_streamingEffectsNoteArrival","_streamingEffectsFinish","_streamingEffectsReset","_streamingEffectsChangesOverTime","_streamingEffectsAnimatedRange","_streamingEffectsLookEnd","_streamingEffectsLooks","_streamingPacerCreate","_streamingPacerDestroy","_streamingPacerUpdate","_streamingPacerDrained","_streamingPacerRevealed","_streamingPacerWaiting","_malloc","_free"]' \
   -s EXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAP16","HEAPU16","HEAP32","HEAPF32"]' \
   -s ENVIRONMENT='web' \
