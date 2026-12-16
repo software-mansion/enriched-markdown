@@ -387,7 +387,6 @@ function ImageRenderer({
   node,
   style,
   styles,
-  parentType,
   callbacks,
   capabilities,
 }: RendererProps) {
@@ -423,11 +422,7 @@ function ImageRenderer({
   }
 
   const interactive =
-    callbacks.onImagePress != null &&
-    !isConcealed &&
-    !isInsideLink &&
-    parentType !== 'TableCell' &&
-    parentType !== 'TableHeaderCell';
+    callbacks.onImagePress != null && !isConcealed && !isInsideLink;
   if (!interactive) {
     const img = (
       <img
