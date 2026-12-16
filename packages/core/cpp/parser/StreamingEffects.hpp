@@ -49,6 +49,9 @@ public:
   const StreamingEffectConfig &config() const {
     return config_;
   }
+  size_t textLength() const {
+    return textLength_;
+  }
 
   // The text grew from `start` to `end` at `time`; `text` holds those characters and `previous`
   // the one before them (a word they continue keeps its own time).
