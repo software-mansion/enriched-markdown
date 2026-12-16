@@ -60,6 +60,7 @@ TEST_CASE("md4c extensions") {
   CHECK(repair("20~25", o) == "20~25~"); // subscript on: no single-tilde escape
   CHECK(repair("20~25") == "20\\~25");   // subscript off: reference behaviour
   CHECK(repair("`x^2`", o) == "`x^2`");
+  CHECK(repair("x^y ^stop^", o) == "x^y ^stop^");
 }
 
 TEST_CASE("md4c extension markers inside math open no span") {
@@ -196,6 +197,8 @@ TEST_CASE("md4c extensions: highlight follows the whitespace rules") {
   CHECK(repair("a == b and c == d", o) == "a == b and c == d");
   CHECK(repair("if a == b then ==mark", o) == "if a == b then ==mark==");
   CHECK(repair("==a b== c ==d", o) == "==a b== c ==d==");
+  CHECK(repair("x==y ==stop==", o) == "x==y ==stop==");
+  CHECK(repair("==open and ==stop==", o) == "==open and ==stop==");
   CHECK(repair("==multi\nline", o) == "==multi\nline==");
   CHECK(repair("==mark\n", o) == "==mark==\n");
 }

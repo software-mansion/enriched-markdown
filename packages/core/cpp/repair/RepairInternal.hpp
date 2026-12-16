@@ -333,6 +333,7 @@ public:
   // cross a blank line or leave a heading, so the closer would only be a stray
   // marker in a later block. (The reference appends regardless.)
   void closeAt(size_t openerIndex, std::string_view closer, size_t arrived = 0);
+  size_t closerPosition(size_t openerIndex) const;
   // The rule closeAt() applies, for the handlers that erase instead of
   // closing: an opener in an earlier block is literal, not a reason to drop
   // the text after it.

@@ -83,6 +83,10 @@ void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
     return;
   }
+  const size_t position = ctx.closerPosition(opener);
+  if (arrived == 0 && ctx.text()[position - 1] == c && !isEscaped(ctx.text(), position - 1)) {
+    return;
+  }
   ctx.closeAt(opener, std::string(width, c), arrived);
 }
 

@@ -191,19 +191,17 @@ CodeSpans::CodeSpans(std::string_view text) {
       i++;
       continue;
     }
-    // An escaped first backtick is literal; the rest of the run still counts.
-    size_t start = isEscaped(text, i) ? i + 1 : i;
+    size_t start = i;
     while (i < text.size() && text[i] == '`')
       i++;
-    if (i > start)
-      runs_.push_back({start, i - start});
+    runs_.push_back({start, i - start, isEscaped(text, start)});
   }
-  // The next run of the same length after each run, found right to left.
   next_.assign(runs_.size(), runs_.size());
   std::unordered_map<size_t, size_t> lastOfLength;
   for (size_t r = runs_.size(); r-- > 0;) {
-    auto found = lastOfLength.find(runs_[r].length);
-    if (found != lastOfLength.end())
+    size_t openerLength = runs_[r].length - (runs_[r].escaped ? 1 : 0);
+    auto found = lastOfLength.find(openerLength);
+    if (openerLength > 0 && found != lastOfLength.end())
       next_[r] = found->second;
     lastOfLength[runs_[r].length] = r;
   }
