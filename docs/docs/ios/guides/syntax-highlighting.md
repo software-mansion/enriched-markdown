@@ -77,7 +77,9 @@ A block renders as **plain code**, in the [`CodeBlock()`](/ios/api-reference/sty
 
 - the fence names no language;
 - the language has no grammar in the list above. That includes languages a `.scrollable` panel still names in its header, such as `swift`, `cpp`, `ruby`, `php`, `csharp`, `sql`, and `kotlin` - **Swift code is not highlighted**;
-- the block is larger than 50 KB or longer than 2,000 lines, which keeps a pathological block from stalling a render.
+- the block is larger than 50 KB, is longer than 2,000 lines or takes more than 100 ms to highlight, which keeps a pathological block from stalling a render.
+
+The 100 ms budget is measured on the device, so on a slow phone or in a debug build a large block (30-50 KB) can stay plain too, and the same block can come out colored in one run and plain in another.
 
 ## What highlighting changes
 

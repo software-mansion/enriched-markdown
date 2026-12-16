@@ -3,6 +3,8 @@ export { EnrichedMarkdownTextInput } from './EnrichedMarkdownTextInput.web';
 export { createMarkdownStream } from './markdownStream';
 export { registerKaTeX } from './web/katex';
 export type { KaTeXInstance } from './web/katex';
+export { configureCodeHighlight } from './web/codeHighlight';
+export type { CodeHighlightConfig } from './web/codeHighlight';
 export type { MarkdownStream } from './markdownStream';
 export type {
   CaretRect,

@@ -150,6 +150,10 @@ library needs nothing on top of it: its web build does not import
 The inlined WebAssembly parser described above decodes and compiles once, on the
 first render. There is nothing to configure.
 
+On a page with a Content Security Policy, `script-src` needs
+`'wasm-unsafe-eval'` to compile the parser and the
+[code highlighter](#code-highlighting-wasm). `'unsafe-eval'` is not needed.
+
 ### Code highlighting (WASM)
 
 Code blocks are syntax-highlighted by the native highlighter compiled to
@@ -158,6 +162,9 @@ loaded the first time a block needs them - see
 [Code-block highlighting](/rich-text-formatting/code-highlighting#web). That
 relies on your bundler splitting dynamic `import()` into chunks, which Vite,
 webpack, Rollup, Metro and esbuild with `--splitting` do with no configuration.
+To load no highlighter, or only some grammars, call
+[`configureCodeHighlight`](/rich-text-formatting/code-highlighting#web) once at
+startup.
 
 The chunks are imported as `react-native-enriched-markdown/web-highlight/<name>.js`.
 If your bundler aliases the package name to a file, alias only the exact name

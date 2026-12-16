@@ -40,6 +40,7 @@ export {
 } from '../accessibilityLabelDefaults';
 export { createMarkdownStream } from '../markdownStream';
 export { registerKaTeX } from '../native/registerKaTeX';
+export { configureCodeHighlight } from '../native/configureCodeHighlight';
 export { DEFAULT_ADMONITION_TITLES } from '../admonitionDefaults';
 
 type AnyFn = (...args: any[]) => any;

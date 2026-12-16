@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { GRAMMAR_FOR_LANGUAGE, GRAMMAR_LOADERS } from './codeHighlightGrammars';
+import {
+  GRAMMAR_FOR_LANGUAGE,
+  GRAMMAR_LOADERS,
+  MAX_HIGHLIGHT_BYTES,
+  MAX_HIGHLIGHT_LINES,
+} from './codeHighlightGrammars';
 import type { HighlighterModule } from 'react-native-enriched-markdown/web-highlight/highlighter.js';
 import type { ASTNode } from './types';
 
@@ -33,7 +38,8 @@ const RETRY_DELAYS_MS = [500, 2000, 8000];
 let modulePromise: Promise<HighlighterModule> | null = null;
 let loadedModule: HighlighterModule | null = null;
 const grammarLoads = new Map<string, Promise<void>>();
-const readyGrammars = new Set<string>();
+const readyGrammars = new Map<string, number>();
+let registrations = 0;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -56,8 +62,38 @@ function withStrings<T>(
   }
 }
 
-const grammarIdFor = (language: string) =>
-  GRAMMAR_FOR_LANGUAGE.get(language.toLowerCase());
+export interface CodeHighlightConfig {
+  /** @default true */
+  enableCodeHighlight?: boolean;
+  /** Grammar ids, as in `package.json`. Omit for every default language. */
+  codeHighlightLanguages?: string[];
+}
+
+let allowedGrammars: ReadonlySet<string> | null = null;
+const getAllowedGrammars = () => allowedGrammars;
+
+/**
+ * Turns web code highlighting off, or limits it to some languages, as the
+ * `enriched-markdown` keys of the app's `package.json` do natively. Call it
+ * once at startup. Components already on screen re-render with it.
+ */
+export function configureCodeHighlight({
+  enableCodeHighlight = true,
+  codeHighlightLanguages,
+}: CodeHighlightConfig): void {
+  allowedGrammars =
+    enableCodeHighlight && !codeHighlightLanguages
+      ? null
+      : new Set(enableCodeHighlight ? codeHighlightLanguages : []);
+  listeners.forEach((listener) => listener());
+}
+
+function grammarIdFor(language: string): string | undefined {
+  const id = GRAMMAR_FOR_LANGUAGE.get(language.toLowerCase());
+  return id !== undefined && (allowedGrammars?.has(id) ?? true)
+    ? id
+    : undefined;
+}
 
 async function download<T>(load: () => Promise<T>): Promise<T> {
   for (const delay of RETRY_DELAYS_MS) {
@@ -127,7 +163,8 @@ async function registerGrammar(
     module.FS.unlink(path);
   }
   if (!registered) throw new Error(`grammar ${id} did not register`);
-  readyGrammars.add(id);
+  if (module !== loadedModule) return;
+  readyGrammars.set(id, ++registrations);
   listeners.forEach((listener) => listener());
 }
 
@@ -147,6 +184,7 @@ function loadGrammar(id: string): Promise<void> {
   return (
     loadModule()
       .then((module) => {
+        if (module !== loadedModule) return loadGrammar(id);
         let load = grammarLoads.get(id);
         if (!load) {
           load = install(
@@ -169,21 +207,26 @@ export function prepareHighlighting(language: string): Promise<void> {
   return id ? loadGrammar(id) : Promise.resolve();
 }
 
+const abortedBlocks: string[] = [];
+
 // The module is built without exception catching, so a C++ throw or a failed
-// allocation aborts it for good. Colored blocks keep their tokens until their
-// code changes; the rest stay plain.
-function stopHighlighting() {
+// allocation aborts it for good. A new module loads the same grammars, colored
+// blocks keep their tokens, and the block that aborted it stays plain, also as
+// it grows.
+function restartHighlighting() {
+  const ids = [...grammarLoads.keys()];
   loadedModule = null;
-  modulePromise = Promise.reject(new Error('the highlighter aborted'));
-  modulePromise.catch(() => {});
+  modulePromise = null;
+  grammarLoads.clear();
+  ids.forEach((id) => loadGrammar(id));
 }
 
 function highlight(code: string, language: string): HighlightTokens | null {
   const module = loadedModule;
-  if (!module) return null;
-  // A UTF-16 unit is at least one UTF-8 byte, so this code is past the cap and
-  // would only grow the module's memory to be copied in.
-  if (code.length > module._maxHighlightBytes()) return new Uint32Array(0);
+  const block = `${language}\n${code}`;
+  if (!module || abortedBlocks.some((aborted) => block.startsWith(aborted))) {
+    return null;
+  }
   try {
     return withStrings(module, [code, language], ([codePtr, langPtr]) => {
       const at = module._highlight(codePtr!, langPtr!) / 4;
@@ -191,15 +234,26 @@ function highlight(code: string, language: string): HighlightTokens | null {
       return module.HEAPU32.slice(at + 1, at + 1 + length);
     });
   } catch {
-    stopHighlighting();
+    abortedBlocks.push(block);
+    restartHighlighting();
     return null;
   }
+}
+
+// A UTF-16 unit is at least one UTF-8 byte, so a longer string is past the cap.
+function withinHighlightLimits(code: string): boolean {
+  return (
+    code.length <= MAX_HIGHLIGHT_BYTES &&
+    new TextEncoder().encode(code).length <= MAX_HIGHLIGHT_BYTES &&
+    code.split('\n', MAX_HIGHLIGHT_LINES + 1).length <= MAX_HIGHLIGHT_LINES
+  );
 }
 
 /**
  * Tokens for a code block, or null until its grammar loads. A block a stream is
  * still writing (`open`) loads its grammar but stays plain until its closing
- * fence arrives. An empty block loads nothing, so a fence whose
+ * fence arrives. Code past the size caps loads nothing and stays plain. An
+ * empty block loads nothing either, so a fence whose
  * language is still streaming in (`java` before `javascript`) fetches no wrong
  * grammar.
  */
@@ -209,14 +263,19 @@ export function useHighlightTokens(
   enabled: boolean,
   open: boolean
 ): HighlightTokens | null {
+  useSyncExternalStore(subscribe, getAllowedGrammars, getAllowedGrammars);
   const id =
-    enabled && language && code !== '' && typeof WebAssembly !== 'undefined'
+    enabled &&
+    language &&
+    code !== '' &&
+    typeof WebAssembly !== 'undefined' &&
+    withinHighlightLimits(code)
       ? grammarIdFor(language)
       : undefined;
   const ready = useSyncExternalStore(
     subscribe,
-    () => id !== undefined && readyGrammars.has(id),
-    () => false
+    () => (id === undefined ? 0 : (readyGrammars.get(id) ?? 0)),
+    () => 0
   );
   useEffect(() => {
     if (id !== undefined) loadGrammar(id);
