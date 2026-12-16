@@ -14,6 +14,15 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 @implementation ENRMInputTextView {
   CGFloat _lastLayoutWidth;
   CGSize _lastDrawnSize;
+  BOOL _keepsScrollPosition;
+}
+
+- (void)performKeepingScrollPosition:(NS_NOESCAPE void (^)(void))changes
+{
+  _keepsScrollPosition = YES;
+  changes();
+  [self layoutIfNeeded];
+  _keepsScrollPosition = NO;
 }
 
 - (void)copy:(id)sender
@@ -83,12 +92,16 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 /// flickering as the text is bottom-aligned for a frame until the resize lands.
 - (void)setContentOffset:(CGPoint)contentOffset
 {
-  [super setContentOffset:[self pinnedContentOffset:contentOffset]];
+  if (!_keepsScrollPosition) {
+    [super setContentOffset:[self pinnedContentOffset:contentOffset]];
+  }
 }
 
 - (void)setContentOffset:(CGPoint)contentOffset animated:(BOOL)animated
 {
-  [super setContentOffset:[self pinnedContentOffset:contentOffset] animated:animated];
+  if (!_keepsScrollPosition) {
+    [super setContentOffset:[self pinnedContentOffset:contentOffset] animated:animated];
+  }
 }
 
 - (CGPoint)pinnedContentOffset:(CGPoint)contentOffset
