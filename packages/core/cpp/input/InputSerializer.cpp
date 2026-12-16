@@ -457,11 +457,11 @@ struct TableLines {
 std::u16string withEscapedPipes(std::u16string_view text) {
   std::u16string escaped;
   escaped.reserve(text.size());
-  for (size_t i = 0; i < text.size(); i++) {
-    if (text[i] == u'|' && (i == 0 || text[i - 1] != u'\\')) {
+  for (char16_t c : text) {
+    if (c == u'|') {
       escaped.push_back(u'\\');
     }
-    escaped.push_back(text[i]);
+    escaped.push_back(c);
   }
   return escaped;
 }
