@@ -129,7 +129,7 @@ Code blocks nested in a list item or a quote are highlighted like top-level ones
 
 ### Limits and caching {#limits}
 
-A block larger than **50 KB** of UTF-8 or longer than **2,000 lines** is not parsed and renders plain, so a pasted log cannot stall a render. A block that takes more than **100 ms** to highlight also renders plain.
+A block larger than **50 KB** of UTF-8 or longer than **2,000 lines** is not parsed and renders plain, so a pasted log cannot stall a render. A block that takes more than **100 ms** to highlight also renders plain. The budget is measured on the device, so on a slow phone or in a debug build a large block (30-50 KB) can render plain too, and the same block can come out colored in one run and plain in another.
 
 Tokens are cached in memory, keyed by the language and the code, in one process-wide cache of about 4 MB shared by every view. Scrolling a lazy list item back into view, a configuration change, or a theme change re-renders every block but does not parse an unchanged one again. A block that is still streaming in has new code on each update, so each update parses it once.
 

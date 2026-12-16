@@ -801,6 +801,9 @@ in full on every update, so streaming a long block costs more per update as
 it grows, and the text of an unfinished multi-line string or comment takes
 its final color only once the closing delimiter arrives. A block over 50 KB
 or 2,000 lines, or one that takes over 100 ms to highlight, is left plain.
+The budget is measured on the device, so on a slow phone or in a debug build
+a large block (30–50 KB) can be left plain too, and the same block can come
+out colored in one run and plain in another.
 
 `markdownSyntaxHighlighting` takes a `Bool`, so a setting can drive it
 without rebuilding the view: `.markdownSyntaxHighlighting(isHighlightingOn)`.

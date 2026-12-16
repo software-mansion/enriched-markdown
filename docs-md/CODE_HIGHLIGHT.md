@@ -155,7 +155,9 @@ into the installed package, sha256-verified and idempotent. See [Native assets](
 for the install-time behavior, network requirements, and how to recover an offline/pnpm install.
 
 Highlighting runs synchronously when a code block is applied and is cached per block, with a size cap
-(~50 KB / ~2000 lines) and a 100 ms time budget that fall back to plain rendering for pathological inputs. Maintainers re-pin
+(~50 KB / ~2000 lines) and a 100 ms time budget that fall back to plain rendering for pathological inputs.
+The budget is measured on the device, so on a slow phone or in a debug build a large block (30–50 KB)
+can fall back too, and the same block can come out colored in one run and plain in another. Maintainers re-pin
 by editing `vendor/grammar-versions.json` (for a runtime bump, also update `runtime.sha256` — a full
 `node vendor/vendor-grammars.mjs --force` run prints the correct digest on mismatch) and re-running
 the script; for native there is nothing generated to commit. Web's compiled highlighter is

@@ -325,7 +325,11 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     std::vector<Capture> all;
     TSQueryMatch match;
     uint32_t index = 0;
+    uint32_t captureCount = 0;
     while (ts_query_cursor_next_capture(cursor.get(), &match, &index)) {
+      if (++captureCount % 64 == 0 && Clock::now() >= deadline) {
+        return {};
+      }
       if (!highlight::satisfiesPredicates(q.predicates[match.pattern_index].text, match, code)) {
         ts_query_cursor_remove_match(cursor.get(), match.id);
         continue;
