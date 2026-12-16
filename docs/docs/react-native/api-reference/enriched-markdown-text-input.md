@@ -783,9 +783,9 @@ Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()`
 
 ### `insertTable(rows?: number, columns?: number)`
 
-Inserts an empty table and puts the cursor in its first cell. `rows` and `columns` default to `2` and are limited to 1-64. The first row is the header. On an empty paragraph the table takes that line, otherwise it goes below the cursor's line. It does nothing when the cursor is already in a table.
+Inserts an empty table and puts the cursor in its first cell. `rows` and `columns` default to `2` and are limited to 1-64. The first row is the header. On an empty paragraph the table takes that line, otherwise it goes below the cursor's line. Next to another table, an empty line keeps the two apart. It does nothing when the cursor is already in a table.
 
-Each row is one line of the input and is saved as a GFM table row. Return and Tab move to the next cell and add a row after the last one; Return on an empty last row ends the table. Backspace at the start of a cell moves to the previous cell, and on a row with no text it removes the row. A cell holds one line of text with inline styles; the block commands leave table rows alone.
+Each row is one line of the input and is saved as a GFM table row. Return and Tab move to the next cell and add a row after the last one; Return on an empty last row ends the table. Backspace at the start of a cell moves to the previous cell, and in the first cell of a row with no text it removes the row. A cell holds one line of text with inline styles; the block commands leave table rows alone.
 
 <LivePreview src={InsertTableSrc} />
 
