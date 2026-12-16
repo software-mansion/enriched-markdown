@@ -174,9 +174,7 @@
         "CMAKE_CXX_COMPILER_LAUNCHER"
       ],
       "inputs": [
-        "package.json",
-        "app/**",
-        "gradle/**",
+        "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/enriched-markdown-android/**",
         "!$TURBO_ROOT$/packages/enriched-markdown-android/**/build/**",
         "$TURBO_ROOT$/packages/core/cpp/**",
@@ -189,10 +187,7 @@
     "test:android-native": {
       "env": ["ANDROID_HOME"],
       "inputs": [
-        "package.json",
-        "**/*.kt",
-        "**/*.gradle",
-        "gradle/**",
+        "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/react-native-enriched-markdown/src/admonitionDefaults.ts",
         "$TURBO_ROOT$/packages/core/cpp/**",
         "$TURBO_ROOT$/vendor/vendor-grammars.mjs",
@@ -208,6 +203,7 @@
         "**/*.kt",
         "**/*.gradle",
         "gradle/**",
+        "gradle.properties",
         "**/src/**/AndroidManifest.xml",
         "**/src/**/res/**",
         "**/lint.xml",
@@ -218,10 +214,16 @@
     "build:ios-native": {
       "passThroughEnv": ["IOS_SIMULATOR_UDID"],
       "inputs": [
-        "package.json",
-        "EnrichedMarkdownExample/**",
+        "$TURBO_DEFAULT$",
+        "!QA.md",
+        "!scripts/qa-screens.mjs",
         "$TURBO_ROOT$/packages/enriched-markdown-ios/**",
-        "$TURBO_ROOT$/packages/core/cpp/**"
+        "$TURBO_ROOT$/packages/core/cpp/**",
+        "$TURBO_ROOT$/vendor/vendor-grammars.mjs",
+        "$TURBO_ROOT$/vendor/gen-registry.mjs",
+        "$TURBO_ROOT$/vendor/grammar-versions.json",
+        "$TURBO_ROOT$/vendor/vendor-ratex.mjs",
+        "$TURBO_ROOT$/vendor/ratex-version.json"
       ],
       "outputs": []
     },
@@ -246,7 +248,12 @@
         "Package.swift",
         "$TURBO_ROOT$/packages/react-native-enriched-markdown/src/admonitionDefaults.ts",
         "$TURBO_ROOT$/packages/react-native-enriched-markdown/src/web/renderers/admonitionIcons.ts",
-        "$TURBO_ROOT$/packages/core/cpp/**"
+        "$TURBO_ROOT$/packages/core/cpp/**",
+        "$TURBO_ROOT$/vendor/vendor-grammars.mjs",
+        "$TURBO_ROOT$/vendor/gen-registry.mjs",
+        "$TURBO_ROOT$/vendor/grammar-versions.json",
+        "$TURBO_ROOT$/vendor/vendor-ratex.mjs",
+        "$TURBO_ROOT$/vendor/ratex-version.json"
       ],
       "outputs": []
     }
