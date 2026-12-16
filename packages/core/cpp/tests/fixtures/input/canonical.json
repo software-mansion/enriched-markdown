@@ -140,6 +140,9 @@
     "- [ ] a\n> b",
     "- [ ] a\n\nb",
     "- [ ] a\n\n- [x] b",
+    "- [ ] a\n  b\n- [x] c",
+    "- [x] a\n\n  b\n- [ ] c",
+    "- [ ] a\n  - [x] b\n    c\n- d",
     "- [ ] **done** [docs](https://x.dev)",
     "```\nx\n```\n- [ ] a"
   ]
