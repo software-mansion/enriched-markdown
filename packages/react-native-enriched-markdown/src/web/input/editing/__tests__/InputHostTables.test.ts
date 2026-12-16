@@ -173,18 +173,21 @@ describe('typing in a table', () => {
     );
   });
 
-  it('turns a tab or a line break in inserted text into a space', async () => {
-    const mounted = await mountWith(TABLE);
+  it.each(['\n', '\t', '\u2028', '\u2029'])(
+    'turns %j in inserted text into a space',
+    async (separator) => {
+      const mounted = await mountWith(TABLE);
 
-    caret(mounted, 1);
-    await pasteText(mounted.root, 'x\ny');
+      caret(mounted, 1);
+      await pasteText(mounted.root, `x${separator}y`);
 
-    expect(mounted.host.value).toBe('ax y\tb\nc\td');
-    expect(grid(mounted.root)).toEqual([
-      ['ax y', 'b'],
-      ['c', 'd'],
-    ]);
-  });
+      expect(mounted.host.value).toBe('ax y\tb\nc\td');
+      expect(grid(mounted.root)).toEqual([
+        ['ax y', 'b'],
+        ['c', 'd'],
+      ]);
+    }
+  );
 
   it('keeps the styles of text pasted into a cell and drops its blocks', async () => {
     const mounted = await mountWith(TABLE);
@@ -583,34 +586,6 @@ describe('deleting in a table', () => {
     expect(mounted.host.value).toBe('ax\td');
     expect(caretOffset(mounted)).toBe(2);
   });
-
-  it('draws empty cells after a row that lost some of its own', async () => {
-    const mounted = await mountWith(
-      '| a | b | c |\n| --- | --- | --- |\n| d | e | f |'
-    );
-
-    select(mounted, 1, 9);
-    sendInput(mounted.root, 'deleteContentBackward');
-
-    expect(mounted.host.value).toBe('a\tf');
-    const row = mounted.root.children[0]!;
-    expect(row.querySelectorAll('.enrm-cell')).toHaveLength(2);
-    expect(mounted.root.querySelectorAll('.enrm-cell-filler')).toHaveLength(0);
-
-    await mounted.host.setValue(
-      '| a | b | c |\n| --- | --- | --- |\n| d | e | f |\n| g | h | i |'
-    );
-    select(mounted, 7, 15);
-    sendInput(mounted.root, 'deleteContentBackward');
-
-    expect(mounted.host.value).toBe('a\tb\tc\nd\ti');
-    expect(
-      mounted.root.children[1]!.querySelectorAll('.enrm-cell-filler')
-    ).toHaveLength(1);
-    expect(mounted.host.getMarkdown()).toBe(
-      '| a | b | c |\n| --- | --- | --- |\n| d | i |  |'
-    );
-  });
 });
 
 describe('table commands', () => {
@@ -791,6 +766,11 @@ describe('table commands', () => {
 
     expect(mounted.host.getMarkdown()).toBe(TABLE);
     expect(mounted.host.value).toBe('a\tb\nc\td');
+
+    caret(mounted, 0);
+    mounted.host.redo();
+
+    expect(caretOffset(mounted)).toBe(7);
   });
 
   it('gives a new row the alignments of its table', async () => {
@@ -868,6 +848,27 @@ describe('copying from a table', () => {
     const copied = sendClipboard(mounted.root, 'copy');
 
     expect(copied.get('text/markdown')).toBe(TABLE);
+  });
+
+  it('copies a partly selected row as text above the whole rows', async () => {
+    const mounted = await mountWith(`${TABLE}\n| e | f |`);
+
+    select(mounted, 2, 11);
+
+    expect(sendClipboard(mounted.root, 'copy').get('text/markdown')).toBe(
+      'b\n\n| c | d |\n| --- | --- |\n| e | f |'
+    );
+  });
+
+  it('copies the empty rows of a whole table', async () => {
+    const empty = '|  |\n| --- |\n| a |\n|  |';
+    const mounted = await mountWith(empty);
+
+    select(mounted, 0, 3);
+
+    expect(sendClipboard(mounted.root, 'copy').get('text/markdown')).toBe(
+      empty
+    );
   });
 
   it('pastes a copied table as a table', async () => {

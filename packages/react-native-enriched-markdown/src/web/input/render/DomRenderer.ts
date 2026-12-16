@@ -11,6 +11,10 @@ import { isDev } from '../../../utils/isDev';
 
 const LOG_PREFIX = '[EnrichedMarkdown - DomRenderer]';
 
+export const TIGHT_TABLES_ATTRIBUTE = 'data-tight-tables';
+
+const LONG_WORD = /\S{21}/;
+
 // The caret and IME sit in these nodes, so existing nodes are mutated rather
 // than replaced; nodes are added or removed only when the paragraph/run
 // structure changes.
@@ -109,6 +113,18 @@ export class DomRenderer {
     }
   }
 
+  // Cells break inside words only when a table would otherwise be wider than
+  // the input.
+  fitTables(): void {
+    const { root } = this;
+    root.removeAttribute(TIGHT_TABLES_ATTRIBUTE);
+    root.toggleAttribute(
+      TIGHT_TABLES_ATTRIBUTE,
+      root.scrollWidth > root.clientWidth &&
+        this.renderedParagraphs.some(isRowParagraph)
+    );
+  }
+
   private patch(projection: Projection): void {
     const { paragraphs } = projection;
     const document = this.root.ownerDocument;
@@ -167,6 +183,12 @@ export class DomRenderer {
 
     this.renderedParagraphs = paragraphs;
     this.renderedLineStarts = projection.lineStarts;
+    if (
+      this.root.hasAttribute(TIGHT_TABLES_ATTRIBUTE) ||
+      paragraphs.slice(start, start + freshPairs).some(isRowParagraph)
+    ) {
+      this.fitTables();
+    }
   }
 
   // The window match ignores ordinals (Enter in a list would otherwise
@@ -251,6 +273,10 @@ function changedWindow(
   };
 }
 
+function isRowParagraph(paragraph: ParagraphProjection): boolean {
+  return paragraph.blockType === 'table-row';
+}
+
 // A paragraph the projector kept is the same object, so most lines match on
 // identity alone.
 function sameParagraph(
@@ -299,7 +325,7 @@ function patchParagraph(
   paragraph: ParagraphProjection
 ): void {
   patchBlockAttributes(element, paragraph);
-  if (paragraph.blockType === 'table-row') {
+  if (isRowParagraph(paragraph)) {
     patchTableRow(document, element, paragraph);
   } else {
     patchRuns(document, element, paragraph.text, paragraph.runs);
@@ -403,6 +429,7 @@ function patchTableRow(
     }
     const cell = rowPartAt(document, row, child++, 'cell');
     setData(cell, 'align', alignmentAttribute(paragraph.alignments[index]));
+    setData(cell, 'longWord', LONG_WORD.test(cellText) ? '' : undefined);
     patchRuns(document, cell, paragraph.text, runs);
     if (index < cells.length - 1) {
       rowPartAt(document, row, child++, 'separator');
