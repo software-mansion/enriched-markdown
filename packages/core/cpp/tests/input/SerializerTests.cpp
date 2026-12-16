@@ -391,6 +391,7 @@ TEST_CASE("blocks: a style over two cells is written in each") {
 
 TEST_CASE("blocks: a pipe in a cell is escaped, also in a link's url") {
   CHECK(serialize(u"a|b\tc", {range(Link, 4, 5, u"x|y")}, {row(0, 5)}) == u"| a\\|b | [c](x\\|y) |\n| --- | --- |");
+  CHECK(serialize(u"c", {range(Link, 0, 1, u"x\\|y")}, {row(0, 1)}) == u"| [c](x\\\\\\|y) |\n| --- |");
   // Outside a table a url keeps its pipe.
   CHECK(serialize(u"c", {range(Link, 0, 1, u"x|y")}, {block(BlockType::H1, 0, 1)}) == u"# [c](x|y)");
 }
