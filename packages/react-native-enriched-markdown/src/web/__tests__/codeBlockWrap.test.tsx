@@ -113,7 +113,6 @@ it('keeps the wrapped blocks while a stream appends', async () => {
   const stream = createMarkdownStream('```js\nlet a;\n');
   const root = await render({
     stream,
-    streamingConfig: { animation: 'none' },
   });
   toggle(root, 0);
   expect(wrapped(root)).toEqual([true]);

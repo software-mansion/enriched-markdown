@@ -108,10 +108,10 @@ export class StreamingAnimator {
     }
     const characters = segmentCharacters(text);
     const fragments: TextFragment[] = [];
-    let offset = characters?.containing(first)?.index ?? first;
+    let offset = characters.containing(first)?.index ?? first;
     while (offset < text.length) {
       const lookEnd = effects.lookEnd(start + offset) - start;
-      const last = characters?.containing(lookEnd - 1);
+      const last = characters.containing(lookEnd - 1);
       const end = last ? last.index + last.segment.length : lookEnd;
       fragments.push({
         offset,
@@ -166,7 +166,7 @@ export class StreamingAnimator {
   }
 
   private clear(): void {
-    cancelAnimationFrame(this.frame);
+    if (this.frame !== 0) cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.segments.forEach(({ effects }) => effects.dispose());
     this.segments.clear();
@@ -248,7 +248,8 @@ export class StreamingAnimator {
 
   private attach(animated: AnimatedElement): ElementRef {
     let attached: HTMLElement | null = null;
-    return (element) => {
+    return (instance) => {
+      const element = instance?.style ? instance : null;
       if (element) {
         const time = now();
         this.elements.set(element, animated);
@@ -382,8 +383,21 @@ function lookAt(
 
 let segmenter: Intl.Segmenter | undefined;
 
-function segmentCharacters(text: string): Intl.Segments | undefined {
-  if (typeof Intl.Segmenter !== 'function') return undefined;
+function segmentCharacters(text: string): Pick<Intl.Segments, 'containing'> {
+  if (typeof Intl.Segmenter !== 'function') {
+    return { containing: (index = 0) => codePointAt(text, index) };
+  }
   segmenter ??= new Intl.Segmenter();
   return segmenter.segment(text);
+}
+
+function codePointAt(
+  text: string,
+  index: number
+): Intl.SegmentData | undefined {
+  if (index < 0 || index >= text.length) return undefined;
+  const start =
+    index > 0 && text.codePointAt(index - 1)! > 0xffff ? index - 1 : index;
+  const segment = String.fromCodePoint(text.codePointAt(start)!);
+  return { segment, index: start, input: text };
 }
