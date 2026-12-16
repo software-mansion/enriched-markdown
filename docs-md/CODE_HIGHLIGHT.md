@@ -157,7 +157,9 @@ by editing `vendor/grammar-versions.json` (for a runtime bump, also update `runt
 `node vendor/vendor-grammars.mjs --force` run prints the correct digest on mismatch) and re-running
 the script; for native there is nothing generated to commit. Web's compiled highlighter is
 committed, so a re-pin or a change under `packages/core/cpp/highlight` also needs
-`node packages/core/cpp/wasm/build-highlight.mjs` (emscripten required) and a commit of
+`node packages/core/cpp/wasm/build-highlight.mjs` (Emscripten 7.0.1 required, the version the
+`web-highlight` CI check rebuilds with, installed with `emsdk install 7.0.1 && emsdk activate 7.0.1`)
+and a commit of
 `packages/react-native-enriched-markdown/web-highlight/` and
 `packages/react-native-enriched-markdown/src/web/codeHighlightGrammars.ts`. To vendor the runtime
 from a local tree-sitter checkout instead of the network, set `TREE_SITTER_SRC` to its `lib/` directory,

@@ -266,6 +266,7 @@ CI first works out which checks your diff can affect, and runs only those. Every
 | `packages/enriched-markdown-android/**`, `apps/android-example/**` | `android-build`, `android-unit-tests`, `android-kotlin-lint` |
 | `packages/enriched-markdown-ios/**`, `apps/ios-example/**` | `ios-build-and-tests`, `ios-swift-lint` |
 | `packages/core/cpp/**` | `core-parser`, `core-tests`, `rn-build-library` and every native check above |
+| `highlight/**` and `wasm/**` in `packages/core/cpp`, the grammar files in `vendor/`, and `web-highlight/**`, `src/web/codeHighlightGrammars.ts` and `package.json` in the React Native package | `web-highlight` |
 | any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, the `package.json` of every workspace, and the two web example apps | `rn-lint` |
 | `vendor/**` | `rn-build-library`, `rn-ios-build-and-tests` and `rn-ios-spm-build-and-tests`, plus `core-tests` and every native check for the grammar files, or the checks of the iOS package for the RaTeX files |
 | `package.json`, `yarn.lock`, `.yarnrc.yml`, `.nvmrc`, `.gitattributes`, `turbo.json`, `.github/workflows/ci.yml` | every check |
@@ -280,6 +281,7 @@ The exact lists live in the `changes` job of [`ci.yml`](https://github.com/softw
 |---|---|---|
 | Core | `core-parser` | Checks the vendored parser and the committed WASM bundle against the recorded AST, and the formatting of the parser sources. |
 | Core | `core-tests` | Checks the formatting of the core's `input/`, `latex/`, `repair/` and `tests/` sources, then builds and runs the C++ core tests in three configurations, one of them with sanitizers. |
+| Core | `web-highlight` | Rebuilds the web highlighter with Emscripten 7.0.1 and fails when the result differs from the committed `web-highlight/` and `src/web/codeHighlightGrammars.ts` of the React Native package. |
 | React Native | `rn-lint` | `yarn lint`, `yarn typecheck`, `yarn test`, `node scripts/check-ci-filters.mjs` |
 | React Native | `rn-build-library` | `yarn prepare` |
 | React Native | `rn-build-android` | Builds the React Native example app for Android. |
