@@ -75,8 +75,8 @@ What changes in how markdown is read:
 - Blank lines between blocks are kept as empty lines, one per blank line. Between a list or quote and a paragraph
   below it, the first blank line only separates the two and is not shown. Below a list, it is shown when the
   paragraph is indented.
-- A line that continues a list item without an indent loads with two spaces before it, so it stays in the item
-  (`- a` above `b` is saved as `- a` above two spaces and `b`).
+- If the line right below a list item's text has no indent, it loads with two spaces before it, so it stays in the item
+  (`- a` above `b` is saved as `- a` above two spaces and `b`). The lines after it load as they are.
 - On Android, an empty list item loaded this way shows its marker right away, like one created by pressing Enter.
   Copying part of an ordered list keeps the numbers (items 3 and 4 copy as `3.` and `4.`).
 
