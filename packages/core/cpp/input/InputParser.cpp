@@ -690,8 +690,11 @@ bool skipQuoteMarker(const std::u16string &text, size_t &i, size_t lineEnd) {
 
 // A line's content behind its quote marks and its list or heading marker.
 struct LineStructure {
+  size_t lineStart = 0;
   size_t quoteDepth = 0;
   size_t quoteEnd = 0;
+  size_t indentEnd = 0;
+  size_t itemStart = 0;
   size_t contentStart = 0;
   size_t textStart = 0;
   char16_t marker = 0;
@@ -707,6 +710,7 @@ struct LineStructure {
 
 LineStructure lineStructureOf(const std::u16string &text, size_t lineStart, size_t lineEnd) {
   LineStructure line;
+  line.lineStart = lineStart;
   line.quoteEnd = lineStart;
   for (size_t i = lineStart; skipQuoteMarker(text, i, lineEnd);) {
     line.quoteEnd = i;
@@ -717,6 +721,7 @@ LineStructure lineStructureOf(const std::u16string &text, size_t lineStart, size
   while (at < lineEnd && isBlank(text[at])) {
     at++;
   }
+  line.indentEnd = at;
   if (at < lineEnd) {
     const size_t end = markerEnd(text, at, lineEnd);
     if (end != std::u16string::npos) {
@@ -724,6 +729,7 @@ LineStructure lineStructureOf(const std::u16string &text, size_t lineStart, size
       line.marker = text[at];
     }
   }
+  line.itemStart = line.contentStart;
   if (line.isListItem()) {
     const size_t taskEnd = taskMarkEnd(text, line.contentStart, lineEnd);
     line.task = taskEnd != line.contentStart;
@@ -846,6 +852,50 @@ size_t headerCellCount(std::u16string_view header, char16_t endMark) {
   return 0;
 }
 
+// Walks a line from its quote marks to `end`, or until it is `columns` wide,
+// with tab stops every four.
+struct Indent {
+  size_t end = 0;
+  size_t columns = 0;
+};
+
+Indent indentUpTo(const std::u16string &text, const LineStructure &line, size_t end,
+                  size_t columns = std::u16string::npos) {
+  size_t quoteColumn = 0;
+  size_t column = 0;
+  size_t i = line.lineStart;
+  for (; i < end && (i < line.quoteEnd || column - quoteColumn < columns); i++) {
+    column = text[i] == u'\t' ? (column / 4 + 1) * 4 : column + 1;
+    if (i + 1 == line.quoteEnd) {
+      quoteColumn = column;
+    }
+  }
+  return {i, column - quoteColumn};
+}
+
+constexpr size_t kCodeIndent = 4;
+
+// The list items a line can be in, by the column their content starts at. A
+// protected line has no indent left for md4c, so it closes them there.
+struct OpenItems {
+  std::vector<size_t> indents;
+  size_t closedForParser = 0;
+  size_t quoteDepth = 0;
+
+  size_t indent() const {
+    return indents.empty() ? 0 : indents.back();
+  }
+  size_t parserIndent() const {
+    return closedForParser < indents.size() ? indents.back() : 0;
+  }
+  void leave(size_t column) {
+    while (indents.size() > 0 && indents.back() > column) {
+      indents.pop_back();
+    }
+    closedForParser = std::min(closedForParser, indents.size());
+  }
+};
+
 struct OpenTable {
   bool open = false;
   size_t quoteDepth = 0;
@@ -853,9 +903,14 @@ struct OpenTable {
 
   bool holds(const std::u16string &text, const LineStructure &line, size_t lineEnd) const {
     return line.textStart < lineEnd && line.quoteDepth == quoteDepth && !line.isListItem() &&
-           (itemIndent == 0 || line.textStart - line.quoteEnd >= itemIndent) &&
-           !isRuleLine(text, line.textStart, lineEnd);
+           indentUpTo(text, line, line.textStart).columns >= itemIndent && !isRuleLine(text, line.textStart, lineEnd);
   }
+};
+
+// Text to drop before parsing, or the place of a guard when empty.
+struct Edit {
+  size_t from = 0;
+  size_t to = 0;
 };
 
 bool continuesFence(std::u16string &text, size_t lineStart, size_t lineEnd, OpenFence &fence,
@@ -936,8 +991,9 @@ bool parseResultFromAst(const MarkdownASTNode &ast, ParseResult &result, const P
 // guard goes before that delimiter row.
 std::u16string protectLeadingWhitespace(std::u16string_view markdown, WhitespaceStandIns standIns) {
   std::u16string text(markdown);
-  std::vector<size_t> guards;
+  std::vector<Edit> edits;
   OpenFence fence;
+  OpenItems items;
   OpenTable table;
   bool inParagraph = false;
   for (size_t lineStart = 0; lineStart <= text.size();) {
@@ -964,7 +1020,32 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
     const size_t fenceLength =
         line.marker == u'#' || line.task ? 0 : openingFenceLength(text, line.contentStart, line.textStart, lineEnd);
     const bool isText = !blank && fenceLength == 0 && line.marker != u'#' && !isRuleLine(text, line.textStart, lineEnd);
+    const size_t column = indentUpTo(text, line, line.indentEnd).columns;
+    const bool continuesParagraph = inParagraph && isText && line.marker == 0;
+    const bool hasContent = !blank || line.marker != 0;
+    if (!hasContent ? line.quoteDepth < items.quoteDepth : line.quoteDepth != items.quoteDepth && !continuesParagraph) {
+      items = OpenItems();
+      items.quoteDepth = line.quoteDepth;
+    }
+    const size_t openBefore = items.indents.size();
+    if (hasContent && !continuesParagraph) {
+      items.leave(column);
+    }
+    // An empty item, or a number other than 1, can't end a paragraph.
+    const bool isParagraphText =
+        inParagraph && items.indents.size() == openBefore &&
+        (blank || (isDigit(line.marker) && (line.marker != u'1' || isDigit(text[line.indentEnd + 1]))));
+    const bool startsItem = line.isListItem() && !isParagraphText && column < items.parserIndent() + kCodeIndent;
+    const auto dropCodeIndent = [&] {
+      const size_t kept = items.parserIndent();
+      if (column >= kept + kCodeIndent && column < items.indent() + kCodeIndent) {
+        edits.push_back({indentUpTo(text, line, line.textStart, kept).end, line.textStart});
+      }
+    };
     table.open = table.open && table.holds(text, line, lineEnd);
+    if (table.open) {
+      dropCodeIndent();
+    }
     if (!table.open && isText && next <= text.size() && (!inParagraph || line.marker != 0)) {
       size_t nextEnd = text.find(u'\n', next);
       if (nextEnd == std::u16string::npos) {
@@ -974,16 +1055,24 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
       const size_t columns = below.marker == 0 ? delimiterCellCount(text, below.textStart, nextEnd) : 0;
       if (columns > 0) {
         table.quoteDepth = line.quoteDepth;
-        table.itemIndent = line.isListItem() ? line.textStart - line.quoteEnd : 0;
-        table.open = line.indent() < 4 &&
+        table.itemIndent = line.isListItem() ? indentUpTo(text, line, line.textStart).columns : items.parserIndent();
+        table.open = !line.task && (line.isListItem() ? line.indent() : column - items.indent()) < kCodeIndent &&
                      (standIns.guard == 0 ||
                       headerCellCount(std::u16string_view(text).substr(line.textStart, lineEnd - line.textStart),
                                       standIns.guard) == columns) &&
                      table.holds(text, below, nextEnd);
-        if (!table.open && standIns.guard != 0) {
-          guards.push_back(below.textStart);
+        if (table.open && !line.isListItem()) {
+          dropCodeIndent();
+        } else if (!table.open && standIns.guard != 0) {
+          edits.push_back({below.textStart, below.textStart});
         }
       }
+    }
+    if (startsItem) {
+      items.indents.push_back(
+          indentUpTo(text, line, table.open || fenceLength > 0 ? line.textStart : line.itemStart).columns);
+    } else if (isText && line.marker == 0 && !table.open && !continuesParagraph) {
+      items.closedForParser = items.indents.size();
     }
     inParagraph = isText && !table.open;
     if (matchable && !table.open) {
@@ -1000,18 +1089,20 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
     }
     lineStart = next;
   }
-  if (guards.empty()) {
+  if (edits.empty()) {
     return text;
   }
-  std::u16string guarded;
-  guarded.reserve(text.size() + guards.size());
+  std::u16string edited;
+  edited.reserve(text.size() + edits.size());
   size_t written = 0;
-  for (size_t at : guards) {
-    guarded.append(text, written, at - written);
-    guarded.push_back(standIns.guard);
-    written = at;
+  for (const Edit &edit : edits) {
+    edited.append(text, written, edit.from - written);
+    if (edit.from == edit.to) {
+      edited.push_back(standIns.guard);
+    }
+    written = edit.to;
   }
-  return guarded.append(text, written);
+  return edited.append(text, written);
 }
 
 void restoreLeadingWhitespace(std::u16string &text, WhitespaceStandIns standIns) {
