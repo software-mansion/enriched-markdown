@@ -2233,9 +2233,9 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   return [_typingController isEffectiveStyleActive:type atPosition:position];
 }
 
-- (NSString *)codeLanguageForCursorParagraph
+- (NSString *)languageOfBlockWithCodeLine:(ENRMBlockRange *)codeLine
 {
-  return [_blockCoordinator codeLanguageAtPosition:_textView.selectedRange.location inText:ENRMGetPlainText(_textView)];
+  return [_blockCoordinator languageOfBlockWithCodeLine:codeLine];
 }
 
 - (nullable ENRMFormattingRange *)linkForSelection:(NSRange)selection

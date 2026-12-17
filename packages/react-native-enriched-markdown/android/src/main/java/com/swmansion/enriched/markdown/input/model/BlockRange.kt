@@ -26,7 +26,7 @@ class BlockRange(
   override var end: Int,
   var level: Int = 0,
   var ordinal: Int = 1,
-  val language: String = "",
+  var language: String = "",
   var checked: Boolean = false,
   var alignments: String = "",
 ) : MutableRangeBounds {

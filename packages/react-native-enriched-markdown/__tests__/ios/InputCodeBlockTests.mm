@@ -225,43 +225,35 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   }
 }
 
-- (void)testThreeBackticksTypedAtALineStartAreACodeBlockShortcut
+- (NSString *)languageOfShortcut:(NSString *)prefix config:(ENRMMarkdownShortcutsConfig)config
 {
   ENRMInputBlockType type = ENRMInputBlockTypeParagraph;
   NSInteger level = -1;
   NSString *language = nil;
-  ENRMMarkdownShortcutsConfig on = {};
-  on.codeBlock = YES;
-  XCTAssertTrue([ENRMMarkdownShortcutMatcher matchPrefix:@"```"
-                                                  config:on
-                                                 outType:&type
-                                                outLevel:&level
-                                             outLanguage:&language]);
+  if (![ENRMMarkdownShortcutMatcher matchPrefix:prefix
+                                         config:config
+                                        outType:&type
+                                       outLevel:&level
+                                    outLanguage:&language]) {
+    return nil;
+  }
   XCTAssertEqual(type, ENRMInputBlockTypeCodeBlock);
   XCTAssertEqual(level, 0);
-  XCTAssertEqualObjects(language, @"");
+  return language;
+}
 
-  XCTAssertTrue([ENRMMarkdownShortcutMatcher matchPrefix:@"```js"
-                                                  config:on
-                                                 outType:&type
-                                                outLevel:&level
-                                             outLanguage:&language]);
-  XCTAssertEqualObjects(language, @"js");
-
+- (void)testThreeBackticksTypedAtALineStartAreACodeBlockShortcut
+{
+  ENRMMarkdownShortcutsConfig on = {};
+  on.codeBlock = YES;
+  XCTAssertEqualObjects([self languageOfShortcut:@"```" config:on], @"");
+  XCTAssertEqualObjects([self languageOfShortcut:@"```js" config:on], @"js");
   for (NSString *prefix in @[ @"``", @"````", @"```js```" ]) {
-    XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:prefix
-                                                     config:on
-                                                    outType:&type
-                                                   outLevel:&level
-                                                outLanguage:&language]);
+    XCTAssertNil([self languageOfShortcut:prefix config:on]);
   }
 
   ENRMMarkdownShortcutsConfig off = {YES, YES, YES, YES, NO};
-  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@"```"
-                                                   config:off
-                                                  outType:&type
-                                                 outLevel:&level
-                                              outLanguage:&language]);
+  XCTAssertNil([self languageOfShortcut:@"```" config:off]);
 }
 
 - (NSArray<NSString *> *)textColored:(UIColor *)color

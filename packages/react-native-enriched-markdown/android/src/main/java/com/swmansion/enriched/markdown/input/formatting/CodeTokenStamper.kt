@@ -2,6 +2,7 @@ package com.swmansion.enriched.markdown.input.formatting
 
 import android.text.Spannable
 import android.text.Spanned
+import android.text.TextUtils
 import com.swmansion.enriched.markdown.input.editing.ZWSP
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.spans.InputCodeTokenSpan
@@ -50,7 +51,7 @@ internal class CodeTokenStamper(
     val language = codeLanguageOf(lines)
     if (language.isEmpty()) return emptyList()
     val start = lines.first().start
-    val code = text.substring(start, lines.last().end).replace(ZWSP, ' ')
+    val code = TextUtils.substring(text, start, lines.last().end).replace(ZWSP, ' ')
     val tokens = highlight(code, language) ?: return emptyList()
     return tokens.asList().chunked(3).mapNotNull { (tokenStart, tokenEnd, type) ->
       colors.getOrNull(type)?.let { Token(start + tokenStart, start + tokenEnd, it) }

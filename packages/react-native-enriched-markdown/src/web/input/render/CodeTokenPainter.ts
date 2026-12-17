@@ -3,10 +3,9 @@ import {
   SYNTAX_TOKEN_KEYS,
   type HighlightTokens,
 } from '../../codeHighlight';
+import type { SyntaxToken } from '../../../syntaxColorDefaults';
 import { codeLanguageOf } from '../model/blocks';
 import type { DomRenderer } from './DomRenderer';
-
-type SyntaxToken = (typeof SYNTAX_TOKEN_KEYS)[number];
 
 interface LineToken {
   type: number;
@@ -49,36 +48,8 @@ export class CodeTokenPainter {
     while (first < paragraphs.length) {
       let end = first;
       while (paragraphs[end]?.blockType === 'code-block') end++;
-      if (end === first) {
-        first++;
-        continue;
-      }
-      const lines = paragraphs.slice(first, end);
-      const language = codeLanguageOf(lines);
-      if (language !== '') {
-        const code = lines.map((line) => line.text).join('\n');
-        const key = `${language}\n${code}`;
-        const tokens =
-          previousTokens.get(key) ?? highlightOrLoad(code, language);
-        if (tokens !== null) {
-          this.tokens.set(key, tokens);
-          let nextToken = 0;
-          let lineStart = 0;
-          lines.forEach(({ text }, index) => {
-            const lineEnd = lineStart + text.length;
-            while (tokens[nextToken + 1]! <= lineStart) nextToken += 3;
-            const element = this.renderer.lineElement(first + index)!;
-            this.paintLine(
-              element,
-              tokensInLine(tokens, nextToken, lineStart, lineEnd),
-              stale.get(element) ?? []
-            );
-            stale.delete(element);
-            lineStart = lineEnd + 1;
-          });
-        }
-      }
-      first = end;
+      if (end > first) this.paintBlock(first, end, stale, previousTokens);
+      first = end + 1;
     }
     stale.forEach((line) => this.erase(line));
   }
@@ -91,6 +62,40 @@ export class CodeTokenPainter {
     this.painted.forEach((line) => this.erase(line));
     this.painted = new Map();
     this.tokens = new Map();
+  }
+
+  private paintBlock(
+    first: number,
+    end: number,
+    stale: Map<HTMLElement, PaintedToken[]>,
+    previousTokens: ReadonlyMap<string, HighlightTokens>
+  ): void {
+    const lines = this.renderer.paragraphs.slice(first, end);
+    const language = codeLanguageOf(lines);
+    if (language === '') {
+      return;
+    }
+    const code = lines.map((line) => line.text).join('\n');
+    const key = `${language}\n${code}`;
+    const tokens = previousTokens.get(key) ?? highlightOrLoad(code, language);
+    if (tokens === null) {
+      return;
+    }
+    this.tokens.set(key, tokens);
+    let nextToken = 0;
+    let lineStart = 0;
+    lines.forEach(({ text }, index) => {
+      const lineEnd = lineStart + text.length;
+      while (tokens[nextToken + 1]! <= lineStart) nextToken += 3;
+      const element = this.renderer.lineElement(first + index)!;
+      this.paintLine(
+        element,
+        tokensInLine(tokens, nextToken, lineStart, lineEnd),
+        stale.get(element) ?? []
+      );
+      stale.delete(element);
+      lineStart = lineEnd + 1;
+    });
   }
 
   private paintLine(
@@ -109,14 +114,13 @@ export class CodeTokenPainter {
         painted.push(existing);
         continue;
       }
-      this.erase(stale.splice(painted.length));
       const range = this.root.ownerDocument.createRange();
       range.setStart(bounds.startContainer, bounds.startOffset);
       range.setEnd(bounds.endContainer, bounds.endOffset);
       this.highlightFor(type)?.add(range);
       painted.push({ type, range });
     }
-    this.erase(stale.slice(painted.length));
+    this.erase(stale.filter((token, index) => token !== painted[index]));
     this.painted.set(element, painted);
   }
 

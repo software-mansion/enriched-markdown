@@ -9,6 +9,7 @@ import {
   isTableRow,
   isTaskListItem,
   MAX_LIST_DEPTH,
+  type BlockRange,
   type BlockType,
 } from '../model/blocks';
 import type { RangeBounds } from '../model/rangeBounds';
@@ -159,19 +160,17 @@ export class BlockEditCoordinator {
     selection: RangeBounds,
     text: string
   ): boolean {
-    const codeLines: RangeBounds[] = [];
-    let changes = false;
+    const codeLines: BlockRange[] = [];
     for (const { start } of linesTouching(selection, text)) {
       const covered = codeLines[codeLines.length - 1];
       if (covered !== undefined && start <= covered.end) {
         continue;
       }
       for (const line of this.blockStore.codeLinesAround(start, text)) {
-        codeLines.push({ start: line.start, end: line.end });
-        changes ||= (line.language ?? '') !== language;
+        codeLines.push(line);
       }
     }
-    if (!changes) {
+    if (codeLines.every((line) => (line.language ?? '') === language)) {
       return false;
     }
     this.blockStore.edit(text, (blocks) => {

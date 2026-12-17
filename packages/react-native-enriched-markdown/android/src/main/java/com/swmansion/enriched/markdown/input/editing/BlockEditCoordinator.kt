@@ -85,13 +85,7 @@ class BlockEditCoordinator(
     return wasActive
   }
 
-  fun codeLanguageAtPosition(
-    text: CharSequence,
-    pos: Int,
-  ): String {
-    val line = blockAtPosition(text, pos)?.takeIf { it.type == BlockType.CODE_BLOCK } ?: return ""
-    return codeLanguageOf(codeBlocks(blockStore.allRanges).first { line in it })
-  }
+  fun languageOfBlockWith(codeLine: BlockRange): String = codeLanguageOf(codeBlocks(blockStore.allRanges).first { codeLine in it })
 
   /** Returns false when no code block the selection touches changed. */
   fun setCodeBlockLanguage(
@@ -100,11 +94,11 @@ class BlockEditCoordinator(
     selStart: Int,
     selEnd: Int,
   ): Boolean {
-    val selectedLines = mutableSetOf<BlockRange>()
-    forEachLine(text, selStart, selEnd) { ls, _ -> blockStore.blockStartingAt(ls)?.let(selectedLines::add) }
-    val lines = codeBlocks(blockStore.allRanges).filter { block -> block.any(selectedLines::contains) }.flatten()
+    val from = lineStartOf(text, selStart)
+    val to = lineEndOf(text, selEnd)
+    val lines = codeBlocks(blockStore.allRanges).filter { it.first().start <= to && it.last().end >= from }.flatten()
     if (lines.all { it.language == language }) return false
-    for (line in lines) blockStore.setBlock(BlockType.CODE_BLOCK, 0, line.start, line.end, text, language)
+    for (line in lines) line.language = language
     return true
   }
 
