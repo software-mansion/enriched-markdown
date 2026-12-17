@@ -190,8 +190,8 @@ Behavior notes:
 - Copying part of a row copies its text. Copying whole rows copies a table.
 - A table pasted into a line of text gets its own lines.
 - A row with fewer cells than the table has columns is saved with empty cells at its end.
-- **A table wider than the input** is not clipped and does not scroll. On iOS, Android and macOS its rows wrap like text, with a line between cells in place of the column grid. On web the text wraps inside the cells, and words break when they would not fit otherwise.
-- A table inside a quote or list item loads as a table and loses the quote or list.
+- **A table wider than the input** does not scroll. On iOS, Android and macOS its rows wrap like text, with a line between cells in place of the column grid. On web the text wraps inside the cells, and words break when they would not fit otherwise. With many columns (about nine at phone width) the table still sticks out of the editor.
+- A table inside a quote or list item loads as a table and loses the quote or list. A table that starts on a checkbox item's line stays text, so the checkbox is kept.
 - Two tables always have an empty line between them. Backspace on that line moves to the end of the table above, and Delete does nothing.
 - In the text from `onChangeText`, the cells of a row are separated by a tab character.
 
