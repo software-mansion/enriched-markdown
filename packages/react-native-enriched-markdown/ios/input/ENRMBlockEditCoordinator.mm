@@ -128,14 +128,10 @@ static void ENRMEnumerateLinesOutsideTables(NSRange selection, NSString *text, E
   return ENRMInputCodeBlocks(_blockStore.allRanges).count;
 }
 
-- (NSString *)codeLanguageAtPosition:(NSUInteger)position inText:(NSString *)text
+- (NSString *)languageOfBlockWithCodeLine:(ENRMBlockRange *)codeLine
 {
-  ENRMBlockRange *line = [self blockAtPosition:position inText:text];
-  if (line.type != ENRMInputBlockTypeCodeBlock) {
-    return @"";
-  }
   for (NSArray<ENRMBlockRange *> *lines in ENRMInputCodeBlocks(_blockStore.allRanges)) {
-    if (NSMaxRange(lines.lastObject.range) >= line.range.location) {
+    if ([lines containsObject:codeLine]) {
       return ENRMInputCodeBlockLanguage(lines);
     }
   }

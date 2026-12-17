@@ -6,7 +6,7 @@ import { prepareHighlighting } from '../../../codeHighlight';
 import {
   caretAt,
   lastState,
-  mount as mountHost,
+  mount,
   selectRangeFocused,
   sendInput,
   typeText,
@@ -18,14 +18,9 @@ class FakeHighlight extends Set<Range> {}
 const highlights = new Map<string, FakeHighlight>();
 const mounted: MountedHost[] = [];
 
-function mount(): MountedHost {
-  const host = mountHost();
-  mounted.push(host);
-  return host;
-}
-
 async function mountMarkdown(markdown: string): Promise<MountedHost> {
   const host = mount();
+  mounted.push(host);
   await host.host.setValue(markdown);
   return host;
 }
@@ -61,7 +56,6 @@ afterEach(() => {
 describe('setCodeBlockLanguage', () => {
   it('sets the language of the whole block from any of its lines', async () => {
     const { root, host, states } = await mountMarkdown('```\na\nb\nc\n```');
-    caretAt(root, 2);
     selectRangeFocused(root, 2, 2);
 
     host.setCodeBlockLanguage('js');

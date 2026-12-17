@@ -44,8 +44,8 @@ typedef NS_ENUM(NSInteger, ENRMDepthChangeResult) {
 - (NSArray<NSValue *> *)rangesOutsideCodeLinesInRange:(NSRange)range inText:(NSString *)text;
 - (NSUInteger)codeRunCount;
 
-/// The language of the code block at `position`, empty when it has none or there is no code block.
-- (NSString *)codeLanguageAtPosition:(NSUInteger)position inText:(NSString *)text;
+/// The language of the code block `codeLine` is in, empty when it has none.
+- (NSString *)languageOfBlockWithCodeLine:(ENRMBlockRange *)codeLine;
 
 /// Whether the paragraph at `position` is a list item of `type`, and its depth.
 - (BOOL)listStateOfType:(ENRMInputBlockType)type

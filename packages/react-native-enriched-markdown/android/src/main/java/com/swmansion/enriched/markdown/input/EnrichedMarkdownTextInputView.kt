@@ -1096,8 +1096,8 @@ class EnrichedMarkdownTextInputView(
   fun codeBlockAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.CODE_BLOCK
 
   fun codeBlockStateAtCursor(): CodeBlockState {
-    val editable = text?.takeIf { codeBlockAtCursor() } ?: return CodeBlockState()
-    return CodeBlockState(isActive = true, language = blockCoordinator.codeLanguageAtPosition(editable, selectionStart))
+    val line = blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.CODE_BLOCK } ?: return CodeBlockState()
+    return CodeBlockState(isActive = true, language = blockCoordinator.languageOfBlockWith(line))
   }
 
   fun toggleTaskList() = toggleListType(BlockType.TASK_LIST_ITEM)

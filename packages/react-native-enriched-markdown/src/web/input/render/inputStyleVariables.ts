@@ -88,9 +88,7 @@ function codeBlockVariables(
     out[inputStyleVar.codeBlockFontSize] = `${codeBlock.fontSize}px`;
   }
   for (const token of SYNTAX_TOKEN_KEYS) {
-    const color = (
-      codeBlock.syntaxColors as Record<string, string | undefined> | undefined
-    )?.[publicKey(token)];
+    const color = codeBlock.syntaxColors?.[publicKey(token)];
     if (color !== undefined) {
       out[inputStyleVar.codeBlockSyntaxColor(token)] = color;
     }

@@ -39,7 +39,7 @@ typedef struct {
 - (BOOL)isEffectiveStyleActive:(ENRMInputStyleType)type atPosition:(NSUInteger)position;
 - (BOOL)isStyleActive:(ENRMInputStyleType)type inRange:(NSRange)range;
 - (nullable ENRMBlockRange *)blockForCursorParagraph;
-- (NSString *)codeLanguageForCursorParagraph;
+- (NSString *)languageOfBlockWithCodeLine:(ENRMBlockRange *)codeLine;
 - (nullable ENRMFormattingRange *)linkForSelection:(NSRange)selection;
 - (BOOL)tableRow:(NSInteger *)row
           column:(NSInteger *)column

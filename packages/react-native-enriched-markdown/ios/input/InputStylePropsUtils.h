@@ -1,8 +1,8 @@
 #pragma once
 
-#import "CodeBlockHighlighter.hpp"
 #import "ENRMInputFormatter.h"
 #import "ENRMInputFormatterStyle.h"
+#import "ENRMSyntaxColorProps.h"
 #import "ENRMUIKit.h"
 #import "FontUtils.h"
 #import "ParagraphStyleUtils.h"
@@ -246,27 +246,7 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     changed = YES;
   }
 
-#define ENRM_SET_INPUT_SYNTAX_COLOR(field, token)                                                                      \
-  if (newCode.syntaxColors.field != oldCode.syntaxColors.field) {                                                      \
-    [style setCodeBlockSyntaxColor:RCTUIColorFromSharedColor(newCode.syntaxColors.field)                               \
-                          forToken:(NSInteger)Markdown::HighlightTokenType::token];                                    \
-    changed = YES;                                                                                                     \
-  }
-  ENRM_SET_INPUT_SYNTAX_COLOR(keyword, Keyword)
-  ENRM_SET_INPUT_SYNTAX_COLOR(operatorColor, Operator)
-  ENRM_SET_INPUT_SYNTAX_COLOR(punctuation, Punctuation)
-  ENRM_SET_INPUT_SYNTAX_COLOR(string, String)
-  ENRM_SET_INPUT_SYNTAX_COLOR(number, Number)
-  ENRM_SET_INPUT_SYNTAX_COLOR(constant, Constant)
-  ENRM_SET_INPUT_SYNTAX_COLOR(comment, Comment)
-  ENRM_SET_INPUT_SYNTAX_COLOR(function, Function)
-  ENRM_SET_INPUT_SYNTAX_COLOR(type, Type)
-  ENRM_SET_INPUT_SYNTAX_COLOR(variable, Variable)
-  ENRM_SET_INPUT_SYNTAX_COLOR(property, Property)
-  ENRM_SET_INPUT_SYNTAX_COLOR(tag, Tag)
-  ENRM_SET_INPUT_SYNTAX_COLOR(attribute, Attribute)
-  ENRM_SET_INPUT_SYNTAX_COLOR(embedded, Embedded)
-#undef ENRM_SET_INPUT_SYNTAX_COLOR
+  changed = ENRMApplySyntaxColors(style, newCode.syntaxColors, oldCode.syntaxColors) || changed;
 
   const auto &newTask = newProps.markdownStyle.taskList;
   const auto &oldTask = oldProps.markdownStyle.taskList;

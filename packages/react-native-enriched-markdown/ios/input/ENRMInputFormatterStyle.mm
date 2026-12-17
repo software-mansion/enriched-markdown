@@ -52,6 +52,7 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
     _tableCellPaddingHorizontal = 12;
     _tableCellPaddingVertical = 8;
     _fontCache = [NSMutableDictionary dictionary];
+    _codeBlockSyntaxColors = [NSMutableDictionary dictionary];
     for (NSInteger level = 0; level <= 6; level++) {
       _headingFontSizes[level] = 0.0;
       _headingFontWeights[level] = nil;
@@ -208,9 +209,6 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
 
 - (void)setCodeBlockSyntaxColor:(nullable RCTUIColor *)color forToken:(NSInteger)tokenType
 {
-  if (_codeBlockSyntaxColors == nil) {
-    _codeBlockSyntaxColors = [NSMutableDictionary dictionary];
-  }
   _codeBlockSyntaxColors[@(tokenType)] = color;
 }
 
