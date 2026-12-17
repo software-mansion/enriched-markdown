@@ -60,6 +60,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) CGFloat codeBlockPadding;
 @property (nonatomic, copy, nullable) NSString *codeBlockFontFamily;
 @property (nonatomic, assign) CGFloat codeBlockFontSize;
+- (nullable RCTUIColor *)codeBlockSyntaxColorForToken:(NSInteger)tokenType;
+- (void)setCodeBlockSyntaxColor:(nullable RCTUIColor *)color forToken:(NSInteger)tokenType;
 @property (nonatomic, readonly) UIFont *codeBlockFont;
 @property (nonatomic, readonly) CGFloat codeBlockInset;
 

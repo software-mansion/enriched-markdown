@@ -63,6 +63,7 @@ import com.swmansion.enriched.markdown.input.layout.InputMeasurementStore
 import com.swmansion.enriched.markdown.input.layout.InputTextDirection
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
+import com.swmansion.enriched.markdown.input.model.CodeBlockState
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
@@ -1087,7 +1088,17 @@ class EnrichedMarkdownTextInputView(
 
   fun toggleCodeBlock() = toggleBlockType(BlockType.CODE_BLOCK, 0)
 
+  fun setCodeBlockLanguage(language: String) {
+    val editable = text ?: return
+    if (blockCoordinator.setCodeBlockLanguage(editable, language, selectionMin, selectionMax)) applyFormattingAndEmit()
+  }
+
   fun codeBlockAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.CODE_BLOCK
+
+  fun codeBlockStateAtCursor(): CodeBlockState {
+    val line = blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.CODE_BLOCK } ?: return CodeBlockState()
+    return CodeBlockState(isActive = true, language = blockCoordinator.languageOfBlockWith(line))
+  }
 
   fun toggleTaskList() = toggleListType(BlockType.TASK_LIST_ITEM)
 
@@ -1140,6 +1151,8 @@ class EnrichedMarkdownTextInputView(
     }
 
   private val selectionMin: Int get() = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
+
+  private val selectionMax: Int get() = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
 
   private fun changeTableAtCursor(action: (CharSequence, TablePosition) -> TableAction?) {
     val editable = text ?: return

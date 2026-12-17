@@ -225,21 +225,120 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   }
 }
 
-- (void)testThreeBackticksTypedAtALineStartAreACodeBlockShortcut
+- (NSString *)languageOfShortcut:(NSString *)prefix config:(ENRMMarkdownShortcutsConfig)config
 {
   ENRMInputBlockType type = ENRMInputBlockTypeParagraph;
   NSInteger level = -1;
-  ENRMMarkdownShortcutsConfig on = {};
-  on.codeBlock = YES;
-  XCTAssertTrue([ENRMMarkdownShortcutMatcher matchPrefix:@"```" config:on outType:&type outLevel:&level]);
+  NSString *language = nil;
+  if (![ENRMMarkdownShortcutMatcher matchPrefix:prefix
+                                         config:config
+                                        outType:&type
+                                       outLevel:&level
+                                    outLanguage:&language]) {
+    return nil;
+  }
   XCTAssertEqual(type, ENRMInputBlockTypeCodeBlock);
   XCTAssertEqual(level, 0);
+  return language;
+}
+
+- (void)testThreeBackticksTypedAtALineStartAreACodeBlockShortcut
+{
+  ENRMMarkdownShortcutsConfig on = {};
+  on.codeBlock = YES;
+  XCTAssertEqualObjects([self languageOfShortcut:@"```" config:on], @"");
+  XCTAssertEqualObjects([self languageOfShortcut:@"```js" config:on], @"js");
+  for (NSString *prefix in @[ @"``", @"````", @"```js```" ]) {
+    XCTAssertNil([self languageOfShortcut:prefix config:on]);
+  }
 
   ENRMMarkdownShortcutsConfig off = {YES, YES, YES, YES, NO};
-  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@"```" config:off outType:&type outLevel:&level]);
-  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@"``" config:on outType:&type outLevel:&level]);
-  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@"````" config:on outType:&type outLevel:&level]);
-  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@"```js" config:on outType:&type outLevel:&level]);
+  XCTAssertNil([self languageOfShortcut:@"```" config:off]);
+}
+
+- (NSArray<NSString *> *)textColored:(UIColor *)color
+{
+  NSMutableArray<NSString *> *pieces = [NSMutableArray array];
+  NSTextStorage *storage = _textView.textStorage;
+  [storage enumerateAttribute:NSForegroundColorAttributeName
+                      inRange:NSMakeRange(0, storage.length)
+                      options:0
+                   usingBlock:^(UIColor *value, NSRange range, BOOL *stop) {
+                     if ([value isEqual:color]) {
+                       [pieces addObject:[storage.string substringWithRange:range]];
+                     }
+                   }];
+  return pieces;
+}
+
+- (void)setSyntaxColors
+{
+  [_style setCodeBlockSyntaxColor:[UIColor purpleColor] forToken:0];
+  [_style setCodeBlockSyntaxColor:[UIColor orangeColor] forToken:6];
+}
+
+- (void)applyCodeLines:(NSArray<NSString *> *)languages scope:(NSRange)scope
+{
+  NSMutableArray<ENRMBlockRange *> *lines = [NSMutableArray array];
+  NSUInteger start = 0;
+  NSArray<NSString *> *texts = [_textView.text componentsSeparatedByString:@"\n"];
+  for (NSUInteger i = 0; i < texts.count; i++) {
+    if (![languages[i] isEqualToString:@"-"]) {
+      ENRMBlockRange *line = [ENRMBlockRange rangeWithType:ENRMInputBlockTypeCodeBlock
+                                                     range:NSMakeRange(start, texts[i].length)];
+      line.language = languages[i];
+      [lines addObject:line];
+    }
+    start += texts[i].length + 1;
+  }
+  [_formatter applyFormattingRanges:@[] toTextView:_textView style:_style scopedToRange:scope];
+  [_formatter applyBlockRanges:lines toTextView:_textView style:_style scopedToRange:scope];
+}
+
+- (void)testCodeWithALanguageIsColoredByToken
+{
+  [self setSyntaxColors];
+  [self importMarkdown:@"```js\nlet a // b\n```\nlet c\n\n```\nlet d\n```"];
+
+  XCTAssertEqualObjects([self textColored:[UIColor purpleColor]], @[ @"let" ]);
+  XCTAssertEqualObjects([self textColored:[UIColor orangeColor]], @[ @"// b" ]);
+  XCTAssertEqualObjects([self textColored:[UIColor blueColor]], (@[ @" a ", @"let d" ]));
+}
+
+- (void)testAnEditRecolorsTheOtherLinesOfItsBlock
+{
+  [self setSyntaxColors];
+  _textView.text = @"/ a\nlet b; */\nlet c";
+  [self applyCodeLines:@[ @"js", @"js", @"js" ] scope:NSMakeRange(0, 20)];
+  XCTAssertEqualObjects([self textColored:[UIColor orangeColor]], @[]);
+
+  [_textView.textStorage replaceCharactersInRange:NSMakeRange(1, 0) withString:@"*"];
+  [self applyCodeLines:@[ @"js", @"js", @"js" ] scope:NSMakeRange(0, 5)];
+
+  XCTAssertEqualObjects([self textColored:[UIColor purpleColor]], @[ @"let" ]);
+  XCTAssertEqualObjects([self textColored:[UIColor orangeColor]], @[ @"/* a\nlet b; */" ]);
+}
+
+- (void)testALineThatLeavesCodeLosesItsTokenColors
+{
+  [self setSyntaxColors];
+  _textView.text = @"let a\nlet b";
+  NSRange all = NSMakeRange(0, _textView.text.length);
+  [self applyCodeLines:@[ @"js", @"js" ] scope:all];
+
+  [self applyCodeLines:@[ @"js", @"-" ] scope:all];
+
+  XCTAssertEqualObjects([self textColored:[UIColor purpleColor]], @[ @"let" ]);
+  XCTAssertEqualObjects([self attribute:NSForegroundColorAttributeName atIndex:6], [UIColor blackColor]);
+}
+
+- (void)testACopiedStyleKeepsItsSyntaxColors
+{
+  [self setSyntaxColors];
+  ENRMInputFormatterStyle *copy = [_style copy];
+  [_style setCodeBlockSyntaxColor:[UIColor greenColor] forToken:0];
+
+  XCTAssertEqualObjects([copy codeBlockSyntaxColorForToken:0], [UIColor purpleColor]);
 }
 
 @end
@@ -248,6 +347,7 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
 - (void)setValue:(NSString *)markdown;
 - (NSString *)currentMarkdown;
 - (void)toggleCodeBlock;
+- (void)setCodeBlockLanguage:(NSString *)language;
 - (void)toggleHeading:(NSInteger)level;
 - (void)toggleBlockquote;
 - (void)toggleUnorderedList;
@@ -440,6 +540,67 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
 }
 
 #pragma mark - Language
+
+- (void)testTheShortcutTakesTheLanguageAfterTheBackticks
+{
+  ENRMMarkdownShortcutsConfig shortcuts = {};
+  shortcuts.codeBlock = YES;
+  [_input setValue:[NSValue valueWithBytes:&shortcuts objCType:@encode(ENRMMarkdownShortcutsConfig)]
+            forKey:@"markdownShortcutsConfig"];
+  [self select:NSMakeRange(0, 0)];
+
+  for (NSString *key in @[ @"`", @"`", @"`", @"j", @"s", @" ", @"y" ]) {
+    [self typeText:key];
+  }
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"```js\ny\n```");
+  XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlockLanguage == "js");
+}
+
+- (void)testTheLanguageIsSetOnTheWholeBlockFromAnyLine
+{
+  [_input setValue:@"```\na\n\nb\n```\n\ntext"];
+  [self select:NSMakeRange(3, 0)];
+
+  [_input setCodeBlockLanguage:@"js"];
+  XCTAssertEqualObjects([_input currentMarkdown], @"```js\na\n\nb\n```\n\ntext");
+  XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlockLanguage == "js");
+
+  [_input setCodeBlockLanguage:@""];
+  XCTAssertEqualObjects([_input currentMarkdown], @"```\na\n\nb\n```\n\ntext");
+  XCTAssertTrue([ENRMInputStyleStateBuilder snapshotAtCurrentCursor:_input].codeBlockLanguage.empty());
+}
+
+- (void)testTheLanguageIsSetOnEverySelectedBlock
+{
+  [_input setValue:@"```\na\n```\n\ntext\n\n```py\nb\n```"];
+  [self select:NSMakeRange(0, _textView.textStorage.length)];
+
+  [_input setCodeBlockLanguage:@"js"];
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"```js\na\n```\n\ntext\n\n```js\nb\n```");
+}
+
+- (void)testTheLanguageOfAnEmptyBlockIsSet
+{
+  [self select:NSMakeRange(0, 0)];
+  [_input toggleCodeBlock];
+
+  [_input setCodeBlockLanguage:@"js"];
+  [self typeText:@"a"];
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"```js\na\n```");
+}
+
+- (void)testSettingALanguageLeavesTextOutsideCodeAlone
+{
+  [_input setValue:@"text"];
+  [self select:NSMakeRange(1, 0)];
+
+  [_input setCodeBlockLanguage:@"js"];
+
+  XCTAssertEqualObjects([_input currentMarkdown], @"text");
+}
 
 - (void)testTheLanguageComesBackOnExport
 {

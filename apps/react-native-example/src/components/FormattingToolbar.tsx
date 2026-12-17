@@ -72,6 +72,15 @@ const ITEMS = [
   },
 ] as const;
 
+const CODE_LANGUAGES = [
+  { label: 'Plain', language: '' },
+  { label: 'JS', language: 'js' },
+  { label: 'TS', language: 'ts' },
+  { label: 'Python', language: 'python' },
+  { label: 'JSON', language: 'json' },
+  { label: 'Bash', language: 'bash' },
+];
+
 const LINK_ICON = (
   <AddLinkIcon width={ICON_SIZE} height={ICON_SIZE} color={ICON_COLOR} />
 );
@@ -221,6 +230,21 @@ export function FormattingToolbar({
         >
           <Text style={styles.headingButtonText}>{'</>'}</Text>
         </TouchableOpacity>
+        {state?.codeBlock.isActive &&
+          CODE_LANGUAGES.map(({ label, language }) => (
+            <TouchableOpacity
+              key={label}
+              style={[
+                styles.toolbarButton,
+                state.codeBlock.language === language &&
+                  styles.toolbarButtonActive,
+              ]}
+              onPress={() => inputRef.current?.setCodeBlockLanguage(language)}
+              testID={`toolbar-code-language-${label.toLowerCase()}`}
+            >
+              <Text style={styles.headingButtonText}>{label}</Text>
+            </TouchableOpacity>
+          ))}
         <TouchableOpacity
           style={styles.toolbarButton}
           onPress={() => inputRef.current?.outdentList()}

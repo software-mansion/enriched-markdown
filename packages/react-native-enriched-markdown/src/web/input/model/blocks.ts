@@ -61,6 +61,14 @@ export function isCodeBlock(block: BlockRange | null): block is BlockRange {
   return block !== null && block.type === 'code-block';
 }
 
+// A code block has one language: the first one its lines carry, the one the
+// serializer writes after the opening fence.
+export function codeLanguageOf(
+  lines: readonly Pick<BlockRange, 'language'>[]
+): string {
+  return lines.find((line) => line.language)?.language ?? '';
+}
+
 export function isTableRow(block: BlockRange | null): block is BlockRange {
   return block !== null && block.type === 'table-row';
 }

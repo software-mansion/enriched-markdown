@@ -31,6 +31,7 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   RCTUIColor *_headingColors[7];
   UIFont *_headingFontCache[7];
   UIFont *_codeBlockFontCache;
+  NSMutableDictionary<NSNumber *, RCTUIColor *> *_codeBlockSyntaxColors;
 }
 
 - (instancetype)init
@@ -51,6 +52,7 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
     _tableCellPaddingHorizontal = 12;
     _tableCellPaddingVertical = 8;
     _fontCache = [NSMutableDictionary dictionary];
+    _codeBlockSyntaxColors = [NSMutableDictionary dictionary];
     for (NSInteger level = 0; level <= 6; level++) {
       _headingFontSizes[level] = 0.0;
       _headingFontWeights[level] = nil;
@@ -87,6 +89,7 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   copy.codeBlockPadding = _codeBlockPadding;
   copy.codeBlockFontFamily = _codeBlockFontFamily;
   copy.codeBlockFontSize = _codeBlockFontSize;
+  copy->_codeBlockSyntaxColors = [_codeBlockSyntaxColors mutableCopy];
   copy.taskListCheckedColor = _taskListCheckedColor;
   copy.taskListBorderColor = _taskListBorderColor;
   copy.taskListCheckmarkColor = _taskListCheckmarkColor;
@@ -197,6 +200,16 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
 {
   _codeBlockFontSize = codeBlockFontSize;
   _codeBlockFontCache = nil;
+}
+
+- (nullable RCTUIColor *)codeBlockSyntaxColorForToken:(NSInteger)tokenType
+{
+  return _codeBlockSyntaxColors[@(tokenType)];
+}
+
+- (void)setCodeBlockSyntaxColor:(nullable RCTUIColor *)color forToken:(NSInteger)tokenType
+{
+  _codeBlockSyntaxColors[@(tokenType)] = color;
 }
 
 - (UIFont *)codeBlockFont

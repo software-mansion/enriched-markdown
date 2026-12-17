@@ -87,7 +87,7 @@ Any other DOM attribute (`id`, `aria-*`, `data-*`, DOM event handlers) is forwar
 | `setSelection(start, end)` | |
 | `getCaretRect()` | Rejects with `Error('Component unmounted')` after unmount. |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()` | |
-| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`, `toggleCodeBlock()`, `toggleTaskList()`, `toggleTaskListItemChecked()`, `indentList()`, `outdentList()` | |
+| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`, `toggleCodeBlock()`, `setCodeBlockLanguage(language)`, `toggleTaskList()`, `toggleTaskListItemChecked()`, `indentList()`, `outdentList()` | |
 | `undo()`, `redo()` | See [Undo and redo](#undo-and-redo). |
 | `measure()`, `measureInWindow()`, `measureLayout()` | Same contract as the React Native host-component methods. |
 
@@ -103,6 +103,12 @@ Any other DOM attribute (`id`, `aria-*`, `data-*`, DOM event handlers) is forwar
 ```
 
 `markdownStyle` covers formatting only. Set the base font, size, line height, text color and background through `style` or `className`; the editor's own defaults have zero specificity, so a class of yours wins over them. Strikethrough and list-marker colors are not part of `markdownStyle` on any platform, and keep their defaults.
+
+## Code highlighting
+
+Code blocks with a language are colored for the same 14 languages as in `EnrichedMarkdownText` on web, and the code to do it is [loaded the same way](CODE_HIGHLIGHT.md#web). A block stays in one color until its language has loaded.
+
+The colors need the [CSS Custom Highlight API](https://developer.mozilla.org/en-US/docs/Web/API/CSS_Custom_Highlight_API). In a browser without it, code stays in one color and everything else works.
 
 ## Undo and redo
 

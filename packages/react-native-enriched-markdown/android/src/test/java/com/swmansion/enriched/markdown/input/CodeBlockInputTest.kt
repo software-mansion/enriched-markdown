@@ -17,6 +17,7 @@ import com.swmansion.enriched.markdown.input.formatting.InputFormatter
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
+import com.swmansion.enriched.markdown.input.model.CodeBlockState
 import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
@@ -286,6 +287,59 @@ class CodeBlockInputTest {
 
     assertTrue(view.codeBlockAtCursor())
     assertEquals("```\ncode\n```", markdown())
+  }
+
+  @Test
+  fun takesTheLanguageAfterTheBackticks() {
+    view.markdownShortcuts = MarkdownShortcutsConfig(codeBlock = true)
+
+    type("```js code")
+
+    assertEquals(CodeBlockState(isActive = true, language = "js"), view.codeBlockStateAtCursor())
+    assertEquals("```js\ncode\n```", markdown())
+  }
+
+  @Test
+  fun leavesInlineCodeInBackticksAsText() {
+    view.markdownShortcuts = MarkdownShortcutsConfig(codeBlock = true)
+
+    type("```js``` code")
+
+    assertFalse(view.codeBlockAtCursor())
+  }
+
+  @Test
+  fun setsTheLanguageOfTheWholeBlockFromAnyLine() {
+    view.setValueFromJS("```\na\n\nb\n```\n\ntext")
+    view.setSelection(3)
+
+    view.setCodeBlockLanguage("js")
+
+    assertEquals("```js\na\n\nb\n```\n\ntext", markdown())
+    assertEquals("js", view.codeBlockStateAtCursor().language)
+
+    view.setCodeBlockLanguage("")
+    assertEquals("```\na\n\nb\n```\n\ntext", markdown())
+  }
+
+  @Test
+  fun setsTheLanguageOfEveryBlockInTheSelection() {
+    view.setValueFromJS("```\na\n```\n\ntext\n\n```py\nb\n```")
+    view.setSelection(0, view.text!!.length)
+
+    view.setCodeBlockLanguage("js")
+
+    assertEquals("```js\na\n```\n\ntext\n\n```js\nb\n```", markdown())
+  }
+
+  @Test
+  fun leavesTextOutsideCodeAloneWhenSettingALanguage() {
+    view.setValueFromJS("text")
+
+    view.setCodeBlockLanguage("js")
+
+    assertEquals("text", markdown())
+    assertEquals(CodeBlockState(), view.codeBlockStateAtCursor())
   }
 
   @Test

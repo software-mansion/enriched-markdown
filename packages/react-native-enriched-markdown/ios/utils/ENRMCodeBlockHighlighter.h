@@ -10,6 +10,11 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
+/// Calls `visit` with the range in `code` and the Markdown::HighlightTokenType of each token, in order. Does nothing
+/// when highlighting is unavailable (module compiled out, unknown language, parse failure).
+void ENRMEnumerateHighlightTokens(NSString *code, NSString *_Nullable language,
+                                  void (^NS_NOESCAPE visit)(NSRange range, NSInteger tokenType));
+
 /// Platform adapter over the shared C++ syntax highlighting seam
 /// (cpp/highlight/CodeBlockHighlighter.hpp).
 ///

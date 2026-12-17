@@ -8,6 +8,7 @@ import com.facebook.react.views.text.ReactTypefaceUtils
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
 import com.swmansion.enriched.markdown.input.model.InputLinkVariantStyle
+import com.swmansion.enriched.markdown.styles.CodeBlockStyle
 import com.swmansion.enriched.markdown.utils.common.getBooleanOrDefault
 import com.swmansion.enriched.markdown.utils.common.getFloatOrDefault
 import com.swmansion.enriched.markdown.utils.common.getIntOrDefault
@@ -27,6 +28,7 @@ object MarkdownStyleParser {
     val listMap = map.getMap("list")
     val blockquoteMap = map.getMap("blockquote")
     val codeBlockMap = map.getMap("codeBlock")
+    val syntaxColorsMap = codeBlockMap?.getMap("syntaxColors")
     val taskListMap = map.getMap("taskList")
     val tableMap = map.getMap("table")
 
@@ -58,6 +60,7 @@ object MarkdownStyleParser {
         },
       codeBlockFontSizePx =
         if (codeBlockMap?.hasKey("fontSize") == true) PixelUtil.toPixelFromSP(codeBlockMap.getDouble("fontSize")) else null,
+      codeBlockSyntaxColors = syntaxColorsMap?.let { colors -> CodeBlockStyle.SYNTAX_COLOR_KEYS.map(colors::getInt) }.orEmpty(),
       taskListCheckedColor = taskListMap.getIntOrDefault("checkedColor", 0),
       taskListBorderColor = taskListMap.getIntOrDefault("borderColor", 0),
       taskListCheckmarkColor = taskListMap.getIntOrDefault("checkmarkColor", 0),

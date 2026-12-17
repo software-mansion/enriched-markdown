@@ -253,7 +253,15 @@ class EditPipeline(
     host.runAsATransaction { editable.delete(lineStart, deleteEnd) }
     formattingStore.adjustForEdit(lineStart, deletedLength, 0, editable)
     blockStore.adjustForEdit(lineStart, deletedLength, 0)
-    blockStore.setBlock(match.type, lineBlock?.level ?: match.level, lineStart, lineStart, editable, checked = match.checked)
+    blockStore.setBlock(
+      match.type,
+      lineBlock?.level ?: match.level,
+      lineStart,
+      lineStart,
+      editable,
+      match.language,
+      match.checked,
+    )
 
     val caret = (context.editStart + context.insertedLength - deletedLength).coerceIn(0, editable.length)
     host.setViewSelection(caret)

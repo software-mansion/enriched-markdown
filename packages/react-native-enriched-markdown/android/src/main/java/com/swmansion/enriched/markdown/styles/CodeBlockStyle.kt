@@ -18,7 +18,7 @@ data class CodeBlockStyle(
   val syntaxColors: List<Int>,
 ) : BaseBlockStyle {
   companion object {
-    private val SYNTAX_COLOR_KEYS =
+    internal val SYNTAX_COLOR_KEYS =
       listOf(
         "keyword",
         "operatorColor",

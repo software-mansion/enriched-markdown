@@ -447,6 +447,19 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('```\ncode\n```');
   });
 
+  it('keeps only the first word of a code block language', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('code');
+      handle.toggleCodeBlock();
+      handle.setCodeBlockLanguage(' `ts` title="a"');
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('```ts\ncode\n```');
+  });
+
   it('forwards the task list commands to the host', async () => {
     const { ref } = mount();
     const handle = ref.current!;
@@ -940,6 +953,10 @@ describe('markdownStyle', () => {
           padding: 5,
           fontFamily: 'Courier',
           fontSize: 12,
+          syntaxColors: {
+            keyword: 'rgb(17, 17, 17)',
+            operator: 'rgb(18, 18, 18)',
+          },
         },
         taskList: {
           checkedColor: 'rgb(10, 10, 10)',
@@ -983,6 +1000,9 @@ describe('markdownStyle', () => {
     expect(read('--enrm-code-block-padding')).toBe('5px');
     expect(read('--enrm-code-block-font-family')).toBe('Courier');
     expect(read('--enrm-code-block-font-size')).toBe('12px');
+    expect(read('--enrm-code-block-syntax-keyword')).toBe('rgb(17, 17, 17)');
+    expect(read('--enrm-code-block-syntax-operator')).toBe('rgb(18, 18, 18)');
+    expect(read('--enrm-code-block-syntax-string')).toBe('');
     expect(read('--enrm-task-checked-color')).toBe('rgb(10, 10, 10)');
     expect(read('--enrm-task-border-color')).toBe('rgb(11, 11, 11)');
     expect(read('--enrm-task-checkmark-color')).toBe('rgb(12, 12, 12)');

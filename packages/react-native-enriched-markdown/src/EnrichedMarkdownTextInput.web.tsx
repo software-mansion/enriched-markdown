@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type HTMLAttributes,
 } from 'react';
+import { toCodeBlockLanguage } from './codeBlockLanguage';
 import { toHeadingLevel } from './headingLevel';
 import {
   DEFAULT_TABLE_COLUMNS,
@@ -310,6 +311,8 @@ export const EnrichedMarkdownTextInput = forwardRef<
       toggleOrderedList: () => run(() => live()?.toggleOrderedList()),
       toggleBlockquote: () => run(() => live()?.toggleBlockquote()),
       toggleCodeBlock: () => run(() => live()?.toggleCodeBlock()),
+      setCodeBlockLanguage: (language) =>
+        run(() => live()?.setCodeBlockLanguage(toCodeBlockLanguage(language))),
       toggleTaskList: () => run(() => live()?.toggleTaskList()),
       toggleTaskListItemChecked: () =>
         run(() => live()?.toggleTaskListItemChecked()),

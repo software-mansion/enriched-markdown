@@ -49,6 +49,10 @@ export class DomRenderer {
     return this.dirtyLines.size > 0;
   }
 
+  get paragraphs(): readonly ParagraphProjection[] {
+    return this.renderedParagraphs;
+  }
+
   get lineCount(): number {
     return this.renderedParagraphs.length;
   }
