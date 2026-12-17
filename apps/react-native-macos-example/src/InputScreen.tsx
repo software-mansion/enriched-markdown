@@ -54,6 +54,15 @@ const INITIAL_MESSAGES: Message[] = [
 
 const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
+const CODE_LANGUAGES = [
+  { label: 'Plain', language: '' },
+  { label: 'JS', language: 'js' },
+  { label: 'TS', language: 'ts' },
+  { label: 'Python', language: 'python' },
+  { label: 'JSON', language: 'json' },
+  { label: 'Bash', language: 'bash' },
+];
+
 const TABLE_ACTIONS = [
   { key: 'row-add', label: '+R', action: 'insertTableRow' },
   { key: 'column-add', label: '+C', action: 'insertTableColumn' },
@@ -403,6 +412,31 @@ export default function InputScreen() {
               {'</>'}
             </Text>
           </Pressable>
+          {state?.codeBlock.isActive &&
+            CODE_LANGUAGES.map(({ label, language }) => {
+              const isActive = state.codeBlock.language === language;
+              return (
+                <Pressable
+                  key={label}
+                  style={[
+                    styles.toolbarButton,
+                    isActive && styles.toolbarButtonActive,
+                  ]}
+                  onPress={() =>
+                    inputRef.current?.setCodeBlockLanguage(language)
+                  }
+                >
+                  <Text
+                    style={[
+                      styles.toolbarButtonText,
+                      isActive && styles.toolbarButtonTextActive,
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           <Pressable
             style={styles.toolbarButton}
             onPress={() => inputRef.current?.outdentList()}

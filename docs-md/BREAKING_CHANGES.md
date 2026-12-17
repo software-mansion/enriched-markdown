@@ -5,6 +5,18 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 ## Unreleased
 
+### EnrichedMarkdownTextInput highlights code blocks
+
+- `StyleState.codeBlock` has a new required member, `language`, and `EnrichedMarkdownTextInputInstance` has a new
+  required method, `setCodeBlockLanguage()`.
+- Code blocks with a language are colored. The default colors are made for the default dark code block.
+- On iOS, macOS and Android, the code block shortcut also takes a language: three backticks, `js` and a space make a
+  JavaScript code block. It used to stay text.
+
+**Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
+If you give `codeBlock` a light `backgroundColor`, set `codeBlock.syntaxColors` too. To keep code in one color, set
+every key of `codeBlock.syntaxColors` to your `codeBlock.color`.
+
 ### EnrichedMarkdownTextInput supports tables
 
 - `StyleState` has a new required member, `table`, and `EnrichedMarkdownTextInputInstance` has six new required

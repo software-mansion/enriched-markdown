@@ -152,6 +152,19 @@ Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle-1) to change the
 Code blocks are saved as fenced blocks (```` ``` ````) and drawn in a box with a monospaced font. Like a quote, a code block applies to whole paragraphs, and code lines next to each other form one block. Toggle it through the component ref:
 
 - [`toggleCodeBlock()`](API_REFERENCE.md#togglecodeblock) — turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. A heading, list item or quote line on those lines becomes a code line.
+- [`setCodeBlockLanguage(language)`](API_REFERENCE.md#setcodeblocklanguagelanguage-string) — sets the language of every code block the selection touches. Pass `''` to remove it.
+
+```tsx
+<EnrichedMarkdownTextInput ref={ref} onChangeState={setState} />
+
+<LanguagePicker
+  visible={state.codeBlock.isActive}
+  value={state.codeBlock.language}
+  onSelect={(language) => ref.current?.setCodeBlockLanguage(language)}
+/>
+```
+
+Code with a language is colored as you type, in the same colors and for the same languages as in `EnrichedMarkdownText`. See [Code-block syntax highlighting](CODE_HIGHLIGHT.md) for the list of languages and how to add one. Code stays in one color when the language is missing or unknown, when the code is longer than about 50 KB or 2,000 lines, or when highlighting is turned off in your build.
 
 Behavior notes:
 
@@ -160,14 +173,15 @@ Behavior notes:
 - Code is plain text. Bold, italic, links and the other inline styles are removed from lines that become code, and the style commands do nothing there. Characters such as `*` and `#` are saved as typed.
 - **Pasting into a code block** inserts the text as it is. It is not read as markdown.
 - On iOS and Android the keyboard does not capitalize or autocorrect code lines. On iOS it also keeps quotes and dashes as typed.
-- The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. Any text after the language is dropped, and so is a language longer than 256 bytes. There is no command to set it.
+- The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. Any text after the language is dropped, and so is a language longer than 256 bytes.
 - A code block inside a quote or list item loads as a code block and loses the quote or list.
+- A code block has one language. When two blocks become one, it keeps the language of the first line that has one.
 - Two code blocks in a row load with an empty line between them, so they stay two blocks.
 - An image in a code line is saved as its markdown text.
 
-Whether the cursor's paragraph is a code line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `codeBlock` (`{ isActive }`).
+Whether the cursor's paragraph is a code line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `codeBlock` (`{ isActive, language }`). `language` is `""` when the block has none.
 
-Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle-1) to change the colors, the border, the padding and the font.
+Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle-1) to change the colors, the border, the padding, the font and the syntax colors.
 
 ## Tables
 
@@ -280,6 +294,7 @@ On iOS, macOS and Android, with `markdownShortcuts` enabled, typing a markdown b
 | `1. `, `1) ` (any number) | Numbered list item |
 | `> ` | Quote |
 | ```` ``` ```` + space | Code block |
+| ```` ```js ```` + space (any language) | Code block in that language |
 | `[ ] `, `[] `, `[x] `, `[X] `, alone or after `- `, `* ` or `+ ` | Task list item, ticked for `[x]` and `[X]` |
 
 ```tsx
@@ -447,6 +462,7 @@ Available style properties:
 - `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box (defaults to `#374151`, `1` and `8`).
 - `codeBlock.padding` — space between the box and the code (defaults to `16`).
 - `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code (defaults to the platform's monospaced font and `14`).
+- `codeBlock.syntaxColors` — colors of the syntax tokens, with the same [14 keys and defaults](CODE_HIGHLIGHT.md#usage) as in `EnrichedMarkdownText`.
 - `taskList.checkedColor` — fill of a ticked checkbox (defaults to `#2196F3` on Android and `#007AFF` elsewhere).
 - `taskList.borderColor` — border of an unticked checkbox (defaults to `#9E9E9E`).
 - `taskList.checkmarkColor` — color of the checkmark (defaults to `#FFFFFF`).

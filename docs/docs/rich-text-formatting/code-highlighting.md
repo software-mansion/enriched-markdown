@@ -95,6 +95,10 @@ See the [iOS syntax highlighting guide](/ios/guides/syntax-highlighting) for the
 
 See the [Android code highlighting guide](/android/guides/code-highlighting) for the full setup.
 
+## In the editor
+
+[`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) highlights code blocks while the user types, with the same languages and `syntaxColors`. Set a block's language with [`setCodeBlockLanguage()`](/react-native/api-reference/enriched-markdown-text-input#setcodeblocklanguage).
+
 ## Web {#web}
 
 The [web build](/react-native/guides/web-support) highlights with the same C++ highlighter, tree-sitter runtime and grammar versions as iOS and Android, compiled to WebAssembly, so a block gets the same tokens and the same `syntaxColors` on every platform. Compared with the native builds:
