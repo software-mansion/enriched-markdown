@@ -1,7 +1,7 @@
 /**
  * The native side receives a complete object — Android's `ReadableMap.getBoolean`
  * throws on a missing or non-boolean field — so every public shorthand has to
- * normalize to five real booleans here.
+ * normalize to six real booleans here.
  */
 import { normalizeMarkdownShortcuts } from '../src/normalizeMarkdownShortcuts';
 
@@ -11,6 +11,7 @@ const ALL_OFF = {
   orderedList: false,
   blockquote: false,
   codeBlock: false,
+  taskList: false,
 };
 const ALL_ON = {
   heading: true,
@@ -18,6 +19,7 @@ const ALL_ON = {
   orderedList: true,
   blockquote: true,
   codeBlock: true,
+  taskList: true,
 };
 
 describe('normalizeMarkdownShortcuts', () => {
@@ -45,6 +47,10 @@ describe('normalizeMarkdownShortcuts', () => {
     expect(normalizeMarkdownShortcuts({ codeBlock: true })).toEqual({
       ...ALL_OFF,
       codeBlock: true,
+    });
+    expect(normalizeMarkdownShortcuts({ taskList: true })).toEqual({
+      ...ALL_OFF,
+      taskList: true,
     });
   });
 

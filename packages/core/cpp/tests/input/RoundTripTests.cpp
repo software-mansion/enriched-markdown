@@ -95,13 +95,14 @@ TEST_CASE("property 3, by example: typed text comes back as typed") {
   }
 }
 
-TEST_CASE("property 3, by example: typed text survives inside a heading, a list item, a quote and bold") {
+TEST_CASE("property 3, by example: typed text survives inside a heading, a list item, a task item, a quote and bold") {
   for (const auto &fixture : FixtureFile::load("plain-text.json")) {
     const std::u16string &text = fixture[0];
     if (text.find(u'\n') != std::u16string::npos) {
       continue;
     }
-    for (BlockType type : {BlockType::H2, BlockType::UnorderedListItem, BlockType::Blockquote}) {
+    for (BlockType type :
+         {BlockType::H2, BlockType::UnorderedListItem, BlockType::TaskListItem, BlockType::Blockquote}) {
       const uint32_t length = static_cast<uint32_t>(text.size());
       FormattingRange bold;
       bold.type = StyleType::Strong;

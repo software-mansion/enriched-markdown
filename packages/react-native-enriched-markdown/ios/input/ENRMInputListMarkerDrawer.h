@@ -1,21 +1,23 @@
 #pragma once
 
+#import "ENRMBlockRange.h"
 #import "ENRMInputDecorationDrawer.h"
+#import "ENRMInputFormatterStyle.h"
 #import "ENRMUIKit.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Draws list markers (bullets / ordered numbers) into the head-indent column.
+/// Draws list markers (bullets / ordered numbers / checkboxes) into the head-indent column.
 @interface ENRMInputListMarkerDrawer : NSObject <ENRMInputDecorationDrawer>
 
-@property (nonatomic, assign) NSInteger emptyBulletDepth;
-@property (nonatomic, assign) BOOL emptyBulletOrdered;
-@property (nonatomic, assign) NSInteger emptyBulletOrdinal;
-@property (nonatomic, assign) NSUInteger emptyBulletLocation;
+@property (nonatomic, strong, nullable) ENRMInputFormatterStyle *style;
+@property (nonatomic, copy, nullable) ENRMBlockRange *emptyBullet;
 @property (nonatomic, strong, nullable) UIFont *emptyBulletFont;
 @property (nonatomic, strong, nullable) RCTUIColor *emptyBulletColor;
 @property (nonatomic, assign) BOOL emptyBulletRTL;
 @property (nonatomic, assign) CGFloat listItemSpacing;
+
+- (NSUInteger)taskItemLocationWithCheckboxAtPoint:(CGPoint)point layoutManager:(NSLayoutManager *)layoutManager;
 
 #if !TARGET_OS_OSX
 /// Shows or updates a subview overlay that draws the trailing empty line's

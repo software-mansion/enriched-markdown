@@ -1,5 +1,6 @@
 #pragma once
 
+#import "ENRMInputBlockType.h"
 #import "ENRMUIKit.h"
 #import <Foundation/Foundation.h>
 
@@ -60,6 +61,16 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) CGFloat codeBlockFontSize;
 @property (nonatomic, readonly) UIFont *codeBlockFont;
 @property (nonatomic, readonly) CGFloat codeBlockInset;
+
+@property (nonatomic, strong, nullable) RCTUIColor *taskListCheckedColor;
+@property (nonatomic, strong, nullable) RCTUIColor *taskListBorderColor;
+@property (nonatomic, strong, nullable) RCTUIColor *taskListCheckmarkColor;
+@property (nonatomic, assign) CGFloat taskListCheckboxSize;
+@property (nonatomic, assign) CGFloat taskListCheckboxBorderRadius;
+@property (nonatomic, strong, nullable) RCTUIColor *taskListCheckedTextColor;
+@property (nonatomic, assign) BOOL taskListCheckedStrikethrough;
+@property (nonatomic, readonly) CGFloat effectiveTaskListCheckboxSize;
+- (CGFloat)listIndentForType:(ENRMInputBlockType)type depth:(NSInteger)depth;
 
 @property (nonatomic, assign) CGFloat inlineImageSize;
 

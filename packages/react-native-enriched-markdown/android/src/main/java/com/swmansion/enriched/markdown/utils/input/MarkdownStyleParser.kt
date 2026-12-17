@@ -8,6 +8,7 @@ import com.facebook.react.views.text.ReactTypefaceUtils
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
 import com.swmansion.enriched.markdown.input.model.InputLinkVariantStyle
+import com.swmansion.enriched.markdown.utils.common.getBooleanOrDefault
 import com.swmansion.enriched.markdown.utils.common.getFloatOrDefault
 import com.swmansion.enriched.markdown.utils.common.getIntOrDefault
 import com.swmansion.enriched.markdown.utils.common.getStringOrDefault
@@ -26,6 +27,7 @@ object MarkdownStyleParser {
     val listMap = map.getMap("list")
     val blockquoteMap = map.getMap("blockquote")
     val codeBlockMap = map.getMap("codeBlock")
+    val taskListMap = map.getMap("taskList")
 
     return InputFormatterStyle(
       boldColor = if (strongMap?.hasKey("color") == true) strongMap.getInt("color") else null,
@@ -55,6 +57,14 @@ object MarkdownStyleParser {
         },
       codeBlockFontSizePx =
         if (codeBlockMap?.hasKey("fontSize") == true) PixelUtil.toPixelFromSP(codeBlockMap.getDouble("fontSize")) else null,
+      taskListCheckedColor = taskListMap.getIntOrDefault("checkedColor", 0),
+      taskListBorderColor = taskListMap.getIntOrDefault("borderColor", 0),
+      taskListCheckmarkColor = taskListMap.getIntOrDefault("checkmarkColor", 0),
+      taskListCheckboxSize = taskListMap.getFloatOrDefault("checkboxSize", 0f),
+      taskListCheckboxBorderRadius = taskListMap.getFloatOrDefault("checkboxBorderRadius", 0f),
+      taskListCheckedTextColor =
+        if (taskListMap?.hasKey("checkedTextColor") == true) taskListMap.getInt("checkedTextColor") else null,
+      taskListCheckedStrikethrough = taskListMap.getBooleanOrDefault("checkedStrikethrough", false),
       inlineImageSize = map.getMap("inlineImage").getFloatOrDefault("size", DEFAULT_INLINE_IMAGE_SIZE),
     )
   }

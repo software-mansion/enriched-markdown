@@ -84,6 +84,36 @@ class InputMarkdownWrapperTest {
   }
 
   @Test
+  fun carriesTaskItemsAndTheirStateAcrossTheBoundary() {
+    val markdown = "- [ ] a\n- [x] b\n  - [x] \n- c"
+    val parsed = InputParser.parseToPlainTextAndRanges(markdown)
+
+    assertEquals("a\nb\n${ZWSP}\nc", parsed.plainText)
+    assertEquals(
+      listOf(
+        Triple(BlockType.TASK_LIST_ITEM, 0, false),
+        Triple(BlockType.TASK_LIST_ITEM, 0, true),
+        Triple(BlockType.TASK_LIST_ITEM, 1, true),
+        Triple(BlockType.UNORDERED_LIST_ITEM, 0, false),
+      ),
+      parsed.blockRanges.map { Triple(it.type, it.level, it.checked) },
+    )
+    assertEquals(markdown, MarkdownSerializer.serialize(parsed.plainText, parsed.formattingRanges, parsed.blockRanges))
+  }
+
+  @Test
+  fun writesTheCheckedStateOfEachItem() {
+    val text = "a\n$ZWSP"
+    val blocks =
+      listOf(
+        BlockRange(BlockType.TASK_LIST_ITEM, 0, 1, checked = true),
+        BlockRange(BlockType.TASK_LIST_ITEM, 2, 3, level = 1),
+      )
+
+    assertEquals("- [x] a\n  - [ ] ", MarkdownSerializer.serialize(text, emptyList(), blocks))
+  }
+
+  @Test
   fun roundTripsACodeBlockAndItsLanguageThroughTheView() {
     val markdown = "```js\nconst a = 1\n```"
     view.setValueFromJS(markdown)

@@ -34,6 +34,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setBlockType:(ENRMInputBlockType)type
                 level:(NSInteger)level
              language:(nullable NSString *)language
+              checked:(BOOL)checked
     forParagraphRange:(NSRange)range
                inText:(NSString *)text;
 

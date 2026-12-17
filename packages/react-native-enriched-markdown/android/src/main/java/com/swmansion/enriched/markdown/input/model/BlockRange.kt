@@ -16,6 +16,7 @@ package com.swmansion.enriched.markdown.input.model
  * @property ordinal 1-based position of an ordered list item among its adjacent
  *   siblings at the same depth; recomputed by the store's list-metadata pass.
  * @property language the word after a code block's opening fence, empty when there is none.
+ * @property checked whether a task list item is ticked.
  */
 class BlockRange(
   val type: BlockType,
@@ -24,8 +25,14 @@ class BlockRange(
   var level: Int = 0,
   var ordinal: Int = 1,
   val language: String = "",
+  var checked: Boolean = false,
 ) : MutableRangeBounds {
   val length: Int get() = end - start
 
-  fun copy(): BlockRange = BlockRange(type, start, end, level, ordinal, language)
+  fun copy(): BlockRange = withBounds(start, end)
+
+  fun withBounds(
+    start: Int,
+    end: Int,
+  ): BlockRange = BlockRange(type, start, end, level, ordinal, language, checked)
 }

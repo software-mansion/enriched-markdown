@@ -124,13 +124,15 @@
   RCTUIColor *headingColor = headingLevel >= 1 ? [_formatterStyle headingColorForLevel:headingLevel] : nil;
   RCTUIColor *quoteColor = quote ? _formatterStyle.blockquoteColor : nil;
   RCTUIColor *codeColor = code ? _formatterStyle.codeBlockColor : nil;
-  attrs[NSForegroundColorAttributeName] = headingColor ?: quoteColor ?: codeColor ?: _formatterStyle.baseTextColor;
+  RCTUIColor *checkedTaskColor = block.checked ? _formatterStyle.taskListCheckedTextColor : nil;
+  attrs[NSForegroundColorAttributeName] =
+      headingColor ?: quoteColor ?: codeColor ?: checkedTaskColor ?: _formatterStyle.baseTextColor;
 
   if (listItem || quote || code) {
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
     CGFloat indent = _formatterStyle.blockquoteBorderWidth + _formatterStyle.blockquoteGapWidth;
     if (listItem) {
-      indent = (block.level + 1) * kENRMListIndentPerDepth;
+      indent = [_formatterStyle listIndentForType:blockType depth:block.level];
     } else if (code) {
       indent = _formatterStyle.codeBlockInset;
       paragraph.tailIndent = -indent;

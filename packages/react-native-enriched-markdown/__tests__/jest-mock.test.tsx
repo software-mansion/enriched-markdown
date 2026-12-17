@@ -28,6 +28,8 @@ const INSTANCE_METHODS: (keyof EnrichedMarkdownTextInputInstance)[] = [
   'toggleOrderedList',
   'toggleBlockquote',
   'toggleCodeBlock',
+  'toggleTaskList',
+  'toggleTaskListItemChecked',
   'indentList',
   'outdentList',
   'setLink',

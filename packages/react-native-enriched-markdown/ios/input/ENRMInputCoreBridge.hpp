@@ -50,7 +50,7 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
   std::vector<Markdown::Input::BlockRange> result;
   result.reserve(blocks.count);
   for (ENRMBlockRange *block in blocks) {
-    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeCodeBlock) {
+    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeTaskListItem) {
       continue;
     }
     Markdown::Input::BlockRange converted;
@@ -62,6 +62,7 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
     if (block.language != nil) {
       converted.language = toU16(block.language);
     }
+    converted.checked = block.checked;
     result.push_back(std::move(converted));
   }
   return result;

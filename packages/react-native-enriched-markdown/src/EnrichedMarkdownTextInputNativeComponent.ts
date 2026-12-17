@@ -72,6 +72,15 @@ interface MarkdownTextInputStyleInternal {
     fontFamily: string;
     fontSize: CodegenTypes.Float;
   };
+  taskList: {
+    checkedColor: ColorValue;
+    borderColor: ColorValue;
+    checkmarkColor: ColorValue;
+    checkboxSize: CodegenTypes.Float;
+    checkboxBorderRadius: CodegenTypes.Float;
+    checkedTextColor?: ColorValue;
+    checkedStrikethrough: boolean;
+  };
 }
 
 interface TargetedEvent {
@@ -112,6 +121,7 @@ export interface OnChangeStateEvent {
   orderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
+  taskList: { isActive: boolean; depth: CodegenTypes.Int32; checked: boolean };
 }
 
 export interface OnRequestMarkdownResultEvent {
@@ -195,6 +205,7 @@ export interface MarkdownShortcutsConfigInternal {
   orderedList: boolean;
   blockquote: boolean;
   codeBlock: boolean;
+  taskList: boolean;
 }
 
 export interface OnContextMenuItemPressEvent {
@@ -214,6 +225,11 @@ export interface OnContextMenuItemPressEvent {
     orderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
     blockquote: { isActive: boolean };
     codeBlock: { isActive: boolean };
+    taskList: {
+      isActive: boolean;
+      depth: CodegenTypes.Int32;
+      checked: boolean;
+    };
   };
 }
 
@@ -374,6 +390,8 @@ interface NativeCommands {
   toggleOrderedList: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleBlockquote: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleCodeBlock: (viewRef: React.ElementRef<ComponentType>) => void;
+  toggleTaskList: (viewRef: React.ElementRef<ComponentType>) => void;
+  toggleTaskListItemChecked: (viewRef: React.ElementRef<ComponentType>) => void;
   indentList: (viewRef: React.ElementRef<ComponentType>) => void;
   outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
   setLink: (viewRef: React.ElementRef<ComponentType>, url: string) => void;
@@ -427,6 +445,8 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'toggleOrderedList',
     'toggleBlockquote',
     'toggleCodeBlock',
+    'toggleTaskList',
+    'toggleTaskListItemChecked',
     'indentList',
     'outdentList',
     'setLink',
