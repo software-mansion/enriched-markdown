@@ -5,11 +5,14 @@ import android.text.TextDirectionHeuristic
 import android.text.TextUtils
 import com.swmansion.enriched.markdown.input.spans.InputTableSpan
 
-// A layout passes the text of a line but not its place, so a table row is found by its text.
+// A layout passes the text of a line but not its place. It passes them in order,
+// so a line is first looked for behind the last one.
 class InputTextDirection(
   val own: TextDirectionHeuristic,
   private val text: () -> Spanned?,
 ) : TextDirectionHeuristic {
+  private var nextLine = 0
+
   override fun isRtl(
     cs: CharSequence,
     start: Int,
@@ -24,23 +27,53 @@ class InputTextDirection(
     val ownIsRtl = own.isRtl(array, start, count)
     val text = text() ?: return ownIsRtl
     val line = String(array, start, count).removeSuffix("\n")
-    val isOtherWay =
-      text.getSpans(0, text.length, InputTableSpan::class.java).any { it.table.isRtl != ownIsRtl && hasRow(text, it, line) }
-    return ownIsRtl != isOtherWay
+    if ('\n' in line) return ownIsRtl
+    val place =
+      nextLine.takeIf { text.hasLineAt(it, line) }
+        ?: findRow(text, line, !ownIsRtl)
+        ?: findLine(text, line, 0, text.length)
+        ?: return ownIsRtl
+    nextLine = place + line.length + 1
+    return text
+      .getSpans(place, place + line.length, InputTableSpan::class.java)
+      .firstOrNull()
+      ?.table
+      ?.isRtl ?: ownIsRtl
   }
 
-  private fun hasRow(
+  private fun findRow(
     text: Spanned,
-    table: InputTableSpan,
+    line: String,
+    isRtl: Boolean,
+  ): Int? =
+    text
+      .getSpans(0, text.length, InputTableSpan::class.java)
+      .filter { it.table.isRtl == isRtl }
+      .firstNotNullOfOrNull { findLine(text, line, text.getSpanStart(it), text.getSpanEnd(it)) }
+
+  private fun findLine(
+    text: Spanned,
+    line: String,
+    from: Int,
+    to: Int,
+  ): Int? {
+    var start = TextUtils.lastIndexOf(text, '\n', from - 1) + 1
+    while (start <= to) {
+      if (text.hasLineAt(start, line)) return start
+      start = (TextUtils.indexOf(text, '\n', start).takeIf { it >= 0 } ?: text.length) + 1
+    }
+    return null
+  }
+
+  private fun Spanned.hasLineAt(
+    start: Int,
     line: String,
   ): Boolean {
-    var rowStart = TextUtils.lastIndexOf(text, '\n', text.getSpanStart(table) - 1) + 1
-    while (rowStart <= text.getSpanEnd(table)) {
-      val rowEnd = TextUtils.indexOf(text, '\n', rowStart).takeIf { it >= 0 } ?: text.length
-      if (rowEnd - rowStart == line.length && line.indices.all { line[it] == text[rowStart + it] || line[it] == REPLACED }) return true
-      rowStart = rowEnd + 1
-    }
-    return false
+    val end = start + line.length
+    return end <= length &&
+      (start == 0 || this[start - 1] == '\n') &&
+      (end == length || this[end] == '\n') &&
+      line.indices.all { line[it] == this[start + it] || line[it] == REPLACED }
   }
 
   private companion object {
