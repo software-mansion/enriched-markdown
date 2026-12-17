@@ -20,7 +20,8 @@ data class MarkdownShortcutsConfig(
 
 /**
  * Recognizes the markdown block prefixes a user types at the start of a
- * paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>`, three backticks, `[ ]`/`[x]` — so the input can turn the
+ * paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>`, three backticks with an
+ * optional language, `[ ]`/`[x]` — so the input can turn the
  * paragraph into the matching block and drop the prefix (Notion-style markdown
  * shortcuts). Pure text matching; the caller owns the mutation.
  */
@@ -29,7 +30,10 @@ internal object MarkdownShortcutMatcher {
     val type: BlockType,
     val level: Int,
     val checked: Boolean = false,
+    val language: String = "",
   )
+
+  private const val CODE_FENCE = "```"
 
   /** Anything longer is a number the user is writing, not a list marker. */
   private const val MAX_ORDERED_MARKER_DIGITS = 9
@@ -68,8 +72,10 @@ internal object MarkdownShortcutMatcher {
     if (prefix.length == 1 && first == '>') {
       return if (config.blockquote) Match(BlockType.BLOCKQUOTE, 0) else null
     }
-    if (prefix.length == 3 && prefix.all { it == '`' }) {
-      return if (config.codeBlock) Match(BlockType.CODE_BLOCK, 0) else null
+    if (prefix.startsWith(CODE_FENCE)) {
+      val language = prefix.drop(CODE_FENCE.length).toString()
+      if (!config.codeBlock || language.any { it == '`' || it.isWhitespace() }) return null
+      return Match(BlockType.CODE_BLOCK, 0, language = language)
     }
 
     val last = prefix.last()

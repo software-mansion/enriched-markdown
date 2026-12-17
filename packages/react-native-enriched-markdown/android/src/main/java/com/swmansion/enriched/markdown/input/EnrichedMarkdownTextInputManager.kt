@@ -473,6 +473,13 @@ class EnrichedMarkdownTextInputManager :
     view?.toggleCodeBlock()
   }
 
+  override fun setCodeBlockLanguage(
+    view: EnrichedMarkdownTextInputView?,
+    language: String?,
+  ) {
+    view?.setCodeBlockLanguage(language.orEmpty())
+  }
+
   override fun toggleTaskList(view: EnrichedMarkdownTextInputView?) {
     view?.toggleTaskList()
   }

@@ -2,6 +2,8 @@ package com.swmansion.enriched.markdown.input.editing
 
 import android.text.Editable
 import com.swmansion.enriched.markdown.input.formatting.BlockStore
+import com.swmansion.enriched.markdown.input.formatting.codeBlocks
+import com.swmansion.enriched.markdown.input.formatting.codeLanguageOf
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.MAX_LIST_DEPTH
@@ -81,6 +83,29 @@ class BlockEditCoordinator(
     }
     blockStore.normalizeToLineBounds(text)
     return wasActive
+  }
+
+  fun codeLanguageAtPosition(
+    text: CharSequence,
+    pos: Int,
+  ): String {
+    val line = blockAtPosition(text, pos)?.takeIf { it.type == BlockType.CODE_BLOCK } ?: return ""
+    return codeLanguageOf(codeBlocks(blockStore.allRanges).first { line in it })
+  }
+
+  /** Returns false when no code block the selection touches changed. */
+  fun setCodeBlockLanguage(
+    text: CharSequence,
+    language: String,
+    selStart: Int,
+    selEnd: Int,
+  ): Boolean {
+    val selectedLines = mutableSetOf<BlockRange>()
+    forEachLine(text, selStart, selEnd) { ls, _ -> blockStore.blockStartingAt(ls)?.let(selectedLines::add) }
+    val lines = codeBlocks(blockStore.allRanges).filter { block -> block.any(selectedLines::contains) }.flatten()
+    if (lines.all { it.language == language }) return false
+    for (line in lines) blockStore.setBlock(BlockType.CODE_BLOCK, 0, line.start, line.end, text, language)
+    return true
   }
 
   fun setCodeLines(
