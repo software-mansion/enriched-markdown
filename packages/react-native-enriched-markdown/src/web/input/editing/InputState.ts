@@ -1,6 +1,11 @@
 import { lineAtPosition, type BlockStore } from '../formatting/BlockStore';
 import type { FormattingStore } from '../formatting/FormattingStore';
-import { isHeading, isTableRow, isTaskListItem } from '../model/blocks';
+import {
+  codeLanguageOf,
+  isHeading,
+  isTableRow,
+  isTaskListItem,
+} from '../model/blocks';
 import {
   alignmentFromCode,
   cellAt,
@@ -21,7 +26,7 @@ export interface InputState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
-  codeBlock: { isActive: boolean };
+  codeBlock: { isActive: boolean; language: string };
   taskList: { isActive: boolean; depth: number; checked: boolean };
   table: {
     isActive: boolean;
@@ -112,7 +117,12 @@ export function buildInputState(
     unorderedList: { isActive: unordered, depth: unordered ? block.level : 0 },
     orderedList: { isActive: ordered, depth: ordered ? block.level : 0 },
     blockquote: { isActive: blockquote },
-    codeBlock: { isActive: block?.type === 'code-block' },
+    codeBlock: {
+      isActive: block?.type === 'code-block',
+      language: codeLanguageOf(
+        blockStore.codeLinesAround(selection.start, text)
+      ),
+    },
     taskList: {
       isActive: task,
       depth: task ? block.level : 0,

@@ -2,14 +2,14 @@ import type { ColorNormalizer } from './styleUtils';
 import type { MarkdownStyle } from './types/MarkdownStyle';
 import type { CodeBlockSyntaxColorsInternal } from './types/MarkdownStyleInternal';
 
-type SyntaxToken = keyof CodeBlockSyntaxColorsInternal;
+export type SyntaxToken = keyof CodeBlockSyntaxColorsInternal;
 type SyntaxColors = NonNullable<MarkdownStyle['codeBlock']>['syntaxColors'];
 
 // GitHub-dark syntax palette (Primer prettylights), tuned for the dark code
 // block background (#1F2937). It is the single source of truth for per-token
 // code colors: native and web read these resolved values and hold no default
 // of their own. A `null` token takes the code block's own color.
-const SYNTAX_COLOR_DEFAULTS: Record<SyntaxToken, string | null> = {
+export const SYNTAX_COLOR_DEFAULTS: Record<SyntaxToken, string | null> = {
   keyword: '#FF7B72',
   operatorColor: null,
   punctuation: null,
@@ -29,7 +29,7 @@ const SYNTAX_COLOR_DEFAULTS: Record<SyntaxToken, string | null> = {
 // The public API exposes `operator`, but the internal/native token is named
 // `operatorColor` because `operator` is a reserved word in the generated C++
 // struct.
-const publicKey = (token: SyntaxToken) =>
+export const publicKey = (token: SyntaxToken) =>
   token === 'operatorColor' ? 'operator' : token;
 
 // Every token's color: the user's when valid, else the default, which for the

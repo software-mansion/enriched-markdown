@@ -20,7 +20,11 @@ export interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
-  codeBlock: { isActive: boolean };
+  /**
+   * `language` is the word after the opening fence of the code block at the
+   * start of the selection. It is `""` when there is none.
+   */
+  codeBlock: { isActive: boolean; language: string };
   /** `checked` is the state of the task item at the start of the selection. */
   taskList: { isActive: boolean; depth: number; checked: boolean };
   /**
@@ -97,6 +101,11 @@ export interface MarkdownTextInputInstance<Node = unknown> {
   toggleOrderedList: () => void;
   toggleBlockquote: () => void;
   toggleCodeBlock: () => void;
+  /**
+   * Sets the language of every code block the selection touches, e.g. `'ts'`.
+   * An empty string removes it. Does nothing outside a code block.
+   */
+  setCodeBlockLanguage: (language: string) => void;
   toggleTaskList: () => void;
   toggleTaskListItemChecked: () => void;
   indentList: () => void;

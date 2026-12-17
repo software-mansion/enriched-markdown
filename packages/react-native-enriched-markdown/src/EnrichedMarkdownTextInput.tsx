@@ -53,6 +53,7 @@ import type {
   ColorValue,
 } from 'react-native';
 import { Platform } from 'react-native';
+import { toCodeBlockLanguage } from './codeBlockLanguage';
 import { toHeadingLevel } from './headingLevel';
 import {
   DEFAULT_TABLE_COLUMNS,
@@ -606,6 +607,11 @@ export const EnrichedMarkdownTextInput = ({
       toggleOrderedList: () => Commands.toggleOrderedList(commandRef),
       toggleBlockquote: () => Commands.toggleBlockquote(commandRef),
       toggleCodeBlock: () => Commands.toggleCodeBlock(commandRef),
+      setCodeBlockLanguage: (language) =>
+        Commands.setCodeBlockLanguage(
+          commandRef,
+          toCodeBlockLanguage(language)
+        ),
       toggleTaskList: () => Commands.toggleTaskList(commandRef),
       toggleTaskListItemChecked: () =>
         Commands.toggleTaskListItemChecked(commandRef),

@@ -71,6 +71,22 @@ interface MarkdownTextInputStyleInternal {
     padding: CodegenTypes.Float;
     fontFamily: string;
     fontSize: CodegenTypes.Float;
+    syntaxColors: {
+      keyword: ColorValue;
+      operatorColor: ColorValue;
+      punctuation: ColorValue;
+      string: ColorValue;
+      number: ColorValue;
+      constant: ColorValue;
+      comment: ColorValue;
+      function: ColorValue;
+      type: ColorValue;
+      variable: ColorValue;
+      property: ColorValue;
+      tag: ColorValue;
+      attribute: ColorValue;
+      embedded: ColorValue;
+    };
   };
   taskList: {
     checkedColor: ColorValue;
@@ -128,7 +144,7 @@ export interface OnChangeStateEvent {
   unorderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
   orderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
   blockquote: { isActive: boolean };
-  codeBlock: { isActive: boolean };
+  codeBlock: { isActive: boolean; language: string };
   taskList: { isActive: boolean; depth: CodegenTypes.Int32; checked: boolean };
   table: {
     isActive: boolean;
@@ -238,7 +254,7 @@ export interface OnContextMenuItemPressEvent {
     unorderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
     orderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
     blockquote: { isActive: boolean };
-    codeBlock: { isActive: boolean };
+    codeBlock: { isActive: boolean; language: string };
     taskList: {
       isActive: boolean;
       depth: CodegenTypes.Int32;
@@ -410,6 +426,10 @@ interface NativeCommands {
   toggleOrderedList: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleBlockquote: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleCodeBlock: (viewRef: React.ElementRef<ComponentType>) => void;
+  setCodeBlockLanguage: (
+    viewRef: React.ElementRef<ComponentType>,
+    language: string
+  ) => void;
   toggleTaskList: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleTaskListItemChecked: (viewRef: React.ElementRef<ComponentType>) => void;
   indentList: (viewRef: React.ElementRef<ComponentType>) => void;
@@ -478,6 +498,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'toggleOrderedList',
     'toggleBlockquote',
     'toggleCodeBlock',
+    'setCodeBlockLanguage',
     'toggleTaskList',
     'toggleTaskListItemChecked',
     'indentList',

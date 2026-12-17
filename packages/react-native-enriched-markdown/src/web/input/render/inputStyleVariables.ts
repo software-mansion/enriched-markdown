@@ -3,6 +3,8 @@ import type {
   MarkdownTextInputStyle,
 } from '../../../types/MarkdownTextInputStyle';
 import { DEFAULT_NORMALIZED_STYLE } from '../../../normalizeMarkdownStyle.web';
+import { publicKey, type SyntaxToken } from '../../../syntaxColorDefaults';
+import { SYNTAX_TOKEN_KEYS } from '../../codeHighlight';
 import { HEADING_BLOCK_TYPES } from '../model/blocks';
 
 type HeadingLevelKey = (typeof HEADING_BLOCK_TYPES)[number];
@@ -32,6 +34,8 @@ export const inputStyleVar = {
   codeBlockPadding: '--enrm-code-block-padding',
   codeBlockFontFamily: '--enrm-code-block-font-family',
   codeBlockFontSize: '--enrm-code-block-font-size',
+  codeBlockSyntaxColor: (token: SyntaxToken) =>
+    `--enrm-code-block-syntax-${publicKey(token)}`,
   inlineImageSize: '--enrm-inline-image-size',
   taskListCheckedColor: '--enrm-task-checked-color',
   taskListBorderColor: '--enrm-task-border-color',
@@ -82,6 +86,14 @@ function codeBlockVariables(
   }
   if (codeBlock.fontSize !== undefined) {
     out[inputStyleVar.codeBlockFontSize] = `${codeBlock.fontSize}px`;
+  }
+  for (const token of SYNTAX_TOKEN_KEYS) {
+    const color = (
+      codeBlock.syntaxColors as Record<string, string | undefined> | undefined
+    )?.[publicKey(token)];
+    if (color !== undefined) {
+      out[inputStyleVar.codeBlockSyntaxColor(token)] = color;
+    }
   }
 }
 

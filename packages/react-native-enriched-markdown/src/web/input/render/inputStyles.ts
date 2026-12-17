@@ -27,6 +27,8 @@ import {
   DEFAULT_TASK_LIST_CHECKMARK_COLOR,
   TASK_LIST_CHECKBOX_FONT_SIZE_RATIO,
 } from '../../../inputStyleDefaults';
+import { SYNTAX_COLOR_DEFAULTS } from '../../../syntaxColorDefaults';
+import { SYNTAX_TOKEN_KEYS } from '../../codeHighlight';
 import { injectStyleOnce } from '../../injectStyle';
 import { CHECKBOX_BORDER_RATIO, checkmarkPolygon } from '../../taskCheckmark';
 import {
@@ -34,6 +36,7 @@ import {
   LIST_INDENT_PER_DEPTH,
   MAX_LIST_DEPTH,
 } from '../model/blocks';
+import { codeTokenHighlight } from './CodeTokenPainter';
 import {
   TABLE_CELL_CLASS,
   TABLE_CELL_FILLER_CLASS,
@@ -73,9 +76,17 @@ function bulletShape(depth: number): string {
 const IMAGE_SIZE = `var(${inputStyleVar.inlineImageSize}, ${DEFAULT_INLINE_IMAGE_SIZE}px)`;
 
 const CODE_LINE = `.${ENRM_INPUT_CLASS} > [data-block="code-block"]`;
+const CODE_COLOR = `var(${inputStyleVar.codeBlockColor}, ${DEFAULT_CODE_BLOCK_COLOR})`;
 const CODE_BORDER_WIDTH = `var(${inputStyleVar.codeBlockBorderWidth}, ${DEFAULT_CODE_BLOCK_BORDER_WIDTH}px)`;
 const CODE_BORDER_RADIUS = `var(${inputStyleVar.codeBlockBorderRadius}, ${DEFAULT_CODE_BLOCK_BORDER_RADIUS}px)`;
 const CODE_PADDING = `var(${inputStyleVar.codeBlockPadding}, ${DEFAULT_CODE_BLOCK_PADDING}px)`;
+
+function syntaxRules(): string {
+  return SYNTAX_TOKEN_KEYS.map(
+    (token) =>
+      `${CODE_LINE} ::highlight(${codeTokenHighlight(token)}) { color: var(${inputStyleVar.codeBlockSyntaxColor(token)}, ${SYNTAX_COLOR_DEFAULTS[token] ?? CODE_COLOR}); }`
+  ).join('\n');
+}
 
 // Space between a number or a checkbox and the item's text.
 const MARKER_GAP = 4;
@@ -215,7 +226,7 @@ ${CODE_LINE} {
   font-family: var(${inputStyleVar.codeBlockFontFamily}, ${defaults.codeBlock.fontFamily});
   font-size: var(${inputStyleVar.codeBlockFontSize}, ${DEFAULT_CODE_BLOCK_FONT_SIZE}px);
   line-height: max(1lh, 1.5em);
-  color: var(${inputStyleVar.codeBlockColor}, ${DEFAULT_CODE_BLOCK_COLOR});
+  color: ${CODE_COLOR};
   background: var(${inputStyleVar.codeBlockBackground}, ${DEFAULT_CODE_BLOCK_BG_COLOR});
   border: 0 solid var(${inputStyleVar.codeBlockBorderColor}, ${DEFAULT_CODE_BLOCK_BORDER_COLOR});
   border-inline-width: ${CODE_BORDER_WIDTH};
@@ -233,6 +244,7 @@ ${CODE_LINE}:not(:has(+ [data-block="code-block"])) {
   border-end-end-radius: ${CODE_BORDER_RADIUS};
   padding-bottom: ${CODE_PADDING};
 }
+${syntaxRules()}
 /* Adjacent row lines lay out as one table: the browser wraps them in an
    anonymous table box, which takes its border model from the input. */
 .${ENRM_INPUT_CLASS} {

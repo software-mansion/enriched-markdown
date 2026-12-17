@@ -36,7 +36,7 @@ const grammarLoads = new Map<string, Promise<void>>();
 const readyGrammars = new Set<string>();
 const listeners = new Set<() => void>();
 
-function subscribe(listener: () => void) {
+export function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -194,6 +194,21 @@ function highlight(code: string, language: string): HighlightTokens | null {
     stopHighlighting();
     return null;
   }
+}
+
+/** Tokens for `code` when its grammar is loaded; otherwise loads it and returns null. */
+export function highlightOrLoad(
+  code: string,
+  language: string
+): HighlightTokens | null {
+  const id =
+    code !== '' && typeof WebAssembly !== 'undefined'
+      ? grammarIdFor(language)
+      : undefined;
+  if (id === undefined) return null;
+  if (readyGrammars.has(id)) return highlight(code, language);
+  loadGrammar(id);
+  return null;
 }
 
 /**

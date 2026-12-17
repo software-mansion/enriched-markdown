@@ -90,7 +90,7 @@ interface ListStyle extends BaseBlockStyle {
  * highlighting module is compiled in; otherwise code blocks render uncolored.
  * Web always highlights its default languages.
  */
-interface CodeBlockSyntaxColors {
+export interface CodeBlockSyntaxColors {
   keyword?: string;
   /** Color for operator tokens (e.g. `+`, `=>`). */
   operator?: string;

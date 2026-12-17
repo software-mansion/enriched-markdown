@@ -34,6 +34,7 @@ import {
 } from './inputStyleDefaults';
 import { normalizeLinkVariantEntries } from './linkVariantUtils';
 import { normalizeColor } from './normalizeColor';
+import { resolveSyntaxColors, type SyntaxToken } from './syntaxColorDefaults';
 import {
   DEFAULT_HEADING_FONT_WEIGHT,
   HEADING_DEFAULTS,
@@ -97,6 +98,7 @@ interface MarkdownTextInputStyleInternal {
     padding: number;
     fontFamily: string;
     fontSize: number;
+    syntaxColors: Record<SyntaxToken, ColorValue>;
   };
   taskList: {
     checkedColor: ColorValue;
@@ -172,6 +174,11 @@ const defaultInternal: MarkdownTextInputStyleInternal = Object.freeze({
     padding: DEFAULT_CODE_BLOCK_PADDING,
     fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' })!,
     fontSize: DEFAULT_CODE_BLOCK_FONT_SIZE,
+    syntaxColors: resolveSyntaxColors(
+      undefined,
+      processColor(DEFAULT_CODE_BLOCK_COLOR)!,
+      normalizeColor
+    ),
   },
   taskList: {
     checkedColor: processColor(
@@ -235,6 +242,8 @@ export const normalizeMarkdownTextInputStyle = (
   }
 
   const linkBase = normalizeInputLinkStyle(style.link, defaultInternal.link);
+  const codeBlockColor =
+    normalizeColor(style.codeBlock?.color) ?? defaultInternal.codeBlock.color;
   const result: MarkdownTextInputStyleInternal = {
     strong: {
       color: normalizeColor(style.strong?.color),
@@ -285,9 +294,7 @@ export const normalizeMarkdownTextInputStyle = (
       size: style.inlineImage?.size ?? defaultInternal.inlineImage.size,
     },
     codeBlock: {
-      color:
-        normalizeColor(style.codeBlock?.color) ??
-        defaultInternal.codeBlock.color,
+      color: codeBlockColor,
       backgroundColor:
         normalizeColor(style.codeBlock?.backgroundColor) ??
         defaultInternal.codeBlock.backgroundColor,
@@ -302,6 +309,11 @@ export const normalizeMarkdownTextInputStyle = (
       fontFamily:
         style.codeBlock?.fontFamily ?? defaultInternal.codeBlock.fontFamily,
       fontSize: style.codeBlock?.fontSize ?? defaultInternal.codeBlock.fontSize,
+      syntaxColors: resolveSyntaxColors(
+        style.codeBlock?.syntaxColors,
+        codeBlockColor,
+        normalizeColor
+      ),
     },
     taskList: {
       checkedColor:
