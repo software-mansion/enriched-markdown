@@ -4,12 +4,15 @@
 /// number the user is writing, not a list marker.
 static const NSUInteger kENRMMaxOrderedMarkerDigits = 9;
 
+static NSString *const kENRMCodeFence = @"```";
+
 @implementation ENRMMarkdownShortcutMatcher
 
 + (BOOL)matchPrefix:(NSString *)prefix
              config:(ENRMMarkdownShortcutsConfig)config
             outType:(ENRMInputBlockType *)outType
            outLevel:(NSInteger *)outLevel
+        outLanguage:(NSString *_Nullable *_Nonnull)outLanguage
 {
   NSUInteger length = prefix.length;
   if (length == 0) {
@@ -52,10 +55,13 @@ static const NSUInteger kENRMMaxOrderedMarkerDigits = 9;
     return YES;
   }
 
-  if ([prefix isEqualToString:@"```"]) {
-    if (!config.codeBlock) {
+  if ([prefix hasPrefix:kENRMCodeFence]) {
+    NSString *language = [prefix substringFromIndex:kENRMCodeFence.length];
+    if (!config.codeBlock || [language containsString:@"`"] ||
+        [language rangeOfCharacterFromSet:[NSCharacterSet whitespaceCharacterSet]].location != NSNotFound) {
       return NO;
     }
+    *outLanguage = language;
     *outType = ENRMInputBlockTypeCodeBlock;
     *outLevel = 0;
     return YES;

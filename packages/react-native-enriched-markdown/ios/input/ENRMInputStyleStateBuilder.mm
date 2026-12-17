@@ -35,6 +35,7 @@
   snapshot->listDepth = ENRMBlockTypeIsListItem(type) ? block.level : 0;
   snapshot->blockquote = type == ENRMInputBlockTypeBlockquote;
   snapshot->codeBlock = type == ENRMInputBlockTypeCodeBlock;
+  snapshot->codeBlockLanguage = [dataSource codeLanguageForCursorParagraph].UTF8String ?: "";
   snapshot->taskList = type == ENRMInputBlockTypeTaskListItem;
   snapshot->taskListChecked = block.checked;
 }

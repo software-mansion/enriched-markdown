@@ -1372,6 +1372,16 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   [self toggleBlockType:ENRMInputBlockTypeCodeBlock level:0];
 }
 
+- (void)setCodeBlockLanguage:(NSString *)language
+{
+  if ([_blockCoordinator setCodeBlockLanguage:language
+                                  inSelection:_textView.selectedRange
+                                         text:ENRMGetPlainText(_textView)]) {
+    [self applyFormatting];
+    [_inputEventEmitter emitFormattingChanged];
+  }
+}
+
 - (void)toggleTaskList
 {
   [self toggleBlockType:ENRMInputBlockTypeTaskListItem level:0];
@@ -2223,6 +2233,11 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   return [_typingController isEffectiveStyleActive:type atPosition:position];
 }
 
+- (NSString *)codeLanguageForCursorParagraph
+{
+  return [_blockCoordinator codeLanguageAtPosition:_textView.selectedRange.location inText:ENRMGetPlainText(_textView)];
+}
+
 - (nullable ENRMFormattingRange *)linkForSelection:(NSRange)selection
 {
   return [_linkCoordinator linkForSelection:selection];
@@ -2397,6 +2412,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   ENRMInputBlockType type = ENRMInputBlockTypeParagraph;
   NSInteger level = 0;
   BOOL checked = NO;
+  NSString *language = nil;
   if ([ENRMMarkdownShortcutMatcher matchTaskPrefix:prefix
                                 allowingListMarker:!onListItem
                                             config:_markdownShortcutsConfig
@@ -2406,7 +2422,8 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   } else if (onListItem || ![ENRMMarkdownShortcutMatcher matchPrefix:prefix
                                                               config:_markdownShortcutsConfig
                                                              outType:&type
-                                                            outLevel:&level]) {
+                                                            outLevel:&level
+                                                         outLanguage:&language]) {
     return NO;
   }
 
@@ -2417,6 +2434,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   // paragraph, and on an emptied line it persists as the block's anchor.
   ENRMBlockRange *block = [ENRMBlockRange rangeWithType:type range:NSMakeRange(0, 0) level:level];
   block.checked = checked;
+  block.language = language;
   [self replaceTextInRange:prefixRange withText:@"" formattingRanges:@[] blockRanges:@[ block ]];
 
   if (caretBefore.location >= NSMaxRange(prefixRange)) {

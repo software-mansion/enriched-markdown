@@ -187,15 +187,28 @@
 {
   ENRMInputBlockType type = ENRMInputBlockTypeParagraph;
   NSInteger level = -1;
+  NSString *language = nil;
   ENRMMarkdownShortcutsConfig on = {};
   on.blockquote = YES;
-  XCTAssertTrue([ENRMMarkdownShortcutMatcher matchPrefix:@">" config:on outType:&type outLevel:&level]);
+  XCTAssertTrue([ENRMMarkdownShortcutMatcher matchPrefix:@">"
+                                                  config:on
+                                                 outType:&type
+                                                outLevel:&level
+                                             outLanguage:&language]);
   XCTAssertEqual(type, ENRMInputBlockTypeBlockquote);
   XCTAssertEqual(level, 0);
 
   ENRMMarkdownShortcutsConfig off = {YES, YES, YES, NO};
-  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@">" config:off outType:&type outLevel:&level]);
-  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@">>" config:on outType:&type outLevel:&level]);
+  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@">"
+                                                   config:off
+                                                  outType:&type
+                                                 outLevel:&level
+                                              outLanguage:&language]);
+  XCTAssertFalse([ENRMMarkdownShortcutMatcher matchPrefix:@">>"
+                                                   config:on
+                                                  outType:&type
+                                                 outLevel:&level
+                                              outLanguage:&language]);
 }
 
 @end

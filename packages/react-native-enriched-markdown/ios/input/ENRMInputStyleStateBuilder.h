@@ -24,6 +24,7 @@ typedef struct {
   NSInteger listDepth;
   BOOL blockquote;
   BOOL codeBlock;
+  std::string codeBlockLanguage;
   BOOL taskList;
   BOOL taskListChecked;
   BOOL table;
@@ -38,6 +39,7 @@ typedef struct {
 - (BOOL)isEffectiveStyleActive:(ENRMInputStyleType)type atPosition:(NSUInteger)position;
 - (BOOL)isStyleActive:(ENRMInputStyleType)type inRange:(NSRange)range;
 - (nullable ENRMBlockRange *)blockForCursorParagraph;
+- (NSString *)codeLanguageForCursorParagraph;
 - (nullable ENRMFormattingRange *)linkForSelection:(NSRange)selection;
 - (BOOL)tableRow:(NSInteger *)row
           column:(NSInteger *)column

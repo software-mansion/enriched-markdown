@@ -23,20 +23,21 @@ static inline BOOL ENRMMarkdownShortcutsEnabled(ENRMMarkdownShortcutsConfig conf
 }
 
 /// Recognizes the markdown block prefixes a user types at the start of a
-/// paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>`, three backticks — so the input can turn the
-/// paragraph into the matching block and drop the prefix (Notion-style
+/// paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>`, three backticks with an optional language — so the input
+/// can turn the paragraph into the matching block and drop the prefix (Notion-style
 /// markdown shortcuts). Pure text matching; the caller owns the mutation.
 @interface ENRMMarkdownShortcutMatcher : NSObject
 
 /// Matches `prefix` (the paragraph text before the space the user just typed,
 /// with no leading whitespace) against the shortcut grammar. Returns YES and
-/// fills `outType`/`outLevel` on a match whose family `config` enables. Ordered
+/// fills `outType`/`outLevel`/`outLanguage` on a match whose family `config` enables. Ordered
 /// items match any number — the block store renumbers ordinals, so `3.` on a
 /// fresh line still starts at 1.
 + (BOOL)matchPrefix:(NSString *)prefix
              config:(ENRMMarkdownShortcutsConfig)config
             outType:(ENRMInputBlockType *)outType
-           outLevel:(NSInteger *)outLevel;
+           outLevel:(NSInteger *)outLevel
+        outLanguage:(NSString *_Nullable *_Nonnull)outLanguage;
 
 + (BOOL)matchTaskPrefix:(NSString *)prefix
      allowingListMarker:(BOOL)allowingListMarker
