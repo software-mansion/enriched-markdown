@@ -9,6 +9,11 @@ NS_ASSUME_NONNULL_BEGIN
 @protocol ENRMStyleHandler;
 @protocol ENRMBlockHandler;
 
+extern NSAttributedStringKey const ENRMInlineColorAttributeName;
+
+void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
+                                  NSMutableIndexSet *_Nullable changed);
+
 @interface ENRMInputFormatter : NSObject
 
 - (nullable id<ENRMStyleHandler>)handlerForStyleType:(ENRMInputStyleType)type;
@@ -42,6 +47,8 @@ NS_ASSUME_NONNULL_BEGIN
               toTextView:(ENRMPlatformTextView *)textView
                    style:(ENRMInputFormatterStyle *)style
            scopedToRange:(NSRange)scope;
+
++ (CGFloat)tableWidthForTextView:(ENRMPlatformTextView *)textView;
 
 @end
 

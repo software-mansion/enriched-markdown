@@ -1,5 +1,6 @@
 import {
   BLOCK_TYPES,
+  blockWord,
   createBlockRange,
   type BlockRange,
 } from '../model/blocks';
@@ -54,9 +55,9 @@ interface HistoryEntry {
   after: PackedSnapshot | null;
   kind: EditKind;
   lastAt: number;
-  // Where the last edit left the caret; unused by a formatting change, which
-  // leaves the selection where it was.
-  caret: number;
+  // Where the step left the caret; null for a formatting change, which leaves
+  // the selection where it was.
+  caret: number | null;
 }
 
 export interface HistoryState {
@@ -94,9 +95,10 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
     packedBlocks[i * 5 + 2] = range.end;
     packedBlocks[i * 5 + 3] = range.level;
     packedBlocks[i * 5 + 4] = range.checked === true ? 1 : 0;
-    if (range.language !== undefined) {
+    const word = blockWord(range);
+    if (word !== undefined) {
       languages ??= new Map();
-      languages.set(i, range.language);
+      languages.set(i, word);
     }
   });
   return {
@@ -215,6 +217,27 @@ export class EditHistory {
     this.open = kind !== 'other';
   }
 
+  // One more edit of the step `record` just opened, for a command that
+  // changes several places at once.
+  append(edit: TextEdit, caret: number): void {
+    const top = this.undoStack[this.undoStack.length - 1];
+    if (top === undefined) {
+      return;
+    }
+    top.edits.push({ ...edit });
+    top.lastAt = this.now();
+    top.caret = caret;
+  }
+
+  // Where the step `record` just opened leaves the caret, when that is not
+  // the end of its last edit.
+  moveCaret(caret: number): void {
+    const top = this.undoStack[this.undoStack.length - 1];
+    if (top !== undefined) {
+      top.caret = caret;
+    }
+  }
+
   // A change to the ranges alone. Always an entry of its own.
   recordFormatting(captureBefore: () => ModelSnapshot): void {
     const entry: HistoryEntry = {
@@ -223,7 +246,7 @@ export class EditHistory {
       after: null,
       kind: 'other',
       lastAt: this.now(),
-      caret: 0,
+      caret: null,
     };
     const redo = this.redoStack;
     this.redoStack = [];
@@ -298,7 +321,7 @@ export class EditHistory {
 function selectionAfter(
   entry: HistoryEntry
 ): Pick<PackedSnapshot, 'selection' | 'backward'> {
-  if (entry.edits.length === 0) {
+  if (entry.caret === null) {
     return {
       selection: { ...entry.before.selection },
       backward: entry.before.backward,

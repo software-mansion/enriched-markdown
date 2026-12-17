@@ -97,4 +97,5 @@ export type {
   CaretRect,
   HeadingLevel,
   HeadingStyle,
+  TableColumnAlignment,
 } from './EnrichedMarkdownTextInput';

@@ -14,6 +14,7 @@ import {
   type EnrichedMarkdownTextInputInstance,
   type HistoryState,
   type StyleState,
+  type TableColumnAlignment,
 } from 'react-native-enriched-markdown';
 
 const SAMPLE =
@@ -38,9 +39,27 @@ interface Button {
   icon?: IconName;
   label?: string;
   active: (s: StyleState | null) => boolean;
-  run: (input: Instance) => void;
-  disabled?: (history: HistoryState) => boolean;
+  run: (input: Instance, state: StyleState | null) => void;
+  disabled?: (history: HistoryState, state: StyleState | null) => boolean;
 }
+
+const outsideTable = (_: HistoryState, s: StyleState | null) =>
+  !s?.table.isActive;
+
+const alignButton = (
+  alignment: Exclude<TableColumnAlignment, 'none'>,
+  title: string
+): Button => ({
+  key: `align-${alignment}`,
+  title,
+  icon: `format-align-${alignment}`,
+  active: (s) => !!s?.table.isActive && s.table.alignment === alignment,
+  run: (i, s) =>
+    i.setTableColumnAlignment(
+      s?.table.alignment === alignment ? 'none' : alignment
+    ),
+  disabled: outsideTable,
+});
 
 const GROUPS: Button[][] = [
   [
@@ -175,6 +194,50 @@ const GROUPS: Button[][] = [
       run: (i) => i.insertImage(SAMPLE_IMAGE_URL, 'icon'),
     },
   ],
+  [
+    {
+      key: 'table',
+      title: 'Table',
+      icon: 'grid-on',
+      active: (s) => !!s?.table.isActive,
+      run: (i) => i.insertTable(),
+    },
+    {
+      key: 'table-row-add',
+      title: 'Add row',
+      label: '+R',
+      active: () => false,
+      run: (i) => i.insertTableRow(),
+      disabled: outsideTable,
+    },
+    {
+      key: 'table-column-add',
+      title: 'Add column',
+      label: '+C',
+      active: () => false,
+      run: (i) => i.insertTableColumn(),
+      disabled: outsideTable,
+    },
+    {
+      key: 'table-row-remove',
+      title: 'Remove row',
+      label: '−R',
+      active: () => false,
+      run: (i) => i.removeTableRow(),
+      disabled: outsideTable,
+    },
+    {
+      key: 'table-column-remove',
+      title: 'Remove column',
+      label: '−C',
+      active: () => false,
+      run: (i) => i.removeTableColumn(),
+      disabled: outsideTable,
+    },
+    alignButton('left', 'Align column left'),
+    alignButton('center', 'Center column'),
+    alignButton('right', 'Align column right'),
+  ],
 ];
 
 const COLORS = {
@@ -263,9 +326,9 @@ export function InputEditor() {
                     key={button.key}
                     button={button}
                     active={button.active(state)}
-                    disabled={button.disabled?.(history) ?? false}
+                    disabled={button.disabled?.(history, state) ?? false}
                     onRun={() => {
-                      if (inputRef.current) button.run(inputRef.current);
+                      if (inputRef.current) button.run(inputRef.current, state);
                     }}
                   />
                 ))}

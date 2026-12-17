@@ -1,6 +1,7 @@
 #import "ParagraphStyleUtils.h"
 #import "ENRMFeatureFlags.h"
 #import "ENRMImageAttachment.h"
+#import "ENRMInputTableLayout.h"
 #import "ENRMLinkPillAttachment.h"
 #import "LastElementUtils.h"
 #import <React/RCTI18nUtil.h>
@@ -97,6 +98,12 @@ NSWritingDirection ENRMFirstStrongDirection(NSString *text)
   return NSWritingDirectionNatural;
 }
 
+static BOOL ENRMKeepsOwnWritingDirection(NSAttributedString *text, NSUInteger index)
+{
+  NSNumber *isCodeBlock = [text attribute:CodeBlockAttributeName atIndex:index effectiveRange:nil];
+  return isCodeBlock.boolValue || [text attribute:ENRMTableRowLayoutAttributeName atIndex:index effectiveRange:nil];
+}
+
 BOOL ENRMParagraphIsRTL(NSParagraphStyle *style)
 {
   if (style && style.baseWritingDirection != NSWritingDirectionNatural) {
@@ -139,10 +146,7 @@ void ENRMApplyFirstStrongParagraphDirections(NSMutableAttributedString *output, 
     }
     position = NSMaxRange(paragraphRange);
 
-    NSNumber *isCodeBlock = [output attribute:CodeBlockAttributeName
-                                      atIndex:paragraphRange.location
-                               effectiveRange:nil];
-    if (isCodeBlock.boolValue) {
+    if (ENRMKeepsOwnWritingDirection(output, paragraphRange.location)) {
       continue;
     }
 
@@ -186,10 +190,7 @@ void ENRMApplyWritingDirectionToParagraphStyles(NSMutableAttributedString *outpu
                     if (style.baseWritingDirection == writingDirection) {
                       return;
                     }
-                    NSNumber *isCodeBlock = [output attribute:CodeBlockAttributeName
-                                                      atIndex:range.location
-                                               effectiveRange:nil];
-                    if (isCodeBlock.boolValue) {
+                    if (ENRMKeepsOwnWritingDirection(output, range.location)) {
                       return;
                     }
                     NSMutableParagraphStyle *mutable = [style mutableCopy];

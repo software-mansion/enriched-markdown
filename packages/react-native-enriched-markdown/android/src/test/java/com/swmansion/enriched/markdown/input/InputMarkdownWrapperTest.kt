@@ -102,6 +102,46 @@ class InputMarkdownWrapperTest {
   }
 
   @Test
+  fun carriesTableRowsAndTheirAlignmentsAcrossTheBoundary() {
+    val markdown = "x\n\n| a | b | c |\n| :-- | :-: | --- |\n| d |  | f |\n\ny"
+    val parsed = InputParser.parseToPlainTextAndRanges(markdown)
+
+    assertEquals("x\na\tb\tc\nd\t\tf\ny", parsed.plainText)
+    assertEquals(
+      listOf(Triple(BlockType.TABLE_ROW, 2, 7), Triple(BlockType.TABLE_ROW, 8, 12)),
+      parsed.blockRanges.map { Triple(it.type, it.start, it.end) },
+    )
+    assertEquals(listOf("lc-", "lc-"), parsed.blockRanges.map { it.alignments })
+    assertEquals(listOf("", ""), parsed.blockRanges.map { it.language })
+    assertEquals(markdown, MarkdownSerializer.serialize(parsed.plainText, parsed.formattingRanges, parsed.blockRanges))
+  }
+
+  @Test
+  fun writesATableFromItsRowsAndAlignments() {
+    val text = "a\tb\nc\n$ZWSP"
+    val blocks =
+      listOf(
+        BlockRange(BlockType.TABLE_ROW, 0, 3, alignments = "-r"),
+        BlockRange(BlockType.TABLE_ROW, 4, 5, alignments = "-r"),
+        BlockRange(BlockType.TABLE_ROW, 6, 7, alignments = "-r"),
+      )
+
+    assertEquals("| a | b |\n| --- | --: |\n| c |  |\n|  |  |", MarkdownSerializer.serialize(text, emptyList(), blocks))
+  }
+
+  @Test
+  fun roundTripsATableWithStyledCellsThroughTheView() {
+    val markdown = "| **a** | [b](https://example.com) |\n| :-: | --: |\n| c \\| d | *e* |"
+    view.setValueFromJS(markdown)
+
+    assertEquals("a\tb\nc | d\te", view.text.toString())
+    assertEquals(
+      markdown,
+      MarkdownSerializer.serialize(view.text.toString(), view.allFormattingRangesForSerialization(), view.blockStore.allRanges),
+    )
+  }
+
+  @Test
   fun writesTheCheckedStateOfEachItem() {
     val text = "a\n$ZWSP"
     val blocks =

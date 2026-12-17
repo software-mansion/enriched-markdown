@@ -9,6 +9,7 @@ import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.model.isBlank
 
 class ClipboardCoordinator(
   private val formattingStore: FormattingStore,
@@ -46,11 +47,13 @@ class ClipboardCoordinator(
 
   fun serializeSelectedRange(
     fullText: String,
-    selStart: Int,
-    selEnd: Int,
+    selectionStart: Int,
+    selectionEnd: Int,
     editable: Editable?,
   ): String? {
-    if (selStart >= selEnd) return null
+    if (selectionStart >= selectionEnd) return null
+    val selStart = if (fullText.getOrNull(selectionStart - 1) == ZWSP) selectionStart - 1 else selectionStart
+    val selEnd = if (selectionEnd == fullText.length - 1 && fullText[selectionEnd] == ZWSP) fullText.length else selectionEnd
     val selectedText = fullText.substring(selStart, selEnd)
 
     val clippedRanges = mutableListOf<FormattingRange>()
@@ -67,6 +70,7 @@ class ClipboardCoordinator(
       if (isBeforeSelection || block.start >= selEnd) continue
       val isPartOfTheLine = selStart >= block.start && selEnd <= block.end && selEnd - selStart < block.length
       if (block.type == BlockType.CODE_BLOCK && isPartOfTheLine) continue
+      if (block.type == BlockType.TABLE_ROW && !coversRow(fullText, block, selStart, selEnd)) continue
       val clippedStart = maxOf(block.start, selStart)
       val clippedEnd = minOf(block.end, selEnd)
       // The core writes the ordinal it is given, so a copy of items 3 and 4 keeps "3." and "4.".
@@ -75,4 +79,11 @@ class ClipboardCoordinator(
 
     return MarkdownSerializer.serialize(selectedText, clippedRanges, clippedBlockRanges)
   }
+
+  private fun coversRow(
+    text: String,
+    row: BlockRange,
+    start: Int,
+    end: Int,
+  ): Boolean = start <= row.start && end >= row.end && (end > row.end || end == text.length || !isBlank(text, row.start, row.end))
 }

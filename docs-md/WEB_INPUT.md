@@ -47,7 +47,7 @@ The parser is warmed up when the module loads, so the first `defaultValue` is re
 | Kind | Supported on web |
 |---|---|
 | Inline | Bold, italic, underline, strikethrough, spoiler |
-| Block | Headings (H1–H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks |
+| Block | Headings (H1–H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks, tables |
 | Links | Links that come in through `defaultValue`, `setValue`, `insertText` or paste are kept and rendered; they cannot be created or edited from the web editor yet |
 
 ### Props
@@ -83,6 +83,7 @@ Any other DOM attribute (`id`, `aria-*`, `data-*`, DOM event handlers) is forwar
 | `getMarkdown()` | Still answers after unmount, with the last document. |
 | `insertText(text)` | Parsed as Markdown, as on native. |
 | `insertImage(url, alt?)` | |
+| `insertTable(rows?, columns?)`, `insertTableRow()`, `insertTableColumn()`, `removeTableRow()`, `removeTableColumn()`, `setTableColumnAlignment(alignment)` | |
 | `setSelection(start, end)` | |
 | `getCaretRect()` | Rejects with `Error('Component unmounted')` after unmount. |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()` | |
@@ -122,7 +123,7 @@ A style is left out of the markdown where markdown can't express it at that spot
 
 ## Keyboard
 
-- **Tab** / **Shift+Tab** on a list line indent and outdent the item. On any other line, Tab inserts a tab character, and Shift+Tab moves focus out of the editor as usual.
+- **Tab** / **Shift+Tab** on a list line indent and outdent the item. In a table they move to the next and the previous cell, and Tab in the last cell adds a row. On any other line, Tab inserts a tab character, and Shift+Tab moves focus out of the editor as usual.
 - **Cmd+B / Cmd+I / Cmd+U** (Ctrl on Windows and Linux) toggle bold, italic and underline, and so do the browser's own formatting commands.
 
 ## Clipboard

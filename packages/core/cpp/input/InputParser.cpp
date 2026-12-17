@@ -5,6 +5,7 @@
 #include <array>
 #include <bitset>
 #include <charconv>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -116,6 +117,7 @@ struct WalkState {
   bool wroteBlock = false;
   size_t lastCodeEnd = std::u16string::npos;
   size_t lastItemLineEnd = std::u16string::npos;
+  size_t lastTableEnd = std::u16string::npos;
   bool tooDeep = false;
   bool images = false;
   WhitespaceStandIns standIns;
@@ -132,7 +134,11 @@ void append(WalkState &state, std::u16string_view chunk) {
     }
     state.pendingItemLines.clear();
   }
-  state.text.append(chunk);
+  if (state.standIns.guard == 0 || chunk.find(state.standIns.guard) == std::u16string_view::npos) {
+    state.text.append(chunk);
+    return;
+  }
+  std::remove_copy(chunk.begin(), chunk.end(), std::back_inserter(state.text), state.standIns.guard);
 }
 
 void indentItemContinuation(WalkState &state, std::u16string_view chunk) {
@@ -168,9 +174,10 @@ bool isQuoteNode(const MarkdownASTNode &node) {
   return node.type == NodeType::Blockquote || node.type == NodeType::Admonition;
 }
 
-bool startsWithCodeBlock(const MarkdownASTNode &node) {
+// Whether the first block in `node`, through quotes and lists, is a `type`.
+bool startsWithBlock(const MarkdownASTNode &node, NodeType type) {
   const MarkdownASTNode *current = &node;
-  while (current->type != NodeType::CodeBlock) {
+  while (current->type != type) {
     if (!isQuoteNode(*current) && !isListNode(*current) && current->type != NodeType::ListItem) {
       return false;
     }
@@ -220,8 +227,102 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
 bool startsWithItemContinuationIndent(const MarkdownASTNode &paragraph, const WalkState &state, int depth) {
   WalkState walked;
   walked.images = state.images;
+  walked.standIns = state.standIns;
   walkNode(paragraph, walked, 0, false, depth);
   return itemContinuationIndentOf(walked.text, state.standIns) == kItemContinuationIndent;
+}
+
+char16_t alignmentOf(const MarkdownASTNode &cell) {
+  const std::string *align = attributeOf(cell, "align");
+  if (align == nullptr) {
+    return u'-';
+  }
+  if (*align == "left") {
+    return u'l';
+  }
+  if (*align == "center") {
+    return u'c';
+  }
+  return *align == "right" ? u'r' : u'-';
+}
+
+// What md4c drops around a cell, and what stands in for it.
+bool isCellEdgeBlank(char16_t c, const WalkState &state) {
+  return c == u' ' || c == u'\t' || c == u'\v' || c == u'\f' || c == state.standIns.tab || c == state.standIns.space;
+}
+
+// md4c keeps the whitespace at a cell's edge when a span holds it, and the next
+// parse would drop it, so it goes now. `firstRange` is the cell's first range.
+void trimCell(WalkState &state, size_t cellStart, size_t firstRange) {
+  std::u16string &text = state.text;
+  while (text.size() > cellStart && isCellEdgeBlank(text.back(), state)) {
+    text.pop_back();
+  }
+  size_t leading = 0;
+  while (cellStart + leading < text.size() && isCellEdgeBlank(text[cellStart + leading], state)) {
+    leading++;
+  }
+  text.erase(cellStart, leading);
+  const auto moved = [&](uint32_t position) {
+    const size_t shifted = position >= cellStart + leading ? position - leading : cellStart;
+    return static_cast<uint32_t>(std::min(shifted, text.size()));
+  };
+  for (size_t i = firstRange; i < state.formattingRanges.size(); i++) {
+    FormattingRange &range = state.formattingRanges[i];
+    range.start = moved(range.start);
+    range.end = moved(range.end);
+  }
+}
+
+// One line per row, its cells divided by the separator. A cell is one line of
+// text, so a line ending or separator inside it becomes a space.
+void walkTable(const MarkdownASTNode &table, WalkState &state, int depth) {
+  std::u16string alignments;
+  bool firstRow = true;
+  for (const auto &section : table.children) {
+    for (const auto &row : section->children) {
+      if (row->type != NodeType::TableRow) {
+        continue;
+      }
+      if (!firstRow) {
+        append(state, u"\n");
+      }
+      const size_t rowStart = state.text.size();
+      for (size_t column = 0; column < row->children.size(); column++) {
+        const MarkdownASTNode &cell = *row->children[column];
+        if (column > 0) {
+          state.text.push_back(kTableCellSeparator);
+        }
+        if (firstRow) {
+          alignments.push_back(alignmentOf(cell));
+        }
+        const size_t cellStart = state.text.size();
+        const size_t firstRange = state.formattingRanges.size();
+        for (const auto &child : cell.children) {
+          walkNode(*child, state, 0, false, depth + 3);
+          if (state.tooDeep) {
+            return;
+          }
+        }
+        for (size_t i = cellStart; i < state.text.size(); i++) {
+          if (state.text[i] == u'\n' || state.text[i] == kTableCellSeparator || state.text[i] == u'\u2028' ||
+              state.text[i] == u'\u2029') {
+            state.text[i] = u' ';
+          }
+        }
+        trimCell(state, cellStart, firstRange);
+      }
+      BlockRange block;
+      block.type = BlockType::TableRow;
+      block.start = static_cast<uint32_t>(rowStart);
+      block.end = static_cast<uint32_t>(state.text.size());
+      block.alignments = alignments;
+      state.blockRanges.push_back(std::move(block));
+      firstRow = false;
+    }
+  }
+  state.lastTableEnd = state.text.size();
+  state.wroteBlock = true;
 }
 
 void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool orderedContainer, int depth) {
@@ -285,6 +386,11 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
     state.afterQuote = false;
   }
 
+  if (node.type == NodeType::Table) {
+    walkTable(node, state, depth);
+    return;
+  }
+
   if (node.type == NodeType::Text) {
     appendInline(state, Markdown::toUtf16(node.content));
   } else if (node.type == NodeType::LineBreak || node.type == NodeType::SoftBreak) {
@@ -323,7 +429,18 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
       if (startsNestedItem) {
         state.pendingBlankLines = 0;
       }
-      if (state.lastCodeEnd == state.text.size() && state.pendingBlankLines == 0 && startsWithCodeBlock(child)) {
+      // The serializer writes one blank line more between a table and the text
+      // next to it. Two tables with nothing between them stay two.
+      const bool afterTable = state.lastTableEnd == state.text.size();
+      const bool beforeTable = startsWithBlock(child, NodeType::Table);
+      if (afterTable != beforeTable && state.pendingBlankLines > 0) {
+        state.pendingBlankLines--;
+      }
+      if (afterTable && beforeTable && state.pendingBlankLines == 0) {
+        state.pendingBlankLines = 1;
+      }
+      if (state.lastCodeEnd == state.text.size() && state.pendingBlankLines == 0 &&
+          startsWithBlock(child, NodeType::CodeBlock)) {
         state.pendingBlankLines = 1;
       }
       if (isQuote && !wroteChild) {
@@ -571,6 +688,231 @@ bool skipQuoteMarker(const std::u16string &text, size_t &i, size_t lineEnd) {
   return true;
 }
 
+// A line's content behind its quote marks and its list or heading marker.
+struct LineStructure {
+  size_t lineStart = 0;
+  size_t quoteDepth = 0;
+  size_t quoteEnd = 0;
+  size_t indentEnd = 0;
+  size_t itemStart = 0;
+  size_t contentStart = 0;
+  size_t textStart = 0;
+  char16_t marker = 0;
+  bool task = false;
+
+  size_t indent() const {
+    return textStart - contentStart;
+  }
+  bool isListItem() const {
+    return marker != 0 && marker != u'#';
+  }
+};
+
+LineStructure lineStructureOf(const std::u16string &text, size_t lineStart, size_t lineEnd) {
+  LineStructure line;
+  line.lineStart = lineStart;
+  line.quoteEnd = lineStart;
+  for (size_t i = lineStart; skipQuoteMarker(text, i, lineEnd);) {
+    line.quoteEnd = i;
+    line.quoteDepth++;
+  }
+  line.contentStart = line.quoteEnd;
+  size_t at = line.quoteEnd;
+  while (at < lineEnd && isBlank(text[at])) {
+    at++;
+  }
+  line.indentEnd = at;
+  if (at < lineEnd) {
+    const size_t end = markerEnd(text, at, lineEnd);
+    if (end != std::u16string::npos) {
+      line.contentStart = end;
+      line.marker = text[at];
+    }
+  }
+  line.itemStart = line.contentStart;
+  if (line.isListItem()) {
+    const size_t taskEnd = taskMarkEnd(text, line.contentStart, lineEnd);
+    line.task = taskEnd != line.contentStart;
+    line.contentStart = taskEnd;
+  }
+  line.textStart = line.contentStart;
+  while (line.textStart < lineEnd && isBlank(text[line.textStart])) {
+    line.textStart++;
+  }
+  return line;
+}
+
+// A thematic break or the underline of a setext heading.
+bool isRuleLine(const std::u16string &text, size_t from, size_t lineEnd) {
+  const char16_t c = from < lineEnd ? text[from] : 0;
+  return (c == u'-' || c == u'=' || c == u'*' || c == u'_') &&
+         std::all_of(text.begin() + static_cast<std::ptrdiff_t>(from),
+                     text.begin() + static_cast<std::ptrdiff_t>(lineEnd),
+                     [c](char16_t other) { return other == c || isBlank(other) || other == u'\r'; });
+}
+
+// The cells of the row under a table's header; 0 when the line is no such row.
+size_t delimiterCellCount(const std::u16string &text, size_t from, size_t lineEnd) {
+  size_t i = from;
+  const auto skip = [&](char16_t c) {
+    const bool found = i < lineEnd && text[i] == c;
+    i += found ? 1 : 0;
+    return found;
+  };
+  const auto skipBlanks = [&] {
+    while (i < lineEnd && (isBlank(text[i]) || text[i] == u'\v' || text[i] == u'\f' || text[i] == u'\r')) {
+      i++;
+    }
+  };
+  bool anyPipe = skip(u'|');
+  if (anyPipe) {
+    skipBlanks();
+  }
+  for (size_t cells = 1;; cells++) {
+    skip(u':');
+    if (!skip(u'-')) {
+      return 0;
+    }
+    while (skip(u'-')) {}
+    skip(u':');
+    skipBlanks();
+    const bool pipe = skip(u'|');
+    if (pipe) {
+      skipBlanks();
+    }
+    anyPipe = anyPipe || pipe;
+    if (i == lineEnd) {
+      return anyPipe ? cells : 0;
+    }
+    if (!pipe) {
+      return 0;
+    }
+  }
+}
+
+Markdown::Md4cFlags parserFlags() {
+  // Bare URLs stay plain text (hosts autolink them); blank lines come back as
+  // BlankLine nodes.
+  Markdown::Md4cFlags flags;
+  flags.underline = true;
+  flags.latexMath = false;
+  flags.superscript = false;
+  flags.subscript = false;
+  flags.highlight = false;
+  flags.hardSoftBreaks = false;
+  flags.preserveBlankLines = true;
+  flags.admonitions = true;
+  flags.permissiveAutolinks = false;
+  return flags;
+}
+
+void appendText(const MarkdownASTNode &node, std::string &text) {
+  text += node.content;
+  for (const auto &child : node.children) {
+    appendText(*child, text);
+  }
+}
+
+const MarkdownASTNode *findNode(const MarkdownASTNode &node, NodeType type) {
+  if (node.type == type) {
+    return &node;
+  }
+  for (const auto &child : node.children) {
+    if (const MarkdownASTNode *found = findNode(*child, type)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+// How many cells md4c reads in a header, where a pipe can also belong to a
+// spoiler, code or a link: the header is parsed on its own with `endMark`, a
+// character it doesn't hold, behind it.
+size_t headerCellCount(std::u16string_view header, char16_t endMark) {
+  const size_t pipes = static_cast<size_t>(std::count(header.begin(), header.end(), u'|'));
+  std::u16string table = u"|";
+  table.append(header.empty() || header.front() != u'|' ? header : header.substr(1));
+  table += u' ';
+  table += endMark;
+  table += u"\n|";
+  for (size_t column = 0; column <= pipes + 1; column++) {
+    table += u"-|";
+  }
+  const std::shared_ptr<MarkdownASTNode> ast = Markdown::MD4CParser().parse(Markdown::toUtf8(table), parserFlags());
+  const MarkdownASTNode *row = ast ? findNode(*ast, NodeType::TableRow) : nullptr;
+  const std::string mark = Markdown::toUtf8(std::u16string(1, endMark));
+  for (size_t cell = 0; row != nullptr && cell < row->children.size(); cell++) {
+    std::string text;
+    appendText(*row->children[cell], text);
+    const size_t at = text.find(mark);
+    if (at != std::string::npos) {
+      return text.find_first_not_of(" \t\v\f\r") == at ? cell : cell + 1;
+    }
+  }
+  return 0;
+}
+
+// Walks a line from its quote marks to `end`, or until it is `columns` wide,
+// with tab stops every four.
+struct Indent {
+  size_t end = 0;
+  size_t columns = 0;
+};
+
+Indent indentUpTo(const std::u16string &text, const LineStructure &line, size_t end,
+                  size_t columns = std::u16string::npos) {
+  size_t quoteColumn = 0;
+  size_t column = 0;
+  size_t i = line.lineStart;
+  for (; i < end && (i < line.quoteEnd || column - quoteColumn < columns); i++) {
+    column = text[i] == u'\t' ? (column / 4 + 1) * 4 : column + 1;
+    if (i + 1 == line.quoteEnd) {
+      quoteColumn = column;
+    }
+  }
+  return {i, column - quoteColumn};
+}
+
+constexpr size_t kCodeIndent = 4;
+
+// The list items a line can be in, by the column their content starts at. A
+// protected line has no indent left for md4c, so it closes them there.
+struct OpenItems {
+  std::vector<size_t> indents;
+  size_t closedForParser = 0;
+  size_t quoteDepth = 0;
+
+  size_t indent() const {
+    return indents.empty() ? 0 : indents.back();
+  }
+  size_t parserIndent() const {
+    return closedForParser < indents.size() ? indents.back() : 0;
+  }
+  void leave(size_t column) {
+    while (indents.size() > 0 && indents.back() > column) {
+      indents.pop_back();
+    }
+    closedForParser = std::min(closedForParser, indents.size());
+  }
+};
+
+struct OpenTable {
+  bool open = false;
+  size_t quoteDepth = 0;
+  size_t itemIndent = 0;
+
+  bool holds(const std::u16string &text, const LineStructure &line, size_t lineEnd) const {
+    return line.textStart < lineEnd && line.quoteDepth == quoteDepth && !line.isListItem() &&
+           indentUpTo(text, line, line.textStart).columns >= itemIndent && !isRuleLine(text, line.textStart, lineEnd);
+  }
+};
+
+// Text to drop before parsing, or the place of a guard when empty.
+struct Edit {
+  size_t from = 0;
+  size_t to = 0;
+};
+
 bool continuesFence(std::u16string &text, size_t lineStart, size_t lineEnd, OpenFence &fence,
                     WhitespaceStandIns standIns) {
   size_t i = lineStart;
@@ -644,9 +986,16 @@ bool parseResultFromAst(const MarkdownASTNode &ast, ParseResult &result, const P
 // line without a marker, or what follows the last marker's (or task mark's) one
 // separator.
 // Whitespace-only lines, code fences and the lines between them are left alone.
+// So are a table's lines: a stand-in would be read as a cell. GFM takes no
+// table whose header and delimiter row differ in cells, but md4c does, so a
+// guard goes before that delimiter row.
 std::u16string protectLeadingWhitespace(std::u16string_view markdown, WhitespaceStandIns standIns) {
   std::u16string text(markdown);
+  std::vector<Edit> edits;
   OpenFence fence;
+  OpenItems items;
+  OpenTable table;
+  bool inParagraph = false;
   for (size_t lineStart = 0; lineStart <= text.size();) {
     size_t lineEnd = text.find(u'\n', lineStart);
     if (lineEnd == std::u16string::npos) {
@@ -662,54 +1011,98 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
       matchable = text[i] != u'\r' && text[i] != u'\u2028' && text[i] != u'\u2029';
     }
     if (matchable && fence.length > 0 && continuesFence(text, lineStart, lineEnd, fence, standIns)) {
+      inParagraph = false;
       lineStart = next;
       continue;
     }
-    if (matchable) {
-      size_t contentStart = lineStart;
-      size_t quoteEnd = lineStart;
-      size_t quoteDepth = 0;
-      char16_t marker = 0;
-      for (size_t i = lineStart;;) {
-        if (skipQuoteMarker(text, i, lineEnd)) {
-          contentStart = i;
-          quoteEnd = i;
-          quoteDepth++;
-          continue;
-        }
-        if (i < lineEnd) {
-          const size_t end = markerEnd(text, i, lineEnd);
-          if (end != std::u16string::npos) {
-            contentStart = end;
-            marker = text[i];
-          }
-        }
-        break;
+    const LineStructure line = lineStructureOf(text, lineStart, lineEnd);
+    const bool blank = line.textStart == lineEnd;
+    const size_t fenceLength =
+        line.marker == u'#' || line.task ? 0 : openingFenceLength(text, line.contentStart, line.textStart, lineEnd);
+    const bool isText = !blank && fenceLength == 0 && line.marker != u'#' && !isRuleLine(text, line.textStart, lineEnd);
+    const size_t column = indentUpTo(text, line, line.indentEnd).columns;
+    const bool continuesParagraph = inParagraph && isText && line.marker == 0;
+    const bool hasContent = !blank || line.marker != 0;
+    if (!hasContent ? line.quoteDepth < items.quoteDepth : line.quoteDepth != items.quoteDepth && !continuesParagraph) {
+      items = OpenItems();
+      items.quoteDepth = line.quoteDepth;
+    }
+    const size_t openBefore = items.indents.size();
+    if (hasContent && !continuesParagraph) {
+      items.leave(column);
+    }
+    // An empty item, or a number other than 1, can't end a paragraph.
+    const bool isParagraphText =
+        inParagraph && items.indents.size() == openBefore &&
+        (blank || (isDigit(line.marker) && (line.marker != u'1' || isDigit(text[line.indentEnd + 1]))));
+    const bool startsItem = line.isListItem() && !isParagraphText && column < items.parserIndent() + kCodeIndent;
+    const auto dropCodeIndent = [&] {
+      const size_t kept = items.parserIndent();
+      if (column >= kept + kCodeIndent && column < items.indent() + kCodeIndent) {
+        edits.push_back({indentUpTo(text, line, line.textStart, kept).end, line.textStart});
       }
-      const bool listMarker = marker != 0 && marker != u'#';
-      const size_t taskEnd = listMarker ? taskMarkEnd(text, contentStart, lineEnd) : contentStart;
-      const bool task = taskEnd != contentStart;
-      contentStart = taskEnd;
-      size_t textStart = contentStart;
-      while (textStart < lineEnd && isBlank(text[textStart])) {
-        textStart++;
+    };
+    table.open = table.open && table.holds(text, line, lineEnd);
+    if (table.open) {
+      dropCodeIndent();
+    }
+    if (!table.open && isText && next <= text.size() && (!inParagraph || line.marker != 0)) {
+      size_t nextEnd = text.find(u'\n', next);
+      if (nextEnd == std::u16string::npos) {
+        nextEnd = text.size();
       }
-      const size_t fenceLength =
-          marker == u'#' || task ? 0 : openingFenceLength(text, contentStart, textStart, lineEnd);
+      const LineStructure below = lineStructureOf(text, next, nextEnd);
+      const size_t columns = below.marker == 0 ? delimiterCellCount(text, below.textStart, nextEnd) : 0;
+      if (columns > 0) {
+        table.quoteDepth = line.quoteDepth;
+        table.itemIndent = line.isListItem() ? indentUpTo(text, line, line.textStart).columns : items.parserIndent();
+        table.open = !line.task && (line.isListItem() ? line.indent() : column - items.indent()) < kCodeIndent &&
+                     (standIns.guard == 0 ||
+                      headerCellCount(std::u16string_view(text).substr(line.textStart, lineEnd - line.textStart),
+                                      standIns.guard) == columns) &&
+                     table.holds(text, below, nextEnd);
+        if (table.open && !line.isListItem()) {
+          dropCodeIndent();
+        } else if (!table.open && standIns.guard != 0) {
+          edits.push_back({below.textStart, below.textStart});
+        }
+      }
+    }
+    if (startsItem) {
+      items.indents.push_back(
+          indentUpTo(text, line, table.open || fenceLength > 0 ? line.textStart : line.itemStart).columns);
+    } else if (isText && line.marker == 0 && !table.open && !continuesParagraph) {
+      items.closedForParser = items.indents.size();
+    }
+    inParagraph = isText && !table.open;
+    if (matchable && !table.open) {
       if (fenceLength > 0) {
-        fence.marker = text[textStart];
+        fence.marker = text[line.textStart];
         fence.length = fenceLength;
-        fence.quoteDepth = quoteDepth;
-        fence.itemIndent = marker == 0 ? 0 : textStart - quoteEnd;
-        fence.strippedIndent = textStart - quoteEnd;
-      } else if (textStart < lineEnd) {
+        fence.quoteDepth = line.quoteDepth;
+        fence.itemIndent = line.marker == 0 ? 0 : line.textStart - line.quoteEnd;
+        fence.strippedIndent = line.textStart - line.quoteEnd;
+      } else if (!blank) {
         // Nothing but whitespace after the structure: a blank line stays blank.
-        swapForStandIns(text, contentStart, textStart, standIns);
+        swapForStandIns(text, line.contentStart, line.textStart, standIns);
       }
     }
     lineStart = next;
   }
-  return text;
+  if (edits.empty()) {
+    return text;
+  }
+  std::u16string edited;
+  edited.reserve(text.size() + edits.size());
+  size_t written = 0;
+  for (const Edit &edit : edits) {
+    edited.append(text, written, edit.from - written);
+    if (edit.from == edit.to) {
+      edited.push_back(standIns.guard);
+    }
+    written = edit.to;
+  }
+  return edited.append(text, written);
 }
 
 void restoreLeadingWhitespace(std::u16string &text, WhitespaceStandIns standIns) {
@@ -735,10 +1128,12 @@ std::optional<WhitespaceStandIns> chooseWhitespaceStandIns(std::u16string_view m
     }
   }
   WhitespaceStandIns standIns;
+  standIns.guard = 0;
+  char16_t *const slots[] = {&standIns.tab, &standIns.space, &standIns.guard};
   size_t found = 0;
-  for (size_t i = 0; i < taken.size() && found < 2; i++) {
+  for (size_t i = 0; i < taken.size() && found < std::size(slots); i++) {
     if (!taken.test(i)) {
-      (found++ == 0 ? standIns.tab : standIns.space) = kStandInSpaces[i];
+      *slots[found++] = kStandInSpaces[i];
     }
   }
   if (found < 2) {
@@ -753,31 +1148,21 @@ ParseResult parse(std::u16string_view markdown, const ParseOptions &options) {
     return result;
   }
   try {
-    // Bare URLs stay plain text (hosts autolink them); blank lines come back as
-    // BlankLine nodes.
-    Markdown::Md4cFlags flags;
-    flags.underline = true;
-    flags.latexMath = false;
-    flags.superscript = false;
-    flags.subscript = false;
-    flags.highlight = false;
-    flags.hardSoftBreaks = false;
-    flags.preserveBlankLines = true;
-    flags.admonitions = true;
-    flags.permissiveAutolinks = false;
-
     // With no stand-ins free, leading whitespace goes the way md4c takes it.
     const std::optional<WhitespaceStandIns> standIns = chooseWhitespaceStandIns(markdown);
     Markdown::MD4CParser parser;
     const std::shared_ptr<MarkdownASTNode> ast = parser.parse(
-        Markdown::toUtf8(standIns ? protectLeadingWhitespace(markdown, *standIns) : std::u16string(markdown)), flags);
-    if (ast && parseResultFromAst(*ast, result, options, standIns.value_or(WhitespaceStandIns{u'\t', u' '}))) {
+        Markdown::toUtf8(standIns ? protectLeadingWhitespace(markdown, *standIns) : std::u16string(markdown)),
+        parserFlags());
+    if (ast && parseResultFromAst(*ast, result, options, standIns.value_or(WhitespaceStandIns{u'\t', u' ', 0}))) {
       if (standIns) {
         restoreLeadingWhitespace(result.plainText, *standIns);
         // A link destination or an image's alt text can sit on an indented line.
         const auto eraseStandIns = [&](std::u16string &text) {
           text.erase(std::remove_if(text.begin(), text.end(),
-                                    [&](char16_t c) { return c == standIns->tab || c == standIns->space; }),
+                                    [&](char16_t c) {
+                                      return c == standIns->tab || c == standIns->space || c == standIns->guard;
+                                    }),
                      text.end());
         };
         for (FormattingRange &range : result.formattingRanges) {
