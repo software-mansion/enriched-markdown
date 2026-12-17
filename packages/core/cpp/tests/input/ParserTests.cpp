@@ -512,6 +512,53 @@ TEST_CASE("parse: an indented table is still a table") {
   CHECK(describe(result.blockRanges) == "row:0-3/0(--) row:4-7/0(--) ");
 }
 
+TEST_CASE("parse: a table in a list item is indented from the item's text") {
+  for (const char *markdown : {
+           "- i\n\n    | a |\n    |-|",
+           "- i\n\n\t| a |\n\t|-|",
+           "10. i\n\n       | a |\n       |-|",
+           "- [ ] i\n\n    | a |\n    |-|",
+           "> - i\n>\n>     | a |\n>     |-|",
+           "- i\nlazy\n\n    | a |\n    |-|",
+           "- i\n\n  text\n\n    | a |\n    |-|",
+           "- i\n\n    # h\n    | a |\n    |-|",
+           "- i\n  - j\n\n      | a |\n      |-|",
+           "- i\r\n\r\n    | a |\r\n    |-|\r\n",
+       }) {
+    INFO(markdown);
+    CHECK(describe(parseUtf8(markdown).blockRanges).find("row:") != std::string::npos);
+  }
+  for (const char *markdown : {
+           "    | a |\n    |-|",
+           "\t| a |\n\t|-|",
+           "- i\n\n      | a |\n      |-|",
+           "- i\n\ntext\n\n    | a |\n    |-|",
+           "- i\n\n# h\n\n    | a |\n    |-|",
+           "> - i\n\n    | a |\n    |-|",
+           "text\n2. i\n\n    | a |\n    |-|",
+       }) {
+    INFO(markdown);
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(describe(result.blockRanges).find("row:") == std::string::npos);
+    CHECK(result.plainText.find(u"| a |\n") != std::u16string::npos);
+  }
+}
+
+TEST_CASE("parse: a table's rows keep the indent of their list item") {
+  const ParseResult result =
+      parseUtf8("- i\n\n  text\n\n     | a | b |\n     |-|-|\n     | 1 | 2 |\n     | 3 | 4 |\n- j");
+  CHECK(utf8(result.plainText) == "i\n\n  text\na\tb\n1\t2\n3\t4\nj");
+}
+
+TEST_CASE("parse: a table on a task item's line is text, so its checkbox is kept") {
+  for (const char *markdown : {"- [x] | a |\n  |-|", "- [x] | a |\n      |-|"}) {
+    INFO(markdown);
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(utf8(result.plainText).rfind("| a |\n", 0) == 0);
+    CHECK(describe(result.blockRanges).rfind("task[x]:0-5/0 ", 0) == 0);
+  }
+}
+
 TEST_CASE("parse: a line right under a table is one more row") {
   CHECK(utf8(parseUtf8("| a | b |\n|-|-|\n  plain\n\nafter").plainText) == "a\tb\nplain\t\nafter");
 }
