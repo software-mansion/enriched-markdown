@@ -34,6 +34,9 @@ static const CGFloat kENRMHeaderLabelScale = 0.85;
 static const CGFloat kENRMHeaderIconScale = 0.72;
 static const CGFloat kENRMHeaderSecondaryAlpha = 0.6;
 static const CGFloat kENRMHeaderDividerAlpha = 0.2;
+// Apple's minimum touch target. On iOS each header button takes touches in a
+// square this size, larger than its icon.
+static const CGFloat kENRMHeaderButtonMinTouchSize = 44;
 
 // Height geometry and code-run construction shared by the instance layout path
 // and the view-free measureHeightForCodeBlockNode:, so the two cannot drift.
@@ -464,6 +467,24 @@ static const CGFloat kENRMCodeOverdraw = 64;
 }
 
 @end
+
+// A header button whose touches come from a square the container sets, in the
+// container's coordinates, so a small icon is still easy to hit.
+@interface ENRMCodeBlockHeaderButton : UIButton
+@property (nonatomic, assign) CGRect touchArea;
+@end
+
+@implementation ENRMCodeBlockHeaderButton
+
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event
+{
+  if (CGRectIsEmpty(_touchArea) || self.superview == nil) {
+    return [super pointInside:point withEvent:event];
+  }
+  return CGRectContainsPoint(_touchArea, [self convertPoint:point toView:self.superview]);
+}
+
+@end
 #endif
 
 #if !TARGET_OS_OSX
@@ -489,8 +510,8 @@ static const CGFloat kENRMCodeOverdraw = 64;
   CGFloat _wrappedHeightWidth;
 #if !TARGET_OS_OSX
   UIFont *_headerFont;
-  UIButton *_copyButton;
-  UIButton *_wrapButton;
+  ENRMCodeBlockHeaderButton *_copyButton;
+  ENRMCodeBlockHeaderButton *_wrapButton;
   UITapGestureRecognizer *_tapRecognizer;
   UIView *_fillView;
   ENRMCodeBlockHeaderLabelView *_labelView;
@@ -543,7 +564,7 @@ static const CGFloat kENRMCodeOverdraw = 64;
     UIContextMenuInteraction *contextMenu = [[UIContextMenuInteraction alloc] initWithDelegate:self];
     [self addInteraction:contextMenu];
 
-    _copyButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _copyButton = [ENRMCodeBlockHeaderButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *symbolConfig = ENRMCodeBlockHeaderSymbolConfiguration(config);
     [_copyButton setImage:[UIImage systemImageNamed:@"doc.on.doc" withConfiguration:symbolConfig]
                  forState:UIControlStateNormal];
@@ -685,9 +706,14 @@ static const CGFloat kENRMCodeOverdraw = 64;
 - (CGRect)languageLabelRect
 {
   CGFloat inset = [self contentInset];
+#if !TARGET_OS_OSX
+  CGFloat headerButtonsLeft = CGRectGetMinX([self headerButtonTouchArea:_showsWrapButton ? 1 : 0]);
+  CGFloat labelMaxWidth = MAX(headerButtonsLeft - inset, 0);
+#else
   CGFloat headerH = [self headerHeight];
   CGFloat headerButtonsWidth = _showsWrapButton ? headerH * 2 : headerH;
   CGFloat labelMaxWidth = MAX(self.bounds.size.width - inset * 2 - headerButtonsWidth, 0);
+#endif
   return CGRectMake(inset, [self headerCenterY] - _languageLabelSize.height / 2,
                     MIN(_languageLabelSize.width, labelMaxWidth), _languageLabelSize.height);
 }
@@ -731,19 +757,44 @@ static const CGFloat kENRMCodeOverdraw = 64;
   return ([self headerHeight] + [self contentInset] / 2) / 2;
 }
 
-- (void)layoutHeaderButton
+// The copy icon's middle: the icon's right edge sits at the content inset.
+- (CGFloat)copyIconCenterX
 {
   CGFloat headerH = [self headerHeight];
   CGFloat iconWidth = _copyButton.intrinsicContentSize.width;
   if (iconWidth <= 0 || iconWidth > headerH) {
     iconWidth = headerH;
   }
-  CGFloat iconSlack = (headerH - iconWidth) / 2;
-  CGFloat buttonLeft = MAX(self.bounds.size.width - [self contentInset] - headerH + iconSlack, 0);
-  CGFloat buttonTop = MAX([self headerCenterY] - headerH / 2, 0);
-  _copyButton.frame = CGRectMake(buttonLeft, buttonTop, headerH, headerH);
+  return self.bounds.size.width - [self contentInset] - iconWidth / 2;
+}
+
 #if !TARGET_OS_OSX
-  _wrapButton.frame = CGRectMake(MAX(buttonLeft - headerH, 0), buttonTop, headerH, headerH);
+// The square that takes a header button's touches, counted leftwards from Copy
+// (0). It is at least 44pt, centered on the header and on the copy icon, and
+// stays inside the block; it may reach below the header, over the code's top
+// padding. A block too narrow for every square at full width shares the room,
+// so the squares never overlap.
+- (CGRect)headerButtonTouchArea:(NSInteger)index
+{
+  CGFloat size = MAX([self headerHeight], kENRMHeaderButtonMinTouchSize);
+  CGFloat copyRight = MAX(MIN(self.bounds.size.width, [self copyIconCenterX] + size / 2), 0);
+  CGFloat width = MIN(size, copyRight / (_showsWrapButton ? 2 : 1));
+  CGFloat top = MAX([self headerCenterY] - size / 2, 0);
+  return CGRectMake(copyRight - width * (index + 1), top, width, size);
+}
+#endif
+
+- (void)layoutHeaderButton
+{
+  CGFloat headerH = [self headerHeight];
+  CGFloat buttonTop = MAX([self headerCenterY] - headerH / 2, 0);
+  _copyButton.frame = CGRectMake(MAX([self copyIconCenterX] - headerH / 2, 0), buttonTop, headerH, headerH);
+#if !TARGET_OS_OSX
+  // The copy icon keeps its place; the wrap icon moves to the middle of its square.
+  _copyButton.touchArea = [self headerButtonTouchArea:0];
+  CGRect wrapArea = [self headerButtonTouchArea:1];
+  _wrapButton.touchArea = wrapArea;
+  _wrapButton.frame = CGRectMake(CGRectGetMidX(wrapArea) - headerH / 2, buttonTop, headerH, headerH);
 #endif
 }
 
@@ -755,7 +806,7 @@ static const CGFloat kENRMCodeOverdraw = 64;
   }
   _showsWrapButton = showsWrapButton;
   if (showsWrapButton && !_wrapButton) {
-    _wrapButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _wrapButton = [ENRMCodeBlockHeaderButton buttonWithType:UIButtonTypeSystem];
     [_wrapButton setImage:[UIImage systemImageNamed:@"text.alignleft"
                                   withConfiguration:ENRMCodeBlockHeaderSymbolConfiguration(_config)]
                  forState:UIControlStateNormal];
