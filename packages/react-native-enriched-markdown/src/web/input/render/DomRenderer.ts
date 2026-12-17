@@ -37,6 +37,7 @@ export class DomRenderer {
   // Lines something other than this renderer wrote into (an IME), patched on
   // the next render whether or not the model changed there.
   private readonly dirtyLines = new Set<HTMLElement>();
+  private fittedWidth = -1;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -118,11 +119,18 @@ export class DomRenderer {
   fitTables(): void {
     const { root } = this;
     root.removeAttribute(TIGHT_TABLES_ATTRIBUTE);
+    this.fittedWidth = root.clientWidth;
     root.toggleAttribute(
       TIGHT_TABLES_ATTRIBUTE,
-      root.scrollWidth > root.clientWidth &&
+      root.scrollWidth > this.fittedWidth &&
         this.renderedParagraphs.some(isRowParagraph)
     );
+  }
+
+  fitTablesToWidth(): void {
+    if (this.root.clientWidth !== this.fittedWidth) {
+      this.fitTables();
+    }
   }
 
   private patch(projection: Projection): void {
@@ -135,6 +143,11 @@ export class DomRenderer {
       return;
     }
     const { start, stalePairs, freshPairs } = window;
+    const changesRows =
+      this.renderedParagraphs
+        .slice(start, start + stalePairs)
+        .some(isRowParagraph) ||
+      paragraphs.slice(start, start + freshPairs).some(isRowParagraph);
     const patched = Math.min(stalePairs, freshPairs);
     const removed = stalePairs - patched;
     const inserted = freshPairs - patched;
@@ -183,10 +196,7 @@ export class DomRenderer {
 
     this.renderedParagraphs = paragraphs;
     this.renderedLineStarts = projection.lineStarts;
-    if (
-      this.root.hasAttribute(TIGHT_TABLES_ATTRIBUTE) ||
-      paragraphs.slice(start, start + freshPairs).some(isRowParagraph)
-    ) {
+    if (changesRows) {
       this.fitTables();
     }
   }

@@ -374,7 +374,7 @@ export class InputHost {
     if (typeof ResizeObserver !== 'undefined') {
       // A frame later: the fit can change the height of the observed root.
       this.resizeObserver = new ResizeObserver(() =>
-        requestAnimationFrame(() => this.renderer.fitTables())
+        requestAnimationFrame(() => this.renderer.fitTablesToWidth())
       );
       this.resizeObserver.observe(root);
     }
