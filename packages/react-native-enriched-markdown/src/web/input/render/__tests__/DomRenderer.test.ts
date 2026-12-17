@@ -376,6 +376,34 @@ describe('DomRenderer table rows', () => {
     expect(isTight()).toBe(false);
   });
 
+  it('fits the tables again only when a row or the width changes', () => {
+    const { root, renderer } = mountRenderer();
+    let width = 300;
+    const measure = jest.fn(() => 400);
+    Object.defineProperty(root, 'clientWidth', { get: () => width });
+    Object.defineProperty(root, 'scrollWidth', { get: measure });
+    const show = (text: string, rowStart: number) =>
+      renderer.render(
+        projectParagraphs(text, [], [row(rowStart, text.length)])
+      );
+
+    show('x\na\tb', 2);
+    expect(measure).toHaveBeenCalledTimes(1);
+
+    show('xy\na\tb', 3);
+    show('x\ny\na\tb', 4);
+    renderer.fitTablesToWidth();
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(root.hasAttribute('data-tight-tables')).toBe(true);
+
+    width = 200;
+    renderer.fitTablesToWidth();
+    expect(measure).toHaveBeenCalledTimes(2);
+
+    show('x\ny\na\tbc', 4);
+    expect(measure).toHaveBeenCalledTimes(3);
+  });
+
   it('turns a row into a paragraph and back', () => {
     const { root, renderer } = mountRenderer();
     renderer.render(projectParagraphs('a\tb', [], [row(0, 3)]));
