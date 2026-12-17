@@ -153,6 +153,35 @@ export class BlockEditCoordinator {
     );
   }
 
+  // Returns false when no code block the selection touches changed.
+  setCodeBlockLanguage(
+    language: string,
+    selection: RangeBounds,
+    text: string
+  ): boolean {
+    const codeLines: RangeBounds[] = [];
+    let changes = false;
+    for (const { start } of linesTouching(selection, text)) {
+      const covered = codeLines[codeLines.length - 1];
+      if (covered !== undefined && start <= covered.end) {
+        continue;
+      }
+      for (const line of this.blockStore.codeLinesAround(start, text)) {
+        codeLines.push({ start: line.start, end: line.end });
+        changes ||= (line.language ?? '') !== language;
+      }
+    }
+    if (!changes) {
+      return false;
+    }
+    this.blockStore.edit(text, (blocks) => {
+      for (const { start, end } of codeLines) {
+        blocks.setBlock('code-block', 0, start, end, language);
+      }
+    });
+    return true;
+  }
+
   toggleTaskListItemChecked(selection: RangeBounds, text: string): boolean {
     const lines = linesToClear(selection, text);
     const first = lines

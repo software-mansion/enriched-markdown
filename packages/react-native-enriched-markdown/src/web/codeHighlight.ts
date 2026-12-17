@@ -42,7 +42,7 @@ const readyGrammars = new Map<string, number>();
 let registrations = 0;
 const listeners = new Set<() => void>();
 
-function subscribe(listener: () => void) {
+export function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -249,6 +249,29 @@ function withinHighlightLimits(code: string): boolean {
   );
 }
 
+function highlightableGrammar(
+  code: string,
+  language: string
+): string | undefined {
+  return code !== '' &&
+    typeof WebAssembly !== 'undefined' &&
+    withinHighlightLimits(code)
+    ? grammarIdFor(language)
+    : undefined;
+}
+
+/** Tokens for `code` when its grammar is loaded; otherwise loads it and returns null. */
+export function highlightOrLoad(
+  code: string,
+  language: string
+): HighlightTokens | null {
+  const id = highlightableGrammar(code, language);
+  if (id === undefined) return null;
+  if (readyGrammars.has(id)) return highlight(code, language);
+  loadGrammar(id);
+  return null;
+}
+
 /**
  * Tokens for a code block, or null until its grammar loads. A block a stream is
  * still writing (`open`) loads its grammar but stays plain until its closing
@@ -265,13 +288,7 @@ export function useHighlightTokens(
 ): HighlightTokens | null {
   useSyncExternalStore(subscribe, getAllowedGrammars, getAllowedGrammars);
   const id =
-    enabled &&
-    language &&
-    code !== '' &&
-    typeof WebAssembly !== 'undefined' &&
-    withinHighlightLimits(code)
-      ? grammarIdFor(language)
-      : undefined;
+    enabled && language ? highlightableGrammar(code, language) : undefined;
   const ready = useSyncExternalStore(
     subscribe,
     () => (id === undefined ? 0 : (readyGrammars.get(id) ?? 0)),

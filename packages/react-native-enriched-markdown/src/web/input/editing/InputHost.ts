@@ -12,6 +12,7 @@ import {
 } from '../formatting/InputParser';
 import { serializeOrPlainText } from '../formatting/MarkdownSerializer';
 import { isInputCoreLoaded } from '../formatting/inputCore';
+import { subscribe as subscribeToHighlighting } from '../../codeHighlight';
 import { loadParser } from '../../parseMarkdown';
 import type { RangeBounds } from '../model/rangeBounds';
 import type { TextEdit } from '../model/textEdit';
@@ -25,6 +26,7 @@ import {
   computeStyleRuns,
   ParagraphProjector,
 } from '../render/InputProjection';
+import { CodeTokenPainter } from '../render/CodeTokenPainter';
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
 import {
   blockWord,
@@ -187,6 +189,8 @@ export class InputHost {
   private readonly typing: TypingAttributesController;
   private readonly renderer: DomRenderer;
   private readonly mapper: SelectionMapper;
+  private readonly codeTokens: CodeTokenPainter;
+  private unsubscribeFromHighlighting: (() => void) | undefined;
   // The only attributes teardown removes. `data-empty` is listed from the
   // start because `render` toggles it rather than setting it.
   private readonly ownedAttributes: string[] = [
@@ -241,6 +245,7 @@ export class InputHost {
     this.typing = new TypingAttributesController(this.formattingStore);
     this.renderer = new DomRenderer(root);
     this.mapper = new SelectionMapper(root, this.renderer);
+    this.codeTokens = new CodeTokenPainter(root, this.renderer);
     // Built here rather than as field initializers: the handlers are fields
     // declared further down, so they do not exist yet when those run.
     this.rootListeners = [
@@ -378,6 +383,9 @@ export class InputHost {
       );
       this.resizeObserver.observe(root);
     }
+    this.unsubscribeFromHighlighting = subscribeToHighlighting(
+      this.handleHighlightingChange
+    );
     this.attached = true;
   }
 
@@ -390,6 +398,9 @@ export class InputHost {
       root.ownerDocument.removeEventListener(type, listener as EventListener);
     }
     this.resizeObserver?.disconnect();
+    this.unsubscribeFromHighlighting?.();
+    // The document's highlights would otherwise keep the lines alive.
+    this.codeTokens.clear();
     this.attached = false;
   }
 
@@ -623,6 +634,18 @@ export class InputHost {
 
   toggleCodeBlock(): void {
     this.command(() => this.toggleBlock('code-block', 0));
+  }
+
+  setCodeBlockLanguage(language: string): void {
+    this.command(() =>
+      this.editBlocks(() =>
+        this.blockCoordinator.setCodeBlockLanguage(
+          language,
+          this.selection,
+          this.text
+        )
+      )
+    );
   }
 
   toggleTaskList(): void {
@@ -3057,9 +3080,19 @@ export class InputHost {
       this.renderer.render(
         this.projector.project(this.text, this.blockStore.allRanges)
       );
+      this.codeTokens.paint();
       this.writeSelectionToDom();
     });
   }
+
+  // A grammar loaded or the configuration changed. An edit in flight paints
+  // when it renders.
+  private handleHighlightingChange = (): void => {
+    this.codeTokens.forgetTokens();
+    if (!this.session.isComposing && this.pendingNativeEdit === null) {
+      this.codeTokens.paint();
+    }
+  };
 
   private writeSelectionToDom(): void {
     // Moving the selection under an IME moves its composition with it.

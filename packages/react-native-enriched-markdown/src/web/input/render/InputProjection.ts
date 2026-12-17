@@ -164,6 +164,8 @@ export interface ParagraphProjection {
   readonly alignments: string;
   readonly columns: number;
   readonly cells: number;
+  // A code line's language. It colors the line and changes nothing in its DOM.
+  readonly language: string;
   readonly runs: readonly StyleRun[];
 }
 
@@ -280,6 +282,7 @@ export function projectParagraphs(
       alignments: alignmentsOf(block),
       columns: 0,
       cells: cellsOf(block?.type ?? 'paragraph', line),
+      language: block?.language ?? '',
       runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
     });
     lineStart = lineEnd + 1;
@@ -415,6 +418,7 @@ export class ParagraphProjector {
       const ordinal = block?.ordinal ?? 1;
       const checked = block?.checked === true;
       const alignments = alignmentsOf(block);
+      const language = block?.language ?? '';
 
       const kept = this.paragraphs[i];
       if (kept != null) {
@@ -423,7 +427,8 @@ export class ParagraphProjector {
           kept.level === level &&
           kept.ordinal === ordinal &&
           kept.checked === checked &&
-          kept.alignments === alignments
+          kept.alignments === alignments &&
+          kept.language === language
             ? kept
             : {
                 ...kept,
@@ -432,6 +437,7 @@ export class ParagraphProjector {
                 ordinal,
                 checked,
                 alignments,
+                language,
                 cells:
                   kept.blockType === blockType
                     ? kept.cells
@@ -460,6 +466,7 @@ export class ParagraphProjector {
         alignments,
         columns: 0,
         cells: cellsOf(blockType, line),
+        language,
         runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
       };
     }

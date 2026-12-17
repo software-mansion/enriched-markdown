@@ -2,6 +2,7 @@ import {
   ANCHORED_BLOCK_TYPES,
   blockWord,
   createBlockRange,
+  isCodeBlock,
   LIST_ITEM_BLOCK_TYPES,
   MAX_LIST_DEPTH,
   type BlockRange,
@@ -477,12 +478,36 @@ export class BlockStore {
   // Starts are unique (one block per paragraph), so the first range reaching
   // `lineStart` is the block starting there, when one does.
   blockStartingAt(lineStart: number): BlockRange | null {
-    const index = firstIndexReachingTarget(
-      lineStart,
+    const block = this.ranges[this.indexReaching(lineStart)];
+    return block !== undefined && block.start === lineStart ? block : null;
+  }
+
+  // Every line of the code block holding `position`, empty outside one.
+  codeLinesAround(position: number, text: string): readonly BlockRange[] {
+    const line = this.blockAt(position, text);
+    if (!isCodeBlock(line)) {
+      return [];
+    }
+    let first = this.indexReaching(line.start);
+    let last = first;
+    while (this.continuesCodeBlock(first)) first--;
+    while (this.continuesCodeBlock(last + 1)) last++;
+    return this.ranges.slice(first, last + 1);
+  }
+
+  private continuesCodeBlock(index: number): boolean {
+    const line = this.ranges[index] ?? null;
+    const above = this.ranges[index - 1] ?? null;
+    return (
+      isCodeBlock(line) && isCodeBlock(above) && above.end + 1 === line.start
+    );
+  }
+
+  private indexReaching(start: number): number {
+    return firstIndexReachingTarget(
+      start,
       this.ranges.length,
       (position) => this.ranges[position]!.start
     );
-    const block = this.ranges[index];
-    return block !== undefined && block.start === lineStart ? block : null;
   }
 }
