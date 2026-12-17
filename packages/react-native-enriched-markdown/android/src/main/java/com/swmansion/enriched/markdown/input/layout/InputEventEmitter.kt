@@ -23,6 +23,7 @@ import com.swmansion.enriched.markdown.input.events.OnStartMentionEvent
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.CaretRect
+import com.swmansion.enriched.markdown.input.model.CodeBlockState
 import com.swmansion.enriched.markdown.input.model.StyleType
 import com.swmansion.enriched.markdown.input.model.TableState
 import com.swmansion.enriched.markdown.input.model.TaskListState
@@ -36,7 +37,7 @@ class InputEventEmitter(
   private var prevUnorderedList: Pair<Boolean, Int> = false to 0
   private var prevOrderedList: Pair<Boolean, Int> = false to 0
   private var prevBlockquote: Boolean = false
-  private var prevCodeBlock: Boolean = false
+  private var prevCodeBlock: CodeBlockState = CodeBlockState()
   private var prevTaskList: TaskListState = TaskListState()
   private var prevTable: TableState = TableState()
   private var prevCaretRect: CaretRect? = null
@@ -74,7 +75,7 @@ class InputEventEmitter(
     val unorderedList = view.listStateAtCursor(BlockType.UNORDERED_LIST_ITEM)
     val orderedList = view.listStateAtCursor(BlockType.ORDERED_LIST_ITEM)
     val blockquote = view.blockquoteAtCursor()
-    val codeBlock = view.codeBlockAtCursor()
+    val codeBlock = view.codeBlockStateAtCursor()
     val taskList = view.taskListStateAtCursor()
     val table = view.tableStateAtCursor()
 
@@ -233,7 +234,7 @@ class InputEventEmitter(
         isOrderedList = contextMenuOrderedState.first,
         orderedListDepth = contextMenuOrderedState.second,
         isBlockquote = view.blockquoteAtCursor(),
-        isCodeBlock = view.codeBlockAtCursor(),
+        codeBlock = view.codeBlockStateAtCursor(),
         taskList = view.taskListStateAtCursor(),
         table = view.tableStateAtCursor(),
       ),
