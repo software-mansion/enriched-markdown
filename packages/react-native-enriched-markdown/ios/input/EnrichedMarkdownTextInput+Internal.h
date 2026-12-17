@@ -49,6 +49,7 @@ typedef struct {
 - (void)toggleOrderedList;
 - (void)toggleBlockquote;
 - (void)toggleCodeBlock;
+- (void)setCodeBlockLanguage:(NSString *)language;
 - (void)toggleTaskList;
 - (void)toggleTaskListItemChecked;
 - (nullable ENRMBlockRange *)taskItemWithCheckboxAtPoint:(CGPoint)point;

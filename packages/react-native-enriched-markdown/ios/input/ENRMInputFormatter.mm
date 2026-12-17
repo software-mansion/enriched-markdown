@@ -6,6 +6,7 @@
 #import "ENRMHeadingBlockHandler.h"
 #import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
+#import "ENRMInputCodeBlocks.h"
 #import "ENRMInputTableLayout.h"
 #import "ENRMItalicStyleHandler.h"
 #import "ENRMLinkStyleHandler.h"
@@ -23,8 +24,8 @@ NSAttributedStringKey const ENRMInlineColorAttributeName = @"ENRMInlineColor";
 
 /// Sets `key` to `value` only on sub-runs whose value differs, recording each
 /// written range in `changed` so the caller can invalidate just what changed.
-static void ENRMSetAttributeIfChanged(NSMutableAttributedString *storage, NSAttributedStringKey key, id value,
-                                      NSRange range, NSMutableIndexSet *changed)
+void ENRMSetAttributeIfChanged(NSMutableAttributedString *storage, NSAttributedStringKey key, id value, NSRange range,
+                               NSMutableIndexSet *changed)
 {
   if (range.length == 0) {
     return;
@@ -411,6 +412,8 @@ static const CGFloat kENRMUnboundedTableWidth = 100000;
   // Default body line height on lists and plain paragraphs after block styles
   // (indent, heading override) are reconciled.
   [self applyBaseLineHeight:style.baseLineHeight toNonHeadingParagraphsInTextStorage:textStorage range:scopeRange];
+
+  ENRMApplyCodeTokenColors(textStorage, blockRanges, style, scopeRange);
 
   [ENRMInputTableLayout applyToTextStorage:textStorage
                                blockRanges:blockRanges

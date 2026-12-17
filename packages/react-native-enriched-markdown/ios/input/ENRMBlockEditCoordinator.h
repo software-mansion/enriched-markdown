@@ -44,6 +44,9 @@ typedef NS_ENUM(NSInteger, ENRMDepthChangeResult) {
 - (NSArray<NSValue *> *)rangesOutsideCodeLinesInRange:(NSRange)range inText:(NSString *)text;
 - (NSUInteger)codeRunCount;
 
+/// The language of the code block at `position`, empty when it has none or there is no code block.
+- (NSString *)codeLanguageAtPosition:(NSUInteger)position inText:(NSString *)text;
+
 /// Whether the paragraph at `position` is a list item of `type`, and its depth.
 - (BOOL)listStateOfType:(ENRMInputBlockType)type
              atPosition:(NSUInteger)position
@@ -65,6 +68,9 @@ typedef NS_ENUM(NSInteger, ENRMDepthChangeResult) {
         cursorPosition:(NSUInteger)cursorPos
         selectionRange:(NSRange)selection
                 inText:(NSString *)text;
+
+/// Returns NO when no code block the selection touches changed.
+- (BOOL)setCodeBlockLanguage:(NSString *)language inSelection:(NSRange)selection text:(NSString *)text;
 
 - (NSArray<ENRMBlockRange *> *)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text;
 

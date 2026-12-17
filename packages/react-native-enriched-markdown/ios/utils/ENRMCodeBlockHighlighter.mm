@@ -4,38 +4,40 @@
 #import "ENRMUIKit.h"
 #import "StyleConfig.h"
 
-BOOL ENRMApplyHighlightTokens(NSMutableAttributedString *output, NSRange range, NSString *code,
-                              NSString *_Nullable language, StyleConfig *config)
+void ENRMEnumerateHighlightTokens(NSString *code, NSString *_Nullable language,
+                                  void (^NS_NOESCAPE visit)(NSRange range, NSInteger tokenType))
 {
   if (code.length == 0) {
-    return NO;
+    return;
   }
 
   std::vector<Markdown::HighlightToken> tokens;
   try {
     tokens = Markdown::highlightCode(code.UTF8String ?: "", language.UTF8String ?: "");
   } catch (...) {
-    return NO;
+    return;
   }
-  if (tokens.empty()) {
-    return NO;
-  }
-
-  NSUInteger cap = MIN(NSMaxRange(range), output.length);
-  BOOL applied = NO;
   for (const auto &token : tokens) {
-    RCTUIColor *color = [config codeBlockSyntaxColorForToken:(NSInteger)token.type];
-    if (!color || token.end <= token.start) {
-      continue;
+    if (token.end > token.start) {
+      visit(NSMakeRange(token.start, token.end - token.start), (NSInteger)token.type);
     }
-    NSUInteger start = range.location + token.start;
-    NSUInteger end = range.location + token.end;
-    if (end > cap) {
-      continue;
-    }
-    [output addAttribute:NSForegroundColorAttributeName value:color range:NSMakeRange(start, end - start)];
-    applied = YES;
   }
+}
+
+BOOL ENRMApplyHighlightTokens(NSMutableAttributedString *output, NSRange range, NSString *code,
+                              NSString *_Nullable language, StyleConfig *config)
+{
+  NSUInteger cap = MIN(NSMaxRange(range), output.length);
+  __block BOOL applied = NO;
+  ENRMEnumerateHighlightTokens(code, language, ^(NSRange token, NSInteger tokenType) {
+    RCTUIColor *color = [config codeBlockSyntaxColorForToken:tokenType];
+    NSRange tokenRange = NSMakeRange(range.location + token.location, token.length);
+    if (!color || NSMaxRange(tokenRange) > cap) {
+      return;
+    }
+    [output addAttribute:NSForegroundColorAttributeName value:color range:tokenRange];
+    applied = YES;
+  });
   return applied;
 }
 

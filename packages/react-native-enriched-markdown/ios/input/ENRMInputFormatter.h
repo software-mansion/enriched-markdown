@@ -11,6 +11,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 extern NSAttributedStringKey const ENRMInlineColorAttributeName;
 
+void ENRMSetAttributeIfChanged(NSMutableAttributedString *storage, NSAttributedStringKey key, id value, NSRange range,
+                               NSMutableIndexSet *_Nullable changed);
+
 void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
                                   NSMutableIndexSet *_Nullable changed);
 
