@@ -943,7 +943,7 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block, `[ ]`/`[]`/`[x]`/`[X]` + space, alone or after `-`/`*`/`+` → task item. Only fires on a plain paragraph (for a task item, also at the start of a bullet or numbered item), and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block (```` ```js ```` + space also sets its language), `[ ]`/`[]`/`[x]`/`[X]` + space, alone or after `-`/`*`/`+` → task item. Only fires on a plain paragraph (for a task item, also at the start of a bullet or numbered item), and only for text that was typed.
 
 `true` enables all six families; a config object enables a subset, where an omitted key is off:
 
@@ -1034,6 +1034,7 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box; default to `#374151`, `1` and `8`.
 - `codeBlock.padding` — space between the box and the code; defaults to `16`.
 - `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code; default to the platform's monospaced font and `14`.
+- `codeBlock.syntaxColors` — colors of the syntax tokens in a code block with a language, with the same [14 keys and defaults](CODE_HIGHLIGHT.md#usage) as in `EnrichedMarkdownText`.
 - `taskList.checkedColor` — fill of a ticked checkbox; defaults to `#2196F3` on Android and `#007AFF` elsewhere.
 - `taskList.borderColor` — border of an unticked checkbox; defaults to `#9E9E9E`.
 - `taskList.checkmarkColor` — color of the checkmark; defaults to `#FFFFFF`.
@@ -1136,7 +1137,9 @@ interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
-  codeBlock: { isActive: boolean };
+  // `language` is the word after the opening fence of the code block at the
+  // start of the selection. It is "" when there is none.
+  codeBlock: { isActive: boolean; language: string };
   taskList: { isActive: boolean; depth: number; checked: boolean };
   table: {
     isActive: boolean;
@@ -1497,6 +1500,10 @@ Turns the cursor's paragraph(s) into quote lines, or back into regular paragraph
 ### `toggleCodeBlock()`
 
 Turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading, list item or quote on those lines. Code lines next to each other are saved as one fenced code block. Inline styles are removed from the lines. See [INPUT — Code Blocks](INPUT.md#code-blocks).
+
+### `setCodeBlockLanguage(language: string)`
+
+Sets the language of every code block the selection touches, for example `'ts'`. It applies to the whole block, wherever the cursor is in it. Only the first word is used, and an empty string removes the language. Outside a code block it does nothing. The language is the word after the opening fence when markdown is saved, and it decides how the code is [colored](CODE_HIGHLIGHT.md). Read the current one from `codeBlock.language` in [`onChangeState`](#onchangestate).
 
 ### `toggleTaskList()`
 

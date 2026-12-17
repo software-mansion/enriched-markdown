@@ -42,6 +42,12 @@ Token colors are set through `codeBlock.syntaxColors`. The 14 token types are: `
 (GitHub-dark) palette; `operator`, `punctuation`, `variable` and `embedded` default to the code
 block's `color`.
 
+## In the editor
+
+[`EnrichedMarkdownTextInput`](./INPUT.md#code-blocks) highlights code blocks while the user types, with the same
+languages and the same `codeBlock.syntaxColors`. Set a block's language with
+[`setCodeBlockLanguage()`](./API_REFERENCE.md#setcodeblocklanguagelanguage-string).
+
 ## Copy button
 
 With `flavor="github"`, each code block's header shows a copy button (and a long-press context
