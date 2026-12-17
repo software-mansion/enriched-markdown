@@ -145,6 +145,43 @@ class InputTableLayoutTest {
     )
   }
 
+  @Test
+  fun givesOnlyTheRowsOfATableItsDirection() {
+    val text = table("א\tב\na\tb").insert(0, "intro\n\n").append("\n\na\tb\nend")
+    for (layout in listOf(staticLayout(text, WIDE), dynamicLayout(text, WIDE))) {
+      assertEquals(listOf(1, 1, -1, -1, 1, 1, 1), (0 until layout.lineCount).map { layout.getParagraphDirection(it) })
+    }
+  }
+
+  @Test
+  fun looksUpTheTablesOfALongTextOnce() {
+    val lines = List(500) { "line $it" }.joinToString("\n")
+    val text = table("א\tב\na\tb").insert(0, "$lines\n").append("\n$lines")
+    var lookups = 0
+    val counted =
+      object : Spanned by text {
+        override fun <T> getSpans(
+          start: Int,
+          end: Int,
+          type: Class<T>,
+        ): Array<T> {
+          if (end - start == length) lookups++
+          return text.getSpans(start, end, type)
+        }
+      }
+    val direction = direction(counted)
+
+    val layout = staticLayout(text, WIDE, direction)
+    StaticLayout.Builder
+      .obtain(text, lines.length / 2, text.length, paint, WIDE)
+      .setTextDirection(direction)
+      .build()
+
+    assertEquals(-1, layout.getParagraphDirection(501))
+    assertEquals(1, layout.getParagraphDirection(502))
+    assertTrue("$lookups lookups", lookups <= 2)
+  }
+
   private fun table(
     text: String,
     alignments: String = "",
@@ -156,10 +193,11 @@ class InputTableLayoutTest {
   private fun staticLayout(
     text: Spanned,
     width: Int,
+    direction: InputTextDirection = direction(text),
   ): Layout =
     StaticLayout.Builder
       .obtain(text, 0, text.length, paint, width)
-      .setTextDirection(direction(text))
+      .setTextDirection(direction)
       .build()
 
   private fun dynamicLayout(
