@@ -85,8 +85,8 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
   list item loses the quote or list.
 - **A table wider than the editor loses its column grid on native.** On iOS,
   Android and macOS its rows wrap like text, with a line between cells. On
-  web the text wraps inside the cells. The editor never scrolls a table
-  sideways.
+  web the text wraps inside the cells, but a table with many columns still
+  sticks out of a narrow editor. The editor never scrolls a table sideways.
 - **Code blocks in the editor are plain text.** There is no syntax
   highlighting and no inline formatting inside them. The language after the
   opening fence is kept, but there is no command to set it. A code block
