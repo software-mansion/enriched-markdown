@@ -23,6 +23,7 @@ NSString *ENRMRenderableMarkdownForStreaming(NSString *markdown, ENRMMd4cFlags *
                                                                        : Markdown::StreamingBlockMode::Progressive;
   options.blocks.tables = tables;
   options.flags = ENRMCoreMd4cFlags(flags);
+  options.isGFM = tables;
   std::string utf8 = ENRMUTF8String(markdown);
   Markdown::StreamingSnapshot snapshot = Markdown::DocumentStore::shared().snapshot(utf8, options);
   if (outEndsInsideOpenCodeFence) {

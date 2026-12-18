@@ -53,6 +53,29 @@ static NSString *ENRMDescription(MarkdownASTNode *node)
                                             YES, NULL, NULL);
 }
 
+- (void)testStreamingStrikethroughFollowsTheParserFlavorAndFlag
+{
+  NSString *markdown = @"~~strike";
+  ENRMMd4cFlags *flags = [ENRMMd4cFlags defaultFlags];
+  for (BOOL isGFM : {YES, NO}) {
+    for (BOOL enabled : {NO, YES}) {
+      flags.strikethrough = enabled;
+      NSString *snapshot = ENRMRenderableMarkdownForStreaming(markdown, flags, ENRMTableStreamingModeProgressive,
+                                                              ENRMCodeBlockStreamingModeProgressive,
+                                                              ENRMMediaStreamingModeProgressive, isGFM, NULL, NULL);
+      MarkdownASTNode *root = [_parser parseMarkdown:snapshot flags:flags isGFM:isGFM];
+      MarkdownASTNode *span = root.children.firstObject.children.firstObject;
+      if (isGFM || enabled) {
+        XCTAssertEqual(span.type, MarkdownNodeTypeStrikethrough);
+        XCTAssertEqualObjects(span.children.firstObject.content, @"strike");
+      } else {
+        XCTAssertEqual(span.type, MarkdownNodeTypeText);
+        XCTAssertEqualObjects(span.content, markdown);
+      }
+    }
+  }
+}
+
 // A link pattern that matches what `linkRegex` matches (or nothing), written differently each time:
 // the parser shares no blocks with a conversion made under another pattern, so it converts every
 // block again.

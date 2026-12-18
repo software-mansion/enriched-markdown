@@ -18,6 +18,10 @@ struct Md4cFlags {
   bool preserveBlankLines = false;
   bool admonitions = true;
 
+  bool usesStrikethrough(bool isGFM) const {
+    return isGFM || strikethrough;
+  }
+
   bool operator==(const Md4cFlags &other) const {
     return underline == other.underline && latexMath == other.latexMath && superscript == other.superscript &&
            subscript == other.subscript && strikethrough == other.strikethrough && highlight == other.highlight &&
