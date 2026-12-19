@@ -84,7 +84,13 @@
   for (ENRMBlockRange *blockRange in _blockStore.allRanges) {
     NSUInteger rangeStart = blockRange.range.location;
     NSUInteger rangeEnd = NSMaxRange(blockRange.range);
-    if (rangeEnd <= selection.location || rangeStart >= selEnd) {
+    BOOL isBeforeSelection = rangeStart < selection.location && rangeEnd <= selection.location;
+    if (isBeforeSelection || rangeStart >= selEnd) {
+      continue;
+    }
+    BOOL isPartOfTheLine =
+        selection.location >= rangeStart && selEnd <= rangeEnd && selection.length < blockRange.range.length;
+    if (blockRange.type == ENRMInputBlockTypeCodeBlock && isPartOfTheLine) {
       continue;
     }
     NSUInteger clippedStart = MAX(rangeStart, selection.location);
@@ -93,6 +99,7 @@
     ENRMBlockRange *clipped = [ENRMBlockRange rangeWithType:blockRange.type range:shifted level:blockRange.level];
     // The core writes the ordinal it is given, so a copy of items 3 and 4 keeps "3." and "4.".
     clipped.ordinal = blockRange.ordinal;
+    clipped.language = blockRange.language;
     [clippedBlockRanges addObject:clipped];
   }
 

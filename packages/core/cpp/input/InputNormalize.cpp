@@ -69,6 +69,9 @@ bool isHeading(BlockType type) {
 // Which block keeps a line two blocks claim. A list item wins ("- # foo" is an
 // item holding a heading), so the list's numbering and nesting survive.
 int blockPriority(BlockType type) {
+  if (type == BlockType::CodeBlock) {
+    return 4;
+  }
   if (isListItem(type)) {
     return 3;
   }

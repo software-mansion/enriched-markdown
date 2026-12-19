@@ -435,6 +435,18 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('> quote');
   });
 
+  it('forwards the code block command to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('code');
+      handle.toggleCodeBlock();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('```\ncode\n```');
+  });
+
   it('forwards insertImage to the host, with an empty alt by default', async () => {
     const { editor, ref } = mount();
     const handle = ref.current!;
@@ -833,6 +845,16 @@ describe('markdownStyle', () => {
           gapWidth: 10,
           color: 'rgb(6, 6, 6)',
         },
+        codeBlock: {
+          color: 'rgb(7, 7, 7)',
+          backgroundColor: 'rgb(8, 8, 8)',
+          borderColor: 'rgb(9, 9, 9)',
+          borderWidth: 2,
+          borderRadius: 3,
+          padding: 5,
+          fontFamily: 'Courier',
+          fontSize: 12,
+        },
       },
     });
 
@@ -850,6 +872,14 @@ describe('markdownStyle', () => {
     expect(read('--enrm-blockquote-border-width')).toBe('4px');
     expect(read('--enrm-blockquote-gap-width')).toBe('10px');
     expect(read('--enrm-blockquote-color')).toBe('rgb(6, 6, 6)');
+    expect(read('--enrm-code-block-color')).toBe('rgb(7, 7, 7)');
+    expect(read('--enrm-code-block-bg')).toBe('rgb(8, 8, 8)');
+    expect(read('--enrm-code-block-border-color')).toBe('rgb(9, 9, 9)');
+    expect(read('--enrm-code-block-border-width')).toBe('2px');
+    expect(read('--enrm-code-block-border-radius')).toBe('3px');
+    expect(read('--enrm-code-block-padding')).toBe('5px');
+    expect(read('--enrm-code-block-font-family')).toBe('Courier');
+    expect(read('--enrm-code-block-font-size')).toBe('12px');
     expect(editor.hasAttribute('markdownstyle')).toBe(false);
   });
 

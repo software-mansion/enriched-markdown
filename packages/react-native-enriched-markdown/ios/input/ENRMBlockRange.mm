@@ -24,6 +24,7 @@
   copy.range = _range;
   copy.level = _level;
   copy.ordinal = _ordinal;
+  copy.language = _language;
   return copy;
 }
 

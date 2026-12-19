@@ -2,6 +2,7 @@
 #import "ENRMBlockHandler.h"
 #import "ENRMBlockquoteBlockHandler.h"
 #import "ENRMBoldStyleHandler.h"
+#import "ENRMCodeBlockBlockHandler.h"
 #import "ENRMHeadingBlockHandler.h"
 #import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
@@ -94,6 +95,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     blockMap[@(ENRMInputBlockTypeUnorderedListItem)] = [[ENRMUnorderedListBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeOrderedListItem)] = [[ENRMOrderedListBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeBlockquote)] = [[ENRMBlockquoteBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeCodeBlock)] = [[ENRMCodeBlockBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;

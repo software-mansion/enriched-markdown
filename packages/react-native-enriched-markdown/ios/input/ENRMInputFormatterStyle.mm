@@ -29,6 +29,7 @@ static const CGFloat kENRMDefaultInlineImageSize = 20.0;
   NSString *_headingFontWeights[7];
   RCTUIColor *_headingColors[7];
   UIFont *_headingFontCache[7];
+  UIFont *_codeBlockFontCache;
 }
 
 - (instancetype)init
@@ -67,6 +68,14 @@ static const CGFloat kENRMDefaultInlineImageSize = 20.0;
   copy.blockquoteBorderWidth = _blockquoteBorderWidth;
   copy.blockquoteGapWidth = _blockquoteGapWidth;
   copy.blockquoteColor = _blockquoteColor;
+  copy.codeBlockColor = _codeBlockColor;
+  copy.codeBlockBackgroundColor = _codeBlockBackgroundColor;
+  copy.codeBlockBorderColor = _codeBlockBorderColor;
+  copy.codeBlockBorderWidth = _codeBlockBorderWidth;
+  copy.codeBlockBorderRadius = _codeBlockBorderRadius;
+  copy.codeBlockPadding = _codeBlockPadding;
+  copy.codeBlockFontFamily = _codeBlockFontFamily;
+  copy.codeBlockFontSize = _codeBlockFontSize;
   copy.inlineImageSize = _inlineImageSize;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];
@@ -152,8 +161,37 @@ static const CGFloat kENRMDefaultInlineImageSize = 20.0;
   return headingFontSize + (_baseLineHeight - _baseFont.pointSize);
 }
 
+- (void)setCodeBlockFontFamily:(NSString *)codeBlockFontFamily
+{
+  _codeBlockFontFamily = [codeBlockFontFamily copy];
+  _codeBlockFontCache = nil;
+}
+
+- (void)setCodeBlockFontSize:(CGFloat)codeBlockFontSize
+{
+  _codeBlockFontSize = codeBlockFontSize;
+  _codeBlockFontCache = nil;
+}
+
+- (UIFont *)codeBlockFont
+{
+  [self invalidateCacheIfNeeded];
+  if (_codeBlockFontCache == nil) {
+    CGFloat size = _codeBlockFontSize > 0 ? _codeBlockFontSize : _baseFont.pointSize;
+    UIFont *font = _codeBlockFontFamily.length > 0 ? [UIFont fontWithName:_codeBlockFontFamily size:size] : nil;
+    _codeBlockFontCache = font ?: [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
+  }
+  return _codeBlockFontCache;
+}
+
+- (CGFloat)codeBlockInset
+{
+  return MAX(_codeBlockPadding, 0) + MAX(_codeBlockBorderWidth, 0);
+}
+
 - (void)clearHeadingFontCache
 {
+  _codeBlockFontCache = nil;
   for (NSInteger level = 0; level <= 6; level++) {
     _headingFontCache[level] = nil;
   }

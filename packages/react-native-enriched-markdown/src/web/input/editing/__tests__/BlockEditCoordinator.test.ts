@@ -299,6 +299,21 @@ describe('toggleBlock with a quote', () => {
     ]);
   });
 
+  it('keeps the language of the code lines a toggle covers again', () => {
+    const store = new BlockStore();
+    store.setRanges([block('h1', 0, 1, 1), block('code-block', 2, 3, 0, 'js')]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleBlock('code-block', 0, { start: 0, end: 3 }, 'a\nb');
+    expect(store.allRanges).toEqual([
+      block('code-block', 0, 1),
+      block('code-block', 2, 3, 0, 'js'),
+    ]);
+
+    coordinator.toggleBlock('code-block', 0, { start: 0, end: 3 }, 'a\nb');
+    expect(store.allRanges).toEqual([]);
+  });
+
   it('quotes an empty line as an anchor', () => {
     const store = new BlockStore();
     const coordinator = new BlockEditCoordinator(store);

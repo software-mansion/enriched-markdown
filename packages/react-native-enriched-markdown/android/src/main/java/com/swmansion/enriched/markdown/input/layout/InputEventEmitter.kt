@@ -34,6 +34,7 @@ class InputEventEmitter(
   private var prevUnorderedList: Pair<Boolean, Int> = false to 0
   private var prevOrderedList: Pair<Boolean, Int> = false to 0
   private var prevBlockquote: Boolean = false
+  private var prevCodeBlock: Boolean = false
   private var prevCaretRect: CaretRect? = null
 
   @VisibleForTesting
@@ -69,9 +70,10 @@ class InputEventEmitter(
     val unorderedList = view.listStateAtCursor(BlockType.UNORDERED_LIST_ITEM)
     val orderedList = view.listStateAtCursor(BlockType.ORDERED_LIST_ITEM)
     val blockquote = view.blockquoteAtCursor()
+    val codeBlock = view.codeBlockAtCursor()
 
     if (current == prevState && headingLevel == prevHeadingLevel && unorderedList == prevUnorderedList &&
-      orderedList == prevOrderedList && blockquote == prevBlockquote && link == prevLink
+      orderedList == prevOrderedList && blockquote == prevBlockquote && codeBlock == prevCodeBlock && link == prevLink
     ) {
       return
     }
@@ -81,6 +83,7 @@ class InputEventEmitter(
     prevUnorderedList = unorderedList
     prevOrderedList = orderedList
     prevBlockquote = blockquote
+    prevCodeBlock = codeBlock
 
     dispatch(
       OnChangeStateEvent(
@@ -99,6 +102,7 @@ class InputEventEmitter(
         orderedList.first,
         orderedList.second,
         blockquote,
+        codeBlock,
       ),
     )
   }
@@ -218,6 +222,7 @@ class InputEventEmitter(
         isOrderedList = contextMenuOrderedState.first,
         orderedListDepth = contextMenuOrderedState.second,
         isBlockquote = view.blockquoteAtCursor(),
+        isCodeBlock = view.codeBlockAtCursor(),
       ),
     )
   }

@@ -27,7 +27,7 @@ object MarkdownSerializer {
   /**
    * [formatting] is `(type, start, end)` per range and [blocks] is
    * `(type, start, end, level, ordinal)` per range; [urls] and [alts] run parallel to
-   * [formatting].
+   * [formatting] and [languages] runs parallel to [blocks].
    * Returns null on any failure.
    */
   private external fun nativeSerialize(
@@ -36,6 +36,7 @@ object MarkdownSerializer {
     urls: Array<String?>,
     alts: Array<String?>,
     blocks: IntArray,
+    languages: Array<String?>,
   ): String?
 
   /**
@@ -101,6 +102,7 @@ object MarkdownSerializer {
     }
 
     val blocks = IntArray(blockRanges.size * BLOCK_STRIDE)
+    val languages = arrayOfNulls<String>(blockRanges.size)
     for ((i, block) in blockRanges.withIndex()) {
       val base = i * BLOCK_STRIDE
       blocks[base] = block.type.ordinal
@@ -108,6 +110,7 @@ object MarkdownSerializer {
       blocks[base + 2] = shifted(block.end)
       blocks[base + 3] = block.level
       blocks[base + 4] = block.ordinal
+      languages[i] = block.language.ifEmpty { null }
     }
 
     return try {
@@ -117,6 +120,7 @@ object MarkdownSerializer {
         urls.copyOf(formattingCount),
         alts.copyOf(formattingCount),
         blocks,
+        languages,
       )
     } catch (e: UnsatisfiedLinkError) {
       Log.e(TAG, "Native input serializer unavailable", e)

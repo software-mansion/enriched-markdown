@@ -943,9 +943,9 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote. Only fires on a plain paragraph, and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block. Only fires on a plain paragraph, and only for text that was typed.
 
-`true` enables all four families; a config object enables a subset, where an omitted key is off:
+`true` enables all five families; a config object enables a subset, where an omitted key is off:
 
 ```ts
 type MarkdownShortcutsConfig = {
@@ -953,6 +953,7 @@ type MarkdownShortcutsConfig = {
   unorderedList?: boolean;
   orderedList?: boolean;
   blockquote?: boolean;
+  codeBlock?: boolean;
 };
 ```
 
@@ -1020,6 +1021,10 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `blockquote.gapWidth` — space between the bar and the text; defaults to `16`.
 - `blockquote.color` — text color in quotes; defaults to `#4B5563`. Text that has its own color, like a link, keeps it.
 - `inlineImage.size` — width and height of the box an image is drawn in; defaults to `20`.
+- `codeBlock.color`, `codeBlock.backgroundColor` — text and background color of code blocks; default to `#F3F4F6` and `#1F2937`.
+- `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box; default to `#374151`, `1` and `8`.
+- `codeBlock.padding` — space between the box and the code; defaults to `16`.
+- `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code; default to the platform's monospaced font and `14`.
 
 ### `mentionIndicators`
 
@@ -1112,6 +1117,7 @@ interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  codeBlock: { isActive: boolean };
 }
 ```
 
@@ -1462,6 +1468,10 @@ Turns the cursor's paragraph(s) into numbered list items, or back into regular p
 
 Turns the cursor's paragraph(s) into quote lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading or list item on those lines. Quotes are one level deep.
 
+### `toggleCodeBlock()`
+
+Turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading, list item or quote on those lines. Code lines next to each other are saved as one fenced code block. Inline styles are removed from the lines. See [INPUT — Code Blocks](INPUT.md#code-blocks).
+
 ### `indentList()`
 
 Nests the current list item one level deeper (up to a maximum depth). Called on a non-list paragraph, it starts a bullet list at depth 0. Equivalent to pressing **Tab** with a hardware keyboard.
@@ -1488,7 +1498,7 @@ Inserts an image at the current cursor position, replacing the selection if ther
 
 ### `insertText(text: string)`
 
-Parses the given string as Markdown and inserts it literally at the current cursor position, replacing the selection if there is one. Leading and trailing newlines are preserved, so wrap block content (lists, headings) in newlines to keep it on its own lines when inserting mid-paragraph — `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. Calling it with an empty string is a no-op.
+Parses the given string as Markdown and inserts it literally at the current cursor position, replacing the selection if there is one. In a code block the string is inserted as it is, without parsing. Leading and trailing newlines are preserved, so wrap block content (lists, headings) in newlines to keep it on its own lines when inserting mid-paragraph — `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. Calling it with an empty string is a no-op.
 
 ### `copyToClipboard()`
 

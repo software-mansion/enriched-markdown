@@ -15,6 +15,7 @@ static EnrichedMarkdownTextInputEventEmitter::OnChangeState ENRMFabricChangeStat
       .unorderedList = {.isActive = s.unorderedList, .depth = static_cast<int>(s.unorderedList ? s.listDepth : 0)},
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
       .blockquote = {.isActive = s.blockquote},
+      .codeBlock = {.isActive = s.codeBlock},
   };
 }
 
@@ -32,6 +33,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       .unorderedList = {.isActive = s.unorderedList, .depth = static_cast<int>(s.unorderedList ? s.listDepth : 0)},
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
       .blockquote = {.isActive = s.blockquote},
+      .codeBlock = {.isActive = s.codeBlock},
   };
 }
 
@@ -53,6 +55,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
     BOOL orderedList;
     NSInteger orderedListDepth;
     BOOL blockquote;
+    BOOL codeBlock;
   } _prevState;
 
   std::optional<CGRect> _prevCaretRect;
@@ -186,7 +189,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       _prevState.linkDestination == snapshot.linkDestination && _prevState.headingLevel == snapshot.headingLevel &&
       _prevState.unorderedList == snapshot.unorderedList && _prevState.unorderedListDepth == snapshot.listDepth &&
       _prevState.orderedList == snapshot.orderedList && _prevState.orderedListDepth == snapshot.listDepth &&
-      _prevState.blockquote == snapshot.blockquote) {
+      _prevState.blockquote == snapshot.blockquote && _prevState.codeBlock == snapshot.codeBlock) {
     return;
   }
 
@@ -203,6 +206,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
   _prevState.orderedList = snapshot.orderedList;
   _prevState.orderedListDepth = snapshot.listDepth;
   _prevState.blockquote = snapshot.blockquote;
+  _prevState.codeBlock = snapshot.codeBlock;
   _prevState.initialized = YES;
 
   emitter->onChangeState(ENRMFabricChangeState(snapshot));

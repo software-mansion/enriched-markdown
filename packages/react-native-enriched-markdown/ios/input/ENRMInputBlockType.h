@@ -22,6 +22,7 @@ typedef NS_ENUM(NSInteger, ENRMInputBlockType) {
   ENRMInputBlockTypeUnorderedListItem = 7,
   ENRMInputBlockTypeOrderedListItem = 8,
   ENRMInputBlockTypeBlockquote = 9,
+  ENRMInputBlockTypeCodeBlock = 10,
 };
 
 /// Whether the type is a list item (nesting depth rides in the range's level).
@@ -30,10 +31,10 @@ static inline BOOL ENRMBlockTypeIsListItem(ENRMInputBlockType type)
   return type == ENRMInputBlockTypeUnorderedListItem || type == ENRMInputBlockTypeOrderedListItem;
 }
 
-/// Whether the type indents its lines: list items and quotes.
+/// Whether the type indents its lines: list items, quotes and code lines.
 static inline BOOL ENRMBlockTypeIsIndented(ENRMInputBlockType type)
 {
-  return ENRMBlockTypeIsListItem(type) || type == ENRMInputBlockTypeBlockquote;
+  return ENRMBlockTypeIsListItem(type) || type == ENRMInputBlockTypeBlockquote || type == ENRMInputBlockTypeCodeBlock;
 }
 
 /// Maximum bullet-list nesting depth (0-based). Depth is carried as the block's
@@ -94,5 +95,15 @@ extern NSAttributedStringKey const ENRMBlockLevelAttributeName;
 /// (boxed NSNumber) so the layout manager can draw its number. Applied and
 /// stripped alongside ENRMBlockTypeAttributeName.
 extern NSAttributedStringKey const ENRMBlockOrdinalAttributeName;
+
+/// Whether the character at `index` sits on a code line.
+static inline BOOL ENRMIsCodeLineAtIndex(NSAttributedString *text, NSUInteger index)
+{
+  if (index >= text.length) {
+    return NO;
+  }
+  NSNumber *type = [text attribute:ENRMBlockTypeAttributeName atIndex:index effectiveRange:NULL];
+  return type != nil && type.integerValue == ENRMInputBlockTypeCodeBlock;
+}
 
 NS_ASSUME_NONNULL_END

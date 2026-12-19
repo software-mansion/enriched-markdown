@@ -104,11 +104,11 @@ Behavior notes:
 - **Backspace at the start of an item** outdents it; at depth 0 it removes the bullet.
 - An emptied list line stays a list item (its bullet keeps showing) until you toggle it off or Backspace out of it, so text you type next continues in the list.
 - The bullet marker exists only in the serialized Markdown and the rendered glyph — it is never part of the editor's text, so it won't collide with `-`-prefixed text such as mentions.
-- **List items are single-line.** Each item is exactly one paragraph. Importing or pasting Markdown with *loose* list items (an item containing multiple paragraphs) keeps only the item's first line as a list item — continuation paragraphs become regular paragraphs, not list-styled blocks.
+- **List items are single-line.** Each item is exactly one paragraph. Importing or pasting Markdown with *loose* list items (an item containing multiple paragraphs) keeps only the item's first line as a list item — continuation paragraphs become regular paragraphs, not list-styled blocks. An indented line below an item is saved as part of that item.
 
 Whether the cursor's paragraph is a list item, and its nesting depth, are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `unorderedList` / `orderedList` (`{ isActive, depth }`), so you can highlight the list buttons in your toolbar.
 
-Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle) to add vertical spacing between list items (bullet and numbered alike) so they read as separate rows.
+Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle-1) to add vertical spacing between list items (bullet and numbered alike) so they read as separate rows.
 
 ## Quotes
 
@@ -125,7 +125,29 @@ Behavior notes:
 
 Whether the cursor's paragraph is a quote line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `blockquote` (`{ isActive }`).
 
-Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle) to change the bar, the gap before the text and the text color.
+Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle-1) to change the bar, the gap before the text and the text color.
+
+## Code Blocks
+
+Code blocks are saved as fenced blocks (```` ``` ````) and drawn in a box with a monospaced font. Like a quote, a code block applies to whole paragraphs, and code lines next to each other form one block. Toggle it through the component ref:
+
+- [`toggleCodeBlock()`](API_REFERENCE.md#togglecodeblock) — turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. A heading, list item or quote line on those lines becomes a code line.
+
+Behavior notes:
+
+- **Return continues the code block.** Pressing Return on an empty last line ends the block.
+- **Backspace at the start of the first line** turns that line back into a regular paragraph.
+- Code is plain text. Bold, italic, links and the other inline styles are removed from lines that become code, and the style commands do nothing there. Characters such as `*` and `#` are saved as typed.
+- **Pasting into a code block** inserts the text as it is. It is not read as markdown.
+- On iOS and Android the keyboard does not capitalize or autocorrect code lines. On iOS it also keeps quotes and dashes as typed.
+- The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. Any text after the language is dropped, and so is a language longer than 256 bytes. There is no command to set it.
+- A code block inside a quote or list item loads as a code block and loses the quote or list.
+- Two code blocks in a row load with an empty line between them, so they stay two blocks.
+- An image in a code line is saved as its markdown text.
+
+Whether the cursor's paragraph is a code line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `codeBlock` (`{ isActive }`).
+
+Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle-1) to change the colors, the border, the padding and the font.
 
 ## Links
 
@@ -147,7 +169,7 @@ An image is one character in the input. It is drawn inline at a fixed size and s
 
 Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. The cursor moves over an image in one step, and Backspace removes it.
 
-Each image fits inside a square box. Use [`markdownStyle.inlineImage.size`](API_REFERENCE.md#markdownstyle) to change the size of the box.
+Each image fits inside a square box. Use [`markdownStyle.inlineImage.size`](API_REFERENCE.md#markdownstyle-1) to change the size of the box.
 
 In the text from `onChangeText`, an image is the object replacement character (`U+FFFC`). Copying as plain text writes the alt text in its place.
 
@@ -199,7 +221,7 @@ When a manual link is applied (via `setLink` or `insertLink`) over an auto-detec
 
 ## Markdown Shortcuts
 
-With `markdownShortcuts` enabled, typing a markdown block prefix at the start of a paragraph and following it with a space converts the paragraph into that block and removes the prefix — the convention Notion, Bear, Obsidian and Apple Notes users expect:
+On iOS, macOS and Android, with `markdownShortcuts` enabled, typing a markdown block prefix at the start of a paragraph and following it with a space converts the paragraph into that block and removes the prefix — the convention Notion, Bear, Obsidian and Apple Notes users expect:
 
 | Typed | Becomes |
 |---|---|
@@ -207,6 +229,7 @@ With `markdownShortcuts` enabled, typing a markdown block prefix at the start of
 | `- `, `* `, `+ ` | Bullet list item |
 | `1. `, `1) ` (any number) | Numbered list item |
 | `> ` | Quote |
+| ```` ``` ```` + space | Code block |
 
 ```tsx
 <EnrichedMarkdownTextInput markdownShortcuts />
@@ -335,7 +358,7 @@ No setup is required. Both platforms autodetect direction per paragraph out of t
 
 - **Placeholder** follows the host view's layout direction, not the prop. If you need an RTL placeholder, wrap the input in `<View style={{ direction: 'rtl' }}>` or set `I18nManager.forceRTL(true)`.
 - **Mixed paragraphs while typing** — newly inserted characters in an empty paragraph briefly inherit the previous paragraph's direction; the first-strong pass corrects this on the next input event.
-- **Code blocks and tables** are not supported in the input. Headings, bullet and numbered lists, and quotes are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
+- **Tables** are not supported in the input. Headings, bullet and numbered lists, quotes and code blocks are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
 
 See [RTL Support](RTL.md) for the full per-element behavior on the rendered output side.
 
@@ -370,3 +393,7 @@ Available style properties:
 - `blockquote.gapWidth` — space between the bar and the text (defaults to `16`).
 - `blockquote.color` — text color in quotes (defaults to `#4B5563`). Text that has its own color, like a link, keeps it.
 - `inlineImage.size` — width and height of the box an image is drawn in (defaults to `20`).
+- `codeBlock.color`, `codeBlock.backgroundColor` — text and background color of code blocks (defaults to `#F3F4F6` and `#1F2937`).
+- `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box (defaults to `#374151`, `1` and `8`).
+- `codeBlock.padding` — space between the box and the code (defaults to `16`).
+- `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code (defaults to the platform's monospaced font and `14`).

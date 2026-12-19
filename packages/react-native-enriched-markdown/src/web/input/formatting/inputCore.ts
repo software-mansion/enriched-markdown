@@ -15,11 +15,12 @@ import type { ParseResult } from './InputParser';
 
 // The input's markdown import and export live in C++ (cpp/input) and reach the
 // web through the md4c WASM module. Data crosses as plain heap memory: text,
-// URLs and image alt texts as UTF-16 code units, ranges as int32 records, no JSON. The record
-// layouts are documented where the module is written, cpp/wasm/md4c_wasm.cpp.
+// URLs, image alt texts and code languages as UTF-16 code units, ranges as
+// int32 records, no JSON. The record layouts are documented where the module
+// is written, cpp/wasm/md4c_wasm.cpp.
 
 const FORMATTING_INTS = 7;
-const BLOCK_INTS = 5;
+const BLOCK_INTS = 7;
 // Code units per String.fromCharCode call: spreading a whole document into the
 // arguments would overflow the stack.
 const DECODE_CHUNK = 8192;
@@ -117,7 +118,8 @@ export function parseWithCore(markdown: string): ParseResult {
         BLOCK_TYPES[ints[record]!]!,
         ints[record + 1]!,
         ints[record + 2]!,
-        ints[record + 3]!
+        ints[record + 3]!,
+        pooled(record + 5)
       );
       block.ordinal = ints[record + 4]!;
       blockRanges.push(block);
@@ -150,6 +152,11 @@ export function serializeWithCore(
       altOffsets.push(strings.length);
       strings += range.alt ?? '';
     }
+    const languageOffsets = blockRanges.map((block) => {
+      const offset = strings.length;
+      strings += block.language ?? '';
+      return offset;
+    });
     const textPointer = track(writeUnits(module, text));
     const stringsPointer = track(writeUnits(module, strings));
     const formattingPointer = track(
@@ -178,6 +185,8 @@ export function serializeWithCore(
       ints[record + 2] = block.end;
       ints[record + 3] = block.level;
       ints[record + 4] = block.ordinal;
+      ints[record + 5] = languageOffsets[index]!;
+      ints[record + 6] = block.language?.length ?? 0;
     });
 
     const header =
