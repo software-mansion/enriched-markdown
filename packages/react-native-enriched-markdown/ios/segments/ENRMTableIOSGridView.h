@@ -53,13 +53,14 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 @property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;
 
 - (void)updateWithRows:(NSArray<ENRMTableIOSRowData *> *)rows
-             columnWidths:(NSArray<NSNumber *> *)columnWidths
-               rowHeights:(NSArray<NSNumber *> *)rowHeights
-              borderColor:(UIColor *)borderColor
-              borderWidth:(CGFloat)borderWidth
-    horizontalCellPadding:(CGFloat)horizontalCellPadding
-      verticalCellPadding:(CGFloat)verticalCellPadding
-             cornerRadius:(CGFloat)cornerRadius;
+           columnWidths:(NSArray<NSNumber *> *)columnWidths
+             rowHeights:(NSArray<NSNumber *> *)rowHeights
+            borderColor:(UIColor *)borderColor
+            borderWidth:(CGFloat)borderWidth
+        leftCellPadding:(CGFloat)leftCellPadding
+       rightCellPadding:(CGFloat)rightCellPadding
+    verticalCellPadding:(CGFloat)verticalCellPadding
+           cornerRadius:(CGFloat)cornerRadius;
 
 - (void)fadeInRowsFrom:(NSUInteger)startRow duration:(NSTimeInterval)duration;
 /// Shows rows that are still fading in at once.

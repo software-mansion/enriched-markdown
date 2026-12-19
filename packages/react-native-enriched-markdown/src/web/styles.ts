@@ -920,6 +920,17 @@ function tableFrameStyle(style: MarkdownStyleInternal): CSSProperties {
   };
 }
 
+function tableCellPadding(
+  table: MarkdownStyleInternal['table']
+): CSSProperties {
+  return {
+    paddingTop: table.cellPaddingVertical,
+    paddingBottom: table.cellPaddingVertical,
+    paddingInlineStart: table.cellPaddingStart,
+    paddingInlineEnd: table.cellPaddingEnd,
+  };
+}
+
 function tableHeaderCellStyle(
   style: MarkdownStyleInternal,
   align: 'left' | 'center' | 'right' | 'default' | undefined
@@ -932,7 +943,7 @@ function tableHeaderCellStyle(
       normalizeFontFamily(table.headerFontFamily) ??
       normalizeFontFamily(table.fontFamily),
     fontWeight: 'bold',
-    padding: `${table.cellPaddingVertical}px ${table.cellPaddingHorizontal}px`,
+    ...tableCellPadding(table),
     border: `${table.borderWidth}px solid ${table.borderColor}`,
     textAlign: resolveColumnAlign(align),
   };
@@ -944,7 +955,7 @@ function tableCellStyle(
 ): CSSProperties {
   const table = style.table;
   return {
-    padding: `${table.cellPaddingVertical}px ${table.cellPaddingHorizontal}px`,
+    ...tableCellPadding(table),
     border: `${table.borderWidth}px solid ${table.borderColor}`,
     textAlign: resolveColumnAlign(align),
   };

@@ -20,6 +20,8 @@ data class TableStyle(
   val borderRadius: Float,
   val cellPaddingHorizontal: Float,
   val cellPaddingVertical: Float,
+  val cellPaddingStart: Float,
+  val cellPaddingEnd: Float,
   val horizontalOverflow: Float,
   val align: String,
 ) : BaseBlockStyle {
@@ -46,6 +48,8 @@ data class TableStyle(
       val borderRadius = parser.toPixelFromDIP(map.getDouble("borderRadius").toFloat())
       val cellPaddingHorizontal = parser.toPixelFromDIP(map.getDouble("cellPaddingHorizontal").toFloat())
       val cellPaddingVertical = parser.toPixelFromDIP(map.getDouble("cellPaddingVertical").toFloat())
+      val cellPaddingStart = parser.toPixelFromDIP(map.getDouble("cellPaddingStart").toFloat())
+      val cellPaddingEnd = parser.toPixelFromDIP(map.getDouble("cellPaddingEnd").toFloat())
       val horizontalOverflow = parser.toPixelFromDIP(map.getDouble("horizontalOverflow").toFloat())
       val align = parser.parseString(map, "align")
 
@@ -67,6 +71,8 @@ data class TableStyle(
         borderRadius = borderRadius,
         cellPaddingHorizontal = cellPaddingHorizontal,
         cellPaddingVertical = cellPaddingVertical,
+        cellPaddingStart = cellPaddingStart,
+        cellPaddingEnd = cellPaddingEnd,
         horizontalOverflow = horizontalOverflow,
         align = align,
       )
