@@ -77,10 +77,7 @@ static const CGFloat kENRMViewportStep = 256;
   [self holdContainer:heldContainer atWidth:width];
   NSLayoutManager *layoutManager = _textView.layoutManager;
   [layoutManager ensureLayoutForTextContainer:heldContainer];
-  ENRMTextLayoutResult result;
-  result.usedRect = [layoutManager usedRectForTextContainer:heldContainer];
-  result.extraLineFragmentRect = layoutManager.extraLineFragmentRect;
-  return result;
+  return ENRMReadLaidOutTextLayout(layoutManager, heldContainer);
 }
 
 - (void)prepareForWidth:(CGFloat)width
