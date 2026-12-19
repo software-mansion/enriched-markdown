@@ -169,6 +169,30 @@ describe('EnrichedMarkdownText', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Plan');
   });
 
+  it('renders a finished block once while a code block is wrapped', () => {
+    const show = (markdown: string) =>
+      act(() =>
+        root.render(
+          <EnrichedMarkdownText
+            markdown={markdown}
+            streaming
+            streamingConfig={{ animation: 'none' }}
+          />
+        )
+      );
+    show('# Plan\n\n```\ncode\n```\n\nFirst');
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')!
+        .click()
+    );
+    const renders = mockHeadingRenders.mock.calls.length;
+    show('# Plan\n\n```\ncode\n```\n\nFirst line');
+    show('# Plan\n\n```\ncode\n```\n\nFirst line\n\nSecond');
+    expect(mockHeadingRenders).toHaveBeenCalledTimes(renders);
+    expect(container.querySelector('pre')?.style.whiteSpace).toBe('pre-wrap');
+  });
+
   it('applies the block modes from streamingConfig', () => {
     const markdown = 'Intro\n\n```js\nconst a = 1';
     act(() =>
