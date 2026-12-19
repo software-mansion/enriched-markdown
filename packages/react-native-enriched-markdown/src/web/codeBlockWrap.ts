@@ -60,6 +60,10 @@ function collectCodeBlocks(node: ASTNode, into: ASTNode[] = []): ASTNode[] {
   return into;
 }
 
+function sameNodes(a: ReadonlySet<ASTNode>, b: ReadonlySet<ASTNode>): boolean {
+  return a.size === b.size && [...a].every((node) => b.has(node));
+}
+
 export function useCodeBlockWrap(
   ast: ASTNode | null,
   markdown: string,
@@ -82,11 +86,16 @@ export function useCodeBlockWrap(
     setState(keeps ? { indices, markdown, ast } : UNWRAPPED);
   }
 
+  const kept = useRef(NO_NODES);
   const wrapped = useMemo(() => {
-    if (!ast || indices.size === 0) return NO_NODES;
-    return new Set(
-      collectCodeBlocks(ast).filter((_, index) => indices.has(index))
-    );
+    const next =
+      ast && indices.size > 0
+        ? new Set(
+            collectCodeBlocks(ast).filter((_, index) => indices.has(index))
+          )
+        : NO_NODES;
+    if (!sameNodes(next, kept.current)) kept.current = next;
+    return kept.current;
   }, [ast, indices]);
 
   const latest = useRef({ ast, markdown });
