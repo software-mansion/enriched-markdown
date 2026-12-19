@@ -285,10 +285,12 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
       [rowData.backgroundColor setFill];
       UIRectFill(cellRect);
 
-      [_borderColor setStroke];
-      UIBezierPath *border = [UIBezierPath bezierPathWithRect:cellRect];
-      border.lineWidth = _borderWidth;
-      [border stroke];
+      if (!self.hidesOuterBorder) {
+        [_borderColor setStroke];
+        UIBezierPath *border = [UIBezierPath bezierPathWithRect:cellRect];
+        border.lineWidth = _borderWidth;
+        [border stroke];
+      }
 
       NSAttributedString *text = rowData.cellTexts[c];
       if (text.length > 0) {
@@ -316,6 +318,11 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
     yOffset += rowHeight;
   }
 
+  if (self.hidesOuterBorder) {
+    [self drawInnerBorders];
+    return;
+  }
+
   // The container's corner mask cuts the square cell strokes; draw the arcs.
   if (_cornerRadius > 0 && _borderWidth > 0) {
     [_borderColor setStroke];
@@ -323,6 +330,30 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
     outline.lineWidth = _borderWidth;
     [outline stroke];
   }
+}
+
+// The lines between cells, where the cell strokes would put them, filled as one path: a translucent borderColor
+// is then blended once where two lines cross, not once per cell edge.
+- (void)drawInnerBorders
+{
+  if (_borderWidth <= 0)
+    return;
+
+  CGFloat halfWidth = _borderWidth / 2;
+  CGSize size = self.bounds.size;
+  UIBezierPath *lines = [UIBezierPath bezierPath];
+  CGFloat x = 0;
+  for (NSUInteger c = 0; c + 1 < _columnWidths.count; c++) {
+    x += [_columnWidths[c] doubleValue];
+    [lines appendPath:[UIBezierPath bezierPathWithRect:CGRectMake(x - halfWidth, 0, _borderWidth, size.height)]];
+  }
+  CGFloat y = 0;
+  for (NSUInteger r = 0; r + 1 < _rowHeights.count; r++) {
+    y += [_rowHeights[r] doubleValue];
+    [lines appendPath:[UIBezierPath bezierPathWithRect:CGRectMake(0, y - halfWidth, size.width, _borderWidth)]];
+  }
+  [_borderColor setFill];
+  [lines fill];
 }
 
 #pragma mark - Link hit-testing
