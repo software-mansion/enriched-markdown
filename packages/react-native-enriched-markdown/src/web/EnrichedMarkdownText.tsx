@@ -152,11 +152,7 @@ export const EnrichedMarkdownText = ({
   const codeBlockMode = streamingConfig?.codeBlockMode ?? 'progressive';
   const mediaMode = streamingConfig?.mediaMode ?? 'progressive';
   const animation = useStreamingEffectOptions(streamingConfig?.animation);
-  const markdownStyleKey = JSON.stringify(markdownStyle);
-  const normalizedStyle = useMemo(
-    () => normalizeMarkdownStyle(JSON.parse(markdownStyleKey)),
-    [markdownStyleKey]
-  );
+  const normalizedStyle = normalizeMarkdownStyle(markdownStyle);
   const linkPillContentKey = linkPillContent
     ? JSON.stringify(linkPillContent)
     : '';
