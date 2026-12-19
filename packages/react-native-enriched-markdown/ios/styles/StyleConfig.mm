@@ -244,6 +244,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   CGFloat _tableCellPaddingHorizontal;
   CGFloat _tableCellPaddingVertical;
   CGFloat _tableHorizontalOverflow;
+  CGFloat _tableMinColumnWidth;
+  CGFloat _tableMaxColumnWidth;
   NSString *_tableAlign;
   // Task list checkbox
   RCTUIColor *_taskListCheckedColor;
@@ -281,6 +283,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   self = [super init];
   _fontScaleMultiplier = 1.0;
   _maxFontSizeMultiplier = 0;
+  _tableMinColumnWidth = 60;
+  _tableMaxColumnWidth = 300;
   _paragraphTextAlign = NSTextAlignmentNatural;
   _h1TextAlign = NSTextAlignmentNatural;
   _h2TextAlign = NSTextAlignmentNatural;
@@ -535,6 +539,8 @@ static inline NSString *normalizedFontWeight(NSString *fontWeight)
   copy->_tableCellPaddingHorizontal = _tableCellPaddingHorizontal;
   copy->_tableCellPaddingVertical = _tableCellPaddingVertical;
   copy->_tableHorizontalOverflow = _tableHorizontalOverflow;
+  copy->_tableMinColumnWidth = _tableMinColumnWidth;
+  copy->_tableMaxColumnWidth = _tableMaxColumnWidth;
   copy->_tableAlign = [_tableAlign copy];
   copy->_taskListCheckedColor = [_taskListCheckedColor copy];
   copy->_taskListBorderColor = [_taskListBorderColor copy];
@@ -2492,6 +2498,26 @@ static const CGFloat kDefaultMinGap = 4.0;
 - (void)setTableHorizontalOverflow:(CGFloat)newValue
 {
   _tableHorizontalOverflow = newValue;
+}
+
+- (CGFloat)tableMinColumnWidth
+{
+  return _tableMinColumnWidth;
+}
+
+- (void)setTableMinColumnWidth:(CGFloat)newValue
+{
+  _tableMinColumnWidth = newValue;
+}
+
+- (CGFloat)tableMaxColumnWidth
+{
+  return _tableMaxColumnWidth;
+}
+
+- (void)setTableMaxColumnWidth:(CGFloat)newValue
+{
+  _tableMaxColumnWidth = newValue;
 }
 
 - (NSString *)tableAlign
