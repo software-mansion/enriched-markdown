@@ -64,8 +64,8 @@ endfunction()
 # --- Core libraries under test ---------------------------------------------
 
 file(GLOB REPAIR_SOURCES CONFIGURE_DEPENDS "${CPP_ROOT}/repair/*.cpp")
-add_library(enriched_markdown_repair STATIC ${REPAIR_SOURCES})
-target_include_directories(enriched_markdown_repair PUBLIC "${CPP_ROOT}/repair")
+add_library(enriched_markdown_repair STATIC ${REPAIR_SOURCES} "${CPP_ROOT}/parser/BlockKinds.cpp")
+target_include_directories(enriched_markdown_repair PUBLIC "${CPP_ROOT}/repair" "${CPP_ROOT}/parser")
 target_compile_options(enriched_markdown_repair PRIVATE -Wall -Wextra -Wpedantic)
 
 file(GLOB LATEX_SOURCES CONFIGURE_DEPENDS "${CPP_ROOT}/latex/*.cpp")

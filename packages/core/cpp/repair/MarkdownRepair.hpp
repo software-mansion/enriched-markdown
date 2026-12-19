@@ -62,6 +62,9 @@
 //   titles): incomplete while the text ends inside it, prose when other text
 //   follows the destination. The reference ends the link at any `)` after
 //   `](` and drops everything after a `](` with none.
+// - Markers and `$` inside a finished link or image pair with nothing outside
+//   it, as in the parser. The reference counts them with the rest of the
+//   text, so `[a](http://e.com/x**2) ok` got a `**` closer.
 // - A `[` left open more than 512 bytes before the end is a stray bracket in
 //   prose, not a link label.
 // - An HTML block that may interrupt a paragraph (`<div`, `<pre`, `<!--` and

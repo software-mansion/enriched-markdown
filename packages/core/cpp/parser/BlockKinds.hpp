@@ -49,9 +49,7 @@ std::string nodeAttribute(const MarkdownASTNode &node, const std::string &key);
 // link's label.
 std::string inlineText(const MarkdownASTNode &node);
 
-// Inline syntax helpers for the line classifiers. Repair reads a destination
-// still being typed with its own scan (destinationIsOpen in RepairHandlers.cpp);
-// the two must agree on what closes one.
+// Inline syntax helpers for the line classifiers and the repair.
 namespace InlineSyntax {
 // Whether the character at `index` is escaped by an odd run of backslashes.
 bool isEscaped(std::string_view text, size_t index);
