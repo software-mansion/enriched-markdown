@@ -106,6 +106,8 @@ TEST_CASE("a dollar in a finished link pairs nothing outside it") {
   CHECK(repair("[Pro $5](u), ~~old 10$~~ ok", o) == "[Pro $5](u), ~~old 10$~~ ok");
   CHECK(repair("[Pro $5](u), **old 10$** ok", o) == "[Pro $5](u), **old 10$** ok");
   CHECK(repair("[Pro $5](u) and ||hidden 10$ ok", o) == "[Pro $5](u) and ||hidden 10$ ok||");
+  CHECK(repair("[docs](http://e.com/?$top=5) and more", o) == "[docs](http://e.com/?$top=5) and more");
+  CHECK(repair("Open $x [a](http://e.com/$b) more", o) == "Open");
 }
 
 TEST_CASE("md4c extension markers in a finished link pair nothing outside it") {

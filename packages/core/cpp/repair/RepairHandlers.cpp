@@ -226,6 +226,10 @@ size_t findFirstIncompleteBracket(RepairContext &ctx, size_t maxPos) {
 
 } // namespace
 
+// RepairContext::maskedText(): a copy of the text where `x` replaces every
+// byte but newlines between the `[` and the `)` of a finished link or image.
+// A link counts only when the parser would read it: within one block and with
+// a destination InlineSyntax::destinationEnd() accepts.
 std::string maskLinks(RepairContext &ctx) {
   std::string masked(ctx.text());
   const std::string_view text = ctx.textBeforeClosers();

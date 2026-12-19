@@ -184,6 +184,8 @@ struct DollarRun {
   size_t length;
   bool canOpen;
   bool canClose;
+  // A lone `$` before a digit, a space or the end, as in `$5`. The parser still opens math
+  // there (`$10^6$`), so only withholding reads it as a price and keeps `It costs $5 and`.
   bool currency = false;
 };
 DollarRun dollarRunAt(std::string_view text, size_t i);
@@ -296,8 +298,14 @@ public:
     return closers_.empty() ? text() : text().substr(0, closersStart_);
   }
   const CodeLookup &code();
+  // text() with the label and destination of every finished link and image
+  // overwritten (maskLinks()), so the markers and `$` in them pair nothing
+  // outside. Same length as text(), and closers are inserted into it too.
   std::string_view maskedText();
   const MathLookup &math();
+  // The closed `$…$` and `$$…$$` the parser reads as math, outside code and
+  // finished links. `\(` and `\[` are escapes to the parser, not math. Empty
+  // unless the options read `$` the parser's way (withholdMath).
   const MathLookup &parsedMath();
   // Built over textBeforeClosers(); valid for positions before the tail.
   const LineContextLookup &lines();
