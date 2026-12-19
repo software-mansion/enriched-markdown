@@ -193,6 +193,7 @@ interface ThematicBreakStyleInternal {
 
 interface TableStyleInternal extends BaseBlockStyleInternal {
   headerFontFamily: string;
+  headerFontWeight: string;
   headerBackgroundColor: string;
   headerTextColor: string;
   rowEvenBackgroundColor: string;

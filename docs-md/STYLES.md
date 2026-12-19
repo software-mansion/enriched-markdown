@@ -473,6 +473,7 @@ Table styles only apply when `flavor="github"` is set. Tables inherit the base b
 | Property | Type | Description |
 |----------|------|-------------|
 | `headerFontFamily` | `string` | Font family for header cells (falls back to `fontFamily` if not set) |
+| `headerFontWeight` | `string` | Font weight for header cells. When unset, headers are bold, except on Android, where a `headerFontFamily` is used at its own weight. |
 | `headerBackgroundColor` | `string` | Background color for the header row |
 | `headerTextColor` | `string` | Text color for the header row |
 | `rowEvenBackgroundColor` | `string` | Background color for even data rows |
