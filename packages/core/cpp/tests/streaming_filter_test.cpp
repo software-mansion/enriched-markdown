@@ -233,6 +233,9 @@ int main() {
          "the next list item after a table in a list item ends the table", P, H);
   expect("| a | b |\n| --- | --- |\n| 1 | 2 |\n-5", "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
          "a row that starts with a dash is still a row");
+  for (const char *marker : {"-", "+", "*", "1."})
+    expect(std::string("A\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n") + marker, "A\n\n",
+           "a list marker still arriving does not end the table (hidden)", P, H);
   expect("| a | b |\n```js\nx", "```js\nx", "header row before a fence is not a table");
   expect("A\n\n| a | b |\n| - |\n", "A\n\n| a | b |\n| - |\n",
          "an ended delimiter row sets the columns even when the header has more cells");
@@ -241,6 +244,9 @@ int main() {
   expect("A\n\n||hidden|| and text", "A\n\n||hidden|| and text", "a paragraph that starts with a spoiler is prose");
   expect("A\n\n||hidden|| and | text\nmore", "A\n\n||hidden|| and | text\nmore",
          "a paragraph that starts with a spoiler stays prose with a pipe in it");
+  expect("A\n\n||hidden|| and | text", "A\n\n||hidden|| and | text", "text after a leading spoiler is prose", P, H);
+  expect("A\n\n||hidden|| and | text |\n", "A\n\n||hidden|| and | text |\n",
+         "text after a leading spoiler does not start a header row");
   expect("A\n\n||| a | b |\n", "A\n\n", "a longer run of pipes starts a row that waits for its delimiter row");
   expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n",
          "a spoiler in the first header cell still makes a table");
@@ -251,6 +257,8 @@ int main() {
   expect("A\n\n||a|| | b |\n| -", "A\n\n||a|| | b |\n| --- | --- |",
          "a header that starts with a spoiler shows with a delimiter like any header row");
   expect("A\n\n||a|| | b", "A\n\n||a||", "a header that starts with a spoiler keeps the spoiler while the row arrives");
+  expect("||a|| | b |\n| --- | --- |\n| 1 | 2 |\n```js\nx", "||a||\n```js\nx",
+         "a fence after a withheld table starts on its own line (hidden)", P, H);
   expect("A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n| 3 | ||hid", "A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n",
          "a row that starts with a spoiler leaves a later row arriving trimmed");
   expect("A\n\n| a | b |\n| --- | --- |\n| `C:\\` | `b` |", "A\n\n| a | b |\n| --- | --- |\n| `C:\\` | `b` |",
@@ -259,6 +267,10 @@ int main() {
          "a last cell with an open spoiler waits for its closer");
   expect("A\n\n| a | b |\n| --- | --- |\n| 1 | ||secret|| |", "A\n\n| a | b |\n| --- | --- |\n| 1 | ||secret|| |",
          "a last cell with a closed spoiler shows");
+  expect("A\n\n| a | b |\n| --- | --- |\n| 1 | `x |", "A\n\n| a | b |\n| --- | --- |\n",
+         "a last cell with an open code span waits for its closer");
+  expect("A\n\n| a | b |\n| --- | --- |\n| 1 | `x || y` |", "A\n\n| a | b |\n| --- | --- |\n| 1 | `x || y` |",
+         "spoiler marks inside a code span do not open a spoiler");
   expect("A\n\n|\n| --- |\n| a |\n", "A\n\n|\n| --- |\n| a |\n",
          "a header of one empty cell takes its columns from the delimiter row");
   expect("A\n\n| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n", "A\n\n| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n",

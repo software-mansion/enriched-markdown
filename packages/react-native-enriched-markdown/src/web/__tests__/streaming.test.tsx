@@ -169,6 +169,18 @@ describe('EnrichedMarkdownText', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Plan');
   });
 
+  it('keeps a style key that is set to undefined', () => {
+    act(() =>
+      root.render(
+        <EnrichedMarkdownText
+          markdown="Hello"
+          markdownStyle={{ paragraph: { fontSize: undefined } }}
+        />
+      )
+    );
+    expect(container.querySelector('p')?.style.fontSize).toBe('');
+  });
+
   it('renders a finished block once while a code block is wrapped', () => {
     const show = (markdown: string) =>
       act(() =>
