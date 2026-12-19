@@ -151,7 +151,7 @@ On web, `containerStyle` is typed as React's `CSSProperties` and is spread strai
 
 Markdown flavor. `'commonmark'` (default) renders the whole document as a single text view. `'github'` splits the AST into segments, which changes both what is parsed and how it is rendered.
 
-[Markdown flavors](/react-native/guides/markdown-flavors#what-gfm-adds) is the canonical list of what the switch changes - parsing, rendering, and the two things you give up under `github` ([`numberOfLines`](#numberoflines) / [`ellipsizeMode`](#ellipsizemode) are ignored, and text selection cannot span segments). Extra inline syntax (underline, highlight, super/subscript, math) is enabled separately through [`md4cFlags`](#md4cflags), independent of the flavor.
+[Markdown flavors](/react-native/guides/markdown-flavors#what-gfm-adds) is the canonical list of what the switch changes - parsing, rendering, and the two things you give up under `github` on native ([`numberOfLines`](#numberoflines) / [`ellipsizeMode`](#ellipsizemode) are ignored, and text selection cannot span segments). Extra inline syntax (underline, highlight, super/subscript, math) is enabled separately through [`md4cFlags`](#md4cflags), independent of the flavor.
 
 <PropInfo type="'commonmark' | 'github'" default="'commonmark'" />
 
@@ -698,10 +698,12 @@ The package also exports the defaults themselves: `DEFAULT_ACCESSIBILITY_LABELS`
 
 ### `numberOfLines`
 
-Clamps the rendered Markdown to a maximum number of lines, truncating with an ellipsis (see [`ellipsizeMode`](#ellipsizemode)) when it overflows. `0` (the default) means unlimited. Mirrors the prop of the same name on React Native's core [`Text`](https://reactnative.dev/docs/text#numberoflines), and is meant for previews such as chat-list rows or reply quotes. The clamp is applied to the measurement pass as well as the rendered view, so measured and rendered heights stay in sync.
+Clamps the rendered Markdown to a maximum number of lines, truncating with an ellipsis (see [`ellipsizeMode`](#ellipsizemode)) when it overflows. `0` (the default) means unlimited. Mirrors the prop of the same name on React Native's core [`Text`](https://reactnative.dev/docs/text#numberoflines), and is meant for previews such as chat-list rows or reply quotes. On native, the clamp applies to both measurement and rendering so the heights stay in sync.
 
 :::note
-CommonMark only. Under [`flavor="github"`](#flavor) the content is laid out as independent block segments that cannot honor a document-wide line cap, so the prop is ignored.
+On native, only CommonMark supports clamping. With [`flavor="github"`](#flavor), native views render blocks independently and ignore the line limit.
+
+On web, set `numberOfLines` to a positive integer to clamp the whole document with CSS. For example, `numberOfLines={2}` shows at most two lines across all paragraphs.
 :::
 
 :::caution
@@ -710,15 +712,19 @@ CommonMark only. Under [`flavor="github"`](#flavor) the content is laid out as i
 
 <PropInfo type="number" default="0" />
 
-<LivePreview src={NumberOfLinesSrc} unavailable unavailableReason={<>iOS, Android, and macOS only - the web build does not clamp.</>} />
+<LivePreview src={NumberOfLinesSrc} />
 
 ### `ellipsizeMode`
 
-Where the ellipsis is placed when text is truncated by [`numberOfLines`](#numberoflines). Only takes effect when `numberOfLines` is set, and ignored under [`flavor="github"`](#flavor) for the same reason. Mirrors the prop of the same name on React Native's core [`Text`](https://reactnative.dev/docs/text#ellipsizemode).
+Where the ellipsis is placed when text is truncated by [`numberOfLines`](#numberoflines). Only takes effect when `numberOfLines` is set. Native views ignore it with [`flavor="github"`](#flavor). Mirrors the prop of the same name on React Native's core [`Text`](https://reactnative.dev/docs/text#ellipsizemode).
 
 <PropInfo type="'head' | 'middle' | 'tail' | 'clip'" default="'tail'" />
 
-<LivePreview src={EllipsizeModeSrc} unavailable unavailableReason={<>iOS, Android, and macOS only - the web build does not clamp.</>} />
+On web, `'head'`, `'middle'` and `'clip'` all fall back to `'tail'`. The browser controls the exact placement of the trailing ellipsis.
+
+<LivePreview src={EllipsizeModeSrc} unavailable unavailableReason={<>Middle ellipsis is native-only. Web always uses a trailing ellipsis.</>} />
+
+**Native modes**
 
 - `'head'`: ellipsis at the start (`...d of the text`).
 - `'middle'`: ellipsis in the middle (`start...end`).
@@ -726,7 +732,7 @@ Where the ellipsis is placed when text is truncated by [`numberOfLines`](#number
 - `'clip'`: truncate at the line boundary with no ellipsis glyph.
 
 :::caution
-`'head'` and `'middle'` are single-line truncation modes - they only place the ellipsis as described when `numberOfLines` is `1`. Past one line Android falls back to tail-style truncation (only `TruncateAt.END` works there) and iOS is likewise unreliable, so use `'tail'` or `'clip'` for multi-line clamps. Same limitation as React Native's `Text`.
+On native, `'head'` and `'middle'` are single-line truncation modes - they only place the ellipsis as described when `numberOfLines` is `1`. Past one line Android falls back to tail-style truncation (only `TruncateAt.END` works there) and iOS is likewise unreliable, so use `'tail'` or `'clip'` for multi-line clamps. Same limitation as React Native's `Text`.
 :::
 
 ### `textBreakStrategy` <AndroidBadge /> {#textbreakstrategy}

@@ -29,12 +29,15 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
   horizontal table scrolling and the block context menu. The tradeoff is that selection starts and
   ends inside one segment. `flavor="commonmark"` renders a single text view and
   selects across the whole document.
-- **Clamping text with
+- **[Native] Clamping text with
   [`numberOfLines`](/react-native/api-reference/enriched-markdown-text#numberoflines)
   is CommonMark-only.** Under `flavor="github"` the content is laid out as
   independent block segments that cannot honor a document-wide line cap, so the
   prop is ignored, and so is
   [`ellipsizeMode`](/react-native/api-reference/enriched-markdown-text#ellipsizemode).
+- **[Web] Line clamping always uses a trailing ellipsis.** The browser applies
+  one line limit across the document. `'head'`, `'middle'` and `'clip'` all
+  fall back to `'tail'`.
 - **[Android] A clamped view is neither selectable nor tappable.** While
   `numberOfLines > 0`, text selection and link taps are off regardless of
   [`selectable`](/react-native/api-reference/enriched-markdown-text#selectable).

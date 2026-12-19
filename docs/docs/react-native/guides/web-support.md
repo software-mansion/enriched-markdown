@@ -318,6 +318,7 @@ All core `EnrichedMarkdownText` features are supported on web, including:
 - [`renderers`](/react-native/guides/custom-block-renderers) - React replacements for standalone images, standalone links, `<video>` blocks and code blocks, with the same block ids and placements as native; the element replaces the block in the DOM and keeps its spacing
 - `resolveImageSource` - swaps the `src` of every image occurrence, synchronously or from a promise; headers are dropped because `<img>` requests cannot carry them, and a pending or failed resolution renders the image without a source
 - `enableTaskListItemToggle` - set to `false` to render task list checkboxes read-only (the click is fully inert: no toggle, no `onTaskListItemPress`). The checkbox keeps its normal appearance, marked `readOnly` / `aria-disabled` and made pointer-inert rather than `disabled`, matching iOS and Android
+- Set `numberOfLines` to a positive integer to limit the visible lines across the whole document. Omit it or set it to `0` to show all lines. Web always uses a trailing ellipsis, even when `ellipsizeMode` is `'head'`, `'middle'` or `'clip'`.
 - `allowTrailingMargin`, `containerStyle`, `selectable`, `selectionColor`, `md4cFlags` (`underline`, `superscript`, `subscript`, `strikethrough`, `latexMath`, `highlight`, `hardSoftBreaks`, `preserveBlankLines`, `admonitions`; `strikethrough` is accepted but has no effect, because web always parses GFM)
 - `stream` from `createMarkdownStream()`: the view renders the text appended so far (without the native streaming filter or fade)
 - GitHub admonitions (`> [!NOTE]`) - rendered as callouts with the same icon set, `blockquote.admonitions` palette and `admonitionTitles` as native. There is no `flavor` prop on web, so they are always on unless `md4cFlags={{ admonitions: false }}`
@@ -386,7 +387,6 @@ it is exactly the native-only surface:
 | `textBreakStrategy`                          | Android-only line-breaking control.                                                                                                                                                                     |
 | `lineBreakStrategyIOS`                       | iOS-only line-breaking control.                                                                                                                                                                         |
 | `writingDirection`                           | Native per-paragraph direction resolution. Use [`dir`](#web-only-props) on web.                                                                                                                         |
-| `numberOfLines` / `ellipsizeMode`            | The web build does not clamp.                                                                                                                                                                           |
 
 :::caution
 Only the library's **own** props are stripped. Generic React Native `ViewProps`
@@ -401,5 +401,4 @@ unknown DOM attributes. Use `id`, `aria-label` and CSS rather than `nativeID`,
 - Code-block menu - code blocks have the header bar, the copy button and the line wrap toggle, but the long-press **Copy** / **Copy as Markdown** menu is native-only
 - Configurable link `target` - all links open in a new tab (`target="_blank" rel="noopener noreferrer"`). Use `onLinkPress` for custom navigation.
 - [Link pills](/react-native/guides/link-pills) - plain-text copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon (`iconTintColor`) is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon. Untinted icons have no such requirement.
-- Line clamping - `numberOfLines` and `ellipsizeMode` are native-only and are not part of the web props type
 - Clipboard integration - apart from the code-block copy button, the web build never writes to the clipboard, so none of the other [copy options](/user-experience/copy-options) apply

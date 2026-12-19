@@ -24,7 +24,7 @@ it('keeps props that are valid on a DOM element', () => {
     'data-testid': 'markdown',
     onClick,
     'flavor': 'github',
-    'numberOfLines': 3,
+    'maxFontSizeMultiplier': 3,
   });
 
   expect(result).toEqual({
