@@ -416,7 +416,7 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
       return;
     NSAttributedString *text = owner->_textView.textStorage;
     ENRMCopySelection([text attributedSubstringFromRange:range], range,
-                      markdownForRange(text, range, owner->_cachedMarkdown), owner -> _config,
+                      markdownForRange(text, range, owner->_cachedMarkdown), owner->_config,
                       [owner selectionCopyHandler]);
   };
 #if !TARGET_OS_OSX
@@ -452,8 +452,8 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
                                   selectionEnd:selectionEnd];
         });
     return buildEditMenuForSelection(textView.textStorage, textView.selectedRange, strongSelf->_cachedMarkdown,
-                                     strongSelf->_config, @[ baseMenu ], customItems,
-                                     strongSelf -> _selectionMenuConfig, [strongSelf selectionCopyHandler]);
+                                     strongSelf->_config, @[ baseMenu ], customItems, strongSelf->_selectionMenuConfig,
+                                     [strongSelf selectionCopyHandler]);
   };
 #endif
 
@@ -1304,8 +1304,8 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownTextCls(void)
   BOOL hadSelection = textView.selectedRange.length > 0;
 
   if (_enableTaskListItemToggle &&
-      handleTaskListTapWithSharedLogic(
-          textView, recognizer, &self->_cachedMarkdown, self->_config,
+      handleTaskListTapWithSharedLogicWithFlags(
+          textView, recognizer, &self->_cachedMarkdown, self->_config, self->_md4cFlags, self->_isGFM,
           ^(NSInteger index, BOOL checked, NSString *itemText) {
             [self emitTaskListItemPress:index checked:checked text:itemText];
           },
