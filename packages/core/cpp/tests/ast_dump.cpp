@@ -40,6 +40,15 @@ Markdown::Md4cFlags allEnabled() {
   return flags;
 }
 
+// Kept separate from allEnabled(): the WASM entry point cannot set
+// cjkFriendlyEmphasis yet, and scripts/test-web-bundle.mjs compares the
+// bundle against the extensions-on-gfm golden section.
+Markdown::Md4cFlags allEnabledCjk() {
+  Markdown::Md4cFlags flags = allEnabled();
+  flags.cjkFriendlyEmphasis = true;
+  return flags;
+}
+
 struct Variant {
   const char *name;
   Markdown::Md4cFlags flags;
@@ -52,7 +61,7 @@ int main(int argc, char **argv) {
   const std::vector<Variant> variants = {
       {"defaults-gfm", Markdown::Md4cFlags{}, true},     {"defaults-commonmark", Markdown::Md4cFlags{}, false},
       {"extensions-off-gfm", allDisabled(), true},       {"extensions-on-gfm", allEnabled(), true},
-      {"extensions-on-commonmark", allEnabled(), false},
+      {"extensions-on-commonmark", allEnabled(), false}, {"extensions-on-cjk-gfm", allEnabledCjk(), true},
   };
 
   Markdown::MD4CParser parser;

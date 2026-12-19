@@ -938,6 +938,9 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, 
   if (md4cFlags.admonitions) {
     flags |= ENRMRKD_FLAG_ADMONITIONS;
   }
+  if (md4cFlags.cjkFriendlyEmphasis) {
+    flags |= ENRMRKD_FLAG_CJKFRIENDLYEMPHASIS;
+  }
 
   // Configure MD4C parser with callbacks
   ENRMRKD_PARSER parser = {
