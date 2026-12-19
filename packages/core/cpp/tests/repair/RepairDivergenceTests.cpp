@@ -120,6 +120,14 @@ TEST_CASE("md4c extension markers in a finished link pair nothing outside it") {
   CHECK(repair("[a](u then^2", o) == "[a](u then^2^");
 }
 
+TEST_CASE("an underscore after a word character opens no italic") {
+  CHECK(repair("The weight w_{ij} is") == "The weight w_{ij} is");
+  CHECK(repair("Here w_{ij} and _learning") == "Here w_{ij} and _learning_");
+  RepairOptions o;
+  o.inlineMath = o.withholdMath = true;
+  CHECK(repair("Pay $5 for $\\sum_{i} x_i$ here", o) == "Pay $5 for $\\sum_{i} x_i$ here");
+}
+
 TEST_CASE("a highlight follows the parser's whitespace rules") {
   RepairOptions o;
   o.highlight = true;
