@@ -144,6 +144,7 @@ export class StreamingEffectsCore {
         count,
         timeSeconds
       ) >> 2;
+    if (pointer === 0) return new Float32Array(0);
     return this.module.HEAPF32.slice(pointer, pointer + count * LOOK_FLOATS);
   }
 

@@ -148,6 +148,12 @@ describe('StreamingEffectsCore', () => {
     }
   });
 
+  it('returns no looks for more characters than the text has', () => {
+    const effects = fade();
+    effects.noteArrival('one', 0, 3, 0);
+    expect(effects.looks(0, 4, 0.1)).toHaveLength(0);
+  });
+
   it('does nothing once disposed', () => {
     const effects = fade();
     effects.noteArrival('one two', 0, 7, 0);

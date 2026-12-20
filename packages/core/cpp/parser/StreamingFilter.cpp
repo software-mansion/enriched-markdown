@@ -29,6 +29,7 @@ struct Document {
   Lines lines;
   // Shown after `text`: a table's delimiter row while its own is still arriving.
   std::string appended;
+  size_t headerBytes = 0;
 
   void cutAtLine(size_t index) {
     size_t offset = lines[index].offset;
@@ -341,17 +342,20 @@ bool lastCellMayBeOpen(std::string_view row) {
   return cell.empty() || openSpoiler;
 }
 
-size_t leadingSpoilerCellEnd(std::string_view row) {
+std::string_view leadingSpoilerCell(std::string_view row) {
   if (!startsWith(row, "||"))
-    return npos;
-  size_t close = row.find("||", 2);
-  if (close == npos)
-    return npos;
-  for (size_t boundary : InlineSyntax::tableCellBoundaries(row)) {
-    if (boundary >= close + 2)
-      return isBlank(row.substr(close + 2, boundary - close - 2)) ? boundary : npos;
-  }
-  return npos;
+    return {};
+  std::vector<size_t> boundaries = InlineSyntax::tableCellBoundaries(row);
+  if (boundaries.empty())
+    return {};
+  std::string_view cell = trim(row.substr(0, boundaries.front()));
+  return cell.size() > 4 && cell.find("||", 2) == cell.size() - 2 ? cell : std::string_view();
+}
+
+bool startsListItem(const Line &line, bool arriving) {
+  std::string_view body = stripQuotes(line.text).body;
+  size_t marker = listMarkerWidth(body);
+  return marker != 0 && !(arriving && marker == body.size() && !isWhitespace(body.back()));
 }
 
 void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool terminated) {
@@ -365,18 +369,17 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
   size_t start = blockStart(lines, last);
   if (lines[start].code)
     return;
+  bool lastLineArriving = last + 1 == lines.size() && !terminated;
+  for (size_t i = last; i > start; i--) {
+    if (startsListItem(lines[i], i == last && lastLineArriving))
+      start = i;
+  }
   std::string_view header = tableRow(lines[start]);
+  if (mode == StreamingBlockMode::Hidden && !terminated)
+    header.remove_prefix(listMarkerWidth(header));
   size_t lineCount = last - start + 1;
   if (lineCount >= 2 && stripQuotes(lines[start + 1].text).depth != stripQuotes(lines[start].text).depth)
     return;
-  bool lastLineArriving = last + 1 == lines.size() && !terminated;
-  for (size_t i = start + 2; i <= last; i++) {
-    std::string_view body = stripQuotes(lines[i].text).body;
-    size_t marker = listMarkerWidth(body);
-    bool mayBeCell = i == last && lastLineArriving && marker == body.size() && !isWhitespace(body.back());
-    if (marker != 0 && !mayBeCell)
-      return;
-  }
   bool delimiterArriving = lineCount == 2 && lastLineArriving;
   size_t columns = lineCount >= 2 ? InlineSyntax::tableDelimiterColumns(stripQuotes(lines[start + 1].text).body) : 0;
   if (delimiterArriving && columns > 0 && columns != tableCells(header).size())
@@ -384,11 +387,11 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
   bool hasDelimiter = columns > 0;
   bool partialDelimiter = delimiterArriving && tableRow(lines[last]).find_first_not_of("|-: \t") == npos &&
                           !InlineSyntax::startsWithListBullet(stripQuotes(lines[last].text).body);
-  bool piped = true;
-  for (size_t i = start; i <= last; i++) {
-    std::string_view row = tableRow(lines[i]);
-    if (!(partialDelimiter && i == last) && !InlineSyntax::startsWithTableCellBoundary(row) &&
-        leadingSpoilerCellEnd(row) == npos)
+  bool mayBecomeTable = hasDelimiter || partialDelimiter || (lineCount == 1 && !terminated);
+  std::string_view spoilerCell = mayBecomeTable ? leadingSpoilerCell(header) : std::string_view();
+  bool piped = !spoilerCell.empty() || InlineSyntax::startsWithTableCellBoundary(header);
+  for (size_t i = start + 1; i <= last; i++) {
+    if (!(partialDelimiter && i == last) && !InlineSyntax::startsWithTableCellBoundary(tableRow(lines[i])))
       piped = false;
   }
   // A row of pipes may become a table; without outer pipes only the delimiter
@@ -410,34 +413,36 @@ void cutPendingTable(Document &doc, const StreamingFilterOptions &options, bool 
                                           isPartialDelimiterRow(tableRow(lines[last]), headerCells);
   // Pipes inside code spans or spoilers (`||text||`) make the cell count uncertain until the
   // delimiter row says it.
-  size_t spoilerCellEnd = leadingSpoilerCellEnd(header);
-  std::string_view afterLeadingSpoiler = spoilerCellEnd == npos ? header : header.substr(header.find("||", 2) + 2);
-  bool uncertainCells = header.find('`') != npos || afterLeadingSpoiler.find("||") != npos;
+  bool uncertainCells = header.find('`') != npos || header.find("||", spoilerCell.size()) != npos;
+  size_t keptColumn =
+      spoilerCell.empty() ? 0 : static_cast<size_t>(header.data() - headerLine.data()) + spoilerCell.size();
   if (mode == StreamingBlockMode::Progressive && !hasDelimiter && piped && !terminated && headerEnded &&
       !indentedCode && !uncertainCells && header.size() > 1 && header.back() == '|' &&
       !InlineSyntax::isEscaped(header, header.size() - 1)) {
     doc.cutAtLine(start + 1);
+    doc.headerBytes = doc.text.size() - lines[start].offset - keptColumn;
     doc.appended.assign(headerLine.substr(0, headerLine.find('|'))).append("|");
     for (size_t i = 0; i < headerCells; i++)
       doc.appended.append(" --- |");
     return;
   }
   if (mode == StreamingBlockMode::Hidden || !hasDelimiter) {
-    if (spoilerCellEnd == npos) {
+    if (spoilerCell.empty())
       doc.cutAtLine(start);
-      return;
-    }
-    size_t keep = spoilerCellEnd;
-    while (keep > 0 && isWhitespace(header[keep - 1]))
-      keep--;
-    doc.cutInLine(start, static_cast<size_t>(header.data() + keep - lines[start].text.data()));
+    else
+      doc.cutInLine(start, keptColumn);
     return;
   }
   if (lineCount > 2) {
     std::string_view lastRow = tableRow(lines[last]);
-    if ((InlineSyntax::startsWithTableCellBoundary(lastRow) && !endsWithCellBoundary(lastRow)) ||
-        tableCells(lastRow).size() < columns || (lastLineArriving && lastCellMayBeOpen(lastRow)))
+    bool outerPipe = InlineSyntax::startsWithTableCellBoundary(lastRow);
+    bool lastPipeWaits = lastLineArriving && lastCellMayBeOpen(lastRow);
+    if (lastPipeWaits)
+      lastRow.remove_suffix(1);
+    if ((outerPipe && (lastPipeWaits || !endsWithCellBoundary(lastRow))) || tableCells(lastRow).size() < columns)
       doc.cutAtLine(last);
+    else if (lastPipeWaits)
+      doc.cutInLine(last, static_cast<size_t>(lastRow.data() - lines[last].text.data()) + lastRow.size());
   }
 }
 
@@ -640,7 +645,7 @@ StreamingFilterResult removePendingBlocks(Document doc, const StreamingFilterOpt
     cutPendingMath(doc);
   cutPendingTable(doc, options, terminated);
   cutPendingMedia(doc, options.mediaMode, terminated);
-  return {std::string(doc.text).append(doc.appended), false, doc.appended.size()};
+  return {std::string(doc.text).append(doc.appended), false, doc.appended.size(), doc.headerBytes};
 }
 
 } // namespace
@@ -659,9 +664,11 @@ StreamingFilterResult renderableMarkdownForStreaming(const std::string &markdown
   bool openerEnded = openFence + 1 < lines.size();
   Document head{text, std::move(lines)};
   size_t fenceOffset = head.lines[openFence].offset;
+  StreamingFilterOptions headOptions = options;
+  headOptions.tables = options.tables && !startsListItem(head.lines[openFence], false);
   head.cutAtLine(openFence);
   // Before a fence the table is terminated, so nothing was added.
-  std::string kept = removePendingBlocks(std::move(head), options, true, latexMath).markdown;
+  std::string kept = removePendingBlocks(std::move(head), headOptions, true, latexMath).markdown;
   if (options.codeBlockMode == StreamingBlockMode::Hidden || !openerEnded)
     return {std::move(kept), false, 0};
   std::string result;

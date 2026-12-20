@@ -79,6 +79,10 @@ beforeEach(() => {
   }) as typeof requestAnimationFrame;
 });
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 afterAll(() => {
   global.requestAnimationFrame = realRequestAnimationFrame;
 });
@@ -296,7 +300,6 @@ it('publishes on frames alone, with no timer behind them', () => {
   expect(view(root).props.streamLength).toBe(1);
   nextFrame();
   expect(view(root).props.streamLength).toBe(2);
-  jest.useRealTimers();
 });
 
 it('sends a markdown unique to the stream, so leaving it sends markdown again', () => {

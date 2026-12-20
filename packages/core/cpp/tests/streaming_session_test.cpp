@@ -180,6 +180,8 @@ int main(int argc, char **argv) {
         "an ended header row shows with an added delimiter row");
   check(Markdown::streamingSnapshot("Intro\n\n| **a | b |\n", {}).markdown.find("| ") == std::string::npos,
         "repair closing syntax in the header holds the header back");
+  check(Markdown::streamingSnapshot("Before.\n\n||a|| | **b |\n", {}).markdown == "Before.\n\n||a||",
+        "a header held back keeps the spoiler that leads it");
   expect("| a | b | c |\n| --- | --- | --- |\n| 1 || 3 |\n| 4 | 5 | 6 |",
          "| a | b | c |\n| --- | --- | --- |\n| 1 || 3 |\n| 4 | 5 | 6 |", "a `||` in a table row stays in its cell");
   expect("| a | b |\n| --- | --- |\n| ||x|| | 2 |\n| 3 | ||hid", "| a | b |\n| --- | --- |\n| ||x|| | 2 |\n",

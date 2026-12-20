@@ -323,14 +323,43 @@ bool matchHalfCompleteMarker(std::string_view text, std::string_view marker, cha
 
 // --- Context lookups -------------------------------------------------------
 
+namespace {
+
+class ClosedCodeSpans {
+public:
+  explicit ClosedCodeSpans(std::string_view text) : text_(text), spans_(text), cursor_(spans_) {}
+
+  size_t endAt(size_t i) {
+    if (i >= end_) {
+      end_ = 0;
+      if (text_[i] == '`') {
+        cursor_.skipTo(i);
+        const size_t end = cursor_.spanEndAt(i);
+        end_ = end == npos ? 0 : end;
+      }
+    }
+    return end_;
+  }
+
+private:
+  const std::string_view text_;
+  const InlineSyntax::CodeSpans spans_;
+  InlineSyntax::CodeSpans::Cursor cursor_;
+  size_t end_ = 0;
+};
+
+} // namespace
+
 // buildCodeBlockLookup()
 CodeLookup::CodeLookup(std::string_view text) : insideAt_(text.size() + 1, 0) {
   const size_t n = text.size();
   bool inInline = false;
   Fence fence;
+  ClosedCodeSpans closed(text);
   size_t i = 0;
   while (i < n) {
-    if (!inInline && text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
+    const size_t spanEnd = fence.c == 0 ? closed.endAt(i) : 0;
+    if (spanEnd == 0 && text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
       const uint8_t state = (inInline || fence.c != 0) ? 1 : 0;
       insideAt_[i + 1] = state;
       insideAt_[i + 2] = state;
@@ -346,10 +375,10 @@ CodeLookup::CodeLookup(std::string_view text) : insideAt_(text.size() + 1, 0) {
       i = marker + 1;
       continue;
     }
-    if (fence.c == 0 && text[i] == '`') {
+    if (fence.c == 0 && spanEnd == 0 && text[i] == '`') {
       inInline = !inInline;
     }
-    insideAt_[i + 1] = (inInline || fence.c != 0) ? 1 : 0;
+    insideAt_[i + 1] = (inInline || fence.c != 0 || i + 1 < spanEnd) ? 1 : 0;
     ++i;
   }
 }
@@ -491,26 +520,11 @@ bool MathLookup::inside(size_t position) const {
 }
 
 CompleteInlineCodeLookup::CompleteInlineCodeLookup(std::string_view text) : insideAt_(text.size() + 1, 0) {
-  const size_t n = text.size();
-  Fence fence;
-  size_t spanStart = npos;
-  for (size_t i = 0; i < n; ++i) {
-    if (spanStart == npos && text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
-      ++i;
-      continue;
-    }
-    if (consumeFence(text, i, fence) || fence.c != 0 || text[i] != '`') {
-      continue;
-    }
-    if (spanStart == npos) {
-      spanStart = i;
-      continue;
-    }
-    for (size_t p = spanStart + 1; p < i; ++p) { // strictly between the backticks
-      insideAt_[p] = 1;
-    }
-    spanStart = npos;
-  }
+  ClosedCodeSpans closed(text);
+  scanOutsideFences(text, [&](size_t &i) {
+    insideAt_[i] = closed.endAt(i) != 0 && text[i] != '`';
+    return false;
+  });
 }
 
 bool CompleteInlineCodeLookup::inside(size_t position) const {
@@ -1056,8 +1070,12 @@ bool isPartOfTriple(std::string_view text, size_t i) {
 
 size_t countSingleBackticks(std::string_view text) {
   size_t count = 0;
+  ClosedCodeSpans closed(text);
   scanOutsideFences(text, [&](size_t &i) {
-    if (count % 2 == 0 && text[i] == '\\' && i + 1 < text.size() && text[i + 1] == '`') {
+    if (closed.endAt(i) != 0) {
+      return false;
+    }
+    if (text[i] == '\\' && i + 1 < text.size() && text[i + 1] == '`') {
       ++i;
     } else if (text[i] == '`' && !isPartOfTriple(text, i)) {
       ++count;

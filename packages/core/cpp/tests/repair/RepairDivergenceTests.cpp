@@ -61,6 +61,8 @@ TEST_CASE("md4c extensions") {
   CHECK(repair("20~25") == "20\\~25");   // subscript off: reference behaviour
   CHECK(repair("`x^2`", o) == "`x^2`");
   CHECK(repair("x^y ^stop^", o) == "x^y ^stop^");
+  CHECK(repair("==x^2 =", o) == "==x^2 =^==");
+  CHECK(repair("||x ^a|||", o) == "||x ^a|||^||");
 }
 
 TEST_CASE("md4c extension markers inside math open no span") {

@@ -30,6 +30,7 @@ struct StreamingFilterResult {
   // How many bytes at the end of `markdown` the filter added: the delimiter row of a table whose own
   // is still arriving. Inline repair leaves them out.
   size_t addedBytes = 0;
+  size_t headerBytes = 0;
 };
 
 // The pre-parse filter the streaming session runs on the unfinished tail

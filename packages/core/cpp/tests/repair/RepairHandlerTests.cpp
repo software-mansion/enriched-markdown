@@ -90,6 +90,12 @@ TEST_CASE("inline code") {
   CHECK(inlineCode("```code``") == "```code```");
   CHECK(inlineCode("\\`not code") == "\\`not code");
   CHECK(inlineCode("`C:\\` and more") == "`C:\\` and more");
+  CHECK(inlineCode("`\\`` and more") == "`\\`` and more");
+  CHECK(inlineCode("``C:\\`` and more") == "``C:\\`` and more");
+  CHECK(inlineCode("``\\` `` and more") == "``\\` `` and more");
+  CHECK(inlineCode("``a`b`` and more") == "``a`b`` and more");
+  CHECK(inlineCode("` ``` a ``` ` and more") == "` ``` a ``` ` and more");
+  CHECK(inlineCode("~~~\na`b\n~~~\nUse `code") == "~~~\na`b\n~~~\nUse `code`");
 }
 
 TEST_CASE("strikethrough and single tilde") {

@@ -57,9 +57,9 @@ registerKaTeX(katex);
 
 ### Web holds back the unfinished end of a stream
 
-On web, `streaming` used to be ignored and a `stream` showed its text as it grew, so the whole text always rendered. Web now [streams](/rich-text-formatting/markdown-streaming) like iOS and Android: while `streaming` is on, or until `stream.end()` is called, the end that has not finished arriving is held back, such as a bare URL on the last line, the last table row or a trailing `*` or `==`. With the `hidden` modes of `streamingConfig`, so are the last table, image or code block.
+On web, `streamingAnimation` is ignored, as before, but its replacement `streaming` is not. Once you switch to it, web [streams](/rich-text-formatting/markdown-streaming) like iOS and Android: while `streaming` is on, the end that has not finished arriving is held back, such as a last line that is only a bare URL, the last table row or a trailing `*` or `==`. With the `hidden` modes of `streamingConfig`, so are the last table, the last image and a code block that has not closed.
 
-**Migrate:** turn `streaming` off, or call `stream.end()`, once the text is complete, as on iOS and Android.
+**Migrate:** turn `streaming` off once the text is complete, as on iOS and Android.
 
 ### `streamingAnimation` is deprecated in favor of `streaming`, and no longer only animates
 

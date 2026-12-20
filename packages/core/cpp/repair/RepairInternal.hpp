@@ -410,10 +410,7 @@ void strikethrough(RepairContext &ctx);
 void displayMath(RepairContext &ctx);
 void inlineMath(RepairContext &ctx);
 // md4c extensions (RepairExtensions.cpp)
-void spoilers(RepairContext &ctx);
-void highlight(RepairContext &ctx);
-void superscript(RepairContext &ctx);
-void subscript(RepairContext &ctx);
+void extensionSpans(RepairContext &ctx, const RepairOptions &options);
 // endsInText: the input ended without whitespace, so a `(` may still follow
 // its last character.
 void withhold(RepairContext &ctx, const RepairOptions &options, bool endsInText);

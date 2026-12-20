@@ -376,11 +376,11 @@ export const EnrichedMarkdownText = ({
       onCopyPress,
     };
   });
-  const hasLinkPress = onLinkPress != null;
-  const hasLinkLongPress = onLinkLongPress != null;
+  const hasLinkPress = !!onLinkPress;
+  const hasLinkLongPress = !!onLinkLongPress;
   const hasImagePress = onImagePress != null;
   const hasTaskListItemPress = onTaskListItemPress != null;
-  const hasCodeBlockPress = onCodeBlockPress != null;
+  const hasCodeBlockPress = !!onCodeBlockPress;
   const hasLatexError = reportLatexError != null;
   const hasCopyPress = onCopyPress != null;
   const callbacks = useMemo<RendererCallbacks>(

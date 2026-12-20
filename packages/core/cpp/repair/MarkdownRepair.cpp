@@ -122,18 +122,7 @@ void repairInlineMarkdownInPlace(std::string &text, const RepairOptions &options
   if (options.inlineMath && !options.withholdMath) {
     RepairHandlers::inlineMath(ctx);
   }
-  if (options.spoilers) {
-    RepairHandlers::spoilers(ctx);
-  }
-  if (options.highlight) {
-    RepairHandlers::highlight(ctx);
-  }
-  if (options.superscript) {
-    RepairHandlers::superscript(ctx);
-  }
-  if (options.subscript) {
-    RepairHandlers::subscript(ctx);
-  }
+  RepairHandlers::extensionSpans(ctx, options);
 }
 
 std::string repairInlineMarkdown(std::string_view markdown, const RepairOptions &options) {
