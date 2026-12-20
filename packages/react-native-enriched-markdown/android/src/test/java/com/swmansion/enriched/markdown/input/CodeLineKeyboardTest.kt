@@ -19,7 +19,7 @@ class CodeLineKeyboardTest {
 
   private fun keyboardFlags(): Int {
     shadowOf(Looper.getMainLooper()).idle()
-    return view.inputType and (CAPITALIZATION or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+    return view.inputType and (CAPITALIZATION or CORRECTION or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
   }
 
   private fun type(text: String) {
@@ -86,7 +86,7 @@ class CodeLineKeyboardTest {
     assertEquals(PROSE and InputType.TYPE_TEXT_FLAG_MULTI_LINE.inv(), keyboardFlags())
 
     view.toggleCodeBlock()
-    assertEquals(0, keyboardFlags())
+    assertEquals(InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, keyboardFlags())
   }
 
   companion object {
@@ -94,6 +94,7 @@ class CodeLineKeyboardTest {
       InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
     private const val PROSE =
       InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-    private const val CODE = InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    private const val CORRECTION = InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    private const val CODE = InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
   }
 }

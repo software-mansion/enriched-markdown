@@ -511,7 +511,8 @@ class EnrichedMarkdownTextInputView(
   private fun keyboardInputType(): Int {
     val wanted =
       if (codeBlockAtCursor()) {
-        AutoCapitalizeUtils.withCapitalization(proseInputType, null) and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT.inv()
+        (AutoCapitalizeUtils.withCapitalization(proseInputType, null) and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT.inv()) or
+          InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
       } else {
         proseInputType
       }
