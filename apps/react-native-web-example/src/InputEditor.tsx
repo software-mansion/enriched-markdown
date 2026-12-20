@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -365,27 +365,30 @@ export function InputEditor() {
               <View key={index} style={styles.group}>
                 {index > 0 ? <View style={styles.separator} /> : null}
                 {group.map((button) => (
-                  <ToolbarButton
-                    key={button.key}
-                    button={button}
-                    active={button.active(state)}
-                    disabled={button.disabled?.(history, state) ?? false}
-                    onRun={() => {
-                      if (inputRef.current) button.run(inputRef.current, state);
-                    }}
-                  />
+                  <Fragment key={button.key}>
+                    <ToolbarButton
+                      button={button}
+                      active={button.active(state)}
+                      disabled={button.disabled?.(history, state) ?? false}
+                      onRun={() => {
+                        if (inputRef.current)
+                          button.run(inputRef.current, state);
+                      }}
+                    />
+                    {button.key === 'code-block' &&
+                    state?.codeBlock.isActive ? (
+                      <CodeLanguageSelect
+                        language={state.codeBlock.language}
+                        onSelect={(language) => {
+                          inputRef.current?.setCodeBlockLanguage(language);
+                          inputRef.current?.focus();
+                        }}
+                      />
+                    ) : null}
+                  </Fragment>
                 ))}
               </View>
             ))}
-            {state?.codeBlock.isActive ? (
-              <CodeLanguageSelect
-                language={state.codeBlock.language}
-                onSelect={(language) => {
-                  inputRef.current?.setCodeBlockLanguage(language);
-                  inputRef.current?.focus();
-                }}
-              />
-            ) : null}
           </ScrollView>
 
           <View style={styles.editorArea}>
@@ -487,7 +490,7 @@ const styles = StyleSheet.create({
 
 const languageSelectStyle: React.CSSProperties = {
   height: 30,
-  marginLeft: 8,
+  margin: '0 4px',
   borderRadius: 7,
   border: `1px solid ${COLORS.border}`,
   color: COLORS.icon,

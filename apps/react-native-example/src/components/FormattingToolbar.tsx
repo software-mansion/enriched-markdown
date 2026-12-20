@@ -12,6 +12,7 @@ import {
   type StyleState,
   type TableColumnAlignment,
 } from 'react-native-enriched-markdown';
+import { CodeLanguageModal, PLAIN_TEXT_LABEL } from './CodeLanguageModal';
 import { LinkModal } from './LinkModal';
 import BoldIcon from '../assets/icons/format_bold_24dp.svg';
 import ItalicIcon from '../assets/icons/format_italic_24dp.svg';
@@ -72,15 +73,6 @@ const ITEMS = [
   },
 ] as const;
 
-const CODE_LANGUAGES = [
-  { label: 'Plain', language: '' },
-  { label: 'JS', language: 'js' },
-  { label: 'TS', language: 'ts' },
-  { label: 'Python', language: 'python' },
-  { label: 'JSON', language: 'json' },
-  { label: 'Bash', language: 'bash' },
-];
-
 const LINK_ICON = (
   <AddLinkIcon width={ICON_SIZE} height={ICON_SIZE} color={ICON_COLOR} />
 );
@@ -118,6 +110,7 @@ export function FormattingToolbar({
   testID,
 }: FormattingToolbarProps) {
   const [linkModalVisible, setLinkModalVisible] = useState(false);
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const selectionAtOpen = useRef(false);
 
   const handleLinkButtonPress = useCallback(() => {
@@ -138,6 +131,14 @@ export function FormattingToolbar({
       } else {
         inputRef.current?.insertLink(text, url);
       }
+    },
+    [inputRef]
+  );
+
+  const handleLanguageSelect = useCallback(
+    (language: string) => {
+      setLanguageModalVisible(false);
+      inputRef.current?.setCodeBlockLanguage(language);
     },
     [inputRef]
   );
@@ -230,21 +231,17 @@ export function FormattingToolbar({
         >
           <Text style={styles.headingButtonText}>{'</>'}</Text>
         </TouchableOpacity>
-        {state?.codeBlock.isActive &&
-          CODE_LANGUAGES.map(({ label, language }) => (
-            <TouchableOpacity
-              key={label}
-              style={[
-                styles.toolbarButton,
-                state.codeBlock.language === language &&
-                  styles.toolbarButtonActive,
-              ]}
-              onPress={() => inputRef.current?.setCodeBlockLanguage(language)}
-              testID={`toolbar-code-language-${label.toLowerCase()}`}
-            >
-              <Text style={styles.headingButtonText}>{label}</Text>
-            </TouchableOpacity>
-          ))}
+        {state?.codeBlock.isActive && (
+          <TouchableOpacity
+            style={styles.toolbarButton}
+            onPress={() => setLanguageModalVisible(true)}
+            testID="toolbar-code-language"
+          >
+            <Text style={styles.headingButtonText}>
+              {`${state.codeBlock.language || PLAIN_TEXT_LABEL} ▾`}
+            </Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           style={styles.toolbarButton}
           onPress={() => inputRef.current?.outdentList()}
@@ -332,6 +329,12 @@ export function FormattingToolbar({
         initialUrl=""
         onClose={() => setLinkModalVisible(false)}
         onSubmit={handleLinkSubmit}
+      />
+      <CodeLanguageModal
+        visible={languageModalVisible}
+        language={state?.codeBlock.language ?? ''}
+        onClose={() => setLanguageModalVisible(false)}
+        onSelect={handleLanguageSelect}
       />
     </>
   );
