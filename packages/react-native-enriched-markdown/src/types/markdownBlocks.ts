@@ -69,7 +69,6 @@ export interface MarkdownCodeBlock extends MarkdownSlotBlock {
   /**
    * `false` while the closing fence has not streamed in yet (with
    * `streaming` and `codeBlockMode: 'progressive'`), `true` otherwise.
-   * Always `true` on web, where `streaming` does not apply.
    */
   isComplete: boolean;
 }

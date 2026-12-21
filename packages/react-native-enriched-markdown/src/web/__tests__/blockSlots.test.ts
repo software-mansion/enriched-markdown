@@ -263,3 +263,26 @@ it('collects code blocks outside lists, with an id from the language alone', asy
   ]);
   expect(doc.children![0]!.attributes?.blockSlotId).toBe(blocks[0]!.id);
 });
+
+it('marks only the last code block incomplete while its fence is open', async () => {
+  const doc = await parseMarkdown(
+    '```py\nprint(1)\n```\n\n> ```js\n> const a = 1',
+    {}
+  );
+  const complete = (endsInsideOpenCodeFence: boolean) =>
+    collectBlocks(doc, endsInsideOpenCodeFence).blocks.map(
+      (block) => block.kind === 'code' && block.isComplete
+    );
+  expect(complete(false)).toEqual([true, true]);
+  expect(complete(true)).toEqual([true, false]);
+});
+
+it('keeps every code slot complete when the open fence is in a list item', async () => {
+  const doc = await parseMarkdown(
+    '```py\nprint(1)\n```\n\n- ```js\n  const a = 1',
+    {}
+  );
+  const { blocks } = collectBlocks(doc, true);
+  expect(blocks).toHaveLength(1);
+  expect(blocks[0]).toMatchObject({ kind: 'code', isComplete: true });
+});
