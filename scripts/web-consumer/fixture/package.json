@@ -1,0 +1,19 @@
+{
+  "name": "enriched-markdown-web-consumer",
+  "private": true,
+  "type": "module",
+  "allowScripts": {
+    "react-native-enriched-markdown": true
+  },
+  "dependencies": {
+    "katex": "0.16.47",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

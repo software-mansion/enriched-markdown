@@ -190,6 +190,30 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     changed = YES;
   }
 
+  const auto &newQuote = newProps.markdownStyle.blockquote;
+  const auto &oldQuote = oldProps.markdownStyle.blockquote;
+  if (newQuote.borderColor != oldQuote.borderColor) {
+    style.blockquoteBorderColor = RCTUIColorFromSharedColor(newQuote.borderColor);
+    changed = YES;
+  }
+  if (newQuote.borderWidth != oldQuote.borderWidth) {
+    style.blockquoteBorderWidth = newQuote.borderWidth;
+    changed = YES;
+  }
+  if (newQuote.gapWidth != oldQuote.gapWidth) {
+    style.blockquoteGapWidth = newQuote.gapWidth;
+    changed = YES;
+  }
+  if (newQuote.color != oldQuote.color) {
+    style.blockquoteColor = RCTUIColorFromSharedColor(newQuote.color);
+    changed = YES;
+  }
+
+  if (newProps.markdownStyle.inlineImage.size != oldProps.markdownStyle.inlineImage.size) {
+    style.inlineImageSize = newProps.markdownStyle.inlineImage.size;
+    changed = YES;
+  }
+
   changed |= applyHeadingLevelProps(style, 1, newProps.markdownStyle.h1, oldProps.markdownStyle.h1);
   changed |= applyHeadingLevelProps(style, 2, newProps.markdownStyle.h2, oldProps.markdownStyle.h2);
   changed |= applyHeadingLevelProps(style, 3, newProps.markdownStyle.h3, oldProps.markdownStyle.h3);

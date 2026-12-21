@@ -14,7 +14,8 @@ import {
   type EnrichedMarkdownTextInputProps,
 } from '../src/EnrichedMarkdownTextInput.web';
 import { parseToPlainTextAndRanges } from '../src/web/input/formatting/InputParser';
-import { serialize } from '../src/web/input/formatting/MarkdownSerializer';
+import { serializeOrPlainText } from '../src/web/input/formatting/MarkdownSerializer';
+import { loadParser } from '../src/web/parseMarkdown';
 
 jest.mock('../src/web/input/formatting/InputParser', () => ({
   parseToPlainTextAndRanges: jest.fn(),
@@ -24,13 +25,20 @@ jest.mock('../src/web/input/formatting/MarkdownSerializer', () => {
   const actual = jest.requireActual(
     '../src/web/input/formatting/MarkdownSerializer'
   );
-  return { serialize: jest.fn(actual.serialize) };
+  return { serializeOrPlainText: jest.fn(actual.serializeOrPlainText) };
 });
 
 const parse = parseToPlainTextAndRanges as jest.MockedFunction<
   typeof parseToPlainTextAndRanges
 >;
-const serializeCalls = serialize as jest.MockedFunction<typeof serialize>;
+const serializeCalls = serializeOrPlainText as jest.MockedFunction<
+  typeof serializeOrPlainText
+>;
+
+// The real serializer is the C++ core in the WASM module, which loads
+// asynchronously: ready before the first test, as it is at runtime by the time
+// the app reads a value.
+beforeAll(() => loadParser());
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -415,6 +423,41 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('1. item');
   });
 
+  it('forwards the quote command to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('quote');
+      handle.toggleBlockquote();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('> quote');
+  });
+
+  it('forwards insertImage to the host, with an empty alt by default', async () => {
+    const { editor, ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertImage('https://x.dev/a.png', 'cat');
+      handle.insertImage('https://x.dev/b.png');
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe(
+      '![cat](https://x.dev/a.png)![](https://x.dev/b.png)'
+    );
+    expect(editor.querySelectorAll('img')).toHaveLength(2);
+  });
+
+  it('passes the inline image size to the stylesheet', () => {
+    const { editor } = mount({ markdownStyle: { inlineImage: { size: 32 } } });
+
+    expect(editor.style.getPropertyValue('--enrm-inline-image-size')).toBe(
+      '32px'
+    );
+  });
+
   it('forwards focus and blur to the host', () => {
     const { editor, ref } = mount();
 
@@ -784,6 +827,12 @@ describe('markdownStyle', () => {
         spoiler: { backgroundColor: 'rgb(3, 3, 3)' },
         h1: { fontSize: 60, color: 'rgb(4, 4, 4)' },
         list: { itemSpacing: 6 },
+        blockquote: {
+          borderColor: 'rgb(5, 5, 5)',
+          borderWidth: 4,
+          gapWidth: 10,
+          color: 'rgb(6, 6, 6)',
+        },
       },
     });
 
@@ -797,6 +846,10 @@ describe('markdownStyle', () => {
     expect(read('--enrm-h1-line-height')).toBe('76px');
     expect(read('--enrm-h1-color')).toBe('rgb(4, 4, 4)');
     expect(read('--enrm-list-item-spacing')).toBe('6px');
+    expect(read('--enrm-blockquote-border-color')).toBe('rgb(5, 5, 5)');
+    expect(read('--enrm-blockquote-border-width')).toBe('4px');
+    expect(read('--enrm-blockquote-gap-width')).toBe('10px');
+    expect(read('--enrm-blockquote-color')).toBe('rgb(6, 6, 6)');
     expect(editor.hasAttribute('markdownstyle')).toBe(false);
   });
 

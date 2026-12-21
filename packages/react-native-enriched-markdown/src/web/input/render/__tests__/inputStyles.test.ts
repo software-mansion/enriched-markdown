@@ -74,6 +74,17 @@ describe('input stylesheet', () => {
     }
   });
 
+  it('indents quote lines and draws their bar with logical properties for RTL', () => {
+    const [line] = rulesFor(`.${ENRM_INPUT_CLASS} [data-block="blockquote"]`);
+    expect(line!.style.getPropertyValue('padding-inline-start')).not.toBe('');
+    expect(line!.style.getPropertyValue('padding-left')).toBe('');
+    const [bar] = rulesFor(
+      `.${ENRM_INPUT_CLASS} [data-block="blockquote"]::before`
+    );
+    expect(bar!.style.getPropertyValue('inset-inline-start')).not.toBe('');
+    expect(bar!.style.getPropertyValue('left')).toBe('');
+  });
+
   it('indents and marks list lines with logical properties for RTL', () => {
     const [indent] = rulesFor(`.${ENRM_INPUT_CLASS} [data-depth="0"]`);
     expect(indent!.style.getPropertyValue('padding-inline-start')).not.toBe('');

@@ -1,0 +1,10 @@
+{
+  // Type-checks against the published declarations (lib/typescript) through
+  // the default export conditions, as an npm consumer would. Needs
+  // `yarn prepare` first.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "customConditions": [],
+    "skipLibCheck": false
+  }
+}

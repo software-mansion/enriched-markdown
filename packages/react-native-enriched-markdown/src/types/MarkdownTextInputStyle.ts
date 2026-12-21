@@ -43,4 +43,20 @@ export interface MarkdownTextInputStyle {
      */
     itemSpacing?: number;
   };
+  /** Quote lines: the bar at their start and their text. */
+  blockquote?: {
+    /** @default '#D1D5DB' */
+    borderColor?: string;
+    /** @default 3 */
+    borderWidth?: number;
+    /** Space between the bar and the text. @default 16 */
+    gapWidth?: number;
+    /** @default '#4B5563' */
+    color?: string;
+  };
+  /** Images, drawn in the line of text. */
+  inlineImage?: {
+    /** Width and height of the box an image is fitted into. @default 20 */
+    size?: number;
+  };
 }

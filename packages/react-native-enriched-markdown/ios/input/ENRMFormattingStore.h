@@ -46,6 +46,8 @@ NS_ASSUME_NONNULL_BEGIN
                   deletedLength:(NSUInteger)deletedLength
                  insertedLength:(NSUInteger)insertedLength;
 
+- (void)removeImageRangesOffPlaceholdersInText:(NSString *)text;
+
 @end
 
 NS_ASSUME_NONNULL_END

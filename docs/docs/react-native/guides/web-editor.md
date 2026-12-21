@@ -2,10 +2,9 @@
 title: Web editor
 sidebar_label: Web editor
 sidebar_position: 3.5
-sidebar_class_name: sidebar-experimental
 ---
 
-# Web editor <ExperimentalBadge />
+# Web editor
 
 `EnrichedMarkdownTextInput` runs on web as a `contentEditable` editor built from
 plain React and DOM primitives. It keeps its own document model, renders it into
@@ -15,12 +14,8 @@ and
 [`onChangeMarkdown`](/react-native/api-reference/enriched-markdown-text-input#onchangemarkdown)
 behave as they do on iOS and Android.
 
-:::warning Experimental
-The web editor is **experimental**. Its props, ref methods and Markdown output
-may change in breaking ways, including in nightly releases, before it is marked
-stable. Pin an exact version if you depend on it, and expect a smaller feature
-set than on native - see [Not supported on web](#not-supported-on-web).
-:::
+It covers less than the native editor - see
+[Not supported on web](#not-supported-on-web).
 
 ## Setup
 
@@ -110,10 +105,12 @@ when you need it. Without it nothing is serialized until you call
 | `setValue(markdown)`                                                                                      | Clears undo and redo history.                               |
 | `getMarkdown()`                                                                                           | Still answers after unmount, with the last document.        |
 | `insertText(text)`                                                                                        | Parsed as Markdown, as on native.                           |
+| `insertImage(url, alt?)`                                                                                  |                                                             |
 | `setSelection(start, end)`                                                                                |                                                             |
 | `getCaretRect()`                                                                                          | Rejects with `Error('Component unmounted')` after unmount.  |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()`         |                                                             |
-| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `indentList()`, `outdentList()`   |                                                             |
+| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`              |                                                             |
+| `indentList()`, `outdentList()`                                                                           |                                                             |
 | `undo()`, `redo()`                                                                                        | See [Undo and redo](#undo-and-redo).                        |
 | `measure()`, `measureInWindow()`, `measureLayout()`                                                       | Same contract as the React Native host-component methods.   |
 

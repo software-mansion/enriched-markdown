@@ -4,7 +4,10 @@ import {
   projectParagraphs,
 } from '../InputProjection';
 import { FormattingStore } from '../../formatting/FormattingStore';
-import { createFormattingRange as range } from '../../model/inlineStyles';
+import {
+  createFormattingRange as range,
+  createImageRange as image,
+} from '../../model/inlineStyles';
 import { createBlockRange as block } from '../../model/blocks';
 
 describe('computeStyleRuns', () => {
@@ -295,5 +298,48 @@ describe('ParagraphProjector', () => {
     } finally {
       error.mockRestore();
     }
+  });
+});
+
+describe('computeStyleRuns with images', () => {
+  it('gives every image a run of its own with its url and alt', () => {
+    expect(
+      computeStyleRuns([image(1, 'u', 'a'), image(2, 'u', 'a')], 0, 4)
+    ).toEqual([
+      { startInLine: 0, endInLine: 1, styles: [] },
+      {
+        startInLine: 1,
+        endInLine: 2,
+        styles: ['image'],
+        image: { url: 'u', alt: 'a' },
+      },
+      {
+        startInLine: 2,
+        endInLine: 3,
+        styles: ['image'],
+        image: { url: 'u', alt: 'a' },
+      },
+      { startInLine: 3, endInLine: 4, styles: [] },
+    ]);
+  });
+
+  it('keeps the link url beside the image of a linked image', () => {
+    expect(
+      computeStyleRuns([range('link', 0, 1, 'href'), image(0, 'u', 'a')], 0, 1)
+    ).toEqual([
+      {
+        startInLine: 0,
+        endInLine: 1,
+        styles: ['link', 'image'],
+        url: 'href',
+        image: { url: 'u', alt: 'a' },
+      },
+    ]);
+  });
+
+  it('ignores an image range that is not one character long', () => {
+    expect(computeStyleRuns([range('image', 0, 2, 'u')], 0, 3)).toEqual([
+      { startInLine: 0, endInLine: 3, styles: [] },
+    ]);
   });
 });

@@ -6,12 +6,15 @@ import type {
   LinkVariantEntryInternal,
   MarkdownStyleInternal,
 } from './types/MarkdownStyleInternal';
-import { isStyleEqual, normalizeColor, mergeSubStyle } from './styleUtils';
+import { isStyleEqual, mergeSubStyle } from './styleUtils';
+import { normalizeColor } from './normalizeColor';
 import {
   normalizeLinkVariantEntries,
+  normalizeLinkInlineIcon,
   normalizeLinkPillStyle,
 } from './linkVariantUtils';
 import { resolveAdmonitionColors } from './admonitionDefaults';
+import { resolveSyntaxColors } from './syntaxColorDefaults';
 import {
   DEFAULT_HEADING_FONT_WEIGHT,
   HEADING_DEFAULTS,
@@ -36,41 +39,6 @@ const getMonospaceFont = (): string =>
 const defaultTextColor = normalizeColor('#1F2937')!;
 
 const codeBlockTextColor = normalizeColor('#F3F4F6')!;
-
-// GitHub-dark syntax palette (Primer prettylights), tuned for the dark code
-// block background (#1F2937). It is the single source of truth for per-token
-// code colors: native reads these resolved values and holds no default of its
-// own. The four inheriting tokens resolve to the code block base color.
-const DEFAULT_CODE_BLOCK_SYNTAX_COLORS = {
-  keyword: normalizeColor('#FF7B72')!,
-  operatorColor: codeBlockTextColor,
-  punctuation: codeBlockTextColor,
-  string: normalizeColor('#A5D6FF')!,
-  number: normalizeColor('#79C0FF')!,
-  constant: normalizeColor('#79C0FF')!,
-  comment: normalizeColor('#8B949E')!,
-  function: normalizeColor('#D2A8FF')!,
-  type: normalizeColor('#FFA657')!,
-  variable: codeBlockTextColor,
-  property: normalizeColor('#79C0FF')!,
-  tag: normalizeColor('#7EE787')!,
-  attribute: normalizeColor('#79C0FF')!,
-  embedded: codeBlockTextColor,
-};
-
-const INHERIT_SYNTAX_TOKENS = new Set([
-  'operatorColor',
-  'punctuation',
-  'variable',
-  'embedded',
-]);
-
-// The public API exposes `operator`, but the internal/native token is named
-// `operatorColor` because `operator` is a reserved word in the generated C++
-// struct. Map the public key onto the internal token when reading user input.
-const PUBLIC_SYNTAX_TOKEN_KEYS: Record<string, string> = {
-  operatorColor: 'operator',
-};
 
 // Explicit type annotation needed: Object.freeze breaks contextual typing, so
 // TypeScript widens literal 'auto' to `string` instead of `BlockTextAlign`.
@@ -149,7 +117,7 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     backgroundColor: normalizeColor('#F9FAFB')!,
     borderRadius: 0,
     padding: 0,
-    admonitions: resolveAdmonitionColors(undefined),
+    admonitions: resolveAdmonitionColors(undefined, normalizeColor),
   },
   list: {
     fontSize: 16,
@@ -181,7 +149,11 @@ const DEFAULT_NORMALIZED_STYLE = Object.freeze({
     borderRadius: 8,
     borderWidth: 1,
     padding: 16,
-    syntaxColors: { ...DEFAULT_CODE_BLOCK_SYNTAX_COLORS },
+    syntaxColors: resolveSyntaxColors(
+      undefined,
+      codeBlockTextColor,
+      normalizeColor
+    ),
   },
   link: {
     fontFamily: '',
@@ -331,7 +303,8 @@ export const normalizeMarkdownStyle = (
       | undefined;
     result[key] = mergeSubStyle(
       DEFAULT_NORMALIZED_STYLE[key] as unknown as Record<string, unknown>,
-      userValue as Record<string, unknown> | undefined
+      userValue as Record<string, unknown> | undefined,
+      normalizeColor
     );
   });
 
@@ -341,6 +314,7 @@ export const normalizeMarkdownStyle = (
   result.linkVariants = normalizeLinkVariantEntries(style.linkVariants).map(
     ([pattern, override]): LinkVariantEntryInternal => {
       const pill = normalizeLinkPillStyle(override);
+      const inlineIcon = normalizeLinkInlineIcon(override, pattern);
       return {
         pattern,
         pill: {
@@ -350,6 +324,12 @@ export const normalizeMarkdownStyle = (
             | undefined,
           borderColor: (normalizeColor(pill.borderColor) ??
             transparent) as string,
+        },
+        inlineIcon: {
+          iconUri: inlineIcon.iconUri,
+          iconTintColor: normalizeColor(inlineIcon.iconTintColor) as
+            | string
+            | undefined,
         },
         fontFamily: override.fontFamily ?? linkBase.fontFamily,
         color: ((override.color ? normalizeColor(override.color) : null) ??
@@ -387,34 +367,17 @@ export const normalizeMarkdownStyle = (
   // deeper than mergeSubStyle merges, so resolve the full per-type palette here.
   (result.blockquote as MarkdownStyleInternal['blockquote']).admonitions =
     resolveAdmonitionColors(
-      style.blockquote?.admonitions
+      style.blockquote?.admonitions,
+      normalizeColor
     ) as MarkdownStyleInternal['blockquote']['admonitions'];
 
   const codeBlock = result.codeBlock as MarkdownStyleInternal['codeBlock'];
-  const userSyntaxColors = style.codeBlock?.syntaxColors as
-    | Record<string, unknown>
-    | undefined;
-  const resolvedSyntaxColors: Record<string, unknown> = {};
-  for (const token in DEFAULT_CODE_BLOCK_SYNTAX_COLORS) {
-    const publicKey = PUBLIC_SYNTAX_TOKEN_KEYS[token] ?? token;
-    const userValue = userSyntaxColors?.[publicKey];
-    if (typeof userValue === 'string') {
-      resolvedSyntaxColors[token] =
-        normalizeColor(userValue) ??
-        DEFAULT_CODE_BLOCK_SYNTAX_COLORS[
-          token as keyof typeof DEFAULT_CODE_BLOCK_SYNTAX_COLORS
-        ];
-    } else if (INHERIT_SYNTAX_TOKENS.has(token)) {
-      resolvedSyntaxColors[token] = codeBlock.color;
-    } else {
-      resolvedSyntaxColors[token] =
-        DEFAULT_CODE_BLOCK_SYNTAX_COLORS[
-          token as keyof typeof DEFAULT_CODE_BLOCK_SYNTAX_COLORS
-        ];
-    }
-  }
   (codeBlock as unknown as Record<string, unknown>).syntaxColors =
-    resolvedSyntaxColors;
+    resolveSyntaxColors(
+      style.codeBlock?.syntaxColors,
+      codeBlock.color,
+      normalizeColor
+    );
 
   const finalResult = Object.freeze(result) as unknown as MarkdownStyleInternal;
   refCache.set(style, finalResult);

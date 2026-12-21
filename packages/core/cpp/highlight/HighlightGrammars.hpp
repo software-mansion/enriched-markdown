@@ -19,6 +19,8 @@ struct GrammarEntry {
   const TSLanguage *(*language)(void);
   // The grammar's highlights.scm, inheritance already inlined, as a C string.
   const char *highlightsQuery;
+  // The grammar's locals.scm, inherited the same way; empty when it has none.
+  const char *localsQuery;
 };
 
 // Returns the entry for canonicalId, or nullptr when no grammar for it was

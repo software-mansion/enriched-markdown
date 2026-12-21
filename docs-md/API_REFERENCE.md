@@ -6,11 +6,25 @@
 
 ### `markdown`
 
-The Markdown content to render.
+The Markdown content to render. Ignored while `stream` is set.
 
 | Type     | Default Value | Platform |
 | -------- | ------------- | -------- |
-| `string` | Required      | Both     |
+| `string` | `''`          | Both     |
+
+### `stream`
+
+Markdown arriving in pieces, from `createMarkdownStream()`: an alternative to `markdown` for text that grows, such as an LLM answer. Appending doesn't re-render your component; the view updates once per frame, and on iOS and Android only each chunk crosses from JavaScript. The view streams until `end()`; an explicit `streaming` prop takes precedence.
+
+- `append(chunk)` adds to the end of the text; ignored after `end()` or `dispose()`, with a warning in development.
+- `getText()` returns the text appended so far; empty after `dispose()`, even while a view still shows it.
+- `end()` marks the text complete: the view stops streaming and shows everything.
+- `reset(text?)` replaces the text and streams again.
+- `dispose()` ends the stream, if `end()` wasn't called, and frees the text once no view shows it.
+
+| Type             | Default Value | Platform  |
+| ---------------- | ------------- | --------- |
+| `MarkdownStream` | -             | Both, Web |
 
 ### `markdownStyle`
 
@@ -141,6 +155,18 @@ Setting this callback makes images interactive on the native side; leaving it un
 />
 ```
 
+### `onTextPress`
+
+Callback when plain text is tapped, anywhere a link, image, checkbox or other interactive element doesn't take the tap. Receives `index`, the UTF-16 index of the tapped character, and `text`, the rendered text of the tapped block. `index` points into `text`, which is the rendered text rather than the Markdown source, so map it back yourself if you need a source position (for example, to place a caret when switching to an editor).
+
+A tap in the empty space beside a line reports that line's nearest character. Taps that only clear a selection, and taps inside table cells, don't fire it.
+
+Setting this callback makes plain text interactive on the native side; leaving it unset keeps the existing tap and text-selection behavior unchanged.
+
+| Type                                  | Default Value | Platform |
+| ------------------------------------- | ------------- | -------- |
+| `(event: TextPressEvent) => void`     | -             | Both     |
+
 ### `onTaskListItemPress`
 
 Callback when a task list checkbox is tapped. Receives `index` (0-based), `checked` (new state after toggling), and `text` (item text).
@@ -176,11 +202,11 @@ When `false`, the checkbox renders its markdown state read-only and the tap is *
 
 Callback when code is copied from a fenced code block, via the header copy button, the long-press context-menu **Copy** action, or the VoiceOver copy action. Receives `code` (the copied code) and `language` (the fence language, or `""` if none). Does not fire for **Copy as Markdown**.
 
-Only fires when `flavor="github"` — the copy button is part of the GitHub flavor's code block renderer.
+On iOS, Android and macOS it only fires when `flavor="github"` — the copy button is part of the GitHub flavor's code block renderer. On web every code block has the header copy button, the only thing that fires the callback there. It fires even when the browser refuses the clipboard write (outside a secure context).
 
 | Type                                  | Default Value | Platform         |
 | ------------------------------------- | ------------- | ---------------- |
-| `(event: CopyPressEvent) => void`     | -             | Both, macOS      |
+| `(event: CopyPressEvent) => void`     | -             | Both, macOS, Web |
 
 **Example:**
 
@@ -190,6 +216,33 @@ Only fires when `flavor="github"` — the copy button is part of the GitHub flav
   markdown={"```ts\nconst x = 1;\n```"}
   onCopyPress={({ code, language }) => {
     console.log(`Copied ${language} code:`, code);
+  }}
+/>
+```
+
+### `copyLinksAs`
+
+How links appear in copied plain text: a copied selection, and a table's or quote's long-press **Copy**. `'label'` copies the link's text; `'markdown'` copies `[label](url)`, escaping only what would break the link, so the URL survives a paste. Other clipboard formats and **Copy as Markdown** are unchanged. Recognized links (`linkRecognition`) and autolinks, whose text is the URL, copy as their text either way.
+
+| Type                      | Default Value | Platform    |
+| ------------------------- | ------------- | ----------- |
+| `'label' \| 'markdown'`   | `'label'`     | Both, macOS |
+
+### `onSelectionCopy`
+
+Callback after a text selection is copied, from the selection menu's **Copy**, **Copy as Markdown**, or **Copy Image URL** item, the keyboard shortcut (⌘C / Ctrl+C), or TalkBack's copy action. Receives `text` (the copied plain text), `markdown` (the copied selection as Markdown, whatever the format), `format` (`'plain'`, also used by keyboard and TalkBack copies, `'markdown'`, or `'imageUrls'`), and `selection` (`{ start, end }` in the rendered text; with `flavor="github"`, they restart at each block that renders as its own view, such as a table, code block or quote, so consecutive paragraphs count as one run of text). Code block copies are reported by `onCopyPress` instead.
+
+| Type                                    | Default Value | Platform    |
+| --------------------------------------- | ------------- | ----------- |
+| `(event: SelectionCopyEvent) => void`   | -             | Both, macOS |
+
+**Example:**
+
+```tsx
+<EnrichedMarkdownText
+  markdown="Select some of this **text** and copy it."
+  onSelectionCopy={({ text, format }) => {
+    console.log(`Copied ${format}:`, text);
   }}
 />
 ```
@@ -207,7 +260,7 @@ Fires **at most once per distinct failing expression** per component instance - 
 
 | Type                                  | Default Value | Platform     |
 | ------------------------------------- | ------------- | ------------ |
-| `(event: LatexErrorEvent) => void`    | -             | iOS, Android |
+| `(event: LatexErrorEvent) => void`    | -             | iOS, Android, Web |
 
 **Example:**
 
@@ -219,6 +272,14 @@ Fires **at most once per distinct failing expression** per component instance - 
   }}
 />
 ```
+
+### `onStreamingEnd`
+
+Callback when the view stops streaming: once `streaming` turns `false` or the `stream` ends, and with `streamingConfig.smooth`, once the last words have appeared. It fires after the final render shows the whole text, so a handler can scroll to the end or measure. Fires once per stream, and not when the view unmounts while streaming.
+
+| Type         | Default Value | Platform     |
+| ------------ | ------------- | ------------ |
+| `() => void` | -             | iOS, Android |
 
 ### `onCodeBlockPress`
 
@@ -247,11 +308,11 @@ Works in both flavors: `flavor="github"` fires on the container-based code block
 
 ### `enableCodeBlockWrapToggle`
 
-Shows a line wrap toggle next to the copy button in each fenced code block header (`flavor="github"`); set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally; tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the markdown is replaced rather than appended to. The toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). macOS accepts the prop but shows no toggle.
+Shows a line wrap toggle next to the copy button in each fenced code block header (`flavor="github"`). Set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally. Tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the markdown is replaced rather than appended to. The toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). On web every fenced code block has the toggle, whatever the flavor. macOS accepts the prop but shows no toggle.
 
-| Type      | Default Value | Platform     |
-| --------- | ------------- | ------------ |
-| `boolean` | `true`        | iOS, Android |
+| Type      | Default Value | Platform          |
+| --------- | ------------- | ----------------- |
+| `boolean` | `true`        | iOS, Android, Web |
 
 ### `enableBlockContextMenu`
 
@@ -321,13 +382,14 @@ Configuration for md4c parser extension flags.
 
 | Type          | Default Value            | Platform |
 | ------------- | ------------------------ | -------- |
-| `Md4cFlags`   | `{ underline: false, superscript: false, subscript: false, highlight: false, latexMath: true, hardSoftBreaks: false, preserveBlankLines: false, admonitions: true }` | Both |
+| `Md4cFlags`   | `{ underline: false, superscript: false, subscript: false, strikethrough: false, highlight: false, latexMath: true, hardSoftBreaks: false, preserveBlankLines: false, admonitions: true }` | Both |
 
 **Properties:**
 
 - **`underline`**: When `true`, treats `_text_` as underline instead of emphasis. When enabled, only `*text*` works for italic emphasis.
 - **`superscript`**: When `true`, parses `^text^` as superscript. Visual appearance can be tuned with the `superscript` style prop — see [Superscript-specific](./STYLES.md#superscript-specific).
-- **`subscript`**: When `true`, parses `~text~` as subscript. When disabled, single and double tildes remain strikethrough markers. Visual appearance can be tuned with the `subscript` style prop — see [Subscript-specific](./STYLES.md#subscript-specific).
+- **`subscript`**: When `true`, parses `~text~` as subscript. When disabled, single and double tildes are strikethrough markers under `flavor="github"` or with `strikethrough` enabled, and plain text otherwise. Visual appearance can be tuned with the `subscript` style prop — see [Subscript-specific](./STYLES.md#subscript-specific).
+- **`strikethrough`**: When `true`, enables `~~text~~` and single-tilde `~text~` strikethrough under `flavor="commonmark"`, without enabling tables or task lists or changing the rendering flavor. With `subscript` also on, `~text~` is subscript and only `~~text~~` strikes. `flavor="github"` always enables strikethrough, so the flag has no effect there. Web always parses GFM and ignores it.
 - **`highlight`**: When `true`, parses `==text==` as highlighted spans. When disabled, double equals signs are treated as plain text. Visual appearance can be tuned with the `highlight` style prop — see [Highlight-specific](./STYLES.md#highlight-specific).
 - **`latexMath`**: When `true`, parses `$...$` and `$$...$$` as LaTeX math spans.
 - **`hardSoftBreaks`**: When `true`, treats single newlines (soft breaks) as hard breaks, rendering them as visible line breaks instead of collapsing them to spaces. Useful when displaying content authored in `EnrichedMarkdownTextInput`, where pressing Enter produces a single newline. See [Line Breaks](./ELEMENTS_STRUCTURE.md#line-breaks) for details.
@@ -479,9 +541,9 @@ Markdown flavor. Set to `'github'` to enable GitHub Flavored Markdown features: 
 >
 > With `'github'`, a blockquote also renders as a dedicated component — a recursive container that draws its own box (padding, `backgroundColor`, and accent border with `borderRadius`) and splits its own content into segments. A code block, table, or math block quoted inside therefore becomes a real nested block component, and each nesting level is its own box. Long-pressing a blockquote or admonition opens the Copy / Copy as Markdown menu. With `'commonmark'`, blockquotes stay inside the single TextView, styled via spans.
 
-### `streamingAnimation`
+### `streaming`
 
-When `true`, newly appended content fades in during streaming updates. Only the tail (new characters beyond the previous content) is animated. Recommended for LLM streaming use cases.
+Set to `true` while `markdown` is still arriving (an LLM answer streaming in). Incomplete syntax at the end is held back or repaired instead of rendering as raw markdown, and new content fades in. Set it back to `false` when the stream ends: the final render shows everything. Replaces `streamingAnimation`, which still works but is deprecated; when both are set, `streaming` wins.
 
 | Type      | Default Value | Platform |
 | --------- | ------------- | -------- |
@@ -489,24 +551,24 @@ When `true`, newly appended content fades in during streaming updates. Only the 
 
 ### `streamingConfig`
 
-Configuration for streaming behavior. Controls how incomplete tables and fenced code blocks are handled during streaming with `flavor="github"`. Both settings only take effect when `streamingAnimation` is `true`.
+Configuration for streaming behavior. Controls how incomplete tables, fenced code blocks and media are handled during streaming, in both flavors (tables exist only in `github`). The settings only take effect when `streaming` is `true`.
 
 | Type                                        | Default Value                                          | Platform |
 | ------------------------------------------- | ------------------------------------------------------ | -------- |
-| `StreamingConfig` (`{ tableMode?: 'hidden' \| 'progressive'; codeBlockMode?: 'hidden' \| 'progressive' }`) | `{ tableMode: 'progressive', codeBlockMode: 'progressive' }` | Both     |
+| `StreamingConfig` (`{ tableMode?: 'hidden' \| 'progressive'; codeBlockMode?: 'hidden' \| 'progressive'; mediaMode?: 'hidden' \| 'progressive'; animation?: StreamingAnimation; smooth?: boolean }`) | `{ tableMode: 'progressive', codeBlockMode: 'progressive', mediaMode: 'progressive', animation: 'fade', smooth: false }` | Both     |
 
 #### `tableMode`
 
 Controls how incomplete (still-streaming) tables are rendered:
 
-- **`'progressive'`** (default): The table is rendered row-by-row as content arrives. Requires at least a header row and separator line before anything is shown. Incomplete trailing rows (missing closing `|` or fewer columns than the header) are trimmed. New rows fade in with animation when `streamingAnimation` is also enabled.
+- **`'progressive'`** (default): The table is rendered row-by-row as content arrives. Requires at least a header row and separator line before anything is shown. Incomplete trailing rows (missing closing `|` or fewer columns than the header) are trimmed. New rows fade in unless `animation` is `'none'`.
 - **`'hidden'`**: The entire table is hidden until it is complete (followed by a blank line). This prevents visual jank from partially formed tables.
 
 ```tsx
 <EnrichedMarkdownText
   markdown={streamingMarkdown}
   flavor="github"
-  streamingAnimation
+  streaming
   streamingConfig={{ tableMode: 'hidden' }}
 />
 ```
@@ -515,8 +577,29 @@ Controls how incomplete (still-streaming) tables are rendered:
 
 Controls how a fenced code block whose closing fence has not arrived yet is rendered:
 
-- **`'progressive'`** (default): The code streams in line-by-line with its header (language label + copy button) visible but non-interactive — copying is disabled until the block completes. Syntax highlighting is deferred until the closing fence arrives, so it applies once instead of flickering on every token.
+- **`'progressive'`** (default): The code streams in line-by-line; with `flavor="github"` its header (language label + copy button) is visible but non-interactive — copying is disabled until the block completes. Syntax highlighting is deferred until the closing fence arrives, so it applies once instead of flickering on every token.
 - **`'hidden'`**: The entire code block is hidden until its closing fence arrives, then it appears complete (the same all-or-nothing behavior block math uses).
+
+#### `mediaMode`
+
+Controls how a trailing image paragraph, link paragraph or `<video>` block is rendered while it streams:
+
+- **`'progressive'`** (default): The block is shown as soon as its syntax is complete (the closing `)` or `>`); until then the partial line is withheld instead of rendering as text. A bare URL on its own line can always grow, so it is withheld until the next line arrives.
+- **`'hidden'`**: The block is withheld until a blank line or another block follows it, like `tableMode: 'hidden'`, so it never appears before the content after it. Applies to native images and to blocks drawn by `renderers` alike.
+
+An unterminated block-math (`$$`) block is always withheld until its closing `$$` arrives; that behavior has no key.
+
+#### `animation`
+
+Controls how newly arrived content appears while `streaming` is `true`. Reduce Motion turns it off.
+
+- **`'fade'`** (default): each new word fades in over its own 200 ms; new blocks and table rows fade in, and blocks drawn by `renderers` grow into place. `{ type: 'fade', duration }` sets the time in milliseconds for text and the objects in it (images, inline math, `---` rules, link icons and pills). Blocks and table rows keep a 200 ms fade.
+- **`'gradient'`**: the last 20 characters run from their own color to transparent, following the end of the text. Images, inline math, `---` rules, link icons and pills fade in over 200 ms instead. `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and its colors.
+- **`'none'`**: new content appears at once, as with a `duration` or `length` of 0.
+
+#### `smooth`
+
+Reveals new text word by word at a steady pace instead of in the bursts it arrives in, with any `animation`: the view shows the text revealed so far, so its layout and blocks grow with the words. Each chunk spreads over the time until the next one, at most a second behind. Reduce Motion keeps the pacing and turns off only the animation. Defaults to `false`.
 
 ### `spoilerOverlay`
 
@@ -524,9 +607,9 @@ Controls how spoiler text (`||hidden text||`) is displayed before being revealed
 
 | Type                          | Default Value | Platform |
 | ----------------------------- | ------------- | -------- |
-| `'particles' \| 'solid'`     | `'particles'` | Both     |
+| `'particles' \| 'solid'`     | `'particles'` | Both, Web |
 
-- **`'particles'`**: Animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android).
+- **`'particles'`**: Animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android, a `<canvas>` on web).
 - **`'solid'`**: Opaque rectangle covering the text (Discord-style).
 
 Both modes support tap-to-reveal.
@@ -556,7 +639,7 @@ Headers participate in image cache identity, so the same URL requested with diff
 
 ### `linkPillContent`
 
-Per-link content for [link pills](./MENTIONS.md#native-link-pills): a label, icon and icon tint for one exact link URL. It only affects links whose `markdownStyle.linkVariants` entry enables `pill`, and wins over that variant's `pill.label`, `pill.iconUri` and `pill.iconTintColor`.
+Per-link content for [link pills](./MENTIONS.md#native-link-pills): a label, icon and icon tint for one exact link URL. It only affects links whose `markdownStyle.linkVariants` entry enables `pill`, and wins over that variant's `pill.label`, `pill.iconUri` and `pill.iconTintColor`. It does not apply to a variant's [`inlineIcon`](./MENTIONS.md#inline-icons-linkvariantspatterninlineicon).
 
 | Type                                                                           | Default Value | Platform     |
 | ------------------------------------------------------------------------------ | ------------- | ------------ |
@@ -724,13 +807,38 @@ See [COPY_OPTIONS.md](./COPY_OPTIONS.md#localizing-menu-labels) for details.
 
 ---
 
+### `admonitionTitles`
+
+Header titles for GitHub admonitions/alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`), keyed by type, to localize or rename them. A type left out keeps its English title (`DEFAULT_ADMONITION_TITLES`); an empty string shows the icon alone. The header is one line high, so a title wider than the callout ends in an ellipsis. The title is laid out in its own direction, so a right-to-left title reads correctly in a left-to-right callout.
+
+| Type               | Default Value                                    | Platform           |
+| ------------------ | ------------------------------------------------ | ------------------ |
+| `AdmonitionTitles` | `Note`, `Tip`, `Important`, `Warning`, `Caution` | iOS, Android, macOS, Web |
+
+```ts
+type AdmonitionType = 'note' | 'tip' | 'important' | 'warning' | 'caution';
+type AdmonitionTitles = Partial<Record<AdmonitionType, string>>;
+```
+
+**Example:**
+
+```tsx
+<EnrichedMarkdownText
+  flavor="github"
+  markdown={content}
+  admonitionTitles={{ note: 'Uwaga', warning: 'Ostrzeżenie' }}
+/>
+```
+
+---
+
 ### `accessibilityLabels`
 
-Translates every string spoken by VoiceOver (iOS) and TalkBack (Android) when navigating the rendered markdown. All fields are optional; omitted fields fall back to the English defaults defined in `accessibilityLabelDefaults.ts`. See the [Accessibility guide](ACCESSIBILITY.md#translating-announcements--accessibilitylabels) for the full defaults table and placeholder syntax.
+Translates every string spoken by VoiceOver (iOS) and TalkBack (Android) when navigating the rendered markdown. All fields are optional. Omitted fields fall back to the English defaults defined in `accessibilityLabelDefaults.ts`. On web only the `codeBlock` group applies, where it labels the [line wrap toggle](#enablecodeblockwraptoggle). See the [Accessibility guide](ACCESSIBILITY.md#translating-announcements--accessibilitylabels) for the full defaults table and placeholder syntax.
 
-| Type                  | Default Value                | Platform        |
-| --------------------- | ---------------------------- | --------------- |
-| `AccessibilityLabels` | English strings (see guide)  | iOS, Android    |
+| Type                  | Default Value                | Platform          |
+| --------------------- | ---------------------------- | ----------------- |
+| `AccessibilityLabels` | English strings (see guide)  | iOS, Android, Web |
 
 **`AccessibilityLabels` shape:**
 
@@ -750,9 +858,9 @@ interface AccessibilityLabels {
     row?: string;                  // "Row {n}: {content}"
   };
   math?: {
-    equation?: string;             // "Math: {latex}"
+    equation?: string;             // "Math: {speech}"
   };
-  codeBlock?: {                    // enableCodeBlockWrapToggle
+  codeBlock?: {                    // enableCodeBlockWrapToggle, also on web
     wrap?: string;                 // "Wrap lines"
     unwrap?: string;               // "Disable line wrap"
   };
@@ -764,7 +872,7 @@ interface AccessibilityLabels {
 }
 ```
 
-Placeholders (`{n}`, `{content}`, `{latex}`) are substituted on the native side at speak time and must be preserved in translations.
+Placeholders (`{n}`, `{content}`, `{speech}`, `{latex}`) are substituted on the native side at speak time and must be preserved in translations; `{speech}` reads the formula in English.
 
 **Example:**
 
@@ -774,7 +882,7 @@ Placeholders (`{n}`, `{content}`, `{latex}`) are substituted on the native side 
   accessibilityLabels={{
     list: { bulletPoint: 'Punkt', orderedItem: 'Element {n}' },
     blockquote: { quote: 'Zitat' },
-    math: { equation: 'Formel: {latex}' },
+    math: { equation: 'Formel: {speech}' },
   }}
 />
 ```
@@ -835,15 +943,16 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item. Only fires on a plain paragraph, and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote. Only fires on a plain paragraph, and only for text that was typed.
 
-`true` enables all three families; a config object enables a subset, where an omitted key is off:
+`true` enables all four families; a config object enables a subset, where an omitted key is off:
 
 ```ts
 type MarkdownShortcutsConfig = {
   heading?: boolean;
   unorderedList?: boolean;
   orderedList?: boolean;
+  blockquote?: boolean;
 };
 ```
 
@@ -879,11 +988,19 @@ Color of the text cursor.
 
 ### `selectionColor`
 
-Color of the text selection highlight.
+Color of the text selection highlight. On Android, use `selectionHandleColor` to color the handles.
 
 | Type         | Default Value | Platform |
 | ------------ | ------------- | -------- |
 | `ColorValue` | -             | Both     |
+
+### `selectionHandleColor`
+
+Color of the selection handles: the drag anchors at both ends of a selection and the single handle under the caret. No-op on Android API levels below 29. On iOS the handles share a single tint with the caret and selection highlight, so use `selectionColor` there.
+
+| Type         | Default Value | Platform |
+| ------------ | ------------- | -------- |
+| `ColorValue` | -             | Android  |
 
 ### `markdownStyle`
 
@@ -893,7 +1010,7 @@ Style configuration for formatted text in the input.
 | -------------------- | ------------- | -------- |
 | `MarkdownTextInputStyle` | `{}`          | Both     |
 
-On web, the [experimental web editor](WEB_INPUT.md#styling) honors every key except `linkVariants`.
+On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVariants`.
 
 **Properties:**
 
@@ -907,6 +1024,10 @@ On web, the [experimental web editor](WEB_INPUT.md#styling) honors every key exc
 - `spoiler.backgroundColor` — background color for spoiler text.
 - `h1`–`h6` — per-level heading styling, each accepting `fontSize`, `fontWeight`, and `color`. Defaults match the read-only renderer (sizes `30/24/20/18/16/14`, bold).
 - `list.itemSpacing` — vertical spacing (points) added above each list item (bullet and numbered alike) so items read as separate rows; defaults to `0`. iOS applies it via `paragraphSpacingBefore`; Android via a `LineHeightSpan`.
+- `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines; default to `#D1D5DB` and `3`.
+- `blockquote.gapWidth` — space between the bar and the text; defaults to `16`.
+- `blockquote.color` — text color in quotes; defaults to `#4B5563`. Text that has its own color, like a link, keeps it.
+- `inlineImage.size` — width and height of the box an image is drawn in; defaults to `20`.
 
 ### `mentionIndicators`
 
@@ -998,12 +1119,13 @@ interface StyleState {
   // read `depth` only when `isActive` is true.
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
+  blockquote: { isActive: boolean };
 }
 ```
 
 ### `onChangeHistoryState`
 
-Fires when whether [`undo()`](#undo) or [`redo()`](#redo) has a step to take changes. It fires only when one of the two values flips, not on every edit, so it is cheap to drive toolbar buttons from. Web-only for now, part of the [experimental web editor](WEB_INPUT.md): iOS and Android never call it.
+Fires when whether [`undo()`](#undo) or [`redo()`](#redo) has a step to take changes. It fires only when one of the two values flips, not on every edit, so it is cheap to drive toolbar buttons from. Web-only for now, part of the [web editor](WEB_INPUT.md): iOS and Android never call it.
 
 | Type                                                         | Default Value | Platform |
 | ------------------------------------------------------------ | ------------- | -------- |
@@ -1079,7 +1201,7 @@ The input participates in React Native's text-input focus tracking (`TextInput.S
 
 ### `onPress`, `onPressIn`, `onPressOut`
 
-Fire for taps on the input, like React Native `TextInput`. The input claims the JS touch responder, so a tap that focuses it does not also fire the `onPress` of an ancestor `Pressable`. After `onPress` runs, the input focuses itself (unless `editable` is `false`) without changing the current selection. As on `TextInput`, responder props passed through `ViewProps` (`onStartShouldSetResponder`, `onResponderGrant`, and the rest) are overridden by the input's press handling.
+Fire for taps on the input, like React Native `TextInput`. The input claims the JS touch responder, so a tap that focuses it does not also fire the `onPress` of an ancestor `Pressable`. A tap focuses the input, unless `editable` is `false`. On Android the input focuses after `onPress` runs, without changing the current selection. On iOS a tap on the padding or the `hitSlop` area also moves the caret, and a drag does not focus the input, so a scroll that starts on it leaves the keyboard dismissed. As on `TextInput`, responder props passed through `ViewProps` (`onStartShouldSetResponder`, `onResponderGrant`, and the rest) are overridden by the input's press handling.
 
 | Type                                        | Default Value | Platform |
 | ------------------------------------------- | ------------- | -------- |
@@ -1344,6 +1466,10 @@ Turns the cursor's paragraph(s) into bullet list items, or back into regular par
 
 Turns the cursor's paragraph(s) into numbered list items, or back into regular paragraphs if they already are. Numbering derives from an item's position among its adjacent same-depth siblings. Toggling one list type on a line carrying the other replaces it, keeping the item's nesting depth.
 
+### `toggleBlockquote()`
+
+Turns the cursor's paragraph(s) into quote lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading or list item on those lines. Quotes are one level deep.
+
 ### `indentList()`
 
 Nests the current list item one level deeper (up to a maximum depth). Called on a non-list paragraph, it starts a bullet list at depth 0. Equivalent to pressing **Tab** with a hardware keyboard.
@@ -1364,6 +1490,10 @@ Inserts a link with the given text and URL at the current cursor position. Usefu
 
 Removes the link at the selection (the same link `onChangeState` reports).
 
+### `insertImage(url: string, alt?: string)`
+
+Inserts an image at the current cursor position, replacing the selection if there is one. The image takes one character in the input and is saved as `![alt](url)`. `alt` defaults to an empty string.
+
 ### `insertText(text: string)`
 
 Parses the given string as Markdown and inserts it literally at the current cursor position, replacing the selection if there is one. Leading and trailing newlines are preserved, so wrap block content (lists, headings) in newlines to keep it on its own lines when inserting mid-paragraph — `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. Calling it with an empty string is a no-op.
@@ -1376,11 +1506,11 @@ On iOS, macOS and Android the clipboard receives both plain text and the Markdow
 
 ### `undo()`
 
-Steps back over the last edit: typing up to a pause or a caret move, a single Backspace run, a paste, a cut, a newline, an IME composition, or one formatting command. Text, formatting and selection all return to how they were before it. Web-only for now, part of the [experimental web editor](WEB_INPUT.md): a no-op on iOS and Android. On web, **Cmd+Z** / **Ctrl+Z** and the browser's Edit menu do the same.
+Steps back over the last edit: typing up to a pause or a caret move, a single Backspace run, a paste, a cut, a newline, an IME composition, or one formatting command. Text, formatting and selection all return to how they were before it. Web-only for now, part of the [web editor](WEB_INPUT.md): a no-op on iOS and Android. On web, **Cmd+Z** / **Ctrl+Z** and the browser's Edit menu do the same.
 
 ### `redo()`
 
-Re-applies the last step `undo()` took back. Any new edit clears what is left to redo. Web-only for now, part of the [experimental web editor](WEB_INPUT.md): a no-op on iOS and Android. On web, **Cmd+Shift+Z** / **Ctrl+Shift+Z** / **Ctrl+Y** and the browser's Edit menu do the same.
+Re-applies the last step `undo()` took back. Any new edit clears what is left to redo. Web-only for now, part of the [web editor](WEB_INPUT.md): a no-op on iOS and Android. On web, **Cmd+Shift+Z** / **Ctrl+Shift+Z** / **Ctrl+Y** and the browser's Edit menu do the same.
 
 ### `startMention(indicator: string)`
 

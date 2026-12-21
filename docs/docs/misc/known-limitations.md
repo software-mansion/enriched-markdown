@@ -9,7 +9,7 @@ This section covers the rough edges worth knowing about before you hit them.
 Deliberate behaviours, constraints imposed by the underlying text stacks, and a few things
 that are simply not wired up yet.
 
-Most of this page covers `react-native-enriched-markdown` 1.1.1, including its
+Most of this page covers `react-native-enriched-markdown` 1.2.0, including its
 web and macOS targets. The standalone native packages have their own lists at
 the end: [iOS package](#ios-package) (0.4.0) and
 [Android package](#android-package) (0.3.0).
@@ -43,6 +43,21 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
   promotes the text to `DynamicLayout`, which has no `maxLines` support - React
   Native's own `Text` behaves the same way. Both are restored once the clamp is
   removed, and iOS keeps selection and links while clamped.
+- **[iOS] Captures of very tall content.** Text, code blocks, tables, quotes and
+  math draw only near the visible area, and draw the rest when they are
+  captured: `renderInContext:` gets all of it at any size, and so does
+  `drawViewHierarchyInRect:` (`react-native-view-shot`'s default) for a view up
+  to 8,192 pixels tall and wide (about 2,730 pt on a 3x iPhone). UIKit renders
+  nothing for a larger view; `react-native-view-shot`'s `useRenderInContext`
+  option captures it. Snapshot views (`snapshotViewAfterScreenUpdates:`,
+  `resizableSnapshotViewFromRect:afterScreenUpdates:withCapInsets:`) get it
+  too. A capture made off the main thread shows the content near the visible
+  area only, and so does anything that mirrors the live view instead of
+  capturing it (a context menu or drag preview of the view itself, a scaled-down
+  ancestor). The drawing relies on
+  UIKit internals: if a future iOS version shows blank or doubled text, set
+  `EnrichedMarkdownDisableTextTiles` to `YES` in your app's `Info.plist` to draw
+  text the standard way, and please report it.
 - **Raw HTML is not rendered.** Inline HTML is disabled and HTML tags in the
   source are ignored. The one allowlisted exception is a block-level
   [`<video>`](/react-native/api-reference/element-structure#videos) tag, of which
@@ -61,8 +76,13 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
 ### The editor
 
 - **Block elements are limited.** [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input)
-  supports headings and lists; anything else - code blocks, blockquotes, tables -
-  needs the read-only renderer.
+  supports headings, lists and one-level quotes; anything else - code blocks,
+  tables - needs the read-only renderer. Nested quotes load as one level, an
+  alert (`> [!NOTE]`) loads as a plain quote, and a heading or list inside a
+  quote loses the quote.
+- **Images in the editor are inline only.** Every image is drawn in the line
+  at one fixed size, set with `markdownStyle.inlineImage.size`. An image title
+  is not kept.
 - **The input is uncontrolled by design.** The value lives in the native
   component rather than in React state - read it through `onChangeMarkdown` or
   `getMarkdown()`, and write it with `setValue()`. There is no `value` prop to
@@ -152,21 +172,17 @@ The full announcement model is in
 
 ### Web
 
-The web editor is experimental and does not yet cover the native editor's surface - see [Web editor](/react-native/guides/web-editor#not-supported-on-web). The rest of this section is about the renderer.
+The web editor does not yet cover the native editor's surface - see [Web editor](/react-native/guides/web-editor#not-supported-on-web). The rest of this section is about the renderer.
 
-:::danger
-**Spoilers lose their content on web.** The parser emits a spoiler node, the web
-renderer has none, and an unhandled node is dropped together with its subtree, so
-`a ||secret|| b` renders as `a  b`. The concealed text is gone, not concealed.
-:::
-
-Also missing there: code-block syntax highlighting (fenced blocks render as plain
-monospaced text, with no header or copy button) and any clipboard integration at
-all. Every link opens in a new tab; `target` is not configurable. There is no
-`flavor` prop: GFM is always on. LaTeX math needs the optional `katex` peer
+Code blocks have the header bar with the copy button and the line wrap toggle,
+but not the block menu. The copy button is the only thing that writes to the clipboard,
+and only in a secure context (HTTPS or `localhost`). Elsewhere `onCopyPress`
+still fires but nothing is copied. Every link opens in a new tab, and `target`
+is not configurable. There is no `flavor` prop: GFM is always on. LaTeX math
+needs the optional `katex` peer
 dependency, falling back to raw `$...$` without it. The accessibility strings are
-hard-coded English and `accessibilityLabels` is stripped, as are a number of
-other native-only props. See
+hard-coded English, and `accessibilityLabels` only translates the code-block
+wrap toggle. A number of other native-only props are stripped. See
 [Ignored props](/react-native/guides/web-support#ignored-props-native-only) and
 [Not supported on web](/react-native/guides/web-support#not-supported-on-web).
 
@@ -174,7 +190,7 @@ other native-only props. See
 
 **Block math is silently dropped** under `flavor="github"` - the equation
 produces no segment and no fallback text. Inline math renders. Beyond that: the
-tail fade-in animation falls back to an instant reveal, system font-scale
+streaming animations (`'fade'`, `'gradient'`) fall back to an instant reveal, system font-scale
 changes are not observed, VoiceOver is stubbed, and `selectionColor` tints only
 the selection background - AppKit's `NSTextView` does not expose caret and
 handle tinting via `tintColor`. See
@@ -197,8 +213,8 @@ These apply to the standalone Swift package,
   [Roadmap](/misc/roadmap#the-editor-on-native).
 - **No container styling** - no background, padding or border around the whole
   view.
-- **No image tap callback, no link previews, no flavor selector, no public
-  streaming API, and no per-URL link variants or mentions.**
+- **No image tap callback, no link previews, no flavor selector, and no public
+  streaming API.**
 - **Block context menus cannot be extended.** Code blocks, tables and block
   math have one (Copy, Copy as Markdown), but you cannot add your own items.
 - **Block images always take the available width.** The theme sets only the

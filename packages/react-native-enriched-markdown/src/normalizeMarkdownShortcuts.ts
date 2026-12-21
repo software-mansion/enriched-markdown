@@ -2,12 +2,14 @@ export type NormalizedMarkdownShortcuts = {
   heading: boolean;
   unorderedList: boolean;
   orderedList: boolean;
+  blockquote: boolean;
 };
 
 const OFF: NormalizedMarkdownShortcuts = {
   heading: false,
   unorderedList: false,
   orderedList: false,
+  blockquote: false,
 };
 
 // Validated per leaf rather than trusted from the prop type: `getBoolean` on the
@@ -20,7 +22,12 @@ export const normalizeMarkdownShortcuts = (
   raw: unknown
 ): NormalizedMarkdownShortcuts => {
   if (typeof raw === 'boolean') {
-    return { heading: raw, unorderedList: raw, orderedList: raw };
+    return {
+      heading: raw,
+      unorderedList: raw,
+      orderedList: raw,
+      blockquote: raw,
+    };
   }
   if (typeof raw !== 'object' || raw === null) {
     return OFF;
@@ -29,10 +36,12 @@ export const normalizeMarkdownShortcuts = (
     heading?: unknown;
     unorderedList?: unknown;
     orderedList?: unknown;
+    blockquote?: unknown;
   };
   return {
     heading: flag(obj.heading),
     unorderedList: flag(obj.unorderedList),
     orderedList: flag(obj.orderedList),
+    blockquote: flag(obj.blockquote),
   };
 };

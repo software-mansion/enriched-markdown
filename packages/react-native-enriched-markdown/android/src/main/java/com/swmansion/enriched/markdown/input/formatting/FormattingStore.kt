@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.input.formatting
 
 import com.swmansion.enriched.markdown.input.model.FormattingRange
+import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.StyleType
 import java.util.Collections
 
@@ -103,6 +104,11 @@ class FormattingStore {
   }
 
   fun addRange(newRange: FormattingRange) {
+    if (newRange.type == StyleType.IMAGE) {
+      ranges.add(sortedInsertionIndex(ranges, newRange.start), newRange)
+      return
+    }
+
     var mergedStart = newRange.start
     var mergedEnd = newRange.end
     val mergeIndexes = mutableListOf<Int>()
@@ -167,15 +173,21 @@ class FormattingStore {
     editLocation: Int,
     deletedLength: Int,
     insertedLength: Int,
+    editedText: CharSequence,
   ) {
     RangeEditAdjustment.adjustForEdit(
       ranges,
       editLocation,
       deletedLength,
       insertedLength,
-      inheritsReplacementAtStart = { it.type != StyleType.LINK },
+      inheritsReplacementAtStart = { it.type.inheritsTypedText },
     )
+    removeImagesWithoutPlaceholder(editedText)
     coalesceAdjacentSameTypeRanges()
+  }
+
+  private fun removeImagesWithoutPlaceholder(text: CharSequence) {
+    ranges.removeAll { it.type == StyleType.IMAGE && !it.coversOnePlaceholder(text) }
   }
 
   /**
@@ -191,7 +203,7 @@ class FormattingStore {
       var next = idx + 1
       while (next < ranges.size && ranges[next].start <= current.end) {
         val candidate = ranges[next]
-        if (candidate.type == current.type && candidate.url == current.url) {
+        if (current.type != StyleType.IMAGE && candidate.type == current.type && candidate.url == current.url) {
           current.end = maxOf(current.end, candidate.end)
           ranges.removeAt(next)
         } else {
@@ -202,3 +214,6 @@ class FormattingStore {
     }
   }
 }
+
+internal fun FormattingRange.coversOnePlaceholder(text: CharSequence): Boolean =
+  length == 1 && start >= 0 && start < text.length && text[start] == IMAGE_PLACEHOLDER

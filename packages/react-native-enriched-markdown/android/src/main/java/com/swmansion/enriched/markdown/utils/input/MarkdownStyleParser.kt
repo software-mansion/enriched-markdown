@@ -7,14 +7,19 @@ import com.facebook.react.views.text.ReactTypefaceUtils
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
 import com.swmansion.enriched.markdown.input.model.InputLinkVariantStyle
+import com.swmansion.enriched.markdown.utils.common.getFloatOrDefault
+import com.swmansion.enriched.markdown.utils.common.getIntOrDefault
 
 object MarkdownStyleParser {
+  private const val DEFAULT_INLINE_IMAGE_SIZE = 20f
+
   fun parse(map: ReadableMap): InputFormatterStyle {
     val strongMap = map.getMap("strong")
     val emMap = map.getMap("em")
     val linkMap = map.getMap("link")
     val spoilerMap = map.getMap("spoiler")
     val listMap = map.getMap("list")
+    val blockquoteMap = map.getMap("blockquote")
 
     return InputFormatterStyle(
       boldColor = if (strongMap?.hasKey("color") == true) strongMap.getInt("color") else null,
@@ -28,6 +33,11 @@ object MarkdownStyleParser {
       headings = parseHeadings(map),
       listItemSpacing =
         if (listMap?.hasKey("itemSpacing") == true) listMap.getDouble("itemSpacing").toFloat() else 0f,
+      blockquoteBorderColor = blockquoteMap.getIntOrDefault("borderColor", 0),
+      blockquoteBorderWidth = blockquoteMap.getFloatOrDefault("borderWidth", 0f),
+      blockquoteGapWidth = blockquoteMap.getFloatOrDefault("gapWidth", 0f),
+      blockquoteColor = if (blockquoteMap?.hasKey("color") == true) blockquoteMap.getInt("color") else null,
+      inlineImageSize = map.getMap("inlineImage").getFloatOrDefault("size", DEFAULT_INLINE_IMAGE_SIZE),
     )
   }
 

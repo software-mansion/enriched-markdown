@@ -1,7 +1,9 @@
 #import "ENRMMarkdownTextView.h"
 #import "ENRMLinkPillAttachment.h"
 #import "ENRMLinkPillText.h"
+#import "ENRMSpoilerOverlayView.h"
 #import "ENRMTextHitTest.h"
+#import "ENRMTextTiles.h"
 #import "LinkTapUtils.h"
 #import "PasteboardUtils.h"
 
@@ -15,17 +17,112 @@
   // stands in for it: it would show through that image.
   ENRMLinkPillAttachment *_liftedPill;
   NSUInteger _pillMenuIndex;
+  // The text storage of the TextKit 1 stack built in initWithFrame:; the text view keeps only its
+  // container.
+  NSTextStorage *_ownTextStorage;
+  ENRMTextTiles *_tiles;
+}
+
+// A TextKit 1 stack whose container the viewport can hold at the size it sets (see
+// ENRMTextViewportContainer).
+- (instancetype)initWithFrame:(CGRect)frame
+{
+  NSTextStorage *textStorage = [[NSTextStorage alloc] init];
+  NSLayoutManager *layoutManager = [[NSLayoutManager alloc] init];
+  ENRMTextViewportContainer *textContainer =
+      [[ENRMTextViewportContainer alloc] initWithSize:CGSizeMake(frame.size.width, CGFLOAT_MAX)];
+  textContainer.widthTracksTextView = YES;
+  [layoutManager addTextContainer:textContainer];
+  [textStorage addLayoutManager:layoutManager];
+  if (self = [self initWithFrame:frame textContainer:textContainer]) {
+    _ownTextStorage = textStorage;
+  }
+  return self;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame textContainer:(NSTextContainer *)textContainer
 {
   if (self = [super initWithFrame:frame textContainer:textContainer]) {
-    _pillLift = [[ENRMLinkMenuLift alloc] init];
     __weak ENRMMarkdownTextView *weakSelf = self;
+    _tiles = [[ENRMTextTiles alloc] initWithTextView:self];
+    _tiles.shownRectChanged = ^BOOL { return [weakSelf updateSpoilerOverlaysPaused]; };
+    _pillLift = [[ENRMLinkMenuLift alloc] init];
     _pillLift.onEnd = ^{ [weakSelf restoreLiftedPill]; };
     [self addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
   }
   return self;
+}
+
+#pragma mark - Drawing
+
+- (void)setDrawnRect:(CGRect)rect
+{
+  [_tiles setDrawnRect:rect];
+}
+
+#pragma mark - Spoilers
+
+// A spoiler overlay animates only over the part of the text drawn now (ENRMTextTiles' shownRect),
+// as nobody sees the rest; it keeps covering its text either way. Returns whether one started.
+- (BOOL)updateSpoilerOverlaysPaused
+{
+  BOOL started = NO;
+  for (UIView *subview in self.subviews) {
+    if ([subview isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+      ENRMSpoilerOverlayView *overlay = (ENRMSpoilerOverlayView *)subview;
+      BOOL wasPaused = overlay.paused;
+      [self updatePausedOfSpoilerOverlay:overlay];
+      started = started || (wasPaused && !overlay.paused);
+    }
+  }
+  return started;
+}
+
+- (void)didAddSubview:(UIView *)subview
+{
+  [super didAddSubview:subview];
+  if ([subview isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+    [self updatePausedOfSpoilerOverlay:(ENRMSpoilerOverlayView *)subview];
+  }
+}
+
+- (void)updatePausedOfSpoilerOverlay:(ENRMSpoilerOverlayView *)overlay
+{
+  CGRect shown = _tiles.shownRect;
+  overlay.paused = CGRectIsEmpty(shown) || !CGRectIntersectsRect(overlay.frame, shown);
+}
+
+- (void)setNeedsDisplayFromGlyphIndex:(NSUInteger)glyphIndex
+{
+  [_tiles setNeedsDisplayFromGlyphIndex:glyphIndex];
+}
+
+- (void)setNeedsDisplayFromCharacterIndex:(NSUInteger)characterIndex
+{
+  [_tiles setNeedsDisplayFromCharacterIndex:characterIndex];
+}
+
+- (void)layoutSubviews
+{
+  [super layoutSubviews];
+  [_tiles layout];
+}
+
+- (ENRMStreamingEffects *)streamingEffects
+{
+  return _tiles.streamingEffects;
+}
+
+- (void)didMoveToWindow
+{
+  [super didMoveToWindow];
+  // The effects link stops off a window; what still animates goes on from here.
+  [_tiles streamingEffectsChanged];
+}
+
+- (void)streamingEffectsChanged
+{
+  [_tiles streamingEffectsChanged];
 }
 
 /// New text moves or replaces the pill under its lifted image.

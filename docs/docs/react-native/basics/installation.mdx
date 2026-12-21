@@ -21,7 +21,7 @@ It also needs these minimum platform versions:
 - **iOS** - React Native's own minimum deployment target; a few features additionally require iOS 16+ (for example [`contextMenuItems`](/react-native/api-reference/enriched-markdown-text#contextmenuitems)).
 - **macOS** (via [react-native-macos](https://github.com/microsoft/react-native-macos)) - 14.0. See [macOS support](/react-native/guides/macos) for what differs there.
 
-The package declares no runtime dependencies. Its one optional peer dependency is [`katex`](https://katex.org/), used only by the web build to typeset LaTeX; npm's warning about a missing optional peer is safe to ignore unless you render math on web.
+The package declares no runtime dependencies. Its optional peer dependencies are [`katex`](https://katex.org/), used only by the web build to typeset LaTeX, and `react-native`, which only web-only projects leave out; npm's warning about a missing optional peer is safe to ignore unless you render math on web. On web the package also works without React Native - see [Web support](/react-native/guides/web-support).
 
 For the exact React Native versions we support, see [Compatibility](/misc/compatibility).
 

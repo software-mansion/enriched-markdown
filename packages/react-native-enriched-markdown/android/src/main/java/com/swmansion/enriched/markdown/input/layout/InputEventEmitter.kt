@@ -1,5 +1,6 @@
 package com.swmansion.enriched.markdown.input.layout
 
+import androidx.annotation.VisibleForTesting
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.events.Event
@@ -32,7 +33,12 @@ class InputEventEmitter(
   private var prevHeadingLevel: Int = 0
   private var prevUnorderedList: Pair<Boolean, Int> = false to 0
   private var prevOrderedList: Pair<Boolean, Int> = false to 0
+  private var prevBlockquote: Boolean = false
   private var prevCaretRect: CaretRect? = null
+
+  @VisibleForTesting
+  internal val lastEmittedStyleState: Map<StyleType, Boolean>
+    get() = prevState
 
   fun emitChangeText() {
     // The empty-list-line ZWSP anchor is an internal editing detail — never leak
@@ -56,15 +62,16 @@ class InputEventEmitter(
     val linkRange = view.linkForSelection(view.selectionStart, view.selectionEnd)
     val link = (linkRange != null) to linkRange?.url.orEmpty()
     val current =
-      StyleType.entries.associateWith { style ->
+      StyleType.TEXT_STYLES.associateWith { style ->
         isStyleEffectivelyActive(style, pos)
       }
     val headingLevel = view.headingLevelAtCursor()
     val unorderedList = view.listStateAtCursor(BlockType.UNORDERED_LIST_ITEM)
     val orderedList = view.listStateAtCursor(BlockType.ORDERED_LIST_ITEM)
+    val blockquote = view.blockquoteAtCursor()
 
     if (current == prevState && headingLevel == prevHeadingLevel && unorderedList == prevUnorderedList &&
-      orderedList == prevOrderedList && link == prevLink
+      orderedList == prevOrderedList && blockquote == prevBlockquote && link == prevLink
     ) {
       return
     }
@@ -73,6 +80,7 @@ class InputEventEmitter(
     prevHeadingLevel = headingLevel
     prevUnorderedList = unorderedList
     prevOrderedList = orderedList
+    prevBlockquote = blockquote
 
     dispatch(
       OnChangeStateEvent(
@@ -90,6 +98,7 @@ class InputEventEmitter(
         unorderedList.second,
         orderedList.first,
         orderedList.second,
+        blockquote,
       ),
     )
   }
@@ -208,6 +217,7 @@ class InputEventEmitter(
         unorderedListDepth = contextMenuListState.second,
         isOrderedList = contextMenuOrderedState.first,
         orderedListDepth = contextMenuOrderedState.second,
+        isBlockquote = view.blockquoteAtCursor(),
       ),
     )
   }
@@ -228,16 +238,11 @@ class InputEventEmitter(
 
   private fun serializeToMarkdown(): String {
     val plainText = view.text?.toString() ?: ""
-    // Each block resolves its markdown line prefix through its registered handler.
-    // With no block handlers registered the provider returns "" for every block
-    // and output equals the inline-only serialization.
     return MarkdownSerializer.serialize(
       plainText,
       view.allFormattingRangesForSerialization(),
       view.blockStore.allRanges,
-    ) { blockRange ->
-      view.formatter.handlerForBlock(blockRange.type)?.markdownLinePrefix(blockRange) ?: ""
-    }
+    )
   }
 
   private fun surfaceId(): Int {

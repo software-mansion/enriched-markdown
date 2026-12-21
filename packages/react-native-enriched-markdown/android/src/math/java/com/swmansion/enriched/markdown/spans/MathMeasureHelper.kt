@@ -2,7 +2,7 @@ package com.swmansion.enriched.markdown.spans
 
 import android.content.Context
 import android.util.Log
-import io.ratex.RaTeXEngine
+import com.swmansion.enriched.markdown.math.MathDisplayLists
 import io.ratex.RaTeXFontLoader
 import io.ratex.RaTeXRenderer
 
@@ -26,9 +26,10 @@ object MathMeasureHelper {
     request: MathMeasureRequest,
   ): MathMetrics {
     val displayList =
-      RaTeXEngine.parseBlocking(
+      MathDisplayLists.get(
         request.latex,
         displayMode = request.mode == MathRenderMode.Display,
+        color = request.color,
       )
 
     val renderer =

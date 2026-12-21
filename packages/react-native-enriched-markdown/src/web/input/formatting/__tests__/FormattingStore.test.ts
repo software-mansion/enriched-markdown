@@ -1,5 +1,8 @@
 import { FormattingStore } from '../FormattingStore';
-import { createFormattingRange as range } from '../../model/inlineStyles';
+import {
+  createFormattingRange as range,
+  createImageRange as image,
+} from '../../model/inlineStyles';
 
 const strong = (start: number, end: number) => range('strong', start, end);
 
@@ -299,5 +302,59 @@ describe('FormattingStore', () => {
     store.removeRange(strong(0, 4));
 
     expect(store.allRanges).toEqual([strong(0, 4)]);
+  });
+});
+
+describe('FormattingStore images', () => {
+  let store: FormattingStore;
+
+  beforeEach(() => {
+    store = new FormattingStore();
+  });
+
+  it('keeps adjacent images with one url as two ranges', () => {
+    store.addRange(image(0, 'u', 'a'));
+    store.addRange(image(1, 'u', 'a'));
+
+    expect(store.allRanges).toEqual([image(0, 'u', 'a'), image(1, 'u', 'a')]);
+  });
+
+  it('keeps two images apart when the text between them is deleted', () => {
+    store.setRanges([image(0, 'u', 'a'), image(2, 'u', 'a')]);
+    store.adjustForEdit(1, 1, 0);
+
+    expect(store.allRanges).toEqual([image(0, 'u', 'a'), image(1, 'u', 'a')]);
+  });
+
+  it('drops an image whose character is deleted', () => {
+    store.setRanges([image(1, 'u', 'a')]);
+    store.adjustForEdit(1, 1, 0);
+
+    expect(store.allRanges).toEqual([]);
+  });
+
+  it('drops an image whose character is replaced', () => {
+    store.setRanges([image(1, 'u', 'a')]);
+    store.adjustForEdit(1, 1, 3);
+
+    expect(store.allRanges).toEqual([]);
+  });
+
+  it('moves an image with text typed before it and not with text after it', () => {
+    store.setRanges([image(1, 'u', 'a')]);
+    store.adjustForEdit(1, 0, 2);
+    store.adjustForEdit(4, 0, 2);
+
+    expect(store.allRanges).toEqual([image(3, 'u', 'a')]);
+  });
+
+  it('keeps a style over an image when text is typed inside the style', () => {
+    store.setRanges([range('strong', 0, 3), image(1, 'u', 'a')]);
+    store.adjustForEdit(2, 0, 1);
+
+    expect(store.allRanges).toEqual([
+      range('strong', 0, 4),
+      image(1, 'u', 'a'),
+    ]);
   });
 });

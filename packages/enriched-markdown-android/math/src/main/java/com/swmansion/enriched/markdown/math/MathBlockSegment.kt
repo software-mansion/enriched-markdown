@@ -12,7 +12,6 @@ import com.swmansion.enriched.markdown.plugin.PluginSegmentPayload
 import com.swmansion.enriched.markdown.renderer.latexSourceOf
 import com.swmansion.enriched.markdown.segments.SegmentViewConfig
 import com.swmansion.enriched.markdown.styles.StyleConfig
-import io.ratex.RaTeXEngine
 import io.ratex.RaTeXFontLoader
 import io.ratex.RaTeXRenderer
 
@@ -29,7 +28,9 @@ class MathSegmentPayload internal constructor(
  * Display math standing on its own: core gives it a segment of its own, and this gives that
  * segment a [MathContainerView].
  */
-class MathBlockSegment : PluginBlockSegment<MathSegmentPayload> {
+class MathBlockSegment(
+  internal val accessibilityLabel: MathAccessibilityLabel = MathAccessibilityLabel.Default,
+) : PluginBlockSegment<MathSegmentPayload> {
   /**
    * Lays out here rather than in the view; RaTeX's own async API runs the same parse off the main
    * thread. A failure is reported here too, so it is reported again for every new document, as an
@@ -50,7 +51,7 @@ class MathBlockSegment : PluginBlockSegment<MathSegmentPayload> {
         onFailure = { error -> onPluginEvent?.emit(LatexError(latex, error.message, displayMode = true)) },
       ) {
         RaTeXFontLoader.ensureLoaded(context)
-        val displayList = RaTeXEngine.parseBlocking(latex, displayMode = true, color = mathStyle.color)
+        val displayList = DisplayListCache.shared.get(latex, displayMode = true, color = mathStyle.color)
         RaTeXRenderer(displayList, mathStyle.fontSize) { RaTeXFontLoader.getTypeface(it) }
       }
     return MathSegmentPayload(latex, renderer)
@@ -60,7 +61,7 @@ class MathBlockSegment : PluginBlockSegment<MathSegmentPayload> {
     payload: MathSegmentPayload,
     config: SegmentViewConfig,
   ): View =
-    MathContainerView(config.context, config.style, config.selectionMenuConfig).apply {
+    MathContainerView(config.context, config.style, config.selectionMenuConfig, accessibilityLabel).apply {
       applyPayload(payload)
     }
 
@@ -71,6 +72,7 @@ class MathBlockSegment : PluginBlockSegment<MathSegmentPayload> {
   ) {
     (view as MathContainerView).apply {
       selectionMenuConfig = config.selectionMenuConfig
+      accessibilityLabel = this@MathBlockSegment.accessibilityLabel
       applyPayload(payload)
     }
   }

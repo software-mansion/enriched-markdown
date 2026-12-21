@@ -50,16 +50,18 @@ import ToggleSpoilerSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import ToggleHeadingSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleHeading';
 import ToggleUnorderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleUnorderedList';
 import ToggleOrderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleOrderedList';
+import ToggleBlockquoteSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleBlockquote';
 import IndentOutdentSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/IndentOutdent';
 import SetLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/SetLink';
 import InsertLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertLink';
 import RemoveLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/RemoveLink';
+import InsertImageSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertImage';
 import StartMentionSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/StartMention';
 
 # EnrichedMarkdownTextInput
 
 export const nativeOnly = (
-<>iOS and Android only for now - the <Link to="/react-native/guides/web-editor">experimental web editor</Link> does not support this yet, so the code is shown for reference.</>
+<>iOS and Android only for now - the <Link to="/react-native/guides/web-editor">web editor</Link> does not support this yet, so the code is shown for reference.</>
 );
 
 export const focusOnLoad = (
@@ -119,7 +121,7 @@ The example above shows the two patterns you will use everywhere:
 `EnrichedMarkdownTextInput` accepts every prop below. It also forwards the standard React Native [`View`](https://reactnative.dev/docs/view#props) props - such as `testID`, `onLayout`, `pointerEvents`, and the `accessibility*` props - to the underlying native view.
 
 :::note
-Props marked with a <IosBadge />, <AndroidBadge /> or <WebBadge /> badge only take effect on that platform - they are flagged with a matching colored dot in the table of contents. The input also runs on web as an <ExperimentalBadge /> editor that supports a subset of this page - see [Web editor](/react-native/guides/web-editor) for which props and methods apply there. Examples for what the web editor supports run live below; the rest show their source.
+Props marked with a <IosBadge />, <AndroidBadge /> or <WebBadge /> badge only take effect on that platform - they are flagged with a matching colored dot in the table of contents. The input also runs on web as an editor that supports a subset of this page - see [Web editor](/react-native/guides/web-editor) for which props and methods apply there. Examples for what the web editor supports run live below; the rest show their source.
 :::
 
 Every shape printed inline below is an exported type you can import from the package root: `MarkdownTextInputStyle`, `StyleState`, `HeadingLevel`, `ContextMenuItem`, `InputSelectionMenuConfig`, `FormatMenuConfig`, `MarkdownShortcutsConfig`, `CaretRect`, and the event payloads. Note that the unprefixed `ContextMenuItem` is **this** component's type; the renderer's equivalent is exported as `TextContextMenuItem`.
@@ -190,9 +192,9 @@ Whether the input accepts multiple lines.
 
 ### `markdownShortcuts`
 
-Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item - and the prefix plus its space is removed from the text.
+Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote - and the prefix plus its space is removed from the text.
 
-`true` enables all three. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
+`true` enables all four. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
 
 <PropInfo type="boolean | MarkdownShortcutsConfig" default="false" />
 
@@ -201,6 +203,7 @@ interface MarkdownShortcutsConfig {
   heading?: boolean; // `#` through `######` + space
   unorderedList?: boolean; // `-`, `*` or `+` + space
   orderedList?: boolean; // `1.` or `1)` + space
+  blockquote?: boolean; // `>` + space
 }
 ```
 
@@ -238,11 +241,17 @@ On **iOS** there is no separate caret color: both props map to the text view's s
 
 ### `selectionColor`
 
-Color of the text selection highlight. On Android and macOS it affects only the selection background. On iOS it shares a single tint with the caret and selection handles, so it also sets the caret color and takes precedence over [`cursorColor`](#cursorcolor).
+Color of the text selection highlight. On Android and macOS it affects only the selection background. On Android, use [`selectionHandleColor`](#selectionhandlecolor) to color the handles. On iOS it shares a single tint with the caret and selection handles, so it also sets the caret color and takes precedence over [`cursorColor`](#cursorcolor).
 
 <PropInfo type="ColorValue" typeHref="https://reactnative.dev/docs/colors" />
 
 <LivePreview src={SelectionColorSrc} />
+
+### `selectionHandleColor` <AndroidBadge /> {#selectionhandlecolor}
+
+Color of the selection handles: the drag anchors at both ends of a selection and the single handle under the caret. No-op on Android API levels below 29. On iOS the handles share a single tint with the caret and selection highlight, so set [`selectionColor`](#selectioncolor) there.
+
+<PropInfo type="ColorValue" typeHref="https://reactnative.dev/docs/colors" />
 
 ### `style`
 
@@ -258,11 +267,11 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, and list item spacing. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, quotes, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
-On web, the [experimental web editor](/react-native/guides/web-editor#styling) honors every key except `linkVariants`.
+On web, the [web editor](/react-native/guides/web-editor#styling) honors every key except `linkVariants`.
 
 <LivePreview src={MarkdownStyleSrc} />
 
@@ -450,6 +459,7 @@ interface StyleState {
   // `isActive` is true (it is 0 when the cursor is not in a list).
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
+  blockquote: { isActive: boolean };
 }
 ```
 
@@ -457,7 +467,7 @@ interface StyleState {
 
 ### `onChangeHistoryState` <WebBadge /> {#onchangehistorystate}
 
-Fires when whether [`undo()`](#undo) or [`redo()`](#redo) has a step to take changes. It fires only when one of the two values flips, not on every edit, so it is cheap to drive toolbar buttons from. Part of the [experimental web editor](/react-native/guides/web-editor#undo-and-redo); iOS and Android never call it.
+Fires when whether [`undo()`](#undo) or [`redo()`](#redo) has a step to take changes. It fires only when one of the two values flips, not on every edit, so it is cheap to drive toolbar buttons from. Part of the [web editor](/react-native/guides/web-editor#undo-and-redo); iOS and Android never call it.
 
 <PropInfo type="(state: { canUndo: boolean; canRedo: boolean }) => void" />
 
@@ -556,7 +566,7 @@ The input registers with React Native's text-input focus tracking (`TextInput.St
 
 ### `onPress`, `onPressIn`, `onPressOut` {#onpress}
 
-Fire for taps on the input, like the same props on React Native [`TextInput`](https://reactnative.dev/docs/textinput#onpressin). The input claims the JS touch responder, so a tap that focuses it does **not** also fire the `onPress` of an ancestor [`Pressable`](https://reactnative.dev/docs/pressable). After `onPress` runs the input focuses itself - unless [`editable`](#editable) is `false` - without moving the selection.
+Fire for taps on the input, like the same props on React Native [`TextInput`](https://reactnative.dev/docs/textinput#onpressin). The input claims the JS touch responder, so a tap that focuses it does **not** also fire the `onPress` of an ancestor [`Pressable`](https://reactnative.dev/docs/pressable). A tap focuses the input, unless [`editable`](#editable) is `false`. On Android the input focuses after `onPress` runs, without moving the selection. On iOS a tap on the padding or the [`hitSlop`](#hitslop) area also moves the caret, and a drag does not focus the input, so a scroll that starts on it leaves the keyboard dismissed.
 
 <PropInfo type="(event: GestureResponderEvent) => unknown" typeHref="https://reactnative.dev/docs/pressevent" />
 
@@ -682,6 +692,12 @@ Same as above for numbered items. Numbering derives from each item's position am
 
 <LivePreview src={ToggleOrderedListSrc} />
 
+### `toggleBlockquote()`
+
+Turns every paragraph the selection touches into quote lines, or back into regular paragraphs. A heading or list item on those lines becomes a quote line. Return continues the quote; Return on an empty quote line ends it.
+
+<LivePreview src={ToggleBlockquoteSrc} />
+
 ### `indentList()`
 
 Nests the current item one level deeper, up to a maximum depth of 5. On a non-list paragraph it starts a bullet list. Equivalent to **Tab** on a hardware keyboard.
@@ -698,11 +714,11 @@ Pressing **Return** inside an item starts a new item at the same depth; pressing
 
 ### `undo()` <WebBadge /> {#undo}
 
-Steps back over the last edit: typing up to a pause or a caret move, a run of Backspaces, a paste, a cut, a newline, an IME composition, or one formatting command. Text, formatting and selection all return to how they were before it. Part of the [experimental web editor](/react-native/guides/web-editor#undo-and-redo), where **Cmd+Z** / **Ctrl+Z** and the browser's Edit menu do the same; a no-op on iOS and Android.
+Steps back over the last edit: typing up to a pause or a caret move, a run of Backspaces, a paste, a cut, a newline, an IME composition, or one formatting command. Text, formatting and selection all return to how they were before it. Part of the [web editor](/react-native/guides/web-editor#undo-and-redo), where **Cmd+Z** / **Ctrl+Z** and the browser's Edit menu do the same; a no-op on iOS and Android.
 
 ### `redo()` <WebBadge /> {#redo}
 
-Re-applies the last step `undo()` took back. Any new edit clears what is left to redo. Part of the [experimental web editor](/react-native/guides/web-editor#undo-and-redo), where **Cmd+Shift+Z** / **Ctrl+Shift+Z** / **Ctrl+Y** and the browser's Edit menu do the same; a no-op on iOS and Android.
+Re-applies the last step `undo()` took back. Any new edit clears what is left to redo. Part of the [web editor](/react-native/guides/web-editor#undo-and-redo), where **Cmd+Shift+Z** / **Ctrl+Shift+Z** / **Ctrl+Y** and the browser's Edit menu do the same; a no-op on iOS and Android.
 
 ### `setLink(url: string)`
 
@@ -721,6 +737,14 @@ Inserts a new link with the given text and URL at the cursor. Useful when there 
 Removes the link from the current selection.
 
 <LivePreview src={RemoveLinkSrc} unavailable unavailableReason={nativeOnly} />
+
+### `insertImage(url: string, alt?: string)`
+
+Inserts an image at the cursor, replacing the selection if there is one. The image takes one character in the input, is drawn inline, and is saved as `![alt](url)`. `alt` defaults to an empty string.
+
+Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. Backspace removes an image. Set the size of the box an image is drawn in with [`markdownStyle.inlineImage.size`](/react-native/api-reference/style-properties#editor-styles).
+
+<LivePreview src={InsertImageSrc} />
 
 ### `startMention(indicator: string)`
 

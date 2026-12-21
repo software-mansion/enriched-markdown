@@ -61,6 +61,9 @@ react-native/         (40)  basics/ (10)        installation, your-first-project
                                                 link-menus, web-support,
                                                 web-editor, image-caching, native-assets,
                                                 testing, macos
+integrations/         (45)  exact (using the iOS, Android and web packages in
+                            an Exact app; spans all three packages, so it sits
+                            at the top level, not in a package tree)
 rich-text-formatting/ (50)  code-highlighting, editor-style-text, latex-math,
                             markdown-streaming, mentions
 user-experience/      (55)  accessibility, rtl, copy-options
@@ -274,19 +277,16 @@ The examples render the library's **web build** in the browser -
 `docusaurus.config.js` aliases the bare `react-native-enriched-markdown`
 specifier to the monorepo's prebuilt `lib/module/index.web.js` (this docs
 folder is a standalone yarn project and does not otherwise depend on the
-workspace package), aliases `react-native` to `react-native-web` (the web
-build reaches into `Platform`/`processColor`), and relaxes `fullySpecified` for
-the parser's `import('./wasm/md4c')`. `katex` is a real docs dependency (the web
-build's `loadKaTeX` requires it at runtime for the `latexMath` playground); its
-stylesheet loads via the `src/clientModules/katexStyles.ts` client module. Two
-more webpack
-rules keep the web build runnable: `md4c.js` is forced to `type:
-'javascript/auto'` (it is a UMD/CommonJS emscripten file shipped inside the ESM
-`lib/module`, so ESM parsing would drop its `module.exports` factory and
-parsing would silently fall back to raw text), and a `DefinePlugin` defines the
-`__DEV__` global that React Native code references but webpack does not inject.
-The example is run inside `BrowserOnly` because the web build injects a
-`<style>` at module eval, which would crash SSR during `yarn build`.
+workspace package). The library itself needs no webpack configuration - the
+site doubles as the check that a strict webpack 5 build works as-is. The two
+remaining webpack tweaks are for the examples' React Native primitives: an
+alias of `react-native` to `react-native-web`, and a `DefinePlugin` for the
+`__DEV__` global react-native-web references. `katex` is a real docs
+dependency; `src/clientModules/katexStyles.ts` loads its stylesheet and hands
+it to the library with `registerKaTeX(katex)` before any example renders (the
+web build cannot find an optional peer by itself under strict ESM).
+The example is run inside `BrowserOnly` because it renders nothing on the
+server.
 
 The alias target (`packages/react-native-enriched-markdown/lib/module/`) is a
 build artifact, not committed - it must be produced first via `yarn prepare`

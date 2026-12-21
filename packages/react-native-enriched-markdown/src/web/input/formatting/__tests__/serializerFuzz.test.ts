@@ -1,4 +1,5 @@
 /* eslint-disable no-bitwise -- the seeded generator below */
+import { loadParser } from '../../../parseMarkdown';
 import { parseToPlainTextAndRanges } from '../InputParser';
 import { FormattingStore } from '../FormattingStore';
 import { serializeInline } from '../MarkdownSerializer';
@@ -6,6 +7,9 @@ import {
   INPUT_STYLE_TYPES,
   type InputStyleType,
 } from '../../model/inlineStyles';
+
+// Import and export run in the WASM core, which loads asynchronously.
+beforeAll(() => loadParser());
 
 // Documents a toolbar could build - words, styles applied over whole words,
 // overlapping and crossing each other freely - must come back from their own
@@ -23,6 +27,8 @@ function random(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+const TOOLBAR_STYLES = INPUT_STYLE_TYPES.filter((type) => type !== 'image');
 
 interface Case {
   text: string;
@@ -48,8 +54,7 @@ function generate(seed: number): Case {
   const store = new FormattingStore();
   let hasLink = false;
   for (let i = 1 + pick(4); i > 0; i--) {
-    const type: InputStyleType =
-      INPUT_STYLE_TYPES[pick(INPUT_STYLE_TYPES.length)]!;
+    const type: InputStyleType = TOOLBAR_STYLES[pick(TOOLBAR_STYLES.length)]!;
     // One link at most: `addRange` merges touching links whatever their url
     // (review §2.3.7), which is not what this test is about.
     if (type === 'link' && hasLink) {
@@ -156,8 +161,7 @@ function generateRough(seed: number): Case {
   const store = new FormattingStore();
   let hasLink = false;
   for (let i = 1 + pick(3); i > 0; i--) {
-    const type: InputStyleType =
-      INPUT_STYLE_TYPES[pick(INPUT_STYLE_TYPES.length)]!;
+    const type: InputStyleType = TOOLBAR_STYLES[pick(TOOLBAR_STYLES.length)]!;
     if (type === 'link' && hasLink) {
       continue;
     }

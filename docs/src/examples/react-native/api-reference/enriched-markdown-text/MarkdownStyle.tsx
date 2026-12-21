@@ -21,7 +21,7 @@ export default function App() {
     () => ({
       ...defaultMarkdownStyle(isDark),
       h1: { fontSize: 26, color: isDark ? '#57b495' : '#3f9e82' },
-      link: { color: '#e0699f' },
+      link: { color: isDark ? '#e0699f' : '#c2185b' },
     }),
     [isDark]
   );

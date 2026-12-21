@@ -229,6 +229,22 @@ describe('BlockStore', () => {
     expect(store.allRanges).toEqual([]);
   });
 
+  it('keeps an empty quote line through an edit on another line', () => {
+    store.setRanges([
+      block('blockquote', 0, 1),
+      block('blockquote', 2, 2),
+      block('blockquote', 3, 4),
+    ]);
+
+    store.edit('a\n\nbc', (w) => w.adjustForEdit(4, 0, 1));
+
+    expect(store.allRanges).toEqual([
+      block('blockquote', 0, 1),
+      block('blockquote', 2, 2),
+      block('blockquote', 3, 5),
+    ]);
+  });
+
   it('removeBlock clears blocks on every touched line, leaving neighbors', () => {
     store.setRanges([
       block('h1', 0, 9),

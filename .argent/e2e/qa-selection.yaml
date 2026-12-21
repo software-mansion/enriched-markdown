@@ -1,0 +1,44 @@
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: Launch the interaction QA fixture; expect the empty event log
+  - launch:
+      native: swmansion.enriched.markdown.ios.example
+      ios:
+        app: swmansion.enriched.markdown.ios.example
+        args:
+          - -QAFixture
+          - interactive
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-event-log
+      expectedText: "Last event: none"
+      textMatch: equals
+      timeoutMs: 10000
+  - echo: Long-press the word "Task" in "Task two" (coordinates, inside the text
+      view); expect the edit menu with the library's Copy as Markdown and Select
+      All items
+  - tool: gesture-custom
+    args:
+      events:
+        - type: Down
+          x: 0.15
+          y: 0.254
+        - type: Up
+          x: 0.15
+          y: 0.254
+          delayMs: 1000
+  - await: { visible: { text: Copy as Markdown }, timeout: 5000 }
+  - await: { visible: { text: Select All }, timeout: 5000 }
+  - echo: Tap Select All; expect the whole document selected and the menu
+      closed
+  - tap:
+      text: Select All
+  - await: { hidden: { text: Select All }, timeout: 5000 }
+  - echo: Whole document selected through the library's Select All; snapshot
+      it after the selection handles settle
+  - wait: 1000
+  - snapshot: qa-selection-all

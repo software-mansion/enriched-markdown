@@ -15,7 +15,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE = join(
@@ -87,7 +87,11 @@ if (fixtures.length === 0) {
 }
 
 console.log('==> Loading the committed WASM bundle');
-const module = await import(pathToFileURL(BUNDLE).href);
+// The bundle is an ES module in a package without `"type": "module"`, so load
+// it as one explicitly rather than leaning on Node's syntax detection.
+const module = await import(
+  `data:text/javascript;base64,${readFileSync(BUNDLE).toString('base64')}`
+);
 const instance = await module.default();
 const parse = instance.cwrap('parseMarkdown', 'string', [
   'string',

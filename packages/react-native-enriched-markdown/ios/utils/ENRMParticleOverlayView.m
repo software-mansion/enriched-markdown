@@ -62,7 +62,7 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didAttachToSuperview
 {
   self.layer.backgroundColor = [self resolveBackgroundCGColor];
-  if (!_emitterLayer) {
+  if (!_emitterLayer && !self.revealing) {
     [self setupEmitter];
   }
 }
@@ -70,8 +70,11 @@ static CGImageRef sharedDotCGImage(void)
 - (void)didLayoutOverlay
 {
   if (!_emitterLayer) {
-    // Emitter creation is deferred when bounds were zero at attach time.
-    [self setupEmitter];
+    // Emitter creation is deferred when bounds were zero at attach time. A revealing overlay gets
+    // none: its reveal would not scatter it.
+    if (!self.revealing) {
+      [self setupEmitter];
+    }
     return;
   }
   if (!self.revealing) {
@@ -91,6 +94,20 @@ static CGImageRef sharedDotCGImage(void)
     [_emitterLayer setValue:@(cell.velocity * kRevealVelocityMultiplier) forKeyPath:velocityPath];
     [_emitterLayer setValue:@(cell.alphaSpeed * kRevealAlphaSpeedMultiplier) forKeyPath:alphaPath];
   }
+}
+
+// A paused overlay hides its emitter, which Core Animation then stops moving, and shows it again
+// when unpaused. Keeping the emitter (not making a new one) keeps it full of particles at once,
+// also in a capture that unpauses it for a moment (ENRMCapture).
+- (void)didChangePaused
+{
+  if (!_emitterLayer && self.superview && !self.revealing) {
+    [self setupEmitter];
+  }
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  _emitterLayer.hidden = self.paused;
+  [CATransaction commit];
 }
 
 #pragma mark - Emitter setup
@@ -152,6 +169,7 @@ static CGImageRef sharedDotCGImage(void)
 
   // Backdate the emitter so it appears pre-populated with particles.
   _emitterLayer.beginTime = CACurrentMediaTime() - kMaxParticleLifetime;
+  _emitterLayer.hidden = self.paused;
 
   [self.layer addSublayer:_emitterLayer];
 }

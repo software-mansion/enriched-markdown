@@ -1,7 +1,12 @@
+import type { MarkdownStream } from '../markdownStream';
+import type { AccessibilityLabels } from './AccessibilityLabels';
+import type { AdmonitionTitles } from './admonitionTitles';
+import type { LinkPillContent } from './linkPill';
 import type { LinkRecognition } from './linkRecognition';
 import type {
   MarkdownImageOccurrence,
   MarkdownImageSource,
+  MarkdownLinkOccurrence,
   MarkdownRenderers,
 } from './markdownBlocks';
 import type { CSSProperties, HTMLAttributes } from 'react';
@@ -12,6 +17,8 @@ import type {
   ImagePressEvent,
   TaskListItemPressEvent,
   CodeBlockPressEvent,
+  LatexErrorEvent,
+  CopyPressEvent,
 } from './events';
 
 export interface EnrichedMarkdownTextProps extends Omit<
@@ -24,10 +31,16 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   testID?: string;
   /**
-   * Markdown content to render.
+   * Markdown content to render. Ignored while `stream` is set.
    * @platform ios, android, web
    */
-  markdown: string;
+  markdown?: string;
+  /**
+   * Markdown arriving in pieces, from `createMarkdownStream()`. Shown instead of
+   * `markdown` and updated about every other frame without re-rendering your component.
+   * @platform ios, android, web
+   */
+  stream?: MarkdownStream;
   /**
    * Style configuration for markdown elements.
    * @platform ios, android, web
@@ -50,6 +63,12 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform ios, android, web
    */
   linkRecognition?: LinkRecognition;
+  /**
+   * Label and icon for individual link pills, keyed by the exact link URL.
+   * Applies only to links whose `markdownStyle.linkVariants` entry enables `pill`.
+   * @platform ios, android, web
+   */
+  linkPillContent?: Record<string, LinkPillContent>;
   /**
    * Callback fired when a link is pressed.
    * Receives the link URL directly.
@@ -97,6 +116,41 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   onCodeBlockPress?: (event: CodeBlockPressEvent) => void;
   /**
+   * Callback fired when KaTeX cannot render a math expression, or refuses a
+   * command that needs trust, such as `\href`. Receives the raw LaTeX `source`
+   * (no `$`/`$$` delimiters), KaTeX's error `message` and `displayMode`. The
+   * expression still renders, as KaTeX's error output or its delimited source.
+   *
+   * De-duplicated per component instance (keyed by `displayMode` + `source`),
+   * across `markdown` changes. Requires `md4cFlags.latexMath` (on
+   * by default) and a registered KaTeX.
+   * @platform ios, android, web
+   */
+  onLatexError?: (event: LatexErrorEvent) => void;
+  /**
+   * Callback fired when the header copy button of a fenced code block is
+   * clicked. Receives the copied `code` and its `language`.
+   * @platform ios, android, macos, web
+   */
+  onCopyPress?: (event: CopyPressEvent) => void;
+  /**
+   * Shows a line wrap toggle next to the copy button in each fenced code block
+   * header. Set `false` to hide it. Every block starts unwrapped (horizontal
+   * scroll) and toggles on its own. The state belongs to the block's position
+   * in the document. It survives streaming appends and resets when the
+   * markdown is replaced.
+   * @default true
+   * @platform ios, android, web
+   */
+  enableCodeBlockWrapToggle?: boolean;
+  /**
+   * Translations for screen reader announcements. On web only the
+   * `codeBlock` group applies. It labels the line wrap toggle. The other
+   * groups are ignored.
+   * @platform ios, android, web
+   */
+  accessibilityLabels?: AccessibilityLabels;
+  /**
    * Controls whether tapping a task list checkbox toggles its checked state.
    *
    * When `true` (default), tapping the checkbox toggles it and fires
@@ -130,6 +184,14 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   selectionColor?: string;
   /**
+   * Controls how spoiler text is displayed before being revealed.
+   * - `'particles'` (default): animated particle overlay.
+   * - `'solid'`: opaque rectangle covering the text.
+   * @default 'particles'
+   * @platform ios, android, web
+   */
+  spoilerOverlay?: 'particles' | 'solid';
+  /**
    * When false (default), removes trailing margin from the last element to
    * eliminate bottom spacing.
    * When true, keeps the trailing margin from the last element's marginBottom style.
@@ -146,10 +208,16 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   dir?: 'ltr' | 'rtl' | 'auto';
   /**
+   * Admonition header titles by type. Omitted types keep the English title;
+   * an empty string shows the icon only.
+   * @platform ios, android, macos, web
+   */
+  admonitionTitles?: AdmonitionTitles;
+  /**
    * React replacements for blocks, keyed by kind: a paragraph whose only
-   * content is an image or a link, and `<video>` blocks, directly in the
-   * document, a blockquote or an admonition, outside any list. Return nothing
-   * (`undefined`) to keep the default rendering for a block.
+   * content is an image or a link, `<video>` blocks and code blocks, directly
+   * in the document, a blockquote or an admonition, outside any list. Return
+   * nothing (`undefined`) to keep the default rendering for a block.
    * @platform ios, android, web
    */
   renderers?: MarkdownRenderers;
@@ -166,4 +234,11 @@ export interface EnrichedMarkdownTextProps extends Omit<
     | MarkdownImageSource
     | undefined
     | Promise<MarkdownImageSource | undefined>;
+  /**
+   * Called with the document's links whenever they change, and once with the
+   * first ones: every inline link, autolink and bare URL in document order.
+   * Links that `linkRecognition` adds are not reported.
+   * @platform ios, android, web
+   */
+  onLinksChange?: (links: MarkdownLinkOccurrence[]) => void;
 }

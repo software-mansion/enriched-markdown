@@ -96,7 +96,9 @@
     traits |= UIFontDescriptorTraitItalic;
   }
 
-  NSInteger headingLevel = [_dataSource headingLevelForCursorParagraph];
+  ENRMBlockRange *block = [_dataSource blockForCursorParagraph];
+  ENRMInputBlockType blockType = block != nil ? block.type : ENRMInputBlockTypeParagraph;
+  NSInteger headingLevel = ENRMHeadingLevelForBlockType(blockType);
 
   UIFont *font;
   if (headingLevel >= 1 && headingLevel <= 6) {
@@ -110,16 +112,19 @@
 
   NSMutableDictionary *attrs = [_textView.typingAttributes mutableCopy];
   attrs[NSFontAttributeName] = font;
+  BOOL listItem = ENRMBlockTypeIsListItem(blockType);
+  BOOL quote = blockType == ENRMInputBlockTypeBlockquote;
   RCTUIColor *headingColor = headingLevel >= 1 ? [_formatterStyle headingColorForLevel:headingLevel] : nil;
-  attrs[NSForegroundColorAttributeName] = headingColor ?: _formatterStyle.baseTextColor;
+  RCTUIColor *quoteColor = quote ? _formatterStyle.blockquoteColor : nil;
+  attrs[NSForegroundColorAttributeName] = headingColor ?: quoteColor ?: _formatterStyle.baseTextColor;
 
-  ENRMBlockRange *typingListBlock = [_dataSource listBlockForCursorParagraph];
-  if (typingListBlock != nil) {
+  if (listItem || quote) {
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-    CGFloat indent = (typingListBlock.level + 1) * kENRMListIndentPerDepth;
+    CGFloat indent = listItem ? (block.level + 1) * kENRMListIndentPerDepth
+                              : _formatterStyle.blockquoteBorderWidth + _formatterStyle.blockquoteGapWidth;
     paragraph.firstLineHeadIndent = indent;
     paragraph.headIndent = indent;
-    paragraph.paragraphSpacingBefore = _formatterStyle.listItemSpacing;
+    paragraph.paragraphSpacingBefore = listItem ? _formatterStyle.listItemSpacing : 0;
     ENRMApplyLineHeightToParagraphStyle(paragraph, _formatterStyle.baseLineHeight);
     attrs[NSParagraphStyleAttributeName] = paragraph;
   } else {

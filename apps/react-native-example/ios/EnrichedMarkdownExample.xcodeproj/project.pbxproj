@@ -412,7 +412,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$SRCROOT/../scripts/generate-ios-test-sources.sh\"\n";
+			shellScript = "\"$SRCROOT/../../../scripts/ios/generate-rn-test-sources.sh\"\n";
 		};
 		E235C05ADACE081382539298 /* [CP] Copy Pods Resources */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -485,7 +485,7 @@
 			baseConfigurationReference = 5B7EB9410499542E8C5724F5 /* Pods-EnrichedMarkdownExample-EnrichedMarkdownExampleTests.debug.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"DEBUG=1",
 					"ENRMRKD_USE_UTF8=1",
@@ -498,6 +498,7 @@
 					"${PODS_ROOT}/../../../../packages/core/cpp/parser",
 					"${PODS_ROOT}/../../../../packages/core/cpp/highlight",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/internals",
+					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/common",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/input/internals",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/attachments",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/styles",
@@ -534,7 +535,7 @@
 			baseConfigurationReference = 89C6BE57DB24E9ADA2F236DE /* Pods-EnrichedMarkdownExample-EnrichedMarkdownExampleTests.release.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
 				COPY_PHASE_STRIP = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"ENRMRKD_USE_UTF8=1",
@@ -547,6 +548,7 @@
 					"${PODS_ROOT}/../../../../packages/core/cpp/parser",
 					"${PODS_ROOT}/../../../../packages/core/cpp/highlight",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/internals",
+					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/common",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/input/internals",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/attachments",
 					"${PODS_ROOT}/../../../../packages/react-native-enriched-markdown/ios/styles",

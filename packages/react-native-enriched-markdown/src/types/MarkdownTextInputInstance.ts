@@ -17,6 +17,7 @@ export interface StyleState {
   heading: { isActive: boolean; level: HeadingLevel };
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
+  blockquote: { isActive: boolean };
 }
 
 /**
@@ -78,11 +79,13 @@ export interface MarkdownTextInputInstance<Node = unknown> {
   toggleHeading: (level: HeadingLevel) => void;
   toggleUnorderedList: () => void;
   toggleOrderedList: () => void;
+  toggleBlockquote: () => void;
   indentList: () => void;
   outdentList: () => void;
   setLink: (url: string) => void;
   insertLink: (text: string, url: string) => void;
   insertText: (text: string) => void;
+  insertImage: (url: string, alt?: string) => void;
   insertMention: (displayText: string, url: string) => void;
   startMention: (indicator: string) => void;
   removeLink: () => void;

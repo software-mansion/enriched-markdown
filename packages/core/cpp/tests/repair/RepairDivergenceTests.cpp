@@ -56,6 +56,77 @@ TEST_CASE("md4c extensions") {
   CHECK(repair("`x^2`", o) == "`x^2`");
 }
 
+TEST_CASE("md4c extension markers inside math open no span") {
+  RepairOptions o;
+  o.inlineMath = o.withholdMath = true;
+  o.highlight = o.superscript = o.subscript = true;
+  CHECK(repair("$x^2$ and ok", o) == "$x^2$ and ok");
+  CHECK(repair("$x~2$ ok", o) == "$x~2$ ok");
+  CHECK(repair("$a==b$ ok", o) == "$a==b$ ok");
+  CHECK(repair("$P || Q$ ok", o) == "$P || Q$ ok");
+  CHECK(repair("$$\nx^2\n$$", o) == "$$\nx^2\n$$");
+  CHECK(repair("$a || b$ then ||hidden", o) == "$a || b$ then ||hidden||");
+  CHECK(repair("$x^2$ and y^3", o) == "$x^2$ and y^3^");
+  CHECK(repair("||hidden $a || b$ ok", o) == "||hidden $a || b$ ok");
+  CHECK(repair("about $10^6$ users", o) == "about $10^6$ users");
+  CHECK(repair("||one $x || two ||three$ end", o) == "||one $x || two ||three$ end||");
+}
+
+TEST_CASE("md4c extensions close where the parser reads no math") {
+  RepairOptions o;
+  o.inlineMath = o.withholdMath = true;
+  CHECK(repair("\\(||hidden", o) == "\\(||hidden||");
+  CHECK(repair("\\[||hidden", o) == "\\[||hidden||");
+  CHECK(repair("costs $5 and ||hidden", o) == "costs $5 and ||hidden||");
+  o.inlineMath = o.displayMath = o.withholdMath = false;
+  CHECK(repair("$$||hidden", o) == "$$||hidden||");
+}
+
+TEST_CASE("emphasis markers in a finished link pair nothing outside it") {
+  CHECK(repair("[a](http://e.com/x**2) ok") == "[a](http://e.com/x**2) ok");
+  CHECK(repair("[a](http://e.com/x~~2) ok") == "[a](http://e.com/x~~2) ok");
+  CHECK(repair("[a](http://e.com/x__2) ok") == "[a](http://e.com/x__2) ok");
+  CHECK(repair("[a *2](u) ok") == "[a *2](u) ok");
+  CHECK(repair("![a [b](u) **c](v) ok") == "![a [b](u) **c](v) ok");
+  CHECK(repair("**b [a](x**2) ok") == "**b [a](x**2) ok**");
+}
+
+TEST_CASE("emphasis closes where the parser reads no link") {
+  CHECK(repair("[a\n\n**b](u) c") == "[a\n\n**b](u) c**");
+  CHECK(repair("[a](u \"t\n\n**b\") c") == "[a](u \"t\n\n**b\") c**");
+  CHECK(repair("[a](x(y \"**b\") c") == "[a](x(y \"**b\") c**");
+  CHECK(repair("[a](<u\n**b>) c") == "[a](<u\n**b>) c**");
+  CHECK(repair("[a](u\\ **b) c") == "[a](u\\ **b) c**");
+  CHECK(repair("[**a](u`v)z` c") == "[**a](u`v)z` c**");
+}
+
+TEST_CASE("a dollar in a finished link pairs nothing outside it") {
+  RepairOptions o;
+  o.inlineMath = o.withholdMath = true;
+  CHECK(repair("[Pro $5](u), ~~old 10$~~ ok", o) == "[Pro $5](u), ~~old 10$~~ ok");
+  CHECK(repair("[Pro $5](u), **old 10$** ok", o) == "[Pro $5](u), **old 10$** ok");
+  CHECK(repair("[Pro $5](u) and ||hidden 10$ ok", o) == "[Pro $5](u) and ||hidden 10$ ok||");
+  CHECK(repair("[docs](http://e.com/?$top=5) and more", o) == "[docs](http://e.com/?$top=5) and more");
+  CHECK(repair("Open $x [a](http://e.com/$b) more", o) == "Open");
+}
+
+TEST_CASE("md4c extension markers in a finished link pair nothing outside it") {
+  RepairOptions o;
+  o.highlight = o.superscript = o.subscript = true;
+  CHECK(repair("[a](http://e.com/x^2) ok", o) == "[a](http://e.com/x^2) ok");
+  CHECK(repair("![a](<x||2> \"t==\") ok", o) == "![a](<x||2> \"t==\") ok");
+  CHECK(repair("[a^2](u) ok", o) == "[a^2](u) ok");
+  CHECK(repair("^q [a](x^2) ok", o) == "^q [a](x^2) ok^");
+  CHECK(repair("[a](u then^2", o) == "[a](u then^2^");
+}
+
+TEST_CASE("a highlight follows the parser's whitespace rules") {
+  RepairOptions o;
+  o.highlight = true;
+  CHECK(repair("x== word", o) == "x== word");
+  CHECK(repair("==a == b", o) == "==a == b==");
+}
+
 TEST_CASE("openers in an earlier block are left alone") {
   CHECK(repair("**Note\n\nNext paragraph") == "**Note\n\nNext paragraph");
   CHECK(repair("**a\n \n_b") == "**a\n \n_b_"); // a whitespace-only line is blank; only the last opener closes
@@ -151,11 +222,11 @@ TEST_CASE("erase paths stop at a block boundary") {
   CHECK(repair("<video src=\"x\n\nmore") == "<video src=\"x\n\nmore");
   CHECK(repair("<a\n\n<video src=\"x") == "<a");
   CHECK(repair("[a](http://x\n\n[b") == "[a](http://x\n\n[b](streamdown:incomplete-link)");
-  CHECK(repair("[a](http://x\nmore") ==
-        "[a](streamdown:incomplete-link)"); // same paragraph: still the reference's rule
+  CHECK(repair("[a](http://x\nmore") == "[a](http://x\nmore"); // text after the destination: prose, as parsed
   RepairOptions o;
   o.linkMode = LinkMode::TextOnly;
   CHECK(repair("[a\n\n[b", o) == "[a\n\nb");
+  CHECK(repair("para [x\n<div>raw</div>", o) == "para [x\n<div>raw</div>"); // an HTML block ends the paragraph
   CHECK(repair("[a](http://x\n\nmore", o) == "[a](http://x\n\nmore");
 }
 
@@ -219,4 +290,14 @@ TEST_CASE("inline code parity ignores backticks inside a closed fence") {
 TEST_CASE("a setext `=` underline ends the paragraph") {
   CHECK(repair("**a\n===") == "**a\n===");
   CHECK(repair("**a\n=\nb") == "**a\n=\nb");
+}
+
+// A `[` left open far behind is a stray bracket in prose, not a link label.
+TEST_CASE("an open label far from the end is prose") {
+  RepairOptions o;
+  o.linkMode = LinkMode::TextOnly;
+  const std::string stray = "Note [1 " + std::string(600, 'x');
+  CHECK(repair(stray, o) == stray);
+  CHECK(repair(stray + " [docs", o) == stray + " docs");
+  CHECK(repair("Note [1 " + std::string(100, 'x'), o) == "Note 1 " + std::string(100, 'x'));
 }

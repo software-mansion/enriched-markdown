@@ -3,66 +3,99 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from 'react';
 import type { EnrichedMarkdownTextProps } from '../types/MarkdownTextProps.web';
+import { useMarkdownStreamSnapshot } from '../markdownStream';
 import { normalizeMarkdownStyle } from '../normalizeMarkdownStyle.web';
+import { useAdmonitionTitles } from '../admonitionDefaults';
 import {
   zeroTrailingMargins,
   parseErrorFallbackStyle,
   buildStyles,
 } from './styles';
-import { parseMarkdown } from './parseMarkdown';
+import {
+  endsInsideOpenCodeFence,
+  isParserReady,
+  loadParser,
+  parseMarkdownSync,
+  subscribeParserReady,
+} from './parseMarkdown';
 import { recognizeTextLinks } from './recognizeTextLinks';
 import { RenderNode } from './renderers';
 import type { ASTNode, RendererCallbacks, RenderCapabilities } from './types';
 import { indexTaskItems, markInlineImages } from './utils';
 import { collectBlocks, type CollectedBlocks } from './blockSlots';
 import { useResolvedImageSources } from '../imageSources';
+import { useLinksChange } from '../linkOccurrences';
 import { hasRenderers, useRenderedBlocks } from '../blockRenderers';
 import type { MarkdownImageOccurrence } from '../types/markdownBlocks';
-import { loadKaTeX } from './katex';
-import type { KaTeXInstance } from './katex';
+import type { LatexErrorEvent } from '../types/events';
+import { loadKaTeX, subscribeKaTeX } from './katex';
 import { ENRM_TEXT_CLASS, ENRM_SELECTION_BG_VAR } from './globalStyles';
 import { filterNativeOnlyProps } from './nativeProps';
 import { isDev } from '../utils/isDev';
+import { trailingCodeBlock } from './codeHighlight';
+import { useCodeBlockWrap } from './codeBlockWrap';
 
-const EMPTY: CollectedBlocks = { blocks: [], images: [] };
+const EMPTY: CollectedBlocks = { blocks: [], images: [], links: [] };
+
+// `ast` is null when the parse threw; `error` is what it threw.
+interface ParseResult {
+  ast: ASTNode | null;
+  collected: CollectedBlocks;
+  error: unknown;
+}
+
+// The server never loads the WASM, so hydration starts from "not ready" too.
+const isParserReadyOnServer = () => false;
 
 export const EnrichedMarkdownText = ({
-  markdown,
+  markdown: markdownProp = '',
+  stream,
   markdownStyle = {},
+  admonitionTitles,
   md4cFlags = {},
   linkRecognition,
+  linkPillContent,
   onLinkPress,
   onLinkLongPress,
   onImagePress,
   onTaskListItemPress,
   onCodeBlockPress,
+  onLatexError,
+  onCopyPress,
   renderers,
   resolveImageSource,
+  onLinksChange,
   enableTaskListItemToggle = true,
+  enableCodeBlockWrapToggle = true,
+  accessibilityLabels,
   allowTrailingMargin = false,
   containerStyle,
   selectable = true,
   dir,
   selectionColor,
+  spoilerOverlay = 'particles',
   testID,
+  className,
   ...rest
 }: EnrichedMarkdownTextProps) => {
+  const streamSnapshot = useMarkdownStreamSnapshot(stream);
+  const markdown = streamSnapshot?.text ?? markdownProp;
   const normalizedStyle = useMemo(
     () => normalizeMarkdownStyle(markdownStyle),
     [markdownStyle]
   );
+  const resolvedAdmonitionTitles = useAdmonitionTitles(admonitionTitles);
 
-  const [ast, setAst] = useState<ASTNode | null>(null);
-  const [collected, setCollected] = useState<CollectedBlocks>(EMPTY);
   const renderersEnabled = hasRenderers(renderers);
   // Collecting hashes every image and link: only when something reads it.
-  const collectEnabled = renderersEnabled || resolveImageSource != null;
-  const [katex, setKatex] = useState<KaTeXInstance | null>(null);
-  const [parseError, setParseError] = useState<boolean>(false);
+  const collectEnabled =
+    renderersEnabled || resolveImageSource != null || onLinksChange != null;
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const {
     underline = false,
@@ -76,18 +109,40 @@ export const EnrichedMarkdownText = ({
   } = md4cFlags;
 
   // A regex literal in JSX is a new object every render; re-parse only when its text changes.
-  const linkRecognitionRef = useRef(linkRecognition);
-  linkRecognitionRef.current = linkRecognition;
-  const textLinkKey = linkRecognition?.text?.toString() ?? null;
-  const inlineCodeLinkKey = linkRecognition?.inlineCode?.toString() ?? null;
+  const textLinkRegex = linkRecognition?.text;
+  const inlineCodeLinkRegex = linkRecognition?.inlineCode;
+  const textLinkKey = textLinkRegex?.toString() ?? null;
+  const inlineCodeLinkKey = inlineCodeLinkRegex?.toString() ?? null;
 
+  const parserReady = useSyncExternalStore(
+    subscribeParserReady,
+    isParserReady,
+    isParserReadyOnServer
+  );
+
+  // Only the first load waits; once the WASM is up, every render parses the
+  // markdown it was given, so no commit shows empty or previous content.
   useEffect(() => {
+    if (parserReady) return;
     let cancelled = false;
+    // A load that succeeds flips `parserReady`, which supersedes `loadFailed`.
+    loadParser().catch((error) => {
+      if (cancelled) return;
+      if (isDev) {
+        console.error('[EnrichedMarkdownText] Parser failed to load:', error);
+      }
+      setLoadFailed(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // A new markdown retries a load that failed, as each parse used to.
+  }, [parserReady, markdown]);
 
-    const katexPromise = latexMath ? loadKaTeX() : Promise.resolve(null);
-
-    Promise.all([
-      parseMarkdown(markdown, {
+  const parsed = useMemo<ParseResult | null>(() => {
+    if (!parserReady) return null;
+    try {
+      const result = parseMarkdownSync(markdown, {
         underline,
         latexMath,
         superscript,
@@ -96,42 +151,21 @@ export const EnrichedMarkdownText = ({
         hardSoftBreaks,
         preserveBlankLines,
         admonitions,
-      }),
-      katexPromise,
-    ])
-      .then(([result, katexInstance]) => {
-        if (!cancelled) {
-          indexTaskItems(result);
-          markInlineImages(result);
-          setCollected(collectEnabled ? collectBlocks(result) : EMPTY);
-
-          setParseError(false);
-          setKatex(katexInstance);
-          setAst(
-            recognizeTextLinks(
-              result,
-              linkRecognitionRef.current?.text,
-              linkRecognitionRef.current?.inlineCode
-            )
-          );
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          if (isDev) {
-            console.error('[EnrichedMarkdownText] Parse failed:', error);
-          }
-
-          setParseError(true);
-          setAst(null);
-          setKatex(null);
-        }
       });
-
-    return () => {
-      cancelled = true;
-    };
+      indexTaskItems(result);
+      markInlineImages(result);
+      return {
+        collected: collectEnabled ? collectBlocks(result) : EMPTY,
+        ast: recognizeTextLinks(result, textLinkRegex, inlineCodeLinkRegex),
+        error: null,
+      };
+    } catch (error) {
+      return { ast: null, collected: EMPTY, error };
+    }
+    // The regexes are keyed by their text, see above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    parserReady,
     markdown,
     underline,
     latexMath,
@@ -146,6 +180,34 @@ export const EnrichedMarkdownText = ({
     collectEnabled,
   ]);
 
+  useEffect(() => {
+    if (parsed && !parsed.ast && isDev) {
+      console.error('[EnrichedMarkdownText] Parse failed:', parsed.error);
+    }
+  }, [parsed]);
+
+  const ast = parsed?.ast ?? null;
+  const collected = parsed?.collected ?? EMPTY;
+  // Subscribed, so a `registerKaTeX` call after mount re-renders with math.
+  const katex = useSyncExternalStore(
+    subscribeKaTeX,
+    () => (latexMath ? loadKaTeX() : null),
+    () => null
+  );
+
+  // Each failing expression is reported once per instance, and
+  // the record outlives `markdown` changes so a stream does not repeat it.
+  const reportedLatexErrors = useRef(new Set<string>());
+  const reportLatexError = useMemo(() => {
+    if (!onLatexError) return undefined;
+    return (event: LatexErrorEvent) => {
+      const key = `${event.displayMode ? '$$' : '$'}${event.source}`;
+      if (reportedLatexErrors.current.has(key)) return;
+      reportedLatexErrors.current.add(key);
+      onLatexError(event);
+    };
+  }, [onLatexError]);
+
   const callbacks = useMemo<RendererCallbacks>(
     () => ({
       onLinkPress,
@@ -153,6 +215,8 @@ export const EnrichedMarkdownText = ({
       onImagePress,
       onTaskListItemPress,
       onCodeBlockPress,
+      onLatexError: reportLatexError,
+      onCopyPress,
     }),
     [
       onLinkPress,
@@ -160,6 +224,8 @@ export const EnrichedMarkdownText = ({
       onImagePress,
       onTaskListItemPress,
       onCodeBlockPress,
+      reportLatexError,
+      onCopyPress,
     ]
   );
 
@@ -174,6 +240,27 @@ export const EnrichedMarkdownText = ({
   }, [renderersEnabled, renderedBlocks]);
 
   const imageSources = useImageSources(collected.images, resolveImageSource);
+  // Nothing is known before the first parse.
+  useLinksChange(collected.links, onLinksChange, collected !== EMPTY);
+
+  const streaming = streamSnapshot != null && !streamSnapshot.ended;
+  const openCodeBlock = useMemo(() => {
+    if (!ast || !streaming) return undefined;
+    try {
+      return endsInsideOpenCodeFence(markdown, latexMath)
+        ? trailingCodeBlock(ast)
+        : undefined;
+    } catch {
+      return trailingCodeBlock(ast);
+    }
+  }, [ast, streaming, markdown, latexMath]);
+
+  const codeBlockWrap = useCodeBlockWrap(
+    ast,
+    markdown,
+    enableCodeBlockWrapToggle,
+    accessibilityLabels
+  );
 
   const blockDir = dir === 'ltr' || dir === 'rtl' ? undefined : 'auto';
   const capabilities = useMemo<RenderCapabilities>(
@@ -183,8 +270,24 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
+      linkPillContent,
+      admonitionTitles: resolvedAdmonitionTitles,
+      spoilerOverlay,
+      openCodeBlock,
+      codeBlockWrap,
     }),
-    [katex, enableTaskListItemToggle, blockSlots, imageSources, blockDir]
+    [
+      katex,
+      enableTaskListItemToggle,
+      blockSlots,
+      imageSources,
+      blockDir,
+      linkPillContent,
+      resolvedAdmonitionTitles,
+      spoilerOverlay,
+      openCodeBlock,
+      codeBlockWrap,
+    ]
   );
 
   const lastChildStyle = useMemo(
@@ -206,6 +309,9 @@ export const EnrichedMarkdownText = ({
     () => ({
       display: 'flex',
       flexDirection: 'column',
+      // Break a word longer than the line (usually a URL) instead of letting
+      // it overflow, as native does.
+      overflowWrap: 'break-word',
       ...(containerStyle as CSSProperties),
       ...(selectable ? undefined : { userSelect: 'none' }),
       ...(selectionColor
@@ -216,11 +322,14 @@ export const EnrichedMarkdownText = ({
   );
 
   const domProps = filterNativeOnlyProps(rest);
+  const rootClassName = className
+    ? `${ENRM_TEXT_CLASS} ${className}`
+    : ENRM_TEXT_CLASS;
 
-  if (parseError) {
+  if (parsed ? !parsed.ast : loadFailed) {
     return (
       <div
-        className={ENRM_TEXT_CLASS}
+        className={rootClassName}
         style={wrapperStyle}
         dir={dir}
         data-testid={testID}
@@ -238,7 +347,7 @@ export const EnrichedMarkdownText = ({
 
   return (
     <div
-      className={ENRM_TEXT_CLASS}
+      className={rootClassName}
       style={wrapperStyle}
       dir={dir}
       data-testid={testID}

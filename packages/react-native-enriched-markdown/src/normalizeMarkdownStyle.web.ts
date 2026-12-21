@@ -5,23 +5,26 @@ import type {
   LinkVariantEntryInternal,
   MarkdownStyleInternal,
 } from './types/MarkdownStyleInternal';
-import { isStyleEqual, mergeSubStyle } from './styleUtils';
+import { isStyleEqual, mergeSubStyle, passthroughColor } from './styleUtils';
 import {
   normalizeLinkVariantEntries,
+  normalizeLinkInlineIcon,
   normalizeLinkPillStyle,
 } from './linkVariantUtils';
 import { resolveAdmonitionColors } from './admonitionDefaults';
+import { resolveSyntaxColors } from './syntaxColorDefaults';
 import {
   DEFAULT_HEADING_FONT_WEIGHT,
   HEADING_DEFAULTS,
 } from './headingDefaults';
 
-const SYSTEM_FONT =
+export const SYSTEM_FONT =
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const MONOSPACE_FONT =
   'ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace';
 
 const defaultTextColor = '#1F2937';
+const codeBlockTextColor = '#F3F4F6';
 
 const baseHeader: {
   fontFamily: string;
@@ -98,7 +101,7 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     backgroundColor: '#F9FAFB',
     borderRadius: 0,
     padding: 0,
-    admonitions: resolveAdmonitionColors(undefined),
+    admonitions: resolveAdmonitionColors(undefined, passthroughColor),
   },
   list: {
     fontSize: 16,
@@ -121,7 +124,7 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     fontSize: 14,
     fontFamily: MONOSPACE_FONT,
     fontWeight: '',
-    color: '#F3F4F6',
+    color: codeBlockTextColor,
     lineHeight: 22,
     marginTop: 0,
     marginBottom: 16,
@@ -130,22 +133,11 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     borderRadius: 8,
     borderWidth: 1,
     padding: 16,
-    syntaxColors: {
-      keyword: '#FF7B72',
-      operatorColor: '#F3F4F6',
-      punctuation: '#F3F4F6',
-      string: '#A5D6FF',
-      number: '#79C0FF',
-      constant: '#79C0FF',
-      comment: '#8B949E',
-      function: '#D2A8FF',
-      type: '#FFA657',
-      variable: '#F3F4F6',
-      property: '#79C0FF',
-      tag: '#7EE787',
-      attribute: '#79C0FF',
-      embedded: '#F3F4F6',
-    },
+    syntaxColors: resolveSyntaxColors(
+      undefined,
+      codeBlockTextColor,
+      passthroughColor
+    ),
   },
   link: {
     fontFamily: '',
@@ -232,7 +224,6 @@ export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
     checkedTextColor: '#000000',
     checkedStrikethrough: false,
   },
-  // Spoiler rendering is not supported on web yet — defaults kept for type compatibility.
   spoiler: {
     color: '#374151',
     particles: { density: 8, speed: 20 },
@@ -284,7 +275,8 @@ export const normalizeMarkdownStyle = (
       | undefined;
     result[key] = mergeSubStyle(
       DEFAULT_NORMALIZED_STYLE[key] as unknown as Record<string, unknown>,
-      userValue as Record<string, unknown> | undefined
+      userValue as Record<string, unknown> | undefined,
+      passthroughColor
     );
   });
 
@@ -295,6 +287,7 @@ export const normalizeMarkdownStyle = (
       return {
         pattern,
         pill: normalizeLinkPillStyle(override),
+        inlineIcon: normalizeLinkInlineIcon(override, pattern),
         fontFamily: override.fontFamily ?? linkBase.fontFamily,
         color: override.color ?? linkBase.color,
         underline: override.underline ?? linkBase.underline,
@@ -324,22 +317,44 @@ export const normalizeMarkdownStyle = (
       paragraphColor;
   }
 
+  const spoilerDefaults = DEFAULT_NORMALIZED_STYLE.spoiler;
+  result.spoiler = {
+    ...(result.spoiler as MarkdownStyleInternal['spoiler']),
+    particles: {
+      density: nonNegative(
+        style.spoiler?.particles?.density,
+        spoilerDefaults.particles.density
+      ),
+      speed: nonNegative(
+        style.spoiler?.particles?.speed,
+        spoilerDefaults.particles.speed
+      ),
+    },
+    solid: {
+      borderRadius: nonNegative(
+        style.spoiler?.solid?.borderRadius,
+        spoilerDefaults.solid.borderRadius
+      ),
+    },
+  };
+
   // Admonition colors are nested two levels deep (blockquote.admonitions.<type>),
   // deeper than mergeSubStyle merges, so resolve the full per-type palette here.
   (result.blockquote as MarkdownStyleInternal['blockquote']).admonitions =
     resolveAdmonitionColors(
-      style.blockquote?.admonitions
+      style.blockquote?.admonitions,
+      passthroughColor
     ) as MarkdownStyleInternal['blockquote']['admonitions'];
 
-  // The public API exposes `operator`, but the internal token is `operatorColor`
-  // (`operator` is reserved in the generated C++ struct). Remap it after merge.
-  const syntaxColors = (
-    result.codeBlock as { syntaxColors?: Record<string, unknown> }
-  ).syntaxColors;
-  if (syntaxColors && 'operator' in syntaxColors) {
-    syntaxColors.operatorColor = syntaxColors.operator;
-    delete syntaxColors.operator;
-  }
+  const codeBlock = result.codeBlock as MarkdownStyleInternal['codeBlock'];
+  result.codeBlock = {
+    ...codeBlock,
+    syntaxColors: resolveSyntaxColors(
+      style.codeBlock?.syntaxColors,
+      codeBlock.color,
+      passthroughColor
+    ),
+  };
 
   const finalResult = Object.freeze(result) as unknown as MarkdownStyleInternal;
   refCache.set(style, finalResult);
@@ -348,3 +363,9 @@ export const normalizeMarkdownStyle = (
 
   return finalResult;
 };
+
+function nonNegative(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : fallback;
+}

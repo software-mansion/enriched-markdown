@@ -4,17 +4,28 @@ import {
   parseToPlainTextAndRanges,
   type ParseResult,
 } from '../formatting/InputParser';
-import { serialize } from '../formatting/MarkdownSerializer';
+import { serializeOrPlainText } from '../formatting/MarkdownSerializer';
+import { isInputCoreLoaded } from '../formatting/inputCore';
+import { loadParser } from '../../parseMarkdown';
 import type { RangeBounds } from '../model/rangeBounds';
 import type { TextEdit } from '../model/textEdit';
-import { DomRenderer } from '../render/DomRenderer';
+import { DomRenderer, isImageRun } from '../render/DomRenderer';
 import {
   computeStyleRuns,
   ParagraphProjector,
 } from '../render/InputProjection';
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
-import { isListItem, type BlockType } from '../model/blocks';
-import type { PendingStyleType } from '../model/inlineStyles';
+import {
+  continuesOnNewline,
+  isBlockquote,
+  isListItem,
+  type BlockType,
+} from '../model/blocks';
+import {
+  createImageRange,
+  IMAGE_PLACEHOLDER,
+  type PendingStyleType,
+} from '../model/inlineStyles';
 import { BlockEditCoordinator } from './BlockEditCoordinator';
 import {
   EditHistory,
@@ -33,6 +44,7 @@ import {
 import {
   isCaret,
   SelectionMapper,
+  shownText,
   textLengthBefore,
   type DomPosition,
 } from './SelectionMapper';
@@ -158,6 +170,7 @@ export class InputHost {
       ['input', this.handleInput],
       ['keydown', this.handleKeyDown],
       ['pointerdown', this.handlePointerDown],
+      ['click', this.handleClick],
       ['compositionstart', this.handleCompositionStart],
       ['compositionend', this.handleCompositionEnd],
       ['focus', this.handleFocus],
@@ -195,6 +208,39 @@ export class InputHost {
 
     this.addListeners();
     this.render();
+    this.loadInputCore();
+  }
+
+  // The markdown comes from the C++ core in the WASM module, which loads
+  // asynchronously while `getMarkdown` is synchronous. Loading starts here, and
+  // `onChangeMarkdown` is held until it settles, then emits once with the
+  // current value. A failed load settles too: the value then goes out as the
+  // plain text `getMarkdown` falls back to. A host detached when it settles
+  // keeps the edit held and emits it from `attach`.
+  private inputCoreSettled = isInputCoreLoaded();
+  private markdownEmitHeld = false;
+
+  private loadInputCore(): void {
+    if (this.inputCoreSettled) {
+      return;
+    }
+    const settle = () => {
+      this.inputCoreSettled = true;
+      this.flushHeldMarkdown();
+    };
+    loadParser().then(settle, settle);
+  }
+
+  private flushHeldMarkdown(): void {
+    if (
+      this.markdownEmitHeld &&
+      this.inputCoreSettled &&
+      this.attached &&
+      !this.destroyed
+    ) {
+      this.markdownEmitHeld = false;
+      this.emitMarkdown();
+    }
   }
 
   // Keeps the document, its DOM and the undo history, so that `attach` picks
@@ -229,6 +275,7 @@ export class InputHost {
     // renderer rebuilds lines that no longer match what it rendered. This
     // also puts `data-empty` back.
     this.render();
+    this.flushHeldMarkdown();
   }
 
   get isAttached(): boolean {
@@ -287,7 +334,7 @@ export class InputHost {
   }
 
   getMarkdown(): string {
-    return serialize(
+    return serializeOrPlainText(
       this.text,
       this.formattingStore.allRanges,
       this.blockStore.allRanges
@@ -478,6 +525,10 @@ export class InputHost {
 
   toggleOrderedList(): void {
     this.command(() => this.toggleListType('ordered-list-item'));
+  }
+
+  toggleBlockquote(): void {
+    this.command(() => this.toggleBlock('blockquote', 0));
   }
 
   toggleBold(): void {
@@ -966,6 +1017,30 @@ export class InputHost {
     this.pointerSelecting = event.isPrimary && event.button === 0;
   };
 
+  private readonly handleClick = (event: MouseEvent): void => {
+    const image = event.target as Node | null;
+    if (
+      !this.editable ||
+      event.detail !== 1 ||
+      event.shiftKey ||
+      image === null ||
+      !isImageRun(image)
+    ) {
+      return;
+    }
+    const before = this.mapper.modelOffsetFromDom(image, 0);
+    if (before === null) {
+      return;
+    }
+    const box = image.getBoundingClientRect();
+    const pastMiddle = event.clientX > box.left + box.width / 2;
+    const caret = pastMiddle !== isRightToLeft(image) ? before + 1 : before;
+    if (!this.hasFocus()) {
+      this.root.focus();
+    }
+    this.setSelection(caret, caret);
+  };
+
   private readonly handlePointerUp = (): void => {
     if (!this.pointerSelecting) {
       return;
@@ -1058,8 +1133,20 @@ export class InputHost {
   };
 
   private writeClipboard(data: DataTransfer, start: number, end: number): void {
-    data.setData('text/plain', this.text.slice(start, end));
+    data.setData('text/plain', this.plainTextWithAlts(start, end));
     data.setData(MARKDOWN_MIME_TYPE, this.serializeRange(start, end));
+  }
+
+  private plainTextWithAlts(start: number, end: number): string {
+    let text = '';
+    let from = start;
+    for (const range of this.formattingStore.allRanges) {
+      if (range.type === 'image' && range.start >= from && range.end <= end) {
+        text += this.text.slice(from, range.start) + (range.alt ?? '');
+        from = range.end;
+      }
+    }
+    return text + this.text.slice(from, end);
   }
 
   // The markdown of [start, end): ranges and blocks clipped to it, as iOS's
@@ -1076,7 +1163,7 @@ export class InputHost {
               end: Math.min(range.end, end) - start,
             },
           ];
-    return serialize(
+    return serializeOrPlainText(
       this.text.slice(start, end),
       this.formattingStore.allRanges.flatMap(clip),
       this.blockStore.allRanges.flatMap(clip)
@@ -1232,17 +1319,17 @@ export class InputHost {
     }
     const edit = diffEdit(this.text, domText, caret);
     // A lone line break the browser inserted itself (an edit that escaped
-    // `beforeinput`) is Enter as well: on an empty list item it exits the
-    // list. The model keeps its text, so the line the browser added is only
-    // in the DOM, and the renderer rebuilds over it.
+    // `beforeinput`) is Enter as well: on an empty list item or quote line it
+    // exits the block. The model keeps its text, so the line the browser added
+    // is only in the DOM, and the renderer rebuilds over it.
     if (
       edit.deletedText.length === 0 &&
       edit.insertedText === '\n' &&
       this.selection.start === this.selection.end &&
-      this.isEmptyListItemAt(this.selection.start)
+      this.isEmptyContinuedBlockAt(this.selection.start)
     ) {
       this.renderer.invalidate();
-      this.unlistEmptyListItem(this.selection.start);
+      this.exitEmptyBlockAt(this.selection.start);
       return;
     }
     this.applyEdit(edit, {
@@ -1254,41 +1341,47 @@ export class InputHost {
 
   private insertNewline(): void {
     const { start, end } = this.selection;
-    if (start === end && this.unlistEmptyListItem(start)) {
+    if (start === end && this.exitEmptyBlockAt(start)) {
       return;
     }
     this.replaceSelection('\n');
   }
 
-  private isEmptyListItemAt(caret: number): boolean {
+  private isEmptyContinuedBlockAt(caret: number): boolean {
     const line = lineAtPosition(caret, this.text);
     return (
       line.start === line.end &&
-      isListItem(this.blockStore.blockAt(caret, this.text))
+      continuesOnNewline(this.blockStore.blockAt(caret, this.text))
     );
   }
 
-  private unlistEmptyListItem(caret: number): boolean {
+  private exitEmptyBlockAt(caret: number): boolean {
     const block = this.blockStore.blockAt(caret, this.text);
-    if (!this.isEmptyListItemAt(caret) || !isListItem(block)) {
+    if (!this.isEmptyContinuedBlockAt(caret) || block === null) {
       return false;
     }
-    this.toggleListType(block.type);
+    this.toggleBlock(block.type, block.level);
     return true;
   }
 
   // Backspace at the start of a list item outdents it, or un-lists it at
-  // depth 0, instead of merging with the line above.
-  private outdentListAtLineStart(caret: number): boolean {
+  // depth 0, and at the start of a quote line it ends the quote, instead of
+  // merging with the line above.
+  private leaveBlockAtLineStart(caret: number): boolean {
     const line = lineAtPosition(caret, this.text);
-    if (
-      caret !== line.start ||
-      !isListItem(this.blockStore.blockAt(caret, this.text))
-    ) {
+    if (caret !== line.start) {
       return false;
     }
-    this.outdentList();
-    return true;
+    const block = this.blockStore.blockAt(caret, this.text);
+    if (isListItem(block)) {
+      this.outdentList();
+      return true;
+    }
+    if (isBlockquote(block)) {
+      this.toggleBlock('blockquote', 0);
+      return true;
+    }
+    return false;
   }
 
   private changeListDepthBy(delta: number): void {
@@ -1309,6 +1402,15 @@ export class InputHost {
     this.recordFormatting();
     this.session.scoped('processing', () =>
       this.blockCoordinator.toggleListType(type, this.selection, this.text)
+    );
+    this.render();
+    this.emitFormattingChanged();
+  }
+
+  private toggleBlock(type: BlockType, level: number): void {
+    this.recordFormatting();
+    this.session.scoped('processing', () =>
+      this.blockCoordinator.toggleBlock(type, level, this.selection, this.text)
     );
     this.render();
     this.emitFormattingChanged();
@@ -1365,6 +1467,16 @@ export class InputHost {
       return;
     }
     this.command(() => this.insertParsed(withEdgeWhitespace(source, parsed)));
+  }
+
+  insertImage(url: string, alt: string): void {
+    this.command(() =>
+      this.insertParsed({
+        plainText: IMAGE_PLACEHOLDER,
+        formattingRanges: [createImageRange(0, url, alt)],
+        blockRanges: [],
+      })
+    );
   }
 
   private insertParsed({
@@ -1489,7 +1601,7 @@ export class InputHost {
       this.replaceSelection('');
       return;
     }
-    if (this.outdentListAtLineStart(start) || start === 0) {
+    if (this.leaveBlockAtLineStart(start) || start === 0) {
       return;
     }
     if (this.deleteLinkAt(start - 1) || this.deleteTargetRange(event, kind)) {
@@ -1812,6 +1924,10 @@ export class InputHost {
     ) {
       return;
     }
+    if (!this.inputCoreSettled) {
+      this.markdownEmitHeld = true;
+      return;
+    }
     const markdown = this.getMarkdown();
     if (markdown === this.lastEmittedMarkdown) {
       return;
@@ -1893,6 +2009,10 @@ function caretBoxAt(document: Document, position: DomPosition): CaretBox {
   if (element === null) {
     return rect;
   }
+  const besideImage = caretBoxBesideImage(position);
+  if (besideImage !== null) {
+    return besideImage;
+  }
   for (const candidate of [lineBreakOf(element), element]) {
     const box = candidate?.getBoundingClientRect();
     if (box !== undefined && !isZeroBox(box)) {
@@ -1900,6 +2020,38 @@ function caretBoxAt(document: Document, position: DomPosition): CaretBox {
     }
   }
   return rect;
+}
+
+function isRightToLeft(element: Element): boolean {
+  return (
+    element.ownerDocument.defaultView?.getComputedStyle(element).direction ===
+    'rtl'
+  );
+}
+
+function caretBoxBesideImage({ node, offset }: DomPosition): CaretBox | null {
+  const next = node.childNodes[offset];
+  const previous = node.childNodes[offset - 1];
+  const image =
+    next !== undefined && isImageRun(next)
+      ? next
+      : previous !== undefined && isImageRun(previous)
+        ? previous
+        : null;
+  if (image === null) {
+    return null;
+  }
+  const box = image.getBoundingClientRect();
+  if (isZeroBox(box)) {
+    return null;
+  }
+  const atLeadingEdge = (image === next) !== isRightToLeft(image);
+  return {
+    left: atLeadingEdge ? box.left : box.right,
+    top: box.top,
+    width: 0,
+    height: box.height,
+  };
 }
 
 // One `Range` per document for caret measurements, reused rather than
@@ -2130,7 +2282,7 @@ export function readTextFromDom(
   for (let i = 0; i < children.length; i++) {
     const node = children[i]!;
     const isLine = node.nodeType === Node.ELEMENT_NODE;
-    const text = node.textContent ?? '';
+    const text = shownText(node);
     // A text node an IME or an extension dropped directly under the root
     // belongs to the line it was dropped beside, not to a line of its own.
     const startsLine = isLine || lines.length === 0;

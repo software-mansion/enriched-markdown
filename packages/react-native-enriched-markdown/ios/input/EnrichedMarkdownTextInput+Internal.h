@@ -45,6 +45,7 @@ typedef struct {
 - (void)toggleHeading:(NSInteger)level;
 - (void)toggleUnorderedList;
 - (void)toggleOrderedList;
+- (void)toggleBlockquote;
 - (void)indentList;
 - (void)outdentList;
 - (void)undo;

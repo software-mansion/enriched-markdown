@@ -1,0 +1,9 @@
+{
+  // The same app under Node's own ESM resolution, which needs the published
+  // declarations to name their files.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "node16",
+    "moduleResolution": "node16"
+  }
+}

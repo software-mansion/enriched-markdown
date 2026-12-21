@@ -1,5 +1,10 @@
 import { DEFAULT_NORMALIZED_STYLE } from '../../../normalizeMarkdownStyle.web';
 import {
+  DEFAULT_BLOCKQUOTE_BORDER_COLOR,
+  DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
+  DEFAULT_BLOCKQUOTE_COLOR,
+  DEFAULT_BLOCKQUOTE_GAP_WIDTH,
+  DEFAULT_INLINE_IMAGE_SIZE,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
@@ -40,6 +45,8 @@ function bulletShape(depth: number): string {
       return 'background: currentColor;';
   }
 }
+
+const IMAGE_SIZE = `var(${inputStyleVar.inlineImageSize}, ${DEFAULT_INLINE_IMAGE_SIZE}px)`;
 
 // Space between an ordered marker's "." and the item's text.
 const ORDERED_MARKER_GAP = 4;
@@ -113,6 +120,19 @@ const INPUT_CSS = `
   color: ${defaults.list.markerColor};
   font-weight: ${defaults.list.markerFontWeight};
 }
+.${ENRM_INPUT_CLASS} [data-block="blockquote"] {
+  padding-inline-start: calc(var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px) + var(${inputStyleVar.blockquoteGapWidth}, ${DEFAULT_BLOCKQUOTE_GAP_WIDTH}px));
+  color: var(${inputStyleVar.blockquoteColor}, ${DEFAULT_BLOCKQUOTE_COLOR});
+}
+.${ENRM_INPUT_CLASS} [data-block="blockquote"]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px);
+  background: var(${inputStyleVar.blockquoteBorderColor}, ${DEFAULT_BLOCKQUOTE_BORDER_COLOR});
+}
 ${headingRules()}
 ${listRules()}
 .${ENRM_INPUT_CLASS}[data-selection-color] ::selection {
@@ -128,6 +148,10 @@ ${listRules()}
 .${ENRM_INPUT_CLASS} .enrm-link { color: var(${inputStyleVar.linkColor}, ${DEFAULT_LINK_COLOR}); background-color: var(${inputStyleVar.linkBackground}, ${DEFAULT_LINK_BG_COLOR}); text-decoration: var(${inputStyleVar.linkDecoration}, underline); }
 .${ENRM_INPUT_CLASS} .enrm-link.enrm-strikethrough { text-decoration: var(${inputStyleVar.linkStruckDecoration}, underline line-through); }
 .${ENRM_INPUT_CLASS} .enrm-spoiler { color: var(${inputStyleVar.spoilerColor}, ${DEFAULT_SPOILER_COLOR}); background: var(${inputStyleVar.spoilerBackground}, ${DEFAULT_SPOILER_BG_COLOR}); border-radius: 4px; }
+.${ENRM_INPUT_CLASS} .enrm-image { display: inline; width: ${IMAGE_SIZE}; height: ${IMAGE_SIZE}; object-fit: contain; vertical-align: middle; }
+@supports (vertical-align: 1cap) {
+  .${ENRM_INPUT_CLASS} .enrm-image { vertical-align: calc(0.5cap - ${IMAGE_SIZE} / 2); }
+}
 `;
 
 export function injectInputStyles(): void {

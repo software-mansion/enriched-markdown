@@ -1,3 +1,5 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.accessibility
 
 import android.graphics.Rect
@@ -10,6 +12,10 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
+import com.swmansion.enriched.markdown.plugin.PluginInlineSpan
+import com.swmansion.enriched.markdown.plugin.hasReadablePluginSpan
+import com.swmansion.enriched.markdown.plugin.spokenText
 import com.swmansion.enriched.markdown.spans.AdmonitionHeaderSpan
 import com.swmansion.enriched.markdown.spans.BaseListSpan
 import com.swmansion.enriched.markdown.spans.HeadingSpan
@@ -70,6 +76,7 @@ class MarkdownAccessibilityHelper(
     val headingLevel: Int = 0,
     val linkUrl: String? = null,
     val imageAltText: String? = null,
+    val spokenLabel: String? = null,
   )
 
   fun invalidateAccessibilityItems() {
@@ -155,7 +162,7 @@ class MarkdownAccessibilityHelper(
     while (paraStart < endLimit) {
       val newlineIdx = text.indexOf('\n', paraStart)
       val paraEnd = minOf(if (newlineIdx == -1) text.length else newlineIdx + 1, endLimit)
-      val trimmed = text.substring(paraStart, paraEnd).trim()
+      val trimmed = spanned.spokenText(paraStart, paraEnd).trim()
 
       if (trimmed.isNotEmpty()) {
         val spansInParagraph =
@@ -177,7 +184,7 @@ class MarkdownAccessibilityHelper(
     addAdmonitionHeaderItems(result, spanned, endLimit)
 
     if (result.isEmpty()) {
-      val visibleText = text.substring(0, endLimit).trim()
+      val visibleText = spanned.spokenText(0, endLimit).trim()
       if (visibleText.isEmpty()) return emptyList()
       return listOf(AccessibilityItem(0, visibleText, 0, endLimit))
     }
@@ -233,7 +240,8 @@ class MarkdownAccessibilityHelper(
 
     for (header in spanned.getSpans(0, spanned.length, AdmonitionHeaderSpan::class.java)) {
       val start = spanned.getSpanStart(header)
-      if (start < 0 || start >= endLimit) continue
+      // An empty title shows the icon only, so there is nothing to read.
+      if (start < 0 || start >= endLimit || header.title.isEmpty()) continue
       val line = layout.getLineForOffset(start)
 
       items.add(
@@ -268,6 +276,9 @@ class MarkdownAccessibilityHelper(
         } +
         spanned.getSpans(0, spanned.length, ImageSpan::class.java).map {
           SpanRange(spanned.getSpanStart(it), spanned.getSpanEnd(it), imageAltText = it.altText)
+        } +
+        spanned.getSpans(0, spanned.length, PluginInlineSpan::class.java).mapNotNull { span ->
+          span.toAccessibilityLabel()?.let { SpanRange(spanned.getSpanStart(span), spanned.getSpanEnd(span), spokenLabel = it) }
         }
     ).sortedBy { it.start }
 
@@ -288,14 +299,14 @@ class MarkdownAccessibilityHelper(
 
       // Text before the span
       if (segmentPos < span.start) {
-        val beforeText = text.substring(segmentPos, span.start).trim()
-        if (beforeText.isNotEmpty() && beforeText.any { it.isLetterOrDigit() }) {
+        val beforeText = spanned.spokenText(segmentPos, span.start).trim()
+        if (spanned.shouldCreateTextItem(beforeText, segmentPos, span.start)) {
           items.add(createTextItem(nextId++, beforeText, segmentPos, span.start, text, spanned))
         }
       }
 
       // The semantic span itself
-      val content = span.imageAltText?.ifEmpty { "Image" } ?: spanned.substring(span.start, span.end).trim()
+      val content = span.imageAltText?.ifEmpty { "Image" } ?: span.spokenLabel ?: spanned.spokenText(span.start, span.end).trim()
       if (content.isNotEmpty()) {
         items.add(createSpanItem(nextId++, content, span, spanned))
       }
@@ -304,14 +315,24 @@ class MarkdownAccessibilityHelper(
 
     // Text after the last span
     if (segmentPos < paraEnd) {
-      val afterText = text.substring(segmentPos, paraEnd).trim()
-      if (afterText.isNotEmpty() && afterText.any { it.isLetterOrDigit() }) {
+      val afterText = spanned.spokenText(segmentPos, paraEnd).trim()
+      if (spanned.shouldCreateTextItem(afterText, segmentPos, paraEnd)) {
         items.add(createTextItem(nextId++, afterText, segmentPos, paraEnd, text, spanned))
       }
     }
 
     return nextId
   }
+
+  /**
+   * Whether text beside a semantic span gets an item of its own: words do, and so does a plugin
+   * span's label even when it is symbols alone (`$+$`), but ordinary punctuation does not.
+   */
+  private fun Spanned.shouldCreateTextItem(
+    readable: String,
+    start: Int,
+    end: Int,
+  ): Boolean = readable.isNotEmpty() && (readable.any { it.isLetterOrDigit() } || hasReadablePluginSpan(start, end))
 
   private fun createTextItem(
     id: Int,
@@ -571,6 +592,9 @@ class MarkdownAccessibilityHelper(
         .maxByOrNull { it.depth } ?: return null
 
     if (requireStart) {
+      // An item split around a code block starts only where its marker is drawn: the segments after
+      // the code block continue it.
+      if (!deepest.drawsMarker) return null
       val spanStart = spanned.getSpanStart(deepest)
       val firstChar =
         (spanStart until minOf(spanStart + 10, spanned.length))

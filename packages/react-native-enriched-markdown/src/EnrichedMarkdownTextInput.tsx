@@ -26,12 +26,22 @@ import EnrichedMarkdownTextInputNativeComponent, {
   type OnEndMentionEvent,
 } from './EnrichedMarkdownTextInputNativeComponent';
 export type {
+  ContextMenuItem,
+  FormatMenuConfig,
+  InputSelectionMenuConfig,
+  MarkdownShortcutsConfig,
+  OnChangeMentionEvent,
+  OnEndMentionEvent,
   OnKeyPressEvent,
   OnLinkDetected,
   OnStartMentionEvent,
-  OnChangeMentionEvent,
-  OnEndMentionEvent,
-} from './EnrichedMarkdownTextInputNativeComponent';
+} from './types/sharedInputTypes';
+import type {
+  ContextMenuItem,
+  FormatMenuConfig,
+  InputSelectionMenuConfig,
+  MarkdownShortcutsConfig,
+} from './types/sharedInputTypes';
 import type {
   GestureResponderEvent,
   HostInstance,
@@ -71,67 +81,6 @@ export type { HeadingStyle, LinkStyle, MarkdownTextInputStyle };
 export type EnrichedMarkdownTextInputInstance =
   MarkdownTextInputInstance<HostInstance>;
 
-export interface ContextMenuItem {
-  text: string;
-  onPress: (event: {
-    text: string;
-    selection: { start: number; end: number };
-    styleState: StyleState;
-  }) => void;
-  icon?: string;
-  visible?: boolean;
-}
-
-/**
- * Per-item shape: `{ enabled }` toggles visibility, `label` overrides the
- * English default. Wire `label` to your i18n library to localize the menu.
- */
-type MenuItem = { enabled?: boolean; label?: string };
-
-export interface InputSelectionMenuConfig {
-  /**
-   * The built-in "Format" submenu (Bold, Italic, Underline, etc.) in the
-   * text selection context menu. `label` overrides the submenu title.
-   * @default { enabled: true, label: "Format" }
-   */
-  format?: MenuItem;
-  /**
-   * The built-in "Copy as Markdown" action in the text selection context
-   * menu. `label` overrides the action title.
-   * @default { enabled: true, label: "Copy as Markdown" }
-   */
-  copyAsMarkdown?: MenuItem;
-}
-
-/** Controls the individual items inside the Format submenu. */
-export interface FormatMenuConfig {
-  /** @default { enabled: true, label: "Bold" } */
-  bold?: MenuItem;
-  /** @default { enabled: true, label: "Italic" } */
-  italic?: MenuItem;
-  /** @default { enabled: true, label: "Underline" } */
-  underline?: MenuItem;
-  /** @default { enabled: true, label: "Strikethrough" } */
-  strikethrough?: MenuItem;
-  /** @default { enabled: true, label: "Spoiler" } */
-  spoiler?: MenuItem;
-  /** @default { enabled: true, label: "Link" } */
-  link?: MenuItem;
-}
-
-/**
- * Which typed markdown block prefixes convert into blocks. An omitted key is
- * off, so `{ heading: true }` enables headings and nothing else.
- */
-export interface MarkdownShortcutsConfig {
-  /** `#`–`######` + space. @default false */
-  heading?: boolean;
-  /** `-`/`*`/`+` + space. @default false */
-  unorderedList?: boolean;
-  /** `1.` or `1)` + space. @default false */
-  orderedList?: boolean;
-}
-
 export interface EnrichedMarkdownTextInputProps
   extends
     Omit<ViewProps, 'style' | 'children'>,
@@ -151,8 +100,8 @@ export interface EnrichedMarkdownTextInputProps
    * Converts markdown block prefixes typed at the start of a paragraph into
    * blocks, the way Notion, Bear and Obsidian do: `#`–`######` + space becomes
    * a heading, `-`/`*`/`+` + space a bullet item, `1.` (or `1)`) + space a
-   * numbered item. The prefix and its space are removed from the text.
-   * `true` enables all three; pass a {@link MarkdownShortcutsConfig} to enable
+   * numbered item, `>` + space a quote. The prefix and its space are removed
+   * from the text. `true` enables all four; pass a {@link MarkdownShortcutsConfig} to enable
    * a subset. Off by default so apps that treat `#` or `-` as literal text
    * (tags, dashes) see no change.
    * @default false
@@ -162,6 +111,13 @@ export interface EnrichedMarkdownTextInputProps
   multiline?: boolean;
   cursorColor?: ColorValue;
   selectionColor?: ColorValue;
+  /**
+   * Color of the selection handles (drag anchors).
+   * No-op on API levels below 29.
+   *
+   * @platform android
+   */
+  selectionHandleColor?: ColorValue;
   markdownStyle?: MarkdownTextInputStyle;
   style?: StyleProp<TextStyle>;
   onChangeText?: (text: string) => void;
@@ -248,6 +204,7 @@ export const EnrichedMarkdownTextInput = ({
   multiline = true,
   cursorColor,
   selectionColor,
+  selectionHandleColor,
   onChangeText,
   onChangeMarkdown,
   onChangeSelection,
@@ -447,6 +404,7 @@ export const EnrichedMarkdownTextInput = ({
         heading,
         unorderedList,
         orderedList,
+        blockquote,
       } = e.nativeEvent;
       onChangeState?.({
         bold,
@@ -458,6 +416,7 @@ export const EnrichedMarkdownTextInput = ({
         heading: { ...heading, level: toHeadingLevel(heading.level) },
         unorderedList,
         orderedList,
+        blockquote,
       });
     },
     [onChangeState]
@@ -523,10 +482,10 @@ export const EnrichedMarkdownTextInput = ({
       hitSlop,
       onPress: (event: GestureResponderEvent) => {
         onPress?.(event);
-        if (editable !== false) {
-          // Same call TextInput's host focus() makes. A tap on the text view
-          // focuses it natively, which makes this a no-op; it matters when the
-          // press lands outside the native view, e.g. in the hitSlop area.
+        if (editable !== false && Platform.OS !== 'ios') {
+          // Same call TextInput's host focus() makes. It matters when the press
+          // lands outside the native view, e.g. in the hitSlop area. On iOS the
+          // native view takes those touches itself.
           TextInputState.focusTextInput(nativeRef.current);
         }
       },
@@ -627,11 +586,14 @@ export const EnrichedMarkdownTextInput = ({
       toggleHeading: (level) => Commands.toggleHeading(commandRef, level),
       toggleUnorderedList: () => Commands.toggleUnorderedList(commandRef),
       toggleOrderedList: () => Commands.toggleOrderedList(commandRef),
+      toggleBlockquote: () => Commands.toggleBlockquote(commandRef),
       indentList: () => Commands.indentList(commandRef),
       outdentList: () => Commands.outdentList(commandRef),
       setLink: (url) => Commands.setLink(commandRef, url),
       insertLink: (text, url) => Commands.insertLink(commandRef, text, url),
       insertText: (text) => Commands.insertText(commandRef, text),
+      insertImage: (url, alt = '') =>
+        Commands.insertImage(commandRef, url, alt),
       insertMention: (displayText, url) =>
         Commands.insertMention(commandRef, displayText, url),
       startMention: (indicator) => Commands.startMention(commandRef, indicator),
@@ -673,6 +635,7 @@ export const EnrichedMarkdownTextInput = ({
       multiline={multiline}
       cursorColor={cursorColor}
       selectionColor={selectionColor}
+      selectionHandleColor={selectionHandleColor}
       isOnChangeMarkdownSet={onChangeMarkdown !== undefined}
       onChangeText={handleChangeText as NativeProps['onChangeText']}
       onChangeMarkdown={handleChangeMarkdown as NativeProps['onChangeMarkdown']}

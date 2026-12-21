@@ -1,0 +1,128 @@
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: Launch the content-updates QA fixture; expect step 1, document A.
+      The SwiftUI Next button is not in the runner tree, so it is tapped at
+      its fixed position (0.886, 0.092)
+  - launch:
+      native: swmansion.enriched.markdown.ios.example
+      ios:
+        app: swmansion.enriched.markdown.ios.example
+        args:
+          - -QAFixture
+          - updates
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-update-step
+      expectedText: "Step 1/7: document A"
+      textMatch: equals
+      timeoutMs: 10000
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Document A
+      timeoutMs: 5000
+  - echo: Toggle "First task" and reveal the spoiler on document A (coordinates,
+      inside the text view)
+  - tap:
+      x: 0.056
+      y: 0.246
+  - tap:
+      x: 0.35
+      y: 0.317
+  - echo: "Next: set document A again (same text); SwiftUI keeps the toggle and the
+      revealed spoiler (snapshot)"
+  - tap:
+      x: 0.886
+      y: 0.092
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-update-step
+      expectedText: "Step 2/7: document A again"
+      textMatch: equals
+      timeoutMs: 5000
+  - wait: 1000
+  - snapshot: qa-updates-same-text-kept
+  - echo: "Next: document B (a new document with a table); expect its heading and
+      document A gone"
+  - tap:
+      x: 0.886
+      y: 0.092
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Document B
+      timeoutMs: 5000
+  - tool: await-ui-element
+    args:
+      condition: hidden
+      selector:
+        text: Document A
+      timeoutMs: 5000
+  - echo: "Next: blank markdown; expect document B cleared"
+  - tap:
+      x: 0.886
+      y: 0.092
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-update-step
+      expectedText: "Step 4/7: blank"
+      textMatch: equals
+      timeoutMs: 5000
+  - tool: await-ui-element
+    args:
+      condition: hidden
+      selector:
+        text: Document B
+      timeoutMs: 5000
+  - echo: "Next: whitespace-only markdown; expect still empty"
+  - tap:
+      x: 0.886
+      y: 0.092
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-update-step
+      expectedText: "Step 5/7: whitespace"
+      textMatch: equals
+      timeoutMs: 5000
+  - echo: "Next: the large (~60 KB) document, rendered off the main thread; expect
+      Section 1"
+  - tap:
+      x: 0.886
+      y: 0.092
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Section 1
+      timeoutMs: 15000
+  - echo: "Next: document A after the large one; expect a fresh document A (task
+      unchecked, spoiler hidden; snapshot)"
+  - tap:
+      x: 0.886
+      y: 0.092
+  - tool: await-ui-element
+    args:
+      condition: visible
+      selector:
+        text: Document A
+      timeoutMs: 5000
+  - tool: await-ui-element
+    args:
+      condition: hidden
+      selector:
+        text: Section 1
+      timeoutMs: 5000
+  - wait: 1000
+  - snapshot: qa-updates-fresh-document

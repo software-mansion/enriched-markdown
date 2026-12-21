@@ -1,7 +1,26 @@
 import UIKit
 
+@MainActor
+protocol SpoilerOverlayLayout: AnyObject {
+    var spoilerText: NSAttributedString { get }
+    var spoilerOverlayHost: UIView { get }
+    var isSpoilerLayoutReady: Bool { get }
+
+    func enumerateSpoilerSegments(of range: NSRange, _ body: (CGRect, NSRange, CGFloat) -> Void)
+}
+
+extension MarkdownTextView: SpoilerOverlayLayout {
+    var spoilerText: NSAttributedString { textStorage }
+    var spoilerOverlayHost: UIView { self }
+    var isSpoilerLayoutReady: Bool { bounds.width > 0 }
+
+    func enumerateSpoilerSegments(of range: NSRange, _ body: (CGRect, NSRange, CGFloat) -> Void) {
+        TextLayoutHelpers.enumerateSegmentFrames(of: range, in: self, body)
+    }
+}
+
 /// Keeps one overlay view per line segment of every concealed spoiler in a
-/// text view, placed from TextKit 2 layout. Overlays are keyed by character
+/// text view or table cell, placed from TextKit 2 layout. Overlays are keyed by character
 /// range plus segment ordinal. A re-layout that moves a segment without
 /// changing its text, size or baseline moves the view, so an effect keeps
 /// its state when content above it changes height, such as an image
@@ -21,7 +40,7 @@ final class SpoilerOverlayManager {
     }
 
     /// An overlay and the slice of text it was built from, as stored in
-    /// the text view. That is the manager's bookkeeping, so it lives here
+    /// the layout. That is the manager's bookkeeping, so it lives here
     /// rather than on the view.
     private struct PlacedOverlay {
         let view: SpoilerOverlayView
@@ -33,9 +52,9 @@ final class SpoilerOverlayManager {
     /// between passes; anything within this counts as unchanged.
     private static let layoutTolerance: CGFloat = 0.5
 
-    private weak var textView: UITextView?
+    private weak var layout: (any SpoilerOverlayLayout)?
     private var overlays: [OverlayKey: PlacedOverlay] = [:]
-    /// Set when the text view replaces its text, and cleared once an
+    /// Set when the layout replaces its text, and cleared once an
     /// `update` has compared the content of every overlay it kept.
     private var textChanged = false
 
@@ -53,48 +72,54 @@ final class SpoilerOverlayManager {
         }
     }
 
-    init(textView: UITextView, style: SpoilerStyle) {
-        self.textView = textView
+    /// Backdrop for the built-in particle overlay where the text sits on a tint the
+    /// `Spoiler()` background doesn't know about, such as a table row. Custom
+    /// overlays get the theme's style unchanged.
+    var particleBackdrop: UIColor?
+
+    init(layout: any SpoilerOverlayLayout, style: SpoilerStyle) {
+        self.layout = layout
         self.style = style
     }
 
-    /// Character range of the spoiler under `point` (text view coordinates).
+    /// Character range of the spoiler under `point` (host coordinates).
     func concealedRange(at point: CGPoint) -> NSRange? {
         overlays.values.first { $0.view.frame.contains(point) }?.view.charRange
     }
 
-    /// Fades out every overlay touching `range`. `point`, in text view
+    /// Fades out every overlay touching `range`. `point`, in host
     /// coordinates, is where the reader tapped, or nil for a programmatic
     /// reveal. A fading overlay keeps its slot until the animation completes
     /// so `update` neither duplicates nor drops it.
     func reveal(range: NSRange, at point: CGPoint? = nil) {
+        let host = layout?.spoilerOverlayHost
         for (key, placed) in overlays where TextLayoutHelpers.rangesIntersect(placed.view.charRange, range) {
             let overlay = placed.view
-            overlay.reveal(from: point.map { overlay.convert($0, from: textView) }) { [weak self] in
+            overlay.reveal(from: point.map { overlay.convert($0, from: host) }) { [weak self] in
                 self?.overlays.removeValue(forKey: key)
             }
         }
     }
 
-    /// Called by the text view when it replaces its text.
+    /// Called by the layout when it replaces its text.
     func textDidChange() {
         textChanged = true
     }
 
-    /// Reconciles overlays with the text view's current text and layout.
+    /// Reconciles overlays with the layout's current text and geometry.
     /// Runs on every layout pass: layout can change without a bounds or text
     /// change (an attachment resizing after its image loads), and with no
     /// spoilers the cost is one attribute enumeration.
     func update() {
-        guard let textView, textView.bounds.width > 0 else { return }
+        guard let layout, layout.isSpoilerLayoutReady else { return }
         var desired = Set<OverlayKey>()
 
-        for range in SpoilerInteraction.concealedRanges(in: textView.textStorage) {
-            let segments = lineSegments(of: range, in: textView)
+        for range in SpoilerInteraction.concealedRanges(in: layout.spoilerText) {
+            let segments = lineSegments(of: range, in: layout)
             for (index, segment) in segments.enumerated() {
                 let key = OverlayKey(range: range, index: index)
                 desired.insert(key)
-                place(segment, at: key, segmentCount: segments.count, in: textView)
+                place(segment, at: key, segmentCount: segments.count, in: layout)
             }
         }
 
@@ -105,9 +130,9 @@ final class SpoilerOverlayManager {
         textChanged = false
     }
 
-    private func lineSegments(of range: NSRange, in textView: UITextView) -> [Segment] {
+    private func lineSegments(of range: NSRange, in layout: any SpoilerOverlayLayout) -> [Segment] {
         var segments: [Segment] = []
-        TextLayoutHelpers.enumerateSegmentFrames(of: range, in: textView) { frame, segmentRange, baseline in
+        layout.enumerateSpoilerSegments(of: range) { frame, segmentRange, baseline in
             guard frame.width > 0, frame.height > 0 else { return }
             segments.append(Segment(frame: frame, range: segmentRange, baseline: baseline))
         }
@@ -116,11 +141,11 @@ final class SpoilerOverlayManager {
 
     /// Moves the overlay at `key` onto `segment` when it still shows it, and
     /// otherwise replaces it with a new one from the provider.
-    private func place(_ segment: Segment, at key: OverlayKey, segmentCount: Int, in textView: UITextView) {
+    private func place(_ segment: Segment, at key: OverlayKey, segmentCount: Int, in layout: any SpoilerOverlayLayout) {
         if let placed = overlays[key] {
             // A revealing overlay keeps its slot until its animation completes.
             guard !placed.view.isRevealing else { return }
-            if shows(placed, segment, in: textView.textStorage) {
+            if shows(placed, segment, in: layout.spoilerText) {
                 placed.view.segmentCount = segmentCount
                 if placed.view.frame != segment.frame { placed.view.frame = segment.frame }
                 return
@@ -128,14 +153,17 @@ final class SpoilerOverlayManager {
             placed.view.removeFromSuperview()
         }
 
-        let source = textView.textStorage.attributedSubstring(from: segment.range)
+        let source = layout.spoilerText.attributedSubstring(from: segment.range)
         let overlay = provider.makeOverlay(charRange: key.range, style: style)
+        if let particleBackdrop, overlay is ParticleSpoilerOverlayView {
+            overlay.backgroundColor = particleBackdrop
+        }
         overlay.segmentIndex = key.index
         overlay.segmentCount = segmentCount
         overlay.concealedText = SpoilerInteraction.revealedText(of: source, in: NSRange(location: 0, length: source.length))
         overlay.baseline = segment.baseline
         overlay.frame = segment.frame
-        textView.addSubview(overlay)
+        layout.spoilerOverlayHost.addSubview(overlay)
         overlays[key] = PlacedOverlay(view: overlay, segmentRange: segment.range, source: source)
     }
 
@@ -148,7 +176,7 @@ final class SpoilerOverlayManager {
     /// view draws, so the check skips building one. Attachments compare by
     /// identity, so a spoiler holding an inline image is replaced whenever
     /// the text is replaced.
-    private func shows(_ placed: PlacedOverlay, _ segment: Segment, in textStorage: NSTextStorage) -> Bool {
+    private func shows(_ placed: PlacedOverlay, _ segment: Segment, in text: NSAttributedString) -> Bool {
         let view = placed.view
         let tolerance = Self.layoutTolerance
         guard placed.segmentRange == segment.range,
@@ -157,7 +185,7 @@ final class SpoilerOverlayManager {
               abs(view.baseline - segment.baseline) < tolerance
         else { return false }
         guard textChanged else { return true }
-        return placed.source.isEqual(to: textStorage.attributedSubstring(from: segment.range))
+        return placed.source.isEqual(to: text.attributedSubstring(from: segment.range))
     }
 
     private func rebuild() {

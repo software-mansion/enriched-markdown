@@ -1,10 +1,26 @@
 #include "BlockKinds.hpp"
+#include "BlockSlots.hpp"
 #include "TextScan.hpp"
 #include <unordered_map>
 
 namespace Markdown {
 
 namespace {
+
+const std::string kUrlAttribute = "url";
+const std::string kTitleAttribute = "title";
+const std::string kLanguageAttribute = "language";
+
+void appendInlineText(const MarkdownASTNode &node, std::string &out) {
+  if (!node.content.empty()) {
+    out += node.content;
+  } else if (node.type == NodeType::SoftBreak || node.type == NodeType::LineBreak) {
+    out += ' ';
+  }
+  for (const auto &child : node.children) {
+    appendInlineText(*child, out);
+  }
+}
 
 // The stream may have stopped partway through `syntax` (`<vi` of `<video`).
 bool isPartial(std::string_view body, std::string_view syntax) {
@@ -29,6 +45,17 @@ const MarkdownASTNode *imageMedia(const MarkdownASTNode &node) {
   return onlyChildOfParagraph(node, NodeType::Image);
 }
 
+// The URL, the alt text and the title, all part of the id.
+std::string imageFields(const MarkdownASTNode &image, BlockSlot &slot) {
+  ImageSlotFields fields;
+  fields.url = nodeAttribute(image, kUrlAttribute);
+  fields.altText = inlineText(image);
+  fields.title = nodeAttribute(image, kTitleAttribute);
+  std::string identity = blockIdentity(fields.url, fields.altText, fields.title);
+  slot.fields = std::move(fields);
+  return identity;
+}
+
 BlockLineState imageLineState(std::string_view body) {
   if (isPartial(body, "!["))
     return BlockLineState::Open;
@@ -39,6 +66,14 @@ BlockLineState imageLineState(std::string_view body) {
 
 const MarkdownASTNode *videoMedia(const MarkdownASTNode &node) {
   return node.type == NodeType::Video ? &node : nullptr;
+}
+
+std::string videoFields(const MarkdownASTNode &video, BlockSlot &slot) {
+  VideoSlotFields fields;
+  fields.url = nodeAttribute(video, kUrlAttribute);
+  std::string identity = blockIdentity(fields.url, std::string(), std::string());
+  slot.fields = std::move(fields);
+  return identity;
 }
 
 BlockLineState videoLineState(std::string_view body) {
@@ -53,6 +88,17 @@ BlockLineState videoLineState(std::string_view body) {
 
 const MarkdownASTNode *linkMedia(const MarkdownASTNode &node) {
   return onlyChildOfParagraph(node, NodeType::Link);
+}
+
+// The URL, the label and the title, all part of the id.
+std::string linkFields(const MarkdownASTNode &link, BlockSlot &slot) {
+  LinkSlotFields fields;
+  fields.url = nodeAttribute(link, kUrlAttribute);
+  fields.label = inlineText(link);
+  fields.title = nodeAttribute(link, kTitleAttribute);
+  std::string identity = blockIdentity(fields.url, fields.label, fields.title);
+  slot.fields = std::move(fields);
+  return identity;
 }
 
 BlockLineState linkLineState(std::string_view body) {
@@ -81,7 +127,53 @@ BlockLineState linkLineState(std::string_view body) {
   return BlockLineState::None;
 }
 
+// ---- code: a fenced or indented code block
+
+const MarkdownASTNode *codeMedia(const MarkdownASTNode &node) {
+  return node.type == NodeType::CodeBlock ? &node : nullptr;
+}
+
+void appendCode(const MarkdownASTNode &node, std::string &out) {
+  out += node.content;
+  for (const auto &child : node.children) {
+    appendCode(*child, out);
+  }
+}
+
+// The id hashes the language alone, so a fence keeps its id while its code
+// streams in and when it closes.
+std::string codeFields(const MarkdownASTNode &block, BlockSlot &slot) {
+  CodeSlotFields fields;
+  fields.language = nodeAttribute(block, kLanguageAttribute);
+  appendCode(block, fields.code);
+  while (!fields.code.empty() && fields.code.back() == '\n')
+    fields.code.pop_back();
+  std::string identity = fields.language;
+  slot.fields = std::move(fields);
+  return identity;
+}
+
+// The streaming filter cuts open fences by codeBlockMode, apart from mediaMode.
+BlockLineState codeLineState(std::string_view) {
+  return BlockLineState::None;
+}
+
 } // namespace
+
+std::string nodeAttribute(const MarkdownASTNode &node, const std::string &key) {
+  auto it = node.attributes.find(key);
+  return it == node.attributes.end() ? std::string() : it->second;
+}
+
+std::string inlineText(const MarkdownASTNode &node) {
+  std::string text;
+  appendInlineText(node, text);
+  size_t start = text.find_first_not_of(" \t\r\n");
+  if (start == std::string::npos)
+    return std::string();
+  size_t end = text.find_last_not_of(" \t\r\n");
+  return text.substr(start, end - start + 1);
+}
 
 namespace InlineSyntax {
 
@@ -168,7 +260,7 @@ bool isSpaceOrTab(char ch) {
 }
 
 // The index just past a title that opens at `i` with `open` (`"`, `'` or `(`),
-// or npos while its closing character has not arrived.
+// npos while its closing character has not arrived, or kInvalid.
 size_t titleEnd(std::string_view text, size_t i, char open) {
   char close = open == '(' ? ')' : open;
   for (i++; i < text.size(); i++) {
@@ -178,13 +270,15 @@ size_t titleEnd(std::string_view text, size_t i, char open) {
     }
     if (text[i] == close)
       return i + 1;
+    if (text[i] == '(' && close == ')')
+      return kInvalid;
   }
   return std::string_view::npos;
 }
 
 } // namespace
 
-size_t destinationEnd(std::string_view text, size_t openParen, size_t *stop) {
+size_t destinationEnd(std::string_view text, size_t openParen) {
   const size_t n = text.size();
   const size_t npos = std::string_view::npos;
   size_t i = openParen + 1;
@@ -192,7 +286,9 @@ size_t destinationEnd(std::string_view text, size_t openParen, size_t *stop) {
     i++;
   if (i < n && text[i] == '<') {
     for (i++; i < n && text[i] != '>'; i++) {
-      if (text[i] == '\\')
+      if (text[i] == '<' || text[i] == '\n')
+        return kInvalid;
+      if (text[i] == '\\' && i + 1 < n && text[i + 1] != '\n')
         i++;
     }
     if (i >= n)
@@ -202,7 +298,7 @@ size_t destinationEnd(std::string_view text, size_t openParen, size_t *stop) {
     size_t depth = 0;
     while (i < n) {
       char ch = text[i];
-      if (ch == '\\') {
+      if (ch == '\\' && i + 1 < n && !isSpaceOrTab(text[i + 1]) && text[i + 1] != '\n') {
         i += 2;
         continue;
       }
@@ -212,8 +308,12 @@ size_t destinationEnd(std::string_view text, size_t openParen, size_t *stop) {
         depth++;
       else if (ch == ')')
         depth--;
+      if (depth > 32)
+        return kInvalid;
       i++;
     }
+    if (i < n && depth > 0)
+      return kInvalid;
   }
   if (i >= n)
     return npos; // still typing the destination
@@ -225,22 +325,17 @@ size_t destinationEnd(std::string_view text, size_t openParen, size_t *stop) {
   if (text[i] == ')')
     return i;
   // A title needs whitespace before it and one of three delimiters.
-  if (i == afterDestination || (text[i] != '"' && text[i] != '\'' && text[i] != '(')) {
-    if (stop != nullptr)
-      *stop = i;
+  if (i == afterDestination || (text[i] != '"' && text[i] != '\'' && text[i] != '('))
     return kInvalid;
-  }
   i = titleEnd(text, i, text[i]);
-  if (i == npos)
-    return npos; // `[a](u "t` still typing the title
+  if (i == npos || i == kInvalid)
+    return i; // `[a](u "t` still typing the title
   while (i < n && (isSpaceOrTab(text[i]) || text[i] == '\n'))
     i++;
   if (i >= n)
     return npos;
   if (text[i] == ')')
     return i;
-  if (stop != nullptr)
-    *stop = i;
   return kInvalid;
 }
 
@@ -264,10 +359,11 @@ BlockLineState state(std::string_view text, size_t bracket) {
 
 // Order matters where a node could match two kinds: none do today.
 const BlockKind kBlockKinds[kBlockKindCount] = {
-    {BlockSlotKind::Image, "image", imageMedia, true, true, false, imageLineState},
-    {BlockSlotKind::Video, "video", videoMedia, false, false, false, videoLineState},
+    {BlockSlotKind::Image, "image", imageMedia, imageFields, false, imageLineState},
+    {BlockSlotKind::Video, "video", videoMedia, videoFields, false, videoLineState},
     // The link's content (a linked image, say) still walks for image occurrences.
-    {BlockSlotKind::Link, "link", linkMedia, true, false, true, linkLineState},
+    {BlockSlotKind::Link, "link", linkMedia, linkFields, true, linkLineState},
+    {BlockSlotKind::Code, "code", codeMedia, codeFields, false, codeLineState},
 };
 
 const BlockKind &blockKindFor(BlockSlotKind kind) {

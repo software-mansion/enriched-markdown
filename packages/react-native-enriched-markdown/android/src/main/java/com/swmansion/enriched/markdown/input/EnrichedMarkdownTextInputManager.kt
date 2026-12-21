@@ -37,6 +37,7 @@ import com.swmansion.enriched.markdown.input.toolbar.InputSelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.common.LinkRegexConfig
 import com.swmansion.enriched.markdown.utils.input.BorderPropsApplicator
 import com.swmansion.enriched.markdown.utils.input.MarkdownStyleParser
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 
 @ReactModule(name = EnrichedMarkdownTextInputManager.NAME)
 class EnrichedMarkdownTextInputManager :
@@ -173,6 +174,7 @@ class EnrichedMarkdownTextInputManager :
           heading = value.getBoolean("heading"),
           unorderedList = value.getBoolean("unorderedList"),
           orderedList = value.getBoolean("orderedList"),
+          blockquote = value.getBoolean("blockquote"),
         )
       }
   }
@@ -209,6 +211,14 @@ class EnrichedMarkdownTextInputManager :
     if (value != null) {
       view?.highlightColor = value
     }
+  }
+
+  @ReactProp(name = "selectionHandleColor", customType = "Color")
+  override fun setSelectionHandleColor(
+    view: EnrichedMarkdownTextInputView?,
+    value: Int?,
+  ) {
+    view?.applySelectionHandleColor(value)
   }
 
   @ReactProp(name = "markdownStyle")
@@ -453,6 +463,10 @@ class EnrichedMarkdownTextInputManager :
     view?.toggleOrderedList()
   }
 
+  override fun toggleBlockquote(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleBlockquote()
+  }
+
   override fun indentList(view: EnrichedMarkdownTextInputView?) {
     view?.indentList()
   }
@@ -477,6 +491,16 @@ class EnrichedMarkdownTextInputManager :
   ) {
     if (url != null) {
       view?.insertLinkAtCursor(text ?: url, url)
+    }
+  }
+
+  override fun insertImage(
+    view: EnrichedMarkdownTextInputView?,
+    url: String?,
+    alt: String?,
+  ) {
+    if (url != null) {
+      view?.insertImageAtCursor(url, alt.orEmpty())
     }
   }
 

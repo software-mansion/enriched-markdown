@@ -7,7 +7,7 @@ import com.swmansion.enriched.markdown.renderer.BlockStyle
 import com.swmansion.enriched.markdown.utils.text.extensions.applyBlockStyleFont
 
 class TextSpan(
-  private val blockStyle: BlockStyle,
+  internal val blockStyle: BlockStyle,
   private val context: Context,
 ) : MetricAffectingSpan() {
   override fun updateDrawState(tp: TextPaint) {

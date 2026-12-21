@@ -35,6 +35,9 @@ class BlockEditCoordinator(
 
   fun listBlockAtLineStart(lineStart: Int): BlockRange? = blockStore.blockStartingAt(lineStart)?.takeIf { it.type in BlockType.LIST_ITEMS }
 
+  fun lineAnchoredBlockAtLineStart(lineStart: Int): BlockRange? =
+    blockStore.blockStartingAt(lineStart)?.takeIf { it.type in BlockType.LINE_ANCHORED }
+
   fun headingLevelAtPosition(
     text: CharSequence,
     pos: Int,

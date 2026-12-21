@@ -4,7 +4,7 @@ import {
   type BlockWriter,
 } from '../formatting/BlockStore';
 import type { FormattingStore } from '../formatting/FormattingStore';
-import { isListItem } from '../model/blocks';
+import { continuesOnNewline } from '../model/blocks';
 import {
   createFormattingRange,
   type PendingStyleType,
@@ -67,7 +67,7 @@ export class EditPipeline {
     }
   }
 
-  // Only list items continue onto the new line.
+  // Only list items and quotes continue onto the new line.
   private continueBlockOnNewline(
     blocks: BlockWriter,
     text: string,
@@ -76,14 +76,14 @@ export class EditPipeline {
     // The inserted newline closes the line before it.
     const closedLine = lineAtPosition(newlinePosition, text);
     const closedBlock = this.blockStore.blockStartingAt(closedLine.start);
-    if (!isListItem(closedBlock)) {
+    if (!continuesOnNewline(closedBlock)) {
       // Enter at the start of a list item: the item moved down with its
       // text, leaving an empty line above it. That line becomes an empty item
       // of the same list, as on iOS, Google Docs and Notion, instead of a
       // blank line splitting the list in two.
       if (closedLine.start === closedLine.end) {
         const moved = this.blockStore.blockStartingAt(newlinePosition + 1);
-        if (isListItem(moved)) {
+        if (continuesOnNewline(moved)) {
           blocks.setBlock(
             moved.type,
             moved.level,

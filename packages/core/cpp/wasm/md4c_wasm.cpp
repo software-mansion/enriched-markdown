@@ -1,13 +1,153 @@
+#include "../highlight/CodeBlockLanguages.hpp"
+#include "../input/MarkdownInput.hpp"
 #include "../parser/MD4CParser.hpp"
+#include "../parser/StreamingFilter.hpp"
 #include "ASTSerializer.hpp"
+#include <cstdint>
 #include <string>
+#include <vector>
 
 // Static buffer for the JSON result.
 // Safe for single-threaded WASM execution — the caller must consume (copy)
 // the returned string before calling parseMarkdown again.
 static std::string g_resultBuffer;
 
+// The input's markdown import and export (Markdown::Input). Everything crosses
+// the boundary as plain memory in the wasm heap, no JSON: text, URLs and image
+// alt texts as UTF-16 code units, ranges as int32 records. Each call returns a pointer to
+// a header of kHeaderInts int32 values describing where its result lives; the
+// result stays valid until the next parseInput or serializeInput call, and the
+// caller copies it out before then.
+//
+// Result header (int32 each):
+//   0 text pointer (char16_t*)      1 text length in UTF-16 units
+//   2 formatting records pointer    3 formatting record count
+//   4 block records pointer         5 block record count
+//   6 string pool pointer           7 string pool length in UTF-16 units
+// Formatting record (kFormattingInts): type, start, end, url offset, url
+// length, alt offset, alt length (offsets and lengths index the string pool).
+// Block record (kBlockInts): type, start, end, level, ordinal. `type` is the
+// numeric value of the C++ enum.
+namespace {
+
+constexpr int kHeaderInts = 8;
+constexpr int kFormattingInts = 7;
+constexpr int kBlockInts = 5;
+
+struct InputResult {
+  int32_t header[kHeaderInts] = {0};
+  std::u16string text;
+  std::vector<int32_t> formatting;
+  std::vector<int32_t> blocks;
+  std::u16string strings;
+};
+
+std::u16string pooled(const char16_t *pool, int poolLength, int32_t offset, int32_t length) {
+  if (length <= 0 || offset < 0 || offset > poolLength - length) {
+    return {};
+  }
+  return std::u16string(pool + offset, static_cast<size_t>(length));
+}
+
+InputResult g_inputResult;
+
+int32_t pointerValue(const void *pointer) {
+  return static_cast<int32_t>(reinterpret_cast<uintptr_t>(pointer));
+}
+
+void publish(InputResult &result) {
+  int32_t *header = result.header;
+  header[0] = pointerValue(result.text.data());
+  header[1] = static_cast<int32_t>(result.text.size());
+  header[2] = pointerValue(result.formatting.data());
+  header[3] = static_cast<int32_t>(result.formatting.size() / kFormattingInts);
+  header[4] = pointerValue(result.blocks.data());
+  header[5] = static_cast<int32_t>(result.blocks.size() / kBlockInts);
+  header[6] = pointerValue(result.strings.data());
+  header[7] = static_cast<int32_t>(result.strings.size());
+}
+
+} // namespace
+
 extern "C" {
+
+/**
+ * Markdown to plain text and ranges (Markdown::Input::parse).
+ *
+ * @param markdown UTF-16 markdown, `length` code units, not null-terminated.
+ * @param images   1 → images load as Image ranges; 0 → as their alt text.
+ * @return         Pointer to the result header, valid until the next call.
+ */
+const int32_t *parseInput(const char16_t *markdown, int length, int images) {
+  InputResult &result = g_inputResult;
+  result = InputResult();
+  Markdown::Input::ParseOptions options;
+  options.images = (images != 0);
+  const Markdown::Input::ParseResult parsed =
+      Markdown::Input::parse(std::u16string_view(markdown, static_cast<size_t>(length < 0 ? 0 : length)), options);
+  result.text = parsed.plainText;
+  for (const auto &range : parsed.formattingRanges) {
+    result.formatting.push_back(static_cast<int32_t>(range.type));
+    result.formatting.push_back(static_cast<int32_t>(range.start));
+    result.formatting.push_back(static_cast<int32_t>(range.end));
+    result.formatting.push_back(static_cast<int32_t>(result.strings.size()));
+    result.formatting.push_back(static_cast<int32_t>(range.url.size()));
+    result.strings += range.url;
+    result.formatting.push_back(static_cast<int32_t>(result.strings.size()));
+    result.formatting.push_back(static_cast<int32_t>(range.alt.size()));
+    result.strings += range.alt;
+  }
+  for (const auto &block : parsed.blockRanges) {
+    result.blocks.push_back(static_cast<int32_t>(block.type));
+    result.blocks.push_back(static_cast<int32_t>(block.start));
+    result.blocks.push_back(static_cast<int32_t>(block.end));
+    result.blocks.push_back(static_cast<int32_t>(block.level));
+    result.blocks.push_back(static_cast<int32_t>(block.ordinal));
+  }
+  publish(result);
+  return result.header;
+}
+
+/**
+ * Plain text and ranges to markdown (Markdown::Input::serialize). The ranges
+ * use the record layouts above; the string pool holds their URLs and alt texts.
+ *
+ * @return Pointer to the result header (text only), valid until the next call.
+ */
+const int32_t *serializeInput(const char16_t *text, int textLength, const int32_t *formatting, int formattingCount,
+                              const char16_t *strings, int stringsLength, const int32_t *blocks, int blockCount) {
+  std::vector<Markdown::Input::FormattingRange> formattingRanges;
+  formattingRanges.reserve(static_cast<size_t>(formattingCount));
+  for (int i = 0; i < formattingCount; i++) {
+    const int32_t *record = formatting + i * kFormattingInts;
+    Markdown::Input::FormattingRange range;
+    range.type = static_cast<Markdown::Input::StyleType>(record[0]);
+    range.start = static_cast<uint32_t>(record[1]);
+    range.end = static_cast<uint32_t>(record[2]);
+    range.url = pooled(strings, stringsLength, record[3], record[4]);
+    range.alt = pooled(strings, stringsLength, record[5], record[6]);
+    formattingRanges.push_back(std::move(range));
+  }
+  std::vector<Markdown::Input::BlockRange> blockRanges;
+  blockRanges.reserve(static_cast<size_t>(blockCount));
+  for (int i = 0; i < blockCount; i++) {
+    const int32_t *record = blocks + i * kBlockInts;
+    Markdown::Input::BlockRange range;
+    range.type = static_cast<Markdown::Input::BlockType>(record[0]);
+    range.start = static_cast<uint32_t>(record[1]);
+    range.end = static_cast<uint32_t>(record[2]);
+    range.level = static_cast<uint8_t>(record[3]);
+    range.ordinal = static_cast<uint32_t>(record[4]);
+    blockRanges.push_back(range);
+  }
+
+  InputResult &result = g_inputResult;
+  result = InputResult();
+  result.text = Markdown::Input::serialize(
+      std::u16string_view(text, static_cast<size_t>(textLength < 0 ? 0 : textLength)), formattingRanges, blockRanges);
+  publish(result);
+  return result.header;
+}
 
 /**
  * Parse a markdown string and return its AST as a JSON string.
@@ -47,6 +187,24 @@ const char *parseMarkdown(const char *markdown, int underline, int latexMath, in
   auto root = parser.parse(std::string(markdown), flags);
   g_resultBuffer = Markdown::ASTSerializer::serialize(*root);
   return g_resultBuffer.c_str();
+}
+
+/**
+ * Whether streamed `markdown` ends inside a fenced code block whose closing
+ * fence has not arrived: the block native renderers leave unhighlighted
+ * (Markdown::renderableMarkdownForStreaming).
+ */
+int endsInsideOpenCodeFence(const char *markdown, int latexMath) {
+  if (!markdown) {
+    return 0;
+  }
+  return Markdown::renderableMarkdownForStreaming(markdown, {}, latexMath != 0).endsInsideOpenCodeFence ? 1 : 0;
+}
+
+const char *displayLanguageName(const char *language) {
+  static std::string name;
+  name = language ? Markdown::displayNameForLanguage(language) : "";
+  return name.c_str();
 }
 
 } // extern "C"

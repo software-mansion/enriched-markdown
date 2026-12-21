@@ -15,7 +15,7 @@ export default function App() {
     () => ({
       ...defaultMarkdownStyle(isDark),
       spoiler: {
-        color: isDark ? '#6b7280' : '#374151',
+        color: isDark ? '#8a93b5' : '#374151',
         particles: { density: 10, speed: 24 },
         solid: { borderRadius: 6 },
       },
