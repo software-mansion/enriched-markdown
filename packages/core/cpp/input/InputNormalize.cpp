@@ -81,7 +81,7 @@ int blockPriority(BlockType type) {
   if (isHeading(type)) {
     return 2;
   }
-  return type == BlockType::Blockquote ? 1 : 0;
+  return type == BlockType::Blockquote || type == BlockType::Admonition ? 1 : 0;
 }
 
 } // namespace

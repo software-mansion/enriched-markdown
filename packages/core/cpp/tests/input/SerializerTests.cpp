@@ -236,6 +236,46 @@ TEST_CASE("blocks: a paragraph below a quote is set off by one more empty line")
   CHECK(serialize(u"a\nb", {}, {block(BlockType::Blockquote, 2, 3)}) == u"a\n> b");
 }
 
+TEST_CASE("blocks: an admonition starts with its type line and marks its lines like a quote") {
+  const auto admonition = [](uint32_t start, uint32_t end, uint8_t kind) {
+    return block(BlockType::Admonition, start, end, kind);
+  };
+  CHECK(serialize(u"a", {}, {admonition(0, 1, 0)}) == u"> [!NOTE]\n> a");
+  CHECK(serialize(u"a", {}, {admonition(0, 1, 1)}) == u"> [!TIP]\n> a");
+  CHECK(serialize(u"a", {}, {admonition(0, 1, 2)}) == u"> [!IMPORTANT]\n> a");
+  CHECK(serialize(u"a", {}, {admonition(0, 1, 3)}) == u"> [!WARNING]\n> a");
+  CHECK(serialize(u"a", {}, {admonition(0, 1, 4)}) == u"> [!CAUTION]\n> a");
+  CHECK(serialize(u"a", {}, {admonition(0, 1, 9)}) == u"> [!NOTE]\n> a");
+  CHECK(serialize(u"", {}, {admonition(0, 0, 0)}) == u"> [!NOTE]\n>");
+  CHECK(serialize(u"a\n\nb", {}, {admonition(0, 1, 0), admonition(2, 2, 0), admonition(3, 4, 0)}) ==
+        u"> [!NOTE]\n> a\n>\n> b");
+  CHECK(serialize(u"# a", {range(Strong, 2, 3)}, {admonition(0, 3, 0)}) == u"> [!NOTE]\n> \\# **a**");
+  CHECK(serialize(u"[!TIP]", {}, {admonition(0, 6, 0)}) == u"> [!NOTE]\n> \\[!TIP\\]");
+  CHECK(serialize(u"[!NOTE]", {}, {block(BlockType::Blockquote, 0, 7)}) == u"> \\[!NOTE\\]");
+  CHECK(serialize(u"a\nb", {}, {admonition(2, 3, 0)}) == u"a\n> [!NOTE]\n> b");
+  CHECK(serialize(u"a\nb", {}, {block(BlockType::UnorderedListItem, 0, 1), admonition(2, 3, 0)}) ==
+        u"- a\n> [!NOTE]\n> b");
+  CHECK(serialize(u"a\nb", {}, {admonition(0, 1, 0)}) == u"> [!NOTE]\n> a\n\nb");
+  CHECK(serialize(u"a\nb", {}, {admonition(0, 1, 0), block(BlockType::H1, 2, 3, 1)}) == u"> [!NOTE]\n> a\n# b");
+}
+
+TEST_CASE("blocks: quotes of different kinds are set off by one more empty line") {
+  const BlockRange note = block(BlockType::Admonition, 0, 1, 0);
+  const BlockRange quote = block(BlockType::Blockquote, 0, 1);
+  CHECK(serialize(u"a\nb", {}, {note, block(BlockType::Admonition, 2, 3, 0)}) == u"> [!NOTE]\n> a\n> b");
+  CHECK(serialize(u"a\nb", {}, {note, block(BlockType::Admonition, 2, 3, 1)}) == u"> [!NOTE]\n> a\n\n> [!TIP]\n> b");
+  CHECK(serialize(u"a\nb", {}, {note, block(BlockType::Blockquote, 2, 3)}) == u"> [!NOTE]\n> a\n\n> b");
+  CHECK(serialize(u"a\nb", {}, {quote, block(BlockType::Admonition, 2, 3, 0)}) == u"> a\n\n> [!NOTE]\n> b");
+  CHECK(serialize(u"a\n\nb", {}, {note, block(BlockType::Admonition, 3, 4, 0)}) == u"> [!NOTE]\n> a\n\n> [!NOTE]\n> b");
+  CHECK(serialize(u"a\n\nb", {}, {note, block(BlockType::Admonition, 3, 4, 1)}) ==
+        u"> [!NOTE]\n> a\n\n\n> [!TIP]\n> b");
+  CHECK(serialize(u"a\n\nb", {}, {note, block(BlockType::Blockquote, 3, 4)}) == u"> [!NOTE]\n> a\n\n\n> b");
+  CHECK(serialize(u"a\n\nb", {}, {quote, block(BlockType::Admonition, 3, 4, 0)}) == u"> a\n\n\n> [!NOTE]\n> b");
+  CHECK(serialize(u"a\nx\nb", {}, {note, code(2, 3), block(BlockType::Admonition, 4, 5, 0)}) ==
+        u"> [!NOTE]\n> a\n```\nx\n```\n> [!NOTE]\n> b");
+  CHECK(serialize(u"x", {}, {note, code(0, 1)}) == u"```\nx\n```");
+}
+
 TEST_CASE("blocks: a paragraph below a list is set off by one more empty line") {
   const BlockRange item = block(BlockType::UnorderedListItem, 0, 1);
   CHECK(serialize(u"a\nb", {}, {item}) == u"- a\n\nb");
@@ -449,6 +489,7 @@ TEST_CASE("markdownLinePrefix: heading, bullet and numbered markers") {
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 2, 3)) == u"      3. ");
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 1, 12), 4) == u"    12. ");
   CHECK(markdownLinePrefix(block(BlockType::Blockquote, 0, 5)) == u"> ");
+  CHECK(markdownLinePrefix(block(BlockType::Admonition, 0, 5, 2)) == u"> ");
   CHECK(markdownLinePrefix(block(BlockType::CodeBlock, 0, 5)).empty());
   CHECK(markdownLinePrefix(task(0, 5)) == u"- [ ] ");
   CHECK(markdownLinePrefix(task(0, 5, true, 1)) == u"   - [x] ");
