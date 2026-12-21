@@ -35,7 +35,7 @@ using facebook::react::SharedColor;
   _props = applied;
 }
 
-- (BOOL)showsTextInRed:(BOOL)red
+- (BOOL)showsTextInRed:(CGFloat)red
 {
   NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:3];
   while (deadline.timeIntervalSinceNow > 0) {
@@ -43,8 +43,8 @@ using facebook::react::SharedColor;
     if (textView.textStorage.length > 0) {
       UIColor *color = [textView.textStorage attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL];
       CGFloat r = 0, g = 0, b = 0, a = 0;
-      [color getRed:&r green:&g blue:&b alpha:&a];
-      if ((r > 0.5) == red) {
+      if ([color getRed:&r green:&g blue:&b alpha:&a] && fabs(r - red) < 0.01 && fabs(g) < 0.01 && fabs(b) < 0.01 &&
+          fabs(a - 1) < 0.01) {
         return YES;
       }
     }
@@ -59,16 +59,16 @@ using facebook::react::SharedColor;
   SharedColor red = colorFromComponents({1, 0, 0, 1});
 
   [self showParagraphColor:black];
-  XCTAssertTrue([self showsTextInRed:NO]);
+  XCTAssertTrue([self showsTextInRed:0]);
 
   [self showParagraphColor:red];
-  XCTAssertTrue([self showsTextInRed:YES]);
+  XCTAssertTrue([self showsTextInRed:1]);
 
   [self showParagraphColor:black];
-  XCTAssertTrue([self showsTextInRed:NO]);
+  XCTAssertTrue([self showsTextInRed:0]);
 
   [self showParagraphColor:red];
-  XCTAssertTrue([self showsTextInRed:YES]);
+  XCTAssertTrue([self showsTextInRed:1]);
 }
 
 @end
