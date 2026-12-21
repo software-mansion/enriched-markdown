@@ -61,4 +61,13 @@ class MarginTopDeferredSpansTest {
 
     assertSpansCoverTheirText(render(style, blockquote(paragraph(*inlineContent()))))
   }
+
+  @Test
+  fun aParagraphMarginTopKeepsASpoilerEndingTheTextWithALineBreakOnItsText() {
+    val style = styleConfig(elements = mapOf("paragraph" to mapOf("marginTop" to 12.0)))
+
+    val rendered = render(style, paragraph(spoiler(text("hidden"), MarkdownASTNode(NodeType.LineBreak))))
+
+    assertEquals(listOf("hidden"), rendered.textsUnder<SpoilerSpan>())
+  }
 }
