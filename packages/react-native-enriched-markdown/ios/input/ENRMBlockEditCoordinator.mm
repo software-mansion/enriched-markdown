@@ -272,7 +272,7 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
     return ENRMDepthChangeResultExitedList;
   }
 
-  ENRMEnumerateLines(selection, text, ^(NSRange line) {
+  ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
     ENRMBlockRange *block = [self listBlockAtPosition:line.location inText:text];
     block.level = MIN(MAX(block.level + delta, (NSInteger)0), kENRMMaxListDepth);
   });

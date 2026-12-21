@@ -8,6 +8,7 @@
 - (void)toggleBlockquote;
 - (void)toggleUnorderedList;
 - (void)outdentList;
+- (void)indentList;
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text;
 - (void)textViewDidChange:(UITextView *)textView;
 - (void)textViewDidChangeSelection:(UITextView *)textView;
@@ -132,6 +133,22 @@
   [_input outdentList];
 
   XCTAssertEqual([self blocks].count, 0u);
+}
+
+- (void)testIndentOverASelectionReachingTheEndIndentsTheEmptyLastListItem
+{
+  [_input setValue:@"- a\n- b"];
+  [self pressReturnAtTheEnd];
+  XCTAssertEqual([self blocks].count, 3u);
+
+  [self selectRange:NSMakeRange(2, _textView.text.length - 2)];
+  [_input indentList];
+
+  NSArray<ENRMBlockRange *> *blocks = [self blocks];
+  XCTAssertEqual(blocks.count, 3u);
+  XCTAssertEqual(blocks[0].level, 0);
+  XCTAssertEqual(blocks[1].level, 1);
+  XCTAssertEqual(blocks[2].level, 1);
 }
 
 @end
