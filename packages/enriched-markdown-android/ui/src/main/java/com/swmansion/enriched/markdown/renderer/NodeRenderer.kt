@@ -38,10 +38,10 @@ class RendererFactory internal constructor(
   val blockStyleContext = BlockStyleContext()
   val styleCache = SpanStyleCache(config.style, context)
 
-  private data class DeferredSpan(
+  private class DeferredSpan(
     val span: CharacterStyle,
-    val start: Int,
-    val end: Int,
+    var start: Int,
+    var end: Int,
   )
 
   private val deferredSpans = mutableListOf<DeferredSpan>()
@@ -54,9 +54,27 @@ class RendererFactory internal constructor(
     deferredSpans.add(DeferredSpan(span, start, end))
   }
 
+  /** Call right after inserting [length] characters at [position] into the builder being rendered. */
+  fun shiftDeferredSpans(
+    position: Int,
+    length: Int,
+  ) {
+    for (index in deferredSpans.indices.reversed()) {
+      val deferred = deferredSpans[index]
+      if (deferred.end <= position) break
+      if (deferred.start >= position) deferred.start += length
+      deferred.end += length
+    }
+  }
+
   fun flushDeferredSpans(builder: SpannableStringBuilder) {
-    for ((span, start, end) in deferredSpans) {
-      builder.setSpan(span, start, end, com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+    for (deferred in deferredSpans) {
+      builder.setSpan(
+        deferred.span,
+        deferred.start,
+        deferred.end,
+        com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
+      )
     }
     deferredSpans.clear()
   }

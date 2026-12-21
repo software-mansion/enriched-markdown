@@ -109,6 +109,19 @@ object MarkdownRenderTestSupport {
     )
   }
 
+  /** [defaultStyle] with [marginTop] on paragraphs, headings and blockquotes, and [blockquotePadding] on blockquotes. */
+  fun styleWithBlockMarginTop(
+    marginTop: Float,
+    blockquotePadding: Float = defaultStyle.blockquoteStyle.padding,
+  ): StyleConfig {
+    val base = defaultStyle
+    return copyOfDefault(
+      paragraphStyle = base.paragraphStyle.copy(marginTop = marginTop),
+      headingStyles = base.headingStyles.map { it?.copy(marginTop = marginTop) }.toTypedArray(),
+      blockquoteStyle = base.blockquoteStyle.copy(marginTop = marginTop, padding = blockquotePadding),
+    )
+  }
+
   /** [defaultStyle] with its [ListStyle] and, when given, its [TaskListStyle] replaced. */
   fun styleWithList(
     listStyle: ListStyle,
