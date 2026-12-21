@@ -8,7 +8,7 @@ import android.text.style.CharacterStyle
 import android.text.style.LeadingMarginSpan
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSpan
 
-class InputBlockquoteSpan(
+open class InputBlockquoteSpan(
   private val borderColor: Int,
   private val borderWidthPx: Int,
   private val gapWidthPx: Int,

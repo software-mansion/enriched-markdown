@@ -10,8 +10,11 @@ import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.spans.InputAdmonitionSpan
 import com.swmansion.enriched.markdown.input.spans.InputImageLoader
 import com.swmansion.enriched.markdown.input.spans.InputListItemSpacingSpan
+import com.swmansion.enriched.markdown.input.spans.relayoutFrom
+import com.swmansion.enriched.markdown.input.styles.AdmonitionBlockHandler
 import com.swmansion.enriched.markdown.input.styles.BlockHandler
 import com.swmansion.enriched.markdown.input.styles.BlockquoteBlockHandler
 import com.swmansion.enriched.markdown.input.styles.BoldStyleHandler
@@ -79,6 +82,7 @@ class InputFormatter(
       put(BlockType.CODE_BLOCK, CodeBlockHandler(displayDensity))
       put(BlockType.TASK_LIST_ITEM, TaskListBlockHandler(displayDensity))
       put(BlockType.TABLE_ROW, tableHandler)
+      put(BlockType.ADMONITION, AdmonitionBlockHandler(displayDensity))
     }
 
   fun handlerForBlock(type: BlockType): BlockHandler? = blockHandlers[type]
@@ -194,6 +198,7 @@ class InputFormatter(
       spansInScope
         .filter { span -> blockSpanClasses.any { it.isInstance(span) } }
         .filter { span -> spannable.getSpanEnd(span) > start || spannable.getSpanStart(span) >= start }
+    val headerStarts = existingBlockSpans.mapNotNullTo(mutableSetOf()) { span -> headerStart(spannable, span) }
     for (span in existingBlockSpans) {
       spannable.removeSpan(span)
     }
@@ -231,8 +236,8 @@ class InputFormatter(
           else -> Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
         }
       val flags = growth or (handler.spanPriority shl Spanned.SPAN_PRIORITY_SHIFT)
-      val startsRun = blockRanges.getOrNull(index - 1)?.let { it.type == range.type && it.end + 1 == range.start } != true
-      val endsRun = blockRanges.getOrNull(index + 1)?.let { it.type == range.type && range.end + 1 == it.start } != true
+      val startsRun = blockRanges.getOrNull(index - 1)?.let { continuesRun(it, range) } != true
+      val endsRun = blockRanges.getOrNull(index + 1)?.let { continuesRun(range, it) } != true
       for (span in handler.createSpans(range, currentStyle, bodyTextAttributes, startsRun, endsRun)) {
         // A LineHeightSpan (list-item spacing) must cover only the item's first
         // character so it spaces just the first visual line, not wrapped lines.
@@ -244,8 +249,10 @@ class InputFormatter(
           }
         if (span is InputListItemSpacingSpan && spanEnd <= range.start) continue
         spannable.setSpan(span, range.start, spanEnd, flags)
+        headerStart(spannable, span)?.let { if (!headerStarts.remove(it)) headerStarts.add(it) }
       }
     }
+    if (!isMeasuring) headerStarts.minOrNull()?.let { relayoutFrom(spannable, it) }
 
     // Colors never change the size of text, so measuring skips them.
     if (!isMeasuring) {
@@ -276,6 +283,19 @@ class InputFormatter(
       it.contentWidth = contentWidth
       it.isMeasuring = true
     }
+
+  private fun headerStart(
+    spannable: Spannable,
+    span: Any,
+  ): Int? = (span as? InputAdmonitionSpan)?.takeIf { it.startsRun }?.let { spannable.getSpanStart(it) }
+
+  private fun continuesRun(
+    above: BlockRange,
+    below: BlockRange,
+  ): Boolean =
+    above.type == below.type &&
+      above.end + 1 == below.start &&
+      (above.type != BlockType.ADMONITION || above.level == below.level)
 
   private fun descriptor(
     span: CharacterStyle,
