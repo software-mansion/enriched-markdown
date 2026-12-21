@@ -117,14 +117,12 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    *
    * Receives the image URL and its alt text (empty string when the image has
    * no alt text). Fires for block and inline images, including images inside
-   * headings, lists, and blockquotes.
+   * headings, lists, blockquotes, and GFM table cells.
    *
    * Images that are also links keep link behavior: they fire `onLinkPress`
    * instead, so a single tap never fires both. Setting this prop makes images
    * interactive on the native side; leaving it unset keeps the current tap,
    * text-selection, and long-press menu behavior unchanged.
-   *
-   * Not fired for images inside GFM tables yet.
    * @platform ios, android, macos, web
    */
   onImagePress?: (event: ImagePressEvent) => void;
