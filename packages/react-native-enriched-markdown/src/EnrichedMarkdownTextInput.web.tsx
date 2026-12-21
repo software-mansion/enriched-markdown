@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type HTMLAttributes,
 } from 'react';
+import { toAdmonitionType, useAdmonitionTitles } from './admonitionDefaults';
 import { toCodeBlockLanguage } from './codeBlockLanguage';
 import { toHeadingLevel } from './headingLevel';
 import {
@@ -26,6 +27,7 @@ import type {
   StyleState,
   TableColumnAlignment,
 } from './types/MarkdownTextInputInstance';
+import type { AdmonitionTitles } from './types/admonitionTitles';
 import type { MarkdownTextInputStyle } from './types/MarkdownTextInputStyle';
 import { ImportQueue } from './web/input/editing/ImportQueue';
 import { InputHost } from './web/input/editing/InputHost';
@@ -34,7 +36,10 @@ import {
   ENRM_INPUT_CLASS,
   ENRM_INPUT_SELECTION_VAR,
 } from './web/input/render/inputStyles';
-import { inputStyleVariables } from './web/input/render/inputStyleVariables';
+import {
+  admonitionTitleVariables,
+  inputStyleVariables,
+} from './web/input/render/inputStyleVariables';
 import { filterNativeOnlyInputProps } from './web/input/nativeInputProps';
 import {
   measure,
@@ -88,6 +93,8 @@ export interface EnrichedMarkdownTextInputProps extends ForwardedDomProps {
   style?: CSSProperties;
   /** Formatting colors and heading sizes. `linkVariants` is ignored on web. */
   markdownStyle?: MarkdownTextInputStyle;
+  /** The title shown above each admonition type. An empty string shows only the icon. */
+  admonitionTitles?: AdmonitionTitles;
   onChangeText?: (text: string) => void;
   onChangeSelection?: (selection: { start: number; end: number }) => void;
   onChangeState?: (state: StyleState) => void;
@@ -148,6 +155,7 @@ export const EnrichedMarkdownTextInput = forwardRef<
     spellCheck,
     style,
     markdownStyle,
+    admonitionTitles,
     className,
     onChangeText,
     onChangeSelection,
@@ -310,6 +318,8 @@ export const EnrichedMarkdownTextInput = forwardRef<
       toggleUnorderedList: () => run(() => live()?.toggleUnorderedList()),
       toggleOrderedList: () => run(() => live()?.toggleOrderedList()),
       toggleBlockquote: () => run(() => live()?.toggleBlockquote()),
+      toggleAdmonition: (type) =>
+        run(() => live()?.toggleAdmonition(toAdmonitionType(type))),
       toggleCodeBlock: () => run(() => live()?.toggleCodeBlock()),
       setCodeBlockLanguage: (language) =>
         run(() => live()?.setCodeBlockLanguage(toCodeBlockLanguage(language))),
@@ -346,8 +356,10 @@ export const EnrichedMarkdownTextInput = forwardRef<
     };
   }, [queue]);
 
+  const titles = useAdmonitionTitles(admonitionTitles);
   const cssVariables = {
     ...inputStyleVariables(markdownStyle),
+    ...admonitionTitleVariables(titles),
     '--enrm-placeholder-color': placeholderTextColor,
     ...(selectionColor === undefined
       ? {}

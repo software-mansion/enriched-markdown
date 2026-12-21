@@ -14,6 +14,19 @@ interface HeadingStyleInternal {
   color: ColorValue;
 }
 
+interface AdmonitionColorsInternal {
+  color: ColorValue;
+  backgroundColor: ColorValue;
+}
+
+interface AdmonitionTitlesInternal {
+  note: string;
+  tip: string;
+  important: string;
+  warning: string;
+  caution: string;
+}
+
 interface MarkdownTextInputStyleInternal {
   strong: {
     color?: ColorValue;
@@ -58,6 +71,13 @@ interface MarkdownTextInputStyleInternal {
     borderWidth: CodegenTypes.Float;
     gapWidth: CodegenTypes.Float;
     color: ColorValue;
+    admonitions: {
+      note: AdmonitionColorsInternal;
+      tip: AdmonitionColorsInternal;
+      important: AdmonitionColorsInternal;
+      warning: AdmonitionColorsInternal;
+      caution: AdmonitionColorsInternal;
+    };
   };
   inlineImage: {
     size: CodegenTypes.Float;
@@ -144,6 +164,7 @@ export interface OnChangeStateEvent {
   unorderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
   orderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
   blockquote: { isActive: boolean };
+  admonition: { isActive: boolean; type: string };
   codeBlock: { isActive: boolean; language: string };
   taskList: { isActive: boolean; depth: CodegenTypes.Int32; checked: boolean };
   table: {
@@ -234,6 +255,7 @@ export interface MarkdownShortcutsConfigInternal {
   unorderedList: boolean;
   orderedList: boolean;
   blockquote: boolean;
+  admonition: boolean;
   codeBlock: boolean;
   taskList: boolean;
 }
@@ -254,6 +276,7 @@ export interface OnContextMenuItemPressEvent {
     unorderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
     orderedList: { isActive: boolean; depth: CodegenTypes.Int32 };
     blockquote: { isActive: boolean };
+    admonition: { isActive: boolean; type: string };
     codeBlock: { isActive: boolean; language: string };
     taskList: {
       isActive: boolean;
@@ -303,6 +326,10 @@ export interface NativeProps extends ViewProps {
    * `boolean | MarkdownShortcutsConfig` form before it gets here.
    */
   markdownShortcuts: Readonly<MarkdownShortcutsConfigInternal>;
+  /**
+   * The title drawn above each admonition, by type. Always complete.
+   */
+  admonitionTitles: Readonly<AdmonitionTitlesInternal>;
   /**
    * Auto-capitalization behavior.
    */
@@ -432,6 +459,10 @@ interface NativeCommands {
   toggleUnorderedList: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleOrderedList: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleBlockquote: (viewRef: React.ElementRef<ComponentType>) => void;
+  toggleAdmonition: (
+    viewRef: React.ElementRef<ComponentType>,
+    type: string
+  ) => void;
   toggleCodeBlock: (viewRef: React.ElementRef<ComponentType>) => void;
   setCodeBlockLanguage: (
     viewRef: React.ElementRef<ComponentType>,
@@ -504,6 +535,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'toggleUnorderedList',
     'toggleOrderedList',
     'toggleBlockquote',
+    'toggleAdmonition',
     'toggleCodeBlock',
     'setCodeBlockLanguage',
     'toggleTaskList',

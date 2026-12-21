@@ -1,3 +1,8 @@
+import {
+  ADMONITION_COLOR_DEFAULTS,
+  ADMONITION_TYPES,
+  DEFAULT_ADMONITION_TITLES,
+} from '../../../admonitionDefaults';
 import { DEFAULT_NORMALIZED_STYLE } from '../../../normalizeMarkdownStyle.web';
 import {
   DEFAULT_BLOCKQUOTE_BORDER_COLOR,
@@ -30,6 +35,10 @@ import {
 import { SYNTAX_COLOR_DEFAULTS } from '../../../syntaxColorDefaults';
 import { SYNTAX_TOKEN_KEYS } from '../../codeHighlight';
 import { injectStyleOnce } from '../../injectStyle';
+import {
+  ADMONITION_ICON_PATHS,
+  ADMONITION_ICON_VIEWBOX,
+} from '../../renderers/admonitionIcons';
 import { CHECKBOX_BORDER_RATIO, checkmarkPolygon } from '../../taskCheckmark';
 import {
   HEADING_BLOCK_TYPES,
@@ -43,7 +52,7 @@ import {
   TABLE_CELL_SEPARATOR_CLASS,
   TIGHT_TABLES_ATTRIBUTE,
 } from './DomRenderer';
-import { inputStyleVar } from './inputStyleVariables';
+import { cssString, inputStyleVar } from './inputStyleVariables';
 
 export const ENRM_INPUT_CLASS = 'enrm-input';
 // Set with `data-selection-color` by the `selectionColor` prop. Only then
@@ -103,6 +112,39 @@ const TABLE_CELL = `${TABLE_ROW} > .${TABLE_CELL_CLASS}, ${TABLE_ROW} > .${TABLE
 const HEADER_ROW = `${TABLE_ROW}:first-child, .${ENRM_INPUT_CLASS} > :not([data-block="table-row"]) + [data-block="table-row"]`;
 // An empty column still has room for a caret and a few characters.
 const TABLE_CELL_MIN_WIDTH = 48;
+
+const QUOTE_BORDER_WIDTH = `var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px)`;
+const QUOTE_INDENT = `calc(${QUOTE_BORDER_WIDTH} + var(${inputStyleVar.blockquoteGapWidth}, ${DEFAULT_BLOCKQUOTE_GAP_WIDTH}px))`;
+
+const ADMONITION_LINE = `.${ENRM_INPUT_CLASS} > [data-block="admonition"]`;
+const ADMONITION_TINT = '--enrm-admonition-tint';
+const ADMONITION_ICON_GAP = '0.4em';
+const ADMONITION_HEADER_LINE = '1.2em';
+const ADMONITION_HEADER_SPACE = '0.4em';
+
+// The first line of each admonition: one with no line of its kind above it.
+function admonitionFirstLine(type: string): string {
+  const line = `[data-admonition="${type}"]`;
+  return `:is(.${ENRM_INPUT_CLASS} > ${line}:first-child, .${ENRM_INPUT_CLASS} > :not(${line}) + ${line})`;
+}
+
+function admonitionIcon(type: (typeof ADMONITION_TYPES)[number]): string {
+  const size = ADMONITION_ICON_VIEWBOX;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><path d="${ADMONITION_ICON_PATHS[type]}"/></svg>`;
+  return `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
+}
+
+function admonitionRules(): string {
+  return ADMONITION_TYPES.map((type) => {
+    const first = admonitionFirstLine(type);
+    const icon = admonitionIcon(type);
+    return `.${ENRM_INPUT_CLASS} > [data-admonition="${type}"] { ${ADMONITION_TINT}: var(${inputStyleVar.admonitionColor(type)}, ${ADMONITION_COLOR_DEFAULTS[type]}); background: var(${inputStyleVar.admonitionBackground(type)}, transparent); }
+${first}::before { content: var(${inputStyleVar.admonitionTitle(type)}, ${cssString(DEFAULT_ADMONITION_TITLES[type])}); }
+${first}::after { -webkit-mask-image: ${icon}; mask-image: ${icon}; }`;
+  }).join('\n');
+}
+
+const ADMONITION_FIRST_LINE = `:is(${ADMONITION_TYPES.map(admonitionFirstLine).join(', ')})`;
 
 function listRules(): string {
   const rules: string[] = [];
@@ -210,7 +252,7 @@ ${TASK_LINE}[data-checked] {
   ${TASK_LINE}[data-checked]::after { forced-color-adjust: none; background: Canvas; }
 }
 .${ENRM_INPUT_CLASS} [data-block="blockquote"] {
-  padding-inline-start: calc(var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px) + var(${inputStyleVar.blockquoteGapWidth}, ${DEFAULT_BLOCKQUOTE_GAP_WIDTH}px));
+  padding-inline-start: ${QUOTE_INDENT};
   color: var(${inputStyleVar.blockquoteColor}, ${DEFAULT_BLOCKQUOTE_COLOR});
 }
 .${ENRM_INPUT_CLASS} [data-block="blockquote"]::before {
@@ -219,8 +261,46 @@ ${TASK_LINE}[data-checked] {
   top: 0;
   bottom: 0;
   inset-inline-start: 0;
-  width: var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px);
+  width: ${QUOTE_BORDER_WIDTH};
   background: var(${inputStyleVar.blockquoteBorderColor}, ${DEFAULT_BLOCKQUOTE_BORDER_COLOR});
+}
+${ADMONITION_LINE} {
+  border-inline-start: ${QUOTE_BORDER_WIDTH} solid var(${ADMONITION_TINT});
+  padding-inline-start: calc(${QUOTE_INDENT} - ${QUOTE_BORDER_WIDTH});
+  color: var(${inputStyleVar.blockquoteColor}, ${DEFAULT_BLOCKQUOTE_COLOR});
+}
+${admonitionRules()}
+${ADMONITION_FIRST_LINE}::before {
+  display: block;
+  box-sizing: border-box;
+  min-height: ${ADMONITION_HEADER_LINE};
+  margin-bottom: ${ADMONITION_HEADER_SPACE};
+  padding-inline-start: calc(1em + ${ADMONITION_ICON_GAP});
+  line-height: ${ADMONITION_HEADER_LINE};
+  font-weight: bold;
+  color: var(${ADMONITION_TINT});
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
+}
+${ADMONITION_FIRST_LINE}::after {
+  content: '';
+  position: absolute;
+  top: calc((${ADMONITION_HEADER_LINE} - 1em) / 2);
+  inset-inline-start: calc(${QUOTE_INDENT} - ${QUOTE_BORDER_WIDTH});
+  width: 1em;
+  height: 1em;
+  background: var(${ADMONITION_TINT});
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  ${ADMONITION_FIRST_LINE}::after { forced-color-adjust: none; background: CanvasText; }
 }
 ${CODE_LINE} {
   font-family: var(${inputStyleVar.codeBlockFontFamily}, ${defaults.codeBlock.fontFamily});

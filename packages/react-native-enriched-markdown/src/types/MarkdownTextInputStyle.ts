@@ -1,4 +1,4 @@
-import type { CodeBlockSyntaxColors } from './MarkdownStyle';
+import type { AdmonitionsStyle, CodeBlockSyntaxColors } from './MarkdownStyle';
 
 export interface LinkStyle {
   color?: string;
@@ -55,6 +55,13 @@ export interface MarkdownTextInputStyle {
     gapWidth?: number;
     /** @default '#4B5563' */
     color?: string;
+    /**
+     * Colors of admonitions by type. `color` tints the bar, the icon and the
+     * title, and defaults to GitHub's alert colors. `backgroundColor` fills
+     * the admonition and is transparent by default. Admonitions keep the
+     * quote's `borderWidth`, `gapWidth` and text `color`.
+     */
+    admonitions?: AdmonitionsStyle;
   };
   /** Code blocks: the box behind their lines and their text. */
   codeBlock?: {

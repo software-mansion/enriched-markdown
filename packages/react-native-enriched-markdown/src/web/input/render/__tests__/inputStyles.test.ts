@@ -85,6 +85,33 @@ describe('input stylesheet', () => {
     expect(bar!.style.getPropertyValue('left')).toBe('');
   });
 
+  it('draws an admonition bar and a header on the first line of each type', () => {
+    const [line] = rulesFor(`.${ENRM_INPUT_CLASS} > [data-block="admonition"]`);
+    expect(line!.style.getPropertyValue('border-inline-start')).toContain(
+      '--enrm-admonition-tint'
+    );
+    expect(line!.style.getPropertyValue('padding-inline-start')).not.toBe('');
+    expect(line!.style.getPropertyValue('padding-left')).toBe('');
+
+    const [note] = rulesFor(`.${ENRM_INPUT_CLASS} > [data-admonition="note"]`);
+    expect(note!.style.getPropertyValue('--enrm-admonition-tint')).toContain(
+      '--enrm-admonition-note-color'
+    );
+    expect(note!.style.getPropertyValue('background')).toContain(
+      '--enrm-admonition-note-bg'
+    );
+
+    const first = `:is(.${ENRM_INPUT_CLASS} > [data-admonition="tip"]:first-child, .${ENRM_INPUT_CLASS} > :not([data-admonition="tip"]) + [data-admonition="tip"])`;
+    const [title] = rulesFor(`${first}::before`);
+    expect(title!.style.getPropertyValue('content')).toBe(
+      'var(--enrm-admonition-tip-title, "Tip")'
+    );
+    const [icon] = rulesFor(`${first}::after`);
+    expect(icon!.style.getPropertyValue('mask-image')).toContain(
+      'data:image/svg+xml'
+    );
+  });
+
   it('draws adjacent code lines as one box', () => {
     const line = `.${ENRM_INPUT_CLASS} > [data-block="code-block"]`;
     const [every] = rulesFor(line);

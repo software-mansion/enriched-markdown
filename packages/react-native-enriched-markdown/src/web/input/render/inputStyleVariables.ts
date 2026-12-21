@@ -2,6 +2,11 @@ import type {
   HeadingStyle,
   MarkdownTextInputStyle,
 } from '../../../types/MarkdownTextInputStyle';
+import {
+  ADMONITION_TYPES,
+  type AdmonitionType,
+  type ResolvedAdmonitionTitles,
+} from '../../../admonitionDefaults';
 import { DEFAULT_NORMALIZED_STYLE } from '../../../normalizeMarkdownStyle.web';
 import { publicKey, type SyntaxToken } from '../../../syntaxColorDefaults';
 import { SYNTAX_TOKEN_KEYS } from '../../codeHighlight';
@@ -26,6 +31,10 @@ export const inputStyleVar = {
   blockquoteBorderWidth: '--enrm-blockquote-border-width',
   blockquoteGapWidth: '--enrm-blockquote-gap-width',
   blockquoteColor: '--enrm-blockquote-color',
+  admonitionColor: (type: AdmonitionType) => `--enrm-admonition-${type}-color`,
+  admonitionBackground: (type: AdmonitionType) =>
+    `--enrm-admonition-${type}-bg`,
+  admonitionTitle: (type: AdmonitionType) => `--enrm-admonition-${type}-title`,
   codeBlockColor: '--enrm-code-block-color',
   codeBlockBackground: '--enrm-code-block-bg',
   codeBlockBorderColor: '--enrm-code-block-border-color',
@@ -93,6 +102,47 @@ function codeBlockVariables(
       out[inputStyleVar.codeBlockSyntaxColor(token)] = color;
     }
   }
+}
+
+function admonitionVariables(
+  admonitions: NonNullable<MarkdownTextInputStyle['blockquote']>['admonitions'],
+  out: Record<string, string>
+): void {
+  for (const type of ADMONITION_TYPES) {
+    const colors = admonitions?.[type];
+    if (colors?.color) {
+      out[inputStyleVar.admonitionColor(type)] = colors.color;
+    }
+    if (colors?.backgroundColor) {
+      out[inputStyleVar.admonitionBackground(type)] = colors.backgroundColor;
+    }
+  }
+}
+
+export function cssString(text: string): string {
+  let escaped = '';
+  for (const char of text) {
+    const code = char.charCodeAt(0);
+    if (char === '"' || char === '\\') {
+      escaped += `\\${char}`;
+    } else if (code < 0x20 || code === 0x7f) {
+      escaped += `\\${code.toString(16)} `;
+    } else {
+      escaped += char;
+    }
+  }
+  return `"${escaped}"`;
+}
+
+// The titles reach the stylesheet as strings: a header is generated content.
+export function admonitionTitleVariables(
+  titles: ResolvedAdmonitionTitles
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const type of ADMONITION_TYPES) {
+    out[inputStyleVar.admonitionTitle(type)] = cssString(titles[type]);
+  }
+  return out;
 }
 
 function taskListVariables(
@@ -226,6 +276,7 @@ export function inputStyleVariables(
   if (style.blockquote?.color !== undefined) {
     out[inputStyleVar.blockquoteColor] = style.blockquote.color;
   }
+  admonitionVariables(style.blockquote?.admonitions, out);
   if (style.inlineImage?.size !== undefined) {
     out[inputStyleVar.inlineImageSize] = `${style.inlineImage.size}px`;
   }

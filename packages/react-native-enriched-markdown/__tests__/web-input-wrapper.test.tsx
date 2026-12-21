@@ -435,6 +435,18 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('> quote');
   });
 
+  it('forwards the admonition command to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('careful');
+      handle.toggleAdmonition('warning');
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('> [!WARNING]\n> careful');
+  });
+
   it('forwards the code block command to the host', async () => {
     const { ref } = mount();
     const handle = ref.current!;
@@ -533,6 +545,27 @@ describe('the imperative handle', () => {
     expect(editor.style.getPropertyValue('--enrm-inline-image-size')).toBe(
       '32px'
     );
+  });
+
+  it('passes the admonition titles and colors to the stylesheet', () => {
+    const { editor } = mount({
+      admonitionTitles: { note: 'Uwaga "A"', tip: '' },
+      markdownStyle: {
+        blockquote: {
+          admonitions: {
+            note: { color: 'rgb(1, 2, 3)', backgroundColor: 'rgb(4, 5, 6)' },
+          },
+        },
+      },
+    });
+
+    const read = (name: string) => editor.style.getPropertyValue(name);
+    expect(read('--enrm-admonition-note-title')).toBe('"Uwaga \\"A\\""');
+    expect(read('--enrm-admonition-tip-title')).toBe('""');
+    expect(read('--enrm-admonition-warning-title')).toBe('"Warning"');
+    expect(read('--enrm-admonition-note-color')).toBe('rgb(1, 2, 3)');
+    expect(read('--enrm-admonition-note-bg')).toBe('rgb(4, 5, 6)');
+    expect(read('--enrm-admonition-tip-color')).toBe('');
   });
 
   it('forwards focus and blur to the host', () => {

@@ -66,6 +66,11 @@ export interface MarkdownShortcutsConfig {
   orderedList?: boolean;
   /** `>` + space. @default false */
   blockquote?: boolean;
+  /**
+   * `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` + space
+   * on a quote line, also after a quote's `>`. @default false
+   */
+  admonition?: boolean;
   /** Three backticks + space. @default false */
   codeBlock?: boolean;
   /** `[ ]`, `[]`, `[x]` or `[X]` + space, also after a bullet's `-`. @default false */

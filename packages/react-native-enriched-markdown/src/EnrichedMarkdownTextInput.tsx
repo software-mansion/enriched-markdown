@@ -53,6 +53,7 @@ import type {
   ColorValue,
 } from 'react-native';
 import { Platform } from 'react-native';
+import { toAdmonitionType, useAdmonitionTitles } from './admonitionDefaults';
 import { toCodeBlockLanguage } from './codeBlockLanguage';
 import { toHeadingLevel } from './headingLevel';
 import {
@@ -68,6 +69,7 @@ import { toNativeRegexConfig } from './utils/regexParser';
 import { TextInputState } from './utils/textInputState';
 import { usePressability } from './utils/usePressability';
 import type { RefObject } from 'react';
+import type { AdmonitionTitles } from './types/admonitionTitles';
 import type {
   CaretRect,
   HeadingLevel,
@@ -115,12 +117,18 @@ export interface EnrichedMarkdownTextInputProps
    * blocks, the way Notion, Bear and Obsidian do: `#`–`######` + space becomes
    * a heading, `-`/`*`/`+` + space a bullet item, `1.` (or `1)`) + space a
    * numbered item, `>` + space a quote, three backticks + space a code block,
-   * `[ ]` (or `[x]`) + space a task item. The prefix and its space are removed
-   * from the text. `true` enables all six; pass a {@link MarkdownShortcutsConfig} to enable a subset. Off by default so apps that treat `#` or `-` as literal text
+   * `[ ]` (or `[x]`) + space a task item, `[!NOTE]` + space on a quote line an
+   * admonition. The prefix and its space are removed
+   * from the text. `true` enables all seven; pass a {@link MarkdownShortcutsConfig} to enable a subset. Off by default so apps that treat `#` or `-` as literal text
    * (tags, dashes) see no change.
    * @default false
    */
   markdownShortcuts?: boolean | MarkdownShortcutsConfig;
+  /**
+   * The title above each admonition, by type. Omitted types keep the English
+   * title; an empty string shows the icon only.
+   */
+  admonitionTitles?: AdmonitionTitles;
   autoCapitalize?: string;
   multiline?: boolean;
   cursorColor?: ColorValue;
@@ -214,6 +222,7 @@ export const EnrichedMarkdownTextInput = ({
   autoFocus = false,
   scrollEnabled = true,
   markdownShortcuts,
+  admonitionTitles,
   autoCapitalize = 'sentences',
   multiline = true,
   cursorColor,
@@ -371,6 +380,8 @@ export const EnrichedMarkdownTextInput = ({
     [markdownShortcuts]
   );
 
+  const resolvedAdmonitionTitles = useAdmonitionTitles(admonitionTitles);
+
   const linkRegex = useMemo(
     () => toNativeRegexConfig(_linkRegex),
     [_linkRegex]
@@ -419,6 +430,7 @@ export const EnrichedMarkdownTextInput = ({
         unorderedList,
         orderedList,
         blockquote,
+        admonition,
         codeBlock,
         taskList,
         table,
@@ -434,6 +446,7 @@ export const EnrichedMarkdownTextInput = ({
         unorderedList,
         orderedList,
         blockquote,
+        admonition: { ...admonition, type: toAdmonitionType(admonition.type) },
         codeBlock,
         taskList,
         table: {
@@ -580,6 +593,10 @@ export const EnrichedMarkdownTextInput = ({
             ...styleState.heading,
             level: toHeadingLevel(styleState.heading.level),
           },
+          admonition: {
+            ...styleState.admonition,
+            type: toAdmonitionType(styleState.admonition.type),
+          },
           table: {
             ...styleState.table,
             alignment: toTableColumnAlignment(styleState.table.alignment),
@@ -614,6 +631,8 @@ export const EnrichedMarkdownTextInput = ({
       toggleUnorderedList: () => Commands.toggleUnorderedList(commandRef),
       toggleOrderedList: () => Commands.toggleOrderedList(commandRef),
       toggleBlockquote: () => Commands.toggleBlockquote(commandRef),
+      toggleAdmonition: (type) =>
+        Commands.toggleAdmonition(commandRef, toAdmonitionType(type)),
       toggleCodeBlock: () => Commands.toggleCodeBlock(commandRef),
       setCodeBlockLanguage: (language) =>
         Commands.setCodeBlockLanguage(
@@ -682,6 +701,7 @@ export const EnrichedMarkdownTextInput = ({
       autoFocus={autoFocus}
       scrollEnabled={scrollEnabled}
       markdownShortcuts={normalizedMarkdownShortcuts}
+      admonitionTitles={resolvedAdmonitionTitles}
       autoCapitalize={autoCapitalize}
       multiline={multiline}
       cursorColor={cursorColor}

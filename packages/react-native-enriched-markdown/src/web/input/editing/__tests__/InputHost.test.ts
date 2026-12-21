@@ -578,6 +578,129 @@ describe('InputHost', () => {
     });
   });
 
+  describe('admonitions', () => {
+    it('toggles an admonition and reports its type', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+
+      host.toggleAdmonition('warning');
+      expect(lastState(states).admonition).toEqual({
+        isActive: true,
+        type: 'warning',
+      });
+      expect(lastState(states).blockquote).toEqual({ isActive: false });
+      expect(host.getMarkdown()).toBe('> [!WARNING]\n> a');
+
+      host.toggleAdmonition('warning');
+      expect(lastState(states).admonition).toEqual({
+        isActive: false,
+        type: 'note',
+      });
+      expect(host.getMarkdown()).toBe('a');
+    });
+
+    it('switches the type in one call', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleAdmonition('note');
+
+      host.toggleAdmonition('tip');
+
+      expect(lastState(states).admonition).toEqual({
+        isActive: true,
+        type: 'tip',
+      });
+      expect(host.getMarkdown()).toBe('> [!TIP]\n> a');
+    });
+
+    it('turns a quote into an admonition and back', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleBlockquote();
+
+      host.toggleAdmonition('caution');
+      expect(host.getMarkdown()).toBe('> [!CAUTION]\n> a');
+
+      host.toggleBlockquote();
+      expect(lastState(states).admonition.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('> a');
+    });
+
+    it('continues an admonition onto the new line', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleAdmonition('important');
+      sendInput(root, 'insertParagraph');
+      typeText(root, 'b');
+
+      expect(host.value).toBe('a\nb');
+      expect(lastState(states).admonition).toEqual({
+        isActive: true,
+        type: 'important',
+      });
+      expect(host.getMarkdown()).toBe('> [!IMPORTANT]\n> a\n> b');
+    });
+
+    it('ends the admonition on Enter on an empty line', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleAdmonition('note');
+      sendInput(root, 'insertParagraph');
+
+      sendInput(root, 'insertParagraph');
+
+      expect(host.value).toBe('a\n');
+      expect(lastState(states).admonition.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('> [!NOTE]\n> a\n');
+    });
+
+    it('ends the admonition on Backspace at the line start, then merges', () => {
+      const { root, host, states } = mount();
+      typeText(root, 'a');
+      host.toggleAdmonition('note');
+      sendInput(root, 'insertParagraph');
+      typeText(root, 'b');
+      caretAt(root, 2);
+
+      sendInput(root, 'deleteContentBackward');
+      expect(host.value).toBe('a\nb');
+      expect(lastState(states).admonition.isActive).toBe(false);
+      expect(host.getMarkdown()).toBe('> [!NOTE]\n> a\n\nb');
+
+      caretAt(root, 2);
+      sendInput(root, 'deleteContentBackward');
+      expect(host.value).toBe('ab');
+    });
+
+    it('loads admonitions without their type line and writes them back', async () => {
+      const { root, host, states } = mount();
+
+      await host.setValue('> [!NOTE]\n> a\n\n> [!TIP]\n> b\n\n> c');
+
+      expect(host.value).toBe('a\nb\nc');
+      expect(
+        [...root.children].map((line) => {
+          const { block, admonition } = (line as HTMLElement).dataset;
+          return `${block}:${admonition ?? '-'}`;
+        })
+      ).toEqual(['admonition:note', 'admonition:tip', 'blockquote:-']);
+      expect(host.getMarkdown()).toBe('> [!NOTE]\n> a\n\n> [!TIP]\n> b\n\n> c');
+      selectRangeFocused(root, 2, 2);
+      expect(lastState(states).admonition).toEqual({
+        isActive: true,
+        type: 'tip',
+      });
+    });
+
+    it('keeps a typed marker as text', () => {
+      const { root, host } = mount();
+      typeText(root, '[!NOTE]');
+      host.toggleBlockquote();
+
+      expect(host.getMarkdown()).toBe('> \\[!NOTE\\]');
+    });
+  });
+
   describe('code blocks', () => {
     function codeLines(...lines: string[]) {
       const mounted = mount();

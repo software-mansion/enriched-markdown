@@ -215,6 +215,19 @@ describe('buildInputState', () => {
     });
   });
 
+  it('reports an admonition and its type on the line', () => {
+    const warning = build(
+      { blocks: [block('admonition', 0, 5, 3)] },
+      { start: 2, end: 2 }
+    );
+    expect(warning.admonition).toEqual({ isActive: true, type: 'warning' });
+    expect(warning.blockquote).toEqual({ isActive: false });
+    expect(build({}, { start: 2, end: 2 }).admonition).toEqual({
+      isActive: false,
+      type: 'note',
+    });
+  });
+
   it('reports a code block on the line', () => {
     const code = build(
       { blocks: [block('code-block', 0, 5, 0, 'js')] },

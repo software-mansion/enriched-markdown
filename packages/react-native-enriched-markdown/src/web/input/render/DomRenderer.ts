@@ -1,4 +1,4 @@
-import { LIST_ITEM_BLOCK_TYPES } from '../model/blocks';
+import { LIST_ITEM_BLOCK_TYPES, admonitionTypeOf } from '../model/blocks';
 import { TABLE_CELL_SEPARATOR } from '../model/tables';
 import { hasStrongChar } from '../../utils';
 import {
@@ -558,6 +558,13 @@ function patchBlockAttributes(
     paragraph.blockType === 'paragraph' ? undefined : paragraph.blockType
   );
   setData(element, 'depth', isListItem ? String(paragraph.level) : undefined);
+  setData(
+    element,
+    'admonition',
+    paragraph.blockType === 'admonition'
+      ? admonitionTypeOf(paragraph.level)
+      : undefined
+  );
   setData(element, 'ordinal', ordinalAttribute(paragraph));
   setData(element, 'checked', paragraph.checked ? '' : undefined);
 }
