@@ -194,6 +194,17 @@ function isNestedList(child: ASTNode): boolean {
   return NESTED_LIST_TYPES.has(child.type);
 }
 
+function splitAtNestedLists(children: ASTNode[]): ASTNode[][] {
+  const groups: ASTNode[][] = [[]];
+  for (const child of children) {
+    const group = groups[groups.length - 1]!;
+    const inLists = group[0] !== undefined && isNestedList(group[0]);
+    if (isNestedList(child) === inLists) group.push(child);
+    else groups.push([child]);
+  }
+  return groups;
+}
+
 /** Half of how far the pills in `node` raise its lines past `lineHeight`. */
 function halfPillRaise(
   style: RendererProps['style'],
@@ -203,8 +214,11 @@ function halfPillRaise(
   return Math.max(0, pillLineHeightIn(style, node) - lineHeight) / 2;
 }
 
-function markerTop(style: RendererProps['style'], item: ASTNode): number {
-  const first = item.children?.[0];
+function markerTop(
+  style: RendererProps['style'],
+  item: ASTNode,
+  first: ASTNode | undefined
+): number {
   // A pill raises the item's lines (and so the marker's), and a heading's.
   const itemRaise = halfPillRaise(style, item, style.list.lineHeight);
   if (first?.type === 'CodeBlock') {
@@ -257,19 +271,14 @@ function ListItemRenderer({
     });
   };
 
-  const hasNestedList = node.children?.some(isNestedList);
   const checkedStyle =
     isTask && isChecked ? checkedTaskTextStyle(style) : undefined;
 
-  const inlineNode: ASTNode = hasNestedList
-    ? {
-        ...node,
-        children: node.children?.filter((child) => !isNestedList(child)),
-      }
-    : node;
-  const nestedNode: ASTNode | null = hasNestedList
-    ? { ...node, children: node.children?.filter(isNestedList) }
-    : null;
+  const [lead = [], ...rest] = splitAtNestedLists(node.children ?? []);
+  const inlineNode: ASTNode = {
+    ...node,
+    children: node.children?.filter((child) => !isNestedList(child)),
+  };
 
   const marker =
     !isTask && list ? (
@@ -277,12 +286,12 @@ function ListItemRenderer({
         list={list}
         style={style}
         index={index ?? 0}
-        top={markerTop(style, inlineNode)}
+        top={markerTop(style, inlineNode, lead[0])}
       />
     ) : null;
   const nestedOffset = !(marker && list)
     ? style.list.marginLeft
-    : inlineNode.children?.length
+    : lead.length
       ? style.list.marginLeft - list.baseColumn - listGap(style)
       : Math.max(0, style.list.marginLeft - list.baseColumn - listGap(style));
   return (
@@ -315,12 +324,21 @@ function ListItemRenderer({
             aria-label={`Task: ${taskText}`}
           />
         )}
-        {renderChildren(inlineNode)}
+        {renderChildren({ ...node, children: lead })}
       </span>
-      {nestedNode && (
-        <NestedListOffsetContext.Provider value={nestedOffset}>
-          {renderChildren(nestedNode)}
-        </NestedListOffsetContext.Provider>
+      {rest.map((group, groupIndex) =>
+        group.some(isNestedList) ? (
+          <NestedListOffsetContext.Provider
+            key={groupIndex}
+            value={nestedOffset}
+          >
+            {renderChildren({ ...node, children: group })}
+          </NestedListOffsetContext.Provider>
+        ) : (
+          <span key={groupIndex} style={checkedStyle}>
+            {renderChildren({ ...node, children: group })}
+          </span>
+        )
       )}
     </li>
   );
