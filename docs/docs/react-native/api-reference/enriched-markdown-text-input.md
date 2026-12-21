@@ -51,6 +51,7 @@ import ToggleHeadingSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import ToggleUnorderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleUnorderedList';
 import ToggleOrderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleOrderedList';
 import ToggleBlockquoteSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleBlockquote';
+import ToggleCodeBlockSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleCodeBlock';
 import IndentOutdentSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/IndentOutdent';
 import SetLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/SetLink';
 import InsertLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertLink';
@@ -192,9 +193,9 @@ Whether the input accepts multiple lines.
 
 ### `markdownShortcuts`
 
-Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote - and the prefix plus its space is removed from the text.
+Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block - and the prefix plus its space is removed from the text.
 
-`true` enables all four. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
+`true` enables all five. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
 
 <PropInfo type="boolean | MarkdownShortcutsConfig" default="false" />
 
@@ -204,6 +205,7 @@ interface MarkdownShortcutsConfig {
   unorderedList?: boolean; // `-`, `*` or `+` + space
   orderedList?: boolean; // `1.` or `1)` + space
   blockquote?: boolean; // `>` + space
+  codeBlock?: boolean; // ``` + space
 }
 ```
 
@@ -267,7 +269,7 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, quotes, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, quotes, code blocks, and the size of images. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
@@ -460,6 +462,7 @@ interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  codeBlock: { isActive: boolean };
 }
 ```
 
@@ -614,7 +617,7 @@ Returns the input's current content as a Markdown string. The result is a promis
 
 ### `insertText(text: string)`
 
-Parses `text` as Markdown and inserts it at the cursor, replacing the selection if there is one. Leading and trailing newlines are preserved, so wrap block content in newlines to keep it on its own lines - `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. An empty string is a no-op.
+Parses `text` as Markdown and inserts it at the cursor, replacing the selection if there is one. In a code block the text is inserted as it is, without parsing. Leading and trailing newlines are preserved, so wrap block content in newlines to keep it on its own lines - `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. An empty string is a no-op.
 
 <LivePreview src={InsertTextSrc} />
 
@@ -698,6 +701,14 @@ Turns every paragraph the selection touches into quote lines, or back into regul
 
 <LivePreview src={ToggleBlockquoteSrc} />
 
+### `toggleCodeBlock()`
+
+Turns every paragraph the selection touches into code lines, or back into regular paragraphs. A heading, list item or quote line on those lines becomes a code line. Code lines next to each other are saved as one fenced code block.
+
+Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved. On iOS and Android the keyboard does not capitalize or autocorrect code lines.
+
+<LivePreview src={ToggleCodeBlockSrc} />
+
 ### `indentList()`
 
 Nests the current item one level deeper, up to a maximum depth of 5. On a non-list paragraph it starts a bullet list. Equivalent to **Tab** on a hardware keyboard.
@@ -709,7 +720,7 @@ Nests the current item one level deeper, up to a maximum depth of 5. On a non-li
 Lifts the current item out one level. Outdenting a depth-0 item removes the bullet. Equivalent to **Shift+Tab**. The [`indentList()` example](#indentlist) above includes an outdent button.
 
 :::note
-Pressing **Return** inside an item starts a new item at the same depth; pressing it on an empty item exits the list. **Backspace** at the start of an item outdents it. List items are single-line: Markdown imported with multi-paragraph (loose) items keeps only each item's first line as a list item.
+Pressing **Return** inside an item starts a new item at the same depth; pressing it on an empty item exits the list. **Backspace** at the start of an item outdents it. List items are single-line: Markdown imported with multi-paragraph (loose) items keeps only each item's first line as a list item. An indented line below an item is saved as part of that item.
 :::
 
 ### `undo()` <WebBadge /> {#undo}

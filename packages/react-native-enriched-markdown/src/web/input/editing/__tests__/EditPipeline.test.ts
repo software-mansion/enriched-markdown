@@ -1,7 +1,10 @@
 import { EditPipeline, type EditContext } from '../EditPipeline';
 import { FormattingStore } from '../../formatting/FormattingStore';
 import { BlockStore } from '../../formatting/BlockStore';
-import { createFormattingRange as range } from '../../model/inlineStyles';
+import {
+  createFormattingRange as range,
+  createImageRange as image,
+} from '../../model/inlineStyles';
 import { createBlockRange as block } from '../../model/blocks';
 
 function context(partial: Partial<EditContext>): EditContext {
@@ -261,6 +264,51 @@ describe('EditPipeline on enter', () => {
     expect(blocks.allRanges.map((b) => [b.type, b.start, b.end])).toEqual([
       ['blockquote', 0, 5],
       ['blockquote', 6, 6],
+    ]);
+  });
+
+  it('continues a code block onto the new line with its language', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('code-block', 0, 5, 0, 'js')]);
+
+    new EditPipeline(new FormattingStore(), blocks).processTextChange(
+      'stack\n',
+      context({ editStart: 5, insertedText: '\n' })
+    );
+
+    expect(blocks.allRanges).toEqual([
+      block('code-block', 0, 5, 0, 'js'),
+      block('code-block', 6, 6, 0, 'js'),
+    ]);
+  });
+
+  it('leaves no style but an image on a code line', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('code-block', 0, 3)]);
+    const styles = new FormattingStore();
+    styles.setRanges([range('strong', 0, 3), image(1, 'u', 'cat')]);
+
+    new EditPipeline(styles, blocks).processTextChange(
+      'a\uFFFCbc\nd',
+      context({ editStart: 3, insertedText: 'c', pendingStyles: ['em'] })
+    );
+
+    expect(styles.allRanges).toEqual([image(1, 'u', 'cat')]);
+  });
+
+  it('keeps the styles of the lines around a code line', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('code-block', 2, 3)]);
+    const styles = new FormattingStore();
+    styles.setRanges([range('strong', 0, 5)]);
+
+    const pipeline = new EditPipeline(styles, blocks);
+    expect(pipeline.clearStylesOnCodeLines('a\nb\nc', 0, 5)).toBe(true);
+    expect(pipeline.clearStylesOnCodeLines('a\nb\nc', 0, 1)).toBe(false);
+
+    expect(styles.allRanges).toEqual([
+      range('strong', 0, 2),
+      range('strong', 3, 5),
     ]);
   });
 

@@ -24,6 +24,7 @@ class OnContextMenuItemPressEvent(
   private val isOrderedList: Boolean,
   private val orderedListDepth: Int,
   private val isBlockquote: Boolean,
+  private val isCodeBlock: Boolean,
 ) : Event<OnContextMenuItemPressEvent>(surfaceId, viewId) {
   override fun getEventName(): String = EVENT_NAME
 
@@ -74,6 +75,7 @@ class OnContextMenuItemPressEvent(
             },
           )
           putMap("blockquote", styleEntry(isBlockquote))
+          putMap("codeBlock", styleEntry(isCodeBlock))
         },
       )
     }

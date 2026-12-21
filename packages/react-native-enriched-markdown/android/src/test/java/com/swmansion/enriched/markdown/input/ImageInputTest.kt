@@ -204,7 +204,7 @@ class ImageInputTest {
 
     assertEquals("a\n\n$IMAGE", view.text.toString())
     assertEquals(1, imageSpans().size)
-    assertEquals("- a\n\n![cat](u)", markdown())
+    assertEquals("- a\n\n\n![cat](u)", markdown())
   }
 
   @Test

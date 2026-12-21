@@ -29,6 +29,14 @@ NS_ASSUME_NONNULL_BEGIN
     forParagraphRange:(NSRange)range
                inText:(NSString *)text;
 
+- (void)removeBlock:(ENRMBlockRange *)block;
+
+- (void)setBlockType:(ENRMInputBlockType)type
+                level:(NSInteger)level
+             language:(nullable NSString *)language
+    forParagraphRange:(NSRange)range
+               inText:(NSString *)text;
+
 /// Clears any block on the paragraphs the given range touches (reverting them to
 /// the implicit paragraph default).
 - (void)removeBlockInParagraphRange:(NSRange)range inText:(NSString *)text;

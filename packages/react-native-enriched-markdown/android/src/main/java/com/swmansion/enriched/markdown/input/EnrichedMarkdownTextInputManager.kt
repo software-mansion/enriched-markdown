@@ -175,6 +175,7 @@ class EnrichedMarkdownTextInputManager :
           unorderedList = value.getBoolean("unorderedList"),
           orderedList = value.getBoolean("orderedList"),
           blockquote = value.getBoolean("blockquote"),
+          codeBlock = value.getBoolean("codeBlock"),
         )
       }
   }
@@ -228,7 +229,7 @@ class EnrichedMarkdownTextInputManager :
   ) {
     if (view == null || value == null) return
 
-    view.setMarkdownStyleFromProps(MarkdownStyleParser.parse(value))
+    view.setMarkdownStyleFromProps(MarkdownStyleParser.parse(value, view.context.assets))
     // This call takes care of setting formattingDirty if needed, so we don't
     // need to explicitly apply formatting or set it here separately
   }
@@ -465,6 +466,10 @@ class EnrichedMarkdownTextInputManager :
 
   override fun toggleBlockquote(view: EnrichedMarkdownTextInputView?) {
     view?.toggleBlockquote()
+  }
+
+  override fun toggleCodeBlock(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleCodeBlock()
   }
 
   override fun indentList(view: EnrichedMarkdownTextInputView?) {

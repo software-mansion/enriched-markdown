@@ -38,10 +38,14 @@ std::string utf8(std::u16string_view s) {
 
 // One line per range, e.g. "ul:0-5/0" and "strong:6-10".
 std::string describe(const std::vector<BlockRange> &blocks) {
-  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote"};
+  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote", "code"};
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
-    out << names[static_cast<int>(b.type)] << ":" << b.start << "-" << b.end << "/" << int(b.level) << " ";
+    out << names[static_cast<int>(b.type)] << ":" << b.start << "-" << b.end << "/" << int(b.level);
+    if (!b.language.empty()) {
+      out << "(" << utf8(b.language) << ")";
+    }
+    out << " ";
   }
   return out.str();
 }
@@ -141,7 +145,7 @@ TEST_CASE("AST: blank lines between list items stay where they stood") {
                                       node(NodeType::ListItem, {node(NodeType::Paragraph, {text("b")}), blank(1)})}),
        node(NodeType::Paragraph, {text("c")})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"a\n\n\nb\n\nc");
+  CHECK(result.plainText == u"a\n\n\nb\nc");
   CHECK(describe(result.blockRanges) == "ul:0-1/0 ul:4-5/0 ");
 }
 
@@ -182,7 +186,7 @@ TEST_CASE("AST: a list starts on the top-level break without an extra newline") 
                          node(NodeType::ListItem, {node(NodeType::Paragraph, {text("merge")}), blank(2)})}),
                    node(NodeType::Paragraph, {text("done")})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"intro\n\nfetch\nmerge\n\n\ndone");
+  CHECK(result.plainText == u"intro\n\nfetch\nmerge\n\ndone");
   CHECK(describe(result.blockRanges) == "ul:7-12/0 ul:13-18/0 ");
 }
 
@@ -193,8 +197,8 @@ TEST_CASE("AST: an item's further paragraphs go on their own lines") {
                                                                 node(NodeType::Paragraph, {text("then rebase")})}),
                                       node(NodeType::ListItem, {node(NodeType::Paragraph, {text("push")})})})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"fetch\n\nthen rebase\npush");
-  CHECK(describe(result.blockRanges) == "ul:0-5/0 ul:19-23/0 ");
+  CHECK(result.plainText == u"fetch\nthen rebase\npush");
+  CHECK(describe(result.blockRanges) == "ul:0-5/0 ul:18-22/0 ");
 }
 
 TEST_CASE("AST: an item's range ends at a soft break inside its paragraph") {
@@ -203,7 +207,7 @@ TEST_CASE("AST: an item's range ends at a soft break inside its paragraph") {
                         {node(NodeType::ListItem, {node(NodeType::Paragraph, {text("fetch"), node(NodeType::SoftBreak),
                                                                               text("then rebase")})})})});
   const ParseResult result = fromAst(ast);
-  CHECK(result.plainText == u"fetch\nthen rebase");
+  CHECK(result.plainText == u"fetch\n  then rebase");
   CHECK(describe(result.blockRanges) == "ul:0-5/0 ");
 }
 
@@ -254,43 +258,34 @@ TEST_CASE("parse: escapes and entities decode to text") {
   CHECK(textOf("## Use \\#") == "Use #");
 }
 
-TEST_CASE("whitespace stand-ins: the first two private-use characters the markdown leaves free") {
+TEST_CASE("whitespace stand-ins: the first two rare spaces the markdown leaves free") {
   auto standIns = chooseWhitespaceStandIns(u"plain text");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE000);
-  CHECK(standIns->space == 0xE001);
+  CHECK(standIns->tab == 0x1680);
+  CHECK(standIns->space == 0x2000);
 
-  standIns = chooseWhitespaceStandIns(u"a\uE000 b\uE002");
+  standIns = chooseWhitespaceStandIns(u"a\u1680 b\u2001");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE001);
-  CHECK(standIns->space == 0xE003);
+  CHECK(standIns->tab == 0x2000);
+  CHECK(standIns->space == 0x2006);
 
   // A numeric reference decodes to its character, so it takes it too; a named
   // entity or a malformed reference does not.
-  standIns = chooseWhitespaceStandIns(u"&#xE000; &#57345; &#xE002 &#xE003x; &amp;");
+  standIns = chooseWhitespaceStandIns(u"&#x1680; &#8192; &#x2001 &#x2006x; &amp;");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE002);
-  CHECK(standIns->space == 0xE003);
+  CHECK(standIns->tab == 0x2001);
+  CHECK(standIns->space == 0x2006);
 
-  std::u16string everything;
-  for (char16_t c = 0xE000; c <= 0xF8FF; c++) {
-    everything.push_back(c);
-  }
-  CHECK_FALSE(chooseWhitespaceStandIns(everything));
-  everything.erase(5, 1);
-  CHECK_FALSE(chooseWhitespaceStandIns(everything));
-  everything.erase(7, 1);
-  standIns = chooseWhitespaceStandIns(everything);
+  CHECK_FALSE(chooseWhitespaceStandIns(u"\u1680\u2000\u2001\u2006\u202F\u3000"));
+  CHECK_FALSE(chooseWhitespaceStandIns(u"\u1680\u2000\u2001\u202F\u3000"));
+  standIns = chooseWhitespaceStandIns(u"\u1680\u2000\u2001\u3000");
   REQUIRE(standIns);
-  CHECK(standIns->tab == 0xE005);
-  CHECK(standIns->space == 0xE008);
+  CHECK(standIns->tab == 0x2006);
+  CHECK(standIns->space == 0x202F);
 }
 
-TEST_CASE("parse: with every private-use character taken, the markdown parses as given") {
-  std::u16string markdown = u"x ";
-  for (char16_t c = 0xE000; c <= 0xF8FF; c++) {
-    markdown.push_back(c);
-  }
+TEST_CASE("parse: with every stand-in taken, the markdown parses as given") {
+  const std::u16string markdown = u"x \u1680\u2000\u2001\u2006\u202F\u3000y";
   CHECK(parse(markdown).plainText == markdown);
 }
 
@@ -355,10 +350,6 @@ TEST_CASE("parse: syntax the input has no model for loses its markers") {
   CHECK(textOf("---") == "");
   CHECK(textOf("a\n\n---\n\nb") == "a\n\n\n\nb");
   CHECK(textOf("`inline code`") == "inline code");
-  CHECK(textOf("```\ncode\n```") == "code");
-  CHECK(textOf("```js\nconst a = 1;\n```") == "const a = 1;");
-  CHECK(textOf("```\ncode\n```\nafter") == "code\nafter");
-  CHECK(textOf("a\n\n```\nx\ny\n```\n\nb") == "a\n\nx\ny\n\nb");
   CHECK(textOf("$$x^2$$") == "$$x^2$$"); // latexMath is off
   CHECK(textOf("![alt](u)") == "alt");
   CHECK(textOf("bare https://git-scm.com stays plain text") == "bare https://git-scm.com stays plain text");
@@ -370,6 +361,68 @@ TEST_CASE("parse: a quote is a block on each of its lines, empty ones included")
   CHECK(describe(result.blockRanges) == "quote:0-0/0 quote:1-2/0 quote:3-3/0 quote:4-5/0 quote:6-6/0 ");
   CHECK(describe(parseUtf8(">").blockRanges) == "quote:0-0/0 ");
   CHECK(describe(parseUtf8("a\n>").blockRanges) == "quote:2-2/0 ");
+}
+
+TEST_CASE("parse: a code block is a block on each of its lines, with its language") {
+  ParseResult result = parseUtf8("a\n\n```js\nx\n\ny\n```\nb");
+  CHECK(result.plainText == u"a\n\nx\n\ny\nb");
+  CHECK(describe(result.blockRanges) == "code:3-4/0(js) code:5-5/0(js) code:6-7/0(js) ");
+  CHECK(describe(parseUtf8("~~~\nt\n~~~").blockRanges) == "code:0-1/0 ");
+  CHECK(describe(parseUtf8("``` js title\nx").blockRanges) == "code:0-1/0(js) ");
+  CHECK(describe(parseUtf8("```c\\+\\+\nx\n```").blockRanges) == "code:0-1/0(c++) ");
+}
+
+TEST_CASE("parse: an empty code block is one empty line") {
+  for (const char *markdown : {"```\n```", "```\n\n```", "```"}) {
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(result.plainText.empty());
+    CHECK(describe(result.blockRanges) == "code:0-0/0 ");
+  }
+  const ParseResult result = parseUtf8("```\n```\nafter");
+  CHECK(result.plainText == u"\nafter");
+  CHECK(describe(result.blockRanges) == "code:0-0/0 ");
+}
+
+TEST_CASE("parse: the text of a code block is kept as written") {
+  const ParseResult result = parseUtf8("```\n**b** [l](u) \\* &amp;\n> q\n-  l\n\tx  \n  \n```");
+  CHECK(result.plainText == u"**b** [l](u) \\* &amp;\n> q\n-  l\n\tx  \n  ");
+  CHECK(result.formattingRanges.empty());
+  CHECK(result.blockRanges.size() == 5);
+  CHECK(textOf("````\n```\nx\n```\n````") == "```\nx\n```");
+}
+
+TEST_CASE("parse: a code block loses the indentation of its fence") {
+  CHECK(textOf("  ```\n  x\n   y\n z\n  ```") == "x\n y\nz");
+  CHECK(textOf("- a\n  ```\n  x\n    y\n  ```") == "a\nx\n  y");
+}
+
+TEST_CASE("parse: a code block takes its lines from the quote or list item it is in") {
+  ParseResult result = parseUtf8("> a\n> ```\n> x\n> ```\n> b");
+  CHECK(result.plainText == u"a\nx\nb");
+  CHECK(describe(result.blockRanges) == "quote:0-1/0 code:2-3/0 quote:4-5/0 ");
+  result = parseUtf8("- ```\n  x\n  ```\n- b");
+  CHECK(result.plainText == u"x\nb");
+  CHECK(describe(result.blockRanges) == "code:0-1/0 ul:2-3/0 ");
+  result = parseUtf8("1. a\n   ```\n   x\n   ```\n2. b");
+  CHECK(result.plainText == u"a\nx\nb");
+  CHECK(describe(result.blockRanges) == "ol:0-1/0 code:2-3/0 ol:4-5/0 ");
+}
+
+TEST_CASE("parse: an info word too long for a language is dropped") {
+  const std::string dropped = "```" + std::string(257, 'a') + "\nx\n```";
+  CHECK(describe(parseUtf8(dropped).blockRanges) == "code:0-1/0 ");
+  const std::string kept = "```" + std::string(256, 'a') + "\nx\n```";
+  CHECK(parseUtf8(kept).blockRanges[0].language.size() == 256);
+}
+
+TEST_CASE("parse: an empty line keeps two code blocks in a row apart") {
+  for (const char *markdown :
+       {"```\na\n```\n```\nb\n```", "```\na\n```\n> ```\n> b\n> ```", "```\na\n```\n- ```\n  b\n  ```"}) {
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(result.plainText == u"a\n\nb");
+    CHECK(describe(result.blockRanges) == "code:0-1/0 code:3-4/0 ");
+  }
+  CHECK(textOf("```\na\n```\n\n```\nb\n```") == "a\n\nb");
 }
 
 TEST_CASE("parse: an admonition is a quote without its type line") {
@@ -394,9 +447,87 @@ TEST_CASE("parse: one blank line between a quote and a paragraph below it only s
   CHECK(textOf("> a\n\n- b") == "a\n\nb");
   CHECK(textOf("> a\n\n> b") == "a\n\nb");
   CHECK(textOf("> > a\n>\n> b") == "a\n\nb");
-  CHECK(textOf("> - a\n\nb") == "a\n\nb");
+  CHECK(textOf("> - a\n\nb") == "a\nb");
   CHECK(textOf("> a\n> b\n> ===\n\nc") == "a\nb\n\nc");
-  CHECK(textOf("- > a\n\nb") == "a\n\nb");
+  CHECK(textOf("- > a\n\nb") == "a\nb");
+}
+
+TEST_CASE("parse: one blank line between a list and a paragraph below it only separates them") {
+  CHECK(textOf("- a\n\nb") == "a\nb");
+  CHECK(textOf("- a\n\n\nb") == "a\n\nb");
+  CHECK(textOf("- a\n  - b\n\nc") == "a\nb\nc");
+  CHECK(textOf("- a\n  b\n\nc") == "a\n  b\n\nc");
+  CHECK(textOf("- a\n\n# b") == "a\n\nb");
+  CHECK(textOf("- a\n\n- b") == "a\n\nb");
+  CHECK(textOf("- a\n\n> b") == "a\n\nb");
+  CHECK(textOf("- ```\n  a\n  ```\n\nb") == "a\n\nb");
+  const ParseResult result = parseUtf8("- \n\nb");
+  CHECK(result.plainText == u"\nb");
+  CHECK(describe(result.blockRanges) == "ul:0-0/0 ");
+}
+
+TEST_CASE("parse: a blank line above an indented paragraph of a list item stays") {
+  CHECK(textOf("- a\n\n  b") == "a\n\n  b");
+  CHECK(textOf("- a\n\n\tb") == "a\n\n\tb");
+  CHECK(textOf("1. a\n\n   **b**\n- c") == "a\n\n   b\nc");
+  CHECK(textOf("- a\n\n b") == "a\n b");
+  CHECK(textOf("> a\n\n  b") == "a\n  b");
+  CHECK(textOf("- a\n\n[](u)  b") == "a\n\n  b");
+}
+
+TEST_CASE("parse: a line that continues a list item is indented") {
+  CHECK(textOf("- a\n  b\n- c") == "a\n  b\nc");
+  CHECK(textOf("- a\nb\n- c") == "a\n  b\nc");
+  CHECK(textOf("- a\n b") == "a\n  b");
+  CHECK(textOf("- a\n\tb") == "a\n\tb");
+  CHECK(textOf("- a\\\nb") == "a\n  b");
+  CHECK(textOf("- a\nb\nc") == "a\n  b\nc");
+  CHECK(textOf("- a\n  - b\nc") == "a\nb\n  c");
+  CHECK(textOf("a\nb") == "a\nb");
+  CHECK(textOf("> - a\n> b") == "a\nb");
+  const ParseResult bold = parseUtf8("- a\n**b**");
+  CHECK(bold.plainText == u"a\n  b");
+  CHECK(describe(bold.formattingRanges) == "strong:4-5 ");
+  const ParseResult across = parseUtf8("- *a\nb*");
+  CHECK(across.plainText == u"a\n  b");
+  CHECK(describe(across.formattingRanges) == "em:0-5 ");
+}
+
+TEST_CASE("parse: a style at the start of a line that continues a list item is kept") {
+  for (const std::string style : {"~~b~~", "_b_", "**,b**", "**[b](u)c**", "**||b||c**", "*)*"}) {
+    INFO(style);
+    const ParseResult lazy = parseUtf8("- a\n" + style);
+    const ParseResult indented = parseUtf8("- a\n  " + style);
+    CHECK(lazy.plainText.rfind(u"a\n  ", 0) == 0);
+    CHECK(lazy.plainText == indented.plainText);
+    CHECK_FALSE(lazy.formattingRanges.empty());
+    CHECK(describe(lazy.formattingRanges) == describe(indented.formattingRanges));
+    const ParseResult again = parse(serialize(lazy.plainText, lazy.formattingRanges, lazy.blockRanges));
+    CHECK(again.plainText == lazy.plainText);
+    CHECK(describe(again.formattingRanges) == describe(lazy.formattingRanges));
+  }
+}
+
+TEST_CASE("parse: a style opens after leading whitespace but does not close right after it") {
+  CHECK(describe(parseUtf8("  ~~a~~").formattingRanges) == "strikethrough:2-3 ");
+  CHECK(describe(parseUtf8("\t**,a**").formattingRanges) == "strong:1-3 ");
+  CHECK(describe(parseUtf8("- \t_a_").formattingRanges) == "underline:1-2 ");
+  const ParseResult open = parseUtf8(" _b\n _");
+  CHECK(open.plainText == u" _b\n _");
+  CHECK(open.formattingRanges.empty());
+}
+
+TEST_CASE("parse: CRLF line endings read as LF ones") {
+  for (const std::string lf : {"a\n  b\nc", "```\nx\n```\n  # h", "```\n\tx\n```", "a\n\n    code\n\nb",
+                               "> ```\n>   x\n> ```\n> y", "- a\n\t- b\n\nc", "  a\n"}) {
+    std::string crlf;
+    for (char c : lf) {
+      crlf += c == '\n' ? "\r\n" : std::string(1, c);
+    }
+    INFO(lf);
+    CHECK(textOf(crlf) == textOf(lf));
+    CHECK(describe(parseUtf8(crlf).blockRanges) == describe(parseUtf8(lf).blockRanges));
+  }
 }
 
 TEST_CASE("parse: whitespace after a quote marker is kept as text") {
@@ -431,8 +562,6 @@ TEST_CASE("parse: leading whitespace is kept as text") {
   result = parseUtf8("  **bold**");
   CHECK(result.plainText == u"  bold");
   CHECK(describe(result.formattingRanges) == "strong:2-6 ");
-  // A line ending in a carriage return is left as it is.
-  CHECK(textOf("a\n  b\r\nc") == "a\nb\nc");
 }
 
 TEST_CASE("normalization: a setext heading over two lines is one heading per line") {
@@ -488,6 +617,12 @@ TEST_CASE("normalizeBlockRanges: a block spanning lines is copied onto each, at 
 TEST_CASE("normalizeBlockRanges: a zero-length anchor stays on its empty line") {
   const auto result = normalizeBlockRanges(u"a\n\nb", {block(BlockType::UnorderedListItem, 2, 2)});
   CHECK(describe(result) == "ul:2-2/0 ");
+}
+
+TEST_CASE("normalizeBlockRanges: a code block wins a line over every other block") {
+  const auto result = normalizeBlockRanges(u"ab", {block(BlockType::OrderedListItem, 0, 2),
+                                                   block(BlockType::CodeBlock, 0, 2), block(BlockType::H1, 0, 2, 1)});
+  CHECK(describe(result) == "code:0-2/0 ");
 }
 
 TEST_CASE("normalizeBlockRanges: a list item wins over a heading over a quote over a paragraph on one line") {

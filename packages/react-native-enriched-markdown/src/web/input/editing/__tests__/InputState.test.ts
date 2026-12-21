@@ -215,6 +215,18 @@ describe('buildInputState', () => {
     });
   });
 
+  it('reports a code block on the line', () => {
+    const code = build(
+      { blocks: [block('code-block', 0, 5, 0, 'js')] },
+      { start: 2, end: 2 }
+    );
+    expect(code.codeBlock).toEqual({ isActive: true });
+    expect(code.blockquote).toEqual({ isActive: false });
+    expect(build({}, { start: 2, end: 2 }).codeBlock).toEqual({
+      isActive: false,
+    });
+  });
+
   // The block state follows the line the selection starts on, the same line
   // every block command decides from.
   it('takes the block from the line the selection starts on', () => {

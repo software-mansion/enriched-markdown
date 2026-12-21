@@ -15,7 +15,6 @@
               preEditReplacedNewline:(BOOL)preEditReplacedNewline
                     preEditBlockType:(ENRMInputBlockType)preEditBlockType
                    preEditBlockLevel:(NSInteger)preEditBlockLevel
-            preEditParagraphWasEmpty:(BOOL)preEditParagraphWasEmpty
                        pendingStyles:(NSSet<NSNumber *> *)pendingStyles
                 pendingStyleRemovals:(NSSet<NSNumber *> *)pendingStyleRemovals
 {
@@ -26,7 +25,6 @@
     _preEditReplacedNewline = preEditReplacedNewline;
     _preEditBlockType = preEditBlockType;
     _preEditBlockLevel = preEditBlockLevel;
-    _preEditParagraphWasEmpty = preEditParagraphWasEmpty;
     _pendingStyles = [pendingStyles copy];
     _pendingStyleRemovals = [pendingStyleRemovals copy];
   }
@@ -76,9 +74,10 @@
                                                                       text:plainText];
     [self applyPendingStylesWithContext:context plainText:plainText hasGlyphContent:insertedHasGlyphContent];
 
-    if (!insertedHasGlyphContent && insertedLength == 1) {
+    if (context.preEditBlockType == ENRMInputBlockTypeCodeBlock && insertedLength > 1) {
+      [self keepLinesInCodeBlockInsertedAt:editLocation length:insertedLength];
+    } else if (!insertedHasGlyphContent && insertedLength == 1) {
       [self reconcileBlockContinuationAfterNewlineAt:editLocation
-                                previousItemWasEmpty:context.preEditParagraphWasEmpty
                                     preEditBlockType:context.preEditBlockType
                                    preEditBlockLevel:context.preEditBlockLevel];
       // Continuation re-seeds fresh block ranges whose ordinal defaults to 1;
@@ -125,9 +124,8 @@
       continue;
     }
     NSUInteger anchor = MIN(block.range.location, text.length);
-    BOOL atLineStart = [text paragraphRangeForRange:NSMakeRange(anchor, 0)].location == anchor;
-    if (!atLineStart) {
-      [_blockStore removeBlockInParagraphRange:NSMakeRange(anchor, 0) inText:text];
+    if ([text paragraphRangeForRange:NSMakeRange(anchor, 0)].location != anchor) {
+      [_blockStore removeBlock:block];
     }
   }
 }
@@ -180,11 +178,29 @@
 
 #pragma mark - Block continuation (private)
 
-/// Reconciles blocks after Return: a non-empty item continues as a new item at
-/// the same depth, an empty item exits the list (both lines revert to plain
-/// paragraphs). Whether a type continues is the handler's continuesOnNewline.
+- (void)keepLinesInCodeBlockInsertedAt:(NSUInteger)location length:(NSUInteger)length
+{
+  NSString *text = [_host plainText];
+  NSUInteger end = MIN(location + length, text.length);
+  NSRange line = [text paragraphRangeForRange:NSMakeRange(MIN(location, end), 0)];
+  NSString *language = [_blockStore blockStartingAtLocation:line.location].language;
+  while (YES) {
+    [_blockStore setBlockType:ENRMInputBlockTypeCodeBlock level:0 language:language forParagraphRange:line inText:text];
+    NSUInteger next = NSMaxRange(line);
+    if (next > end || next == line.location || ![self isLineStart:next inText:text]) {
+      break;
+    }
+    line = [text paragraphRangeForRange:NSMakeRange(next, 0)];
+  }
+  [_blockStore normalizeToLineBoundsInText:text];
+}
+
+- (BOOL)isLineStart:(NSUInteger)location inText:(NSString *)text
+{
+  return [text paragraphRangeForRange:NSMakeRange(location, 0)].location == location;
+}
+
 - (void)reconcileBlockContinuationAfterNewlineAt:(NSUInteger)newlineLocation
-                            previousItemWasEmpty:(BOOL)previousWasEmpty
                                 preEditBlockType:(ENRMInputBlockType)blockType
                                preEditBlockLevel:(NSInteger)blockLevel
 {
@@ -201,29 +217,15 @@
   NSRange originalParagraph = [text paragraphRangeForRange:NSMakeRange(newlineLocation, 0)];
   NSRange newParagraph = [text paragraphRangeForRange:NSMakeRange(newLineLocation, 0)];
 
-  if (previousWasEmpty) {
-    // Exit: drop the block from both lines and strip their list paragraph style.
-    // Empty lines carry no stamped block-marker attribute for applyFormatting to
-    // key off, so the manual strip is the only thing that clears the leftover indent.
-    [_blockStore removeBlockInParagraphRange:originalParagraph inText:text];
-    [_blockStore removeBlockInParagraphRange:newParagraph inText:text];
-
-    NSTextStorage *storage = [_host textStorage];
-    [storage beginEditing];
-    NSRange clamped = NSIntersectionRange(originalParagraph, NSMakeRange(0, storage.length));
-    if (clamped.length > 0) {
-      [storage removeAttribute:NSParagraphStyleAttributeName range:clamped];
-    }
-    clamped = NSIntersectionRange(newParagraph, NSMakeRange(0, storage.length));
-    if (clamped.length > 0) {
-      [storage removeAttribute:NSParagraphStyleAttributeName range:clamped];
-    }
-    [storage endEditing];
-    return;
-  }
-
-  [_blockStore setBlockType:blockType level:blockLevel forParagraphRange:originalParagraph inText:text];
-  [_blockStore setBlockType:blockType level:blockLevel forParagraphRange:newParagraph inText:text];
+  ENRMBlockRange *source = [_blockStore blockStartingAtLocation:originalParagraph.location]
+                               ?: [_blockStore blockStartingAtLocation:newParagraph.location];
+  NSString *language = source.type == blockType ? source.language : nil;
+  [_blockStore setBlockType:blockType
+                      level:blockLevel
+                   language:language
+          forParagraphRange:originalParagraph
+                     inText:text];
+  [_blockStore setBlockType:blockType level:blockLevel language:language forParagraphRange:newParagraph inText:text];
 }
 
 @end
