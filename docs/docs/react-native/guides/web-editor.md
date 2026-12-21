@@ -76,6 +76,8 @@ rather than acting on an empty document.
 - Copying part of one code line copies only that text. Copying a whole line,
   or across lines, copies a fenced block with its language as Markdown
   (`text/markdown`). The plain-text copy (`text/plain`) holds only the text.
+- Until the Markdown core has loaded, or if it fails to load, `getMarkdown()`
+  and copies give plain text, so code comes without its fence.
 - The bottom edge of the box (the border, rounded corners and padding under
   the last line) uses the CSS `:has()` selector. Browsers without it (Chrome
   and Edge before 105, Safari before 15.4, Firefox before 121) draw the box
