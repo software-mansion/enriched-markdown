@@ -54,6 +54,8 @@ export class StreamingAnimator {
   private isAnimating = false;
   private isDisposed = false;
   private frame = 0;
+  private animatedFrom = Number.POSITIVE_INFINITY;
+  private version = 0;
   private arrivingRows = new Set<ASTNode>();
   private readonly segments = new Map<number, AnimatedSegment>();
   private readonly nodes = new Map<
@@ -89,6 +91,10 @@ export class StreamingAnimator {
     if (!streaming && !this.changesOverTime(now())) this.clear();
   }
 
+  animationKey(block: number): number {
+    return block >= this.animatedFrom ? this.version : 0;
+  }
+
   fragments(node: ASTNode): TextFragment[] | null {
     const placed = this.nodes.get(node);
     const animated = placed?.segment.animated;
@@ -102,10 +108,10 @@ export class StreamingAnimator {
     }
     const characters = segmentCharacters(text);
     const fragments: TextFragment[] = [];
-    let offset = characters?.containing(first)?.index ?? first;
+    let offset = characters.containing(first)?.index ?? first;
     while (offset < text.length) {
       const lookEnd = effects.lookEnd(start + offset) - start;
-      const last = characters?.containing(lookEnd - 1);
+      const last = characters.containing(lookEnd - 1);
       const end = last ? last.index + last.segment.length : lookEnd;
       fragments.push({
         offset,
@@ -160,11 +166,12 @@ export class StreamingAnimator {
   }
 
   private clear(): void {
-    cancelAnimationFrame(this.frame);
+    if (this.frame !== 0) cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.segments.forEach(({ effects }) => effects.dispose());
     this.segments.clear();
     this.nodes.clear();
+    this.animatedFrom = Number.POSITIVE_INFINITY;
     this.elements.forEach(({ isText }, element) => clearLook(element, isText));
   }
 
@@ -211,6 +218,8 @@ export class StreamingAnimator {
     const { segments, endsWithText } = collectStreamingText(ast);
     const unused = new Set(this.segments.keys());
     this.nodes.clear();
+    this.animatedFrom = Number.POSITIVE_INFINITY;
+    this.version++;
     segments.forEach(({ firstBlock, text, positions }, index) => {
       unused.delete(firstBlock);
       const segment = this.segmentAt(firstBlock);
@@ -223,6 +232,10 @@ export class StreamingAnimator {
       if (!isEnd || settlesEnd) effects.finish(time);
       segment.animated = effects.animatedRange(time);
       if (!segment.animated) return;
+      this.animatedFrom = Math.min(
+        this.animatedFrom,
+        blockAt(ast, firstBlock, positions, segment.animated.start)
+      );
       positions.forEach((position, node) =>
         this.nodes.set(node, { ...position, segment })
       );
@@ -235,7 +248,8 @@ export class StreamingAnimator {
 
   private attach(animated: AnimatedElement): ElementRef {
     let attached: HTMLElement | null = null;
-    return (element) => {
+    return (instance) => {
+      const element = instance?.style ? instance : null;
       if (element) {
         const time = now();
         this.elements.set(element, animated);
@@ -297,6 +311,22 @@ export class StreamingAnimator {
   }
 }
 
+function blockAt(
+  ast: ASTNode,
+  firstBlock: number,
+  positions: Map<ASTNode, TextPosition>,
+  start: number
+): number {
+  const blocks = ast.children ?? [];
+  let block = firstBlock;
+  for (let index = firstBlock + 1; index < blocks.length; index++) {
+    const position = positions.get(blocks[index]!);
+    if (!position || position.start > start) break;
+    block = index;
+  }
+  return block;
+}
+
 function collectArrivingRows(
   previous: ASTNode | null,
   ast: ASTNode
@@ -353,8 +383,21 @@ function lookAt(
 
 let segmenter: Intl.Segmenter | undefined;
 
-function segmentCharacters(text: string): Intl.Segments | undefined {
-  if (typeof Intl.Segmenter !== 'function') return undefined;
+function segmentCharacters(text: string): Pick<Intl.Segments, 'containing'> {
+  if (typeof Intl.Segmenter !== 'function') {
+    return { containing: (index = 0) => codePointAt(text, index) };
+  }
   segmenter ??= new Intl.Segmenter();
   return segmenter.segment(text);
+}
+
+function codePointAt(
+  text: string,
+  index: number
+): Intl.SegmentData | undefined {
+  if (index < 0 || index >= text.length) return undefined;
+  const start =
+    index > 0 && text.codePointAt(index - 1)! > 0xffff ? index - 1 : index;
+  const segment = String.fromCodePoint(text.codePointAt(start)!);
+  return { segment, index: start, input: text };
 }

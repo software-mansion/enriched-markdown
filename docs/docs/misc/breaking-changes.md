@@ -55,6 +55,12 @@ import { registerKaTeX } from 'react-native-enriched-markdown';
 registerKaTeX(katex);
 ```
 
+### Web holds back the unfinished end of a stream
+
+On web, `streamingAnimation` is ignored, as before, but its replacement `streaming` is not. Once you switch to it, web [streams](/rich-text-formatting/markdown-streaming) like iOS and Android: while `streaming` is on, the end that has not finished arriving is held back, such as a last line that is only a bare URL, the last table row or a trailing `*` or `==`. With the `hidden` modes of `streamingConfig`, so are the last table, the last image and a code block that has not closed.
+
+**Migrate:** turn `streaming` off once the text is complete, as on iOS and Android.
+
 ### `streamingAnimation` is deprecated in favor of `streaming`, and no longer only animates
 
 `streamingAnimation` still works as an alias of [`streaming`](/react-native/api-reference/enriched-markdown-text#streaming) and logs a warning in development. Like `streaming`, while it is on it holds back trailing blocks that have not finished arriving and repairs half-written inline syntax, as well as fading new text in. Set `streaming` while the text arrives and turn it off when the stream ends: a view that leaves it on renders a finished message with that handling.

@@ -324,7 +324,8 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * Called when the view stops streaming: once `streaming` turns `false` (or
    * the `stream` ends) and, with `smooth`, the last words have appeared. Fires
    * after the final render shows the whole text, once per stream, and not when
-   * the view unmounts while streaming.
+   * the view unmounts while streaming. If a new stream starts before that, it
+   * fires right away.
    * @platform ios, android, web
    */
   onStreamingEnd?: () => void;

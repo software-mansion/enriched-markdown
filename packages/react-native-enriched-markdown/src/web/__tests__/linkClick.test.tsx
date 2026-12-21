@@ -35,8 +35,11 @@ afterEach(() => {
   container.remove();
 });
 
-function clickLink(url: string, init: MouseEventInit = {}) {
-  const onLinkPress = jest.fn();
+function clickLink(
+  url: string,
+  init: MouseEventInit = {},
+  onLinkPress: jest.Mock = jest.fn()
+) {
   act(() =>
     root.render(
       <EnrichedMarkdownText
@@ -55,6 +58,11 @@ function clickLink(url: string, init: MouseEventInit = {}) {
   });
   return { onLinkPress, prevented: event.defaultPrevented };
 }
+
+it('opens the link when onLinkPress is false', () => {
+  const { prevented } = clickLink('https://example.com', {}, false as never);
+  expect(prevented).toBe(false);
+});
 
 it('sends a plain click to onLinkPress', () => {
   const { onLinkPress, prevented } = clickLink('https://example.com');

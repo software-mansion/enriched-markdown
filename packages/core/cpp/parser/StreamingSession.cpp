@@ -39,8 +39,7 @@ StreamingSnapshot streamingSnapshot(const std::string &source, const StreamingOp
     if (tail.markdown == arrived) {
       tail.markdown.append(added);
     } else {
-      size_t header = arrived.size() >= 2 ? arrived.rfind('\n', arrived.size() - 2) : std::string::npos;
-      tail.markdown = arrived.substr(0, header == std::string::npos ? 0 : header + 1);
+      tail.markdown = arrived.substr(0, arrived.size() - tail.headerBytes);
       repairInlineMarkdownInPlace(tail.markdown, streamingRepairOptions(options));
     }
   }

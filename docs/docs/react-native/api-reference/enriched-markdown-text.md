@@ -949,7 +949,7 @@ interface LatexErrorEvent {
 
 ### `onStreamingEnd`
 
-Callback fired when the view stops [`streaming`](#streaming): once `streaming` turns `false` or the [`stream`](#stream) ends, and with [`smooth`](#streamingconfig) pacing, once the last words have appeared. It fires after the final render shows the whole text, so a handler can scroll to the end or measure. If a new stream starts in the same view before that, it fires right away. Use it to save the finished message or show actions under it. It fires once per stream, and not when the view unmounts while streaming.
+Callback fired when the view stops [`streaming`](#streaming): once `streaming` turns `false` or the [`stream`](#stream) ends, and with [`smooth`](#streamingconfig) pacing, once the last words have appeared. It fires after the final render shows the whole text, so a handler can scroll to the end or measure. If a new stream starts in the same view before that, it fires right away: on web with the handler passed for the stream that ended, and on iOS and Android with the current one. Use it to save the finished message or show actions under it. It fires once per stream, and not when the view unmounts while streaming.
 
 <PropInfo type="() => void" />
 

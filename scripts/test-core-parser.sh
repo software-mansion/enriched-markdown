@@ -27,6 +27,7 @@ CPP_ROOT="$REPO_ROOT/packages/core/cpp"
 TESTS_DIR="$CPP_ROOT/tests"
 GOLDEN="$TESTS_DIR/golden/ast.txt"
 STREAMING_GOLDEN="$TESTS_DIR/golden/streaming.txt"
+STREAMING_PREFIXES_GOLDEN="$TESTS_DIR/golden/streaming-prefixes.txt"
 
 # Pinned: the coexistence check must not depend on upstream's moving master.
 UPSTREAM_MD4C_REF="v0.6.0"
@@ -52,6 +53,8 @@ echo "==> Building the vendored parser and the AST dumper"
   "$CPP_ROOT/parser/StreamingSession.cpp" \
   "$CPP_ROOT/parser/StreamingFilter.cpp" \
   "$CPP_ROOT/parser/BlockKinds.cpp" \
+  "$CPP_ROOT/parser/BlockSlots.cpp" \
+  "$CPP_ROOT/parser/DocumentStore.cpp" \
   "$CPP_ROOT"/repair/*.cpp \
   "$CPP_ROOT/wasm/ASTSerializer.cpp" \
   "$CPP_ROOT/wasm/StreamingParse.cpp" \
@@ -225,6 +228,10 @@ compare_golden "$TESTS_DIR/fixtures" "$GOLDEN" "the AST" "a parser sync, or a MD
 echo "==> Comparing the AST of unfinished documents against the streaming golden dump"
 compare_golden "$TESTS_DIR/fixtures/streaming" "$STREAMING_GOLDEN" "the streamed AST" \
   "a change to the streaming session or repair" --streaming
+
+echo "==> Comparing the AST of every prefix of those documents against its digests"
+compare_golden "$TESTS_DIR/fixtures/streaming" "$STREAMING_PREFIXES_GOLDEN" "the streamed AST of a prefix" \
+  "a change to the streaming session or repair" --streaming-prefixes
 
 echo "==> Linking beside another embedded MD4C copy (mity/md4c $UPSTREAM_MD4C_REF)"
 mkdir -p "$WORK/other"

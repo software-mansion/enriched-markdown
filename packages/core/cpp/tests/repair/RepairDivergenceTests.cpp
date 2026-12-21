@@ -60,6 +60,9 @@ TEST_CASE("md4c extensions") {
   CHECK(repair("20~25", o) == "20~25~"); // subscript on: no single-tilde escape
   CHECK(repair("20~25") == "20\\~25");   // subscript off: reference behaviour
   CHECK(repair("`x^2`", o) == "`x^2`");
+  CHECK(repair("x^y ^stop^", o) == "x^y ^stop^");
+  CHECK(repair("==x^2 =", o) == "==x^2 =^==");
+  CHECK(repair("||x ^a|||", o) == "||x ^a|||^||");
 }
 
 TEST_CASE("md4c extension markers inside math open no span") {
@@ -196,6 +199,8 @@ TEST_CASE("md4c extensions: highlight follows the whitespace rules") {
   CHECK(repair("a == b and c == d", o) == "a == b and c == d");
   CHECK(repair("if a == b then ==mark", o) == "if a == b then ==mark==");
   CHECK(repair("==a b== c ==d", o) == "==a b== c ==d==");
+  CHECK(repair("x==y ==stop==", o) == "x==y ==stop==");
+  CHECK(repair("==open and ==stop==", o) == "==open and ==stop==");
   CHECK(repair("==multi\nline", o) == "==multi\nline==");
   CHECK(repair("==mark\n", o) == "==mark==\n");
 }
@@ -358,6 +363,11 @@ TEST_CASE("text-only link repair skips brackets that can no longer close") {
 TEST_CASE("inline code parity ignores backticks inside a closed fence") {
   CHECK(repair("~~~\n`\n~~~\n`b") == "~~~\n`\n~~~\n`b`");
   CHECK(repair("```\n`\n```\n`b") == "```\n`\n```\n`b`");
+}
+
+TEST_CASE("markers next to finished code spans are closed") {
+  CHECK(repair("\\``a` **bold `c`") == "\\``a` **bold `c`**");
+  CHECK(repair("```\nx\n````\n||secret ```") == "```\nx\n````\n||secret ```||");
 }
 
 TEST_CASE("a setext `=` underline ends the paragraph") {

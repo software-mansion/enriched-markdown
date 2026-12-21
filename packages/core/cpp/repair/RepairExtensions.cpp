@@ -8,6 +8,8 @@
 // whitespace and a closer cannot follow whitespace.
 #include "RepairInternal.hpp"
 
+#include <algorithm>
+
 namespace Markdown::RepairHandlers {
 
 using namespace RepairInternal;
@@ -65,17 +67,16 @@ bool endsWithHalfCloser(std::string_view text, const CodeLookup &code, char c, b
          !code.inside(last) && !(flanking && isWhitespaceByte(text[last - 1]));
 }
 
-void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
-  // Text before the closer tail: these run last and must not read another
-  // handler's closer as their own delimiter.
+struct OpenSpan {
+  size_t opener;
+  char c;
+  size_t width;
+  bool flanking;
+};
+
+void closeSpan(RepairContext &ctx, const OpenSpan &span) {
+  const auto [opener, c, width, flanking] = span;
   const std::string_view text = ctx.maskedText().substr(0, ctx.closersPosition());
-  const std::string_view arrivedText = ctx.text().substr(0, text.size());
-  const size_t scanStart =
-      ctx.tables() && endsInTableRow(arrivedText, ctx.lastBlockStart()) ? tableCellStart(arrivedText) : 0;
-  const size_t opener = openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking, scanStart);
-  if (opener == npos) {
-    return;
-  }
   const size_t contentStart = opener + width;
   const size_t arrived =
       width > 1 && text.size() > contentStart + 1 && endsWithHalfCloser(text, ctx.code(), c, flanking) ? 1 : 0;
@@ -83,25 +84,38 @@ void closeSpan(RepairContext &ctx, char c, size_t width, bool flanking) {
   if (content.empty() || isWhitespaceOrMarkersOnly(content)) {
     return;
   }
+  const size_t position = ctx.closerPosition(opener);
+  if (arrived == 0 && ctx.text()[position - 1] == c && !isEscaped(ctx.text(), position - 1)) {
+    return;
+  }
   ctx.closeAt(opener, std::string(width, c), arrived);
 }
 
 } // namespace
 
-void spoilers(RepairContext &ctx) {
-  closeSpan(ctx, '|', 2, false);
-}
-
-void highlight(RepairContext &ctx) {
-  closeSpan(ctx, '=', 2, true);
-}
-
-void superscript(RepairContext &ctx) {
-  closeSpan(ctx, '^', 1, true);
-}
-
-void subscript(RepairContext &ctx) {
-  closeSpan(ctx, '~', 1, true);
+void extensionSpans(RepairContext &ctx, const RepairOptions &options) {
+  // Text before the closer tail: these run last and must not read another
+  // handler's closer as their own delimiter.
+  const std::string_view text = ctx.maskedText().substr(0, ctx.closersPosition());
+  const size_t cellStart = ctx.lastTableCellStart();
+  const size_t scanStart = cellStart == npos ? 0 : cellStart;
+  std::vector<OpenSpan> spans;
+  auto find = [&](bool enabled, char c, size_t width, bool flanking) {
+    const size_t opener =
+        enabled ? openSpanIndex(text, ctx.code(), ctx.parsedMath(), c, width, flanking, scanStart) : npos;
+    if (opener != npos) {
+      const auto outer =
+          std::find_if(spans.begin(), spans.end(), [&](const OpenSpan &span) { return span.opener < opener; });
+      spans.insert(outer, {opener, c, width, flanking});
+    }
+  };
+  find(options.spoilers, '|', 2, false);
+  find(options.highlight, '=', 2, true);
+  find(options.superscript, '^', 1, true);
+  find(options.subscript, '~', 1, true);
+  for (const OpenSpan &span : spans) {
+    closeSpan(ctx, span);
+  }
 }
 
 } // namespace Markdown::RepairHandlers

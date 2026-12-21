@@ -1,6 +1,8 @@
 import {
+  memo,
   useState,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -25,10 +27,11 @@ import {
   loadParser,
   parseMarkdownSync,
   parseStreamingMarkdownSync,
+  type StreamingParseResult,
   subscribeParserReady,
 } from './parseMarkdown';
 import { recognizeTextLinks } from './recognizeTextLinks';
-import { RenderNode } from './renderers';
+import { RenderNode, type RenderNodeProps } from './renderers';
 import type { ASTNode, RendererCallbacks, RenderCapabilities } from './types';
 import { indexTaskItems, markInlineImages } from './utils';
 import { collectBlocks, type CollectedBlocks } from './blockSlots';
@@ -56,6 +59,54 @@ interface ParseResult {
   openCodeBlock?: ASTNode;
   showsOnlyFinishedBlocks: boolean;
   error: unknown;
+}
+
+const TopLevelNode = memo(function TopLevelNode(
+  props: RenderNodeProps & { animationKey: number }
+) {
+  return <RenderNode {...props} />;
+});
+
+interface ShownBlocks {
+  shown: ASTNode[];
+  taskItemsAfter: number[];
+}
+
+interface StreamedDocument {
+  reuseKey: string;
+  result: StreamingParseResult;
+  blocks: ShownBlocks;
+}
+
+function showBlocks(
+  result: StreamingParseResult,
+  previous: ShownBlocks | undefined,
+  textLinkRegex: RegExp | undefined,
+  inlineCodeLinkRegex: RegExp | undefined
+): ShownBlocks {
+  const reused = previous ? result.sharedBlocks : 0;
+  const shown = previous?.shown.slice(0, reused) ?? [];
+  const taskItemsAfter = previous?.taskItemsAfter.slice(0, reused) ?? [];
+  const counter = { value: taskItemsAfter[reused - 1] ?? 0 };
+  for (const block of (result.ast.children ?? []).slice(reused)) {
+    indexTaskItems(block, counter);
+    taskItemsAfter.push(counter.value);
+    markInlineImages(block);
+    shown.push(recognizeTextLinks(block, textLinkRegex, inlineCodeLinkRegex));
+  }
+  return { shown, taskItemsAfter };
+}
+
+let warnedStreamingParseFailed = false;
+
+function warnStreamingParseFailed(error: unknown) {
+  if (isDev && !warnedStreamingParseFailed) {
+    warnedStreamingParseFailed = true;
+    console.warn(
+      '[EnrichedMarkdownText] Streaming parse failed, rendering without streaming:',
+      error
+    );
+  }
 }
 
 // The server never loads the WASM, so hydration starts from "not ready" too.
@@ -101,9 +152,15 @@ export const EnrichedMarkdownText = ({
   const codeBlockMode = streamingConfig?.codeBlockMode ?? 'progressive';
   const mediaMode = streamingConfig?.mediaMode ?? 'progressive';
   const animation = useStreamingEffectOptions(streamingConfig?.animation);
-  const normalizedStyle = useMemo(
-    () => normalizeMarkdownStyle(markdownStyle),
-    [markdownStyle]
+  const normalizedStyle = normalizeMarkdownStyle(markdownStyle);
+  const linkPillContentKey = linkPillContent
+    ? JSON.stringify(linkPillContent)
+    : '';
+  const stableLinkPillContent = useMemo<
+    EnrichedMarkdownTextProps['linkPillContent']
+  >(
+    () => (linkPillContentKey ? JSON.parse(linkPillContentKey) : undefined),
+    [linkPillContentKey]
   );
   const resolvedAdmonitionTitles = useAdmonitionTitles(admonitionTitles);
 
@@ -164,6 +221,7 @@ export const EnrichedMarkdownText = ({
     // A new markdown retries a load that failed, as each parse used to.
   }, [parserReady, markdown]);
 
+  const streamed = useRef<StreamedDocument | null>(null);
   const parsed = useMemo<ParseResult | null>(() => {
     if (!parserReady) return null;
     try {
@@ -177,37 +235,57 @@ export const EnrichedMarkdownText = ({
         preserveBlankLines,
         admonitions,
       };
-      const {
-        ast: result,
-        endsInsideOpenCodeFence,
-        showsOnlyFinishedBlocks,
-      } = streaming
-        ? parseStreamingMarkdownSync(markdown, flags, {
-            tableMode,
-            codeBlockMode,
-            mediaMode,
-          })
-        : {
-            ast: parseMarkdownSync(markdown, flags),
-            endsInsideOpenCodeFence: false,
-            showsOnlyFinishedBlocks: false,
-          };
-      indexTaskItems(result);
-      markInlineImages(result);
-      const ast = recognizeTextLinks(
+      const reuseKey = JSON.stringify([
+        flags,
+        tableMode,
+        codeBlockMode,
+        mediaMode,
+        textLinkKey,
+        inlineCodeLinkKey,
+      ]);
+      const previous =
+        streamed.current?.reuseKey === reuseKey ? streamed.current : null;
+      const parsePlain = (): StreamingParseResult => ({
+        ast: parseMarkdownSync(markdown, flags),
+        endsInsideOpenCodeFence: false,
+        showsOnlyFinishedBlocks: false,
+        document: 0,
+        sharedBlocks: 0,
+      });
+      const parseStreaming = () => {
+        try {
+          return parseStreamingMarkdownSync(
+            markdown,
+            flags,
+            { tableMode, codeBlockMode, mediaMode },
+            previous?.result
+          );
+        } catch (error) {
+          warnStreamingParseFailed(error);
+          return parsePlain();
+        }
+      };
+      const result = streaming ? parseStreaming() : parsePlain();
+      const blocks = showBlocks(
         result,
+        previous?.blocks,
         textLinkRegex,
         inlineCodeLinkRegex
       );
+      streamed.current = { reuseKey, result, blocks };
+      const ast =
+        blocks.shown.length > 0
+          ? { ...result.ast, children: blocks.shown }
+          : result.ast;
       return {
         collected: collectEnabled
-          ? collectBlocks(result, endsInsideOpenCodeFence)
+          ? collectBlocks(result.ast, result.endsInsideOpenCodeFence)
           : EMPTY,
         ast,
-        openCodeBlock: endsInsideOpenCodeFence
+        openCodeBlock: result.endsInsideOpenCodeFence
           ? trailingCodeBlock(ast)
           : undefined,
-        showsOnlyFinishedBlocks,
+        showsOnlyFinishedBlocks: result.showsOnlyFinishedBlocks,
         error: null,
       };
     } catch (error) {
@@ -286,8 +364,9 @@ export const EnrichedMarkdownText = ({
     };
   }, [onLatexError]);
 
-  const callbacks = useMemo<RendererCallbacks>(
-    () => ({
+  const handlers = useRef<RendererCallbacks>({});
+  useLayoutEffect(() => {
+    handlers.current = {
       onLinkPress,
       onLinkLongPress,
       onImagePress,
@@ -295,29 +374,63 @@ export const EnrichedMarkdownText = ({
       onCodeBlockPress,
       onLatexError: reportLatexError,
       onCopyPress,
+    };
+  });
+  const hasLinkPress = !!onLinkPress;
+  const hasLinkLongPress = !!onLinkLongPress;
+  const hasImagePress = onImagePress != null;
+  const hasTaskListItemPress = onTaskListItemPress != null;
+  const hasCodeBlockPress = !!onCodeBlockPress;
+  const hasLatexError = reportLatexError != null;
+  const hasCopyPress = onCopyPress != null;
+  const callbacks = useMemo<RendererCallbacks>(
+    () => ({
+      onLinkPress: latest(handlers, hasLinkPress, (c) => c.onLinkPress),
+      onLinkLongPress: latest(
+        handlers,
+        hasLinkLongPress,
+        (c) => c.onLinkLongPress
+      ),
+      onImagePress: latest(handlers, hasImagePress, (c) => c.onImagePress),
+      onTaskListItemPress: latest(
+        handlers,
+        hasTaskListItemPress,
+        (c) => c.onTaskListItemPress
+      ),
+      onCodeBlockPress: latest(
+        handlers,
+        hasCodeBlockPress,
+        (c) => c.onCodeBlockPress
+      ),
+      onLatexError: latest(handlers, hasLatexError, (c) => c.onLatexError),
+      onCopyPress: latest(handlers, hasCopyPress, (c) => c.onCopyPress),
     }),
     [
-      onLinkPress,
-      onLinkLongPress,
-      onImagePress,
-      onTaskListItemPress,
-      onCodeBlockPress,
-      reportLatexError,
-      onCopyPress,
+      hasLinkPress,
+      hasLinkLongPress,
+      hasImagePress,
+      hasTaskListItemPress,
+      hasCodeBlockPress,
+      hasLatexError,
+      hasCopyPress,
     ]
   );
 
   const renderedBlocks = useRenderedBlocks(collected.blocks, renderers);
-  const blockSlots = useMemo(() => {
-    if (!renderersEnabled) return undefined;
-    const slots = new Map<string, ReactNode>();
-    for (const { block, element } of renderedBlocks) {
-      slots.set(block.id, element);
-    }
-    return slots;
-  }, [renderersEnabled, renderedBlocks]);
+  const blockSlots = useSameEntries(
+    useMemo(() => {
+      if (!renderersEnabled) return undefined;
+      const slots = new Map<string, ReactNode>();
+      for (const { block, element } of renderedBlocks) {
+        slots.set(block.id, element);
+      }
+      return slots;
+    }, [renderersEnabled, renderedBlocks])
+  );
 
-  const imageSources = useImageSources(collected.images, resolveImageSource);
+  const imageSources = useSameEntries(
+    useImageSources(collected.images, resolveImageSource)
+  );
   // Nothing is known before the first parse.
   useLinksChange(collected.links, onLinksChange, collected !== EMPTY);
 
@@ -338,10 +451,9 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
-      linkPillContent,
+      linkPillContent: stableLinkPillContent,
       admonitionTitles: resolvedAdmonitionTitles,
       spoilerOverlay,
-      openCodeBlock,
       codeBlockWrap,
       animator,
     }),
@@ -351,13 +463,17 @@ export const EnrichedMarkdownText = ({
       blockSlots,
       imageSources,
       blockDir,
-      linkPillContent,
+      stableLinkPillContent,
       resolvedAdmonitionTitles,
       spoilerOverlay,
-      openCodeBlock,
       codeBlockWrap,
       animator,
     ]
+  );
+
+  const lastCapabilities = useMemo(
+    () => (openCodeBlock ? { ...capabilities, openCodeBlock } : capabilities),
+    [capabilities, openCodeBlock]
   );
 
   const lastChildStyle = useMemo(
@@ -424,13 +540,14 @@ export const EnrichedMarkdownText = ({
       {...domProps}
     >
       {children.map((child, index) => (
-        <RenderNode
+        <TopLevelNode
           key={child.attributes?.blockSlotId ?? `${child.type}-${index}`}
           node={child}
           style={index === lastIdx ? lastChildStyle : normalizedStyle}
           styles={index === lastIdx ? lastChildStyles : styles}
           callbacks={callbacks}
-          capabilities={capabilities}
+          capabilities={index === lastIdx ? lastCapabilities : capabilities}
+          animationKey={animator.animationKey(index)}
         />
       ))}
     </div>
@@ -459,6 +576,35 @@ function useStreamingEnd(
     };
     if (ends) (restarts ? previous : last.current).onStreamingEnd?.();
   }, [isRequested, isUnfinished, onStreamingEnd]);
+}
+
+function latest<E>(
+  handlers: { current: RendererCallbacks },
+  present: boolean,
+  read: (callbacks: RendererCallbacks) => ((event: E) => void) | undefined
+): ((event: E) => void) | undefined {
+  return present ? (event) => read(handlers.current)?.(event) : undefined;
+}
+
+function useSameEntries<V>(
+  map: ReadonlyMap<string, V> | undefined
+): ReadonlyMap<string, V> | undefined {
+  const kept = useRef(map);
+  return useMemo(() => {
+    if (!sameEntries(map, kept.current)) kept.current = map;
+    return kept.current;
+  }, [map]);
+}
+
+function sameEntries<V>(
+  a: ReadonlyMap<string, V> | undefined,
+  b: ReadonlyMap<string, V> | undefined
+): boolean {
+  if (!a || !b || a.size !== b.size) return a === b;
+  for (const [key, value] of a) {
+    if (!b.has(key) || b.get(key) !== value) return false;
+  }
+  return true;
 }
 
 /**

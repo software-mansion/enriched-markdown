@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { resolveAccessibilityLabels } from '../accessibilityLabelDefaults';
 import type {
   AccessibilityLabels,
@@ -60,6 +60,10 @@ function collectCodeBlocks(node: ASTNode, into: ASTNode[] = []): ASTNode[] {
   return into;
 }
 
+function sameNodes(a: ReadonlySet<ASTNode>, b: ReadonlySet<ASTNode>): boolean {
+  return a.size === b.size && [...a].every((node) => b.has(node));
+}
+
 export function useCodeBlockWrap(
   ast: ASTNode | null,
   markdown: string,
@@ -82,25 +86,33 @@ export function useCodeBlockWrap(
     setState(keeps ? { indices, markdown, ast } : UNWRAPPED);
   }
 
+  const kept = useRef(NO_NODES);
   const wrapped = useMemo(() => {
-    if (!ast || indices.size === 0) return NO_NODES;
-    return new Set(
-      collectCodeBlocks(ast).filter((_, index) => indices.has(index))
-    );
+    const next =
+      ast && indices.size > 0
+        ? new Set(
+            collectCodeBlocks(ast).filter((_, index) => indices.has(index))
+          )
+        : NO_NODES;
+    if (!sameNodes(next, kept.current)) kept.current = next;
+    return kept.current;
   }, [ast, indices]);
 
-  const toggle = useCallback(
-    (node: ASTNode) => {
-      const index = ast ? collectCodeBlocks(ast).indexOf(node) : -1;
-      if (index < 0) return;
-      setState((current) => {
-        const next = new Set(current.indices);
-        if (!next.delete(index)) next.add(index);
-        return next.size > 0 ? { indices: next, markdown, ast } : UNWRAPPED;
-      });
-    },
-    [ast, markdown]
-  );
+  const latest = useRef({ ast, markdown });
+  useLayoutEffect(() => {
+    latest.current = { ast, markdown };
+  });
+
+  const toggle = useCallback((node: ASTNode) => {
+    const shown = latest.current;
+    const index = shown.ast ? collectCodeBlocks(shown.ast).indexOf(node) : -1;
+    if (index < 0) return;
+    setState((current) => {
+      const next = new Set(current.indices);
+      if (!next.delete(index)) next.add(index);
+      return next.size > 0 ? { indices: next, ...shown } : UNWRAPPED;
+    });
+  }, []);
 
   return useMemo(
     () => (enabled ? { wrapped, toggle, labels: { wrap, unwrap } } : undefined),

@@ -225,9 +225,25 @@ int main() {
   expect("A\n\n| a | b |\n--- | -", "A\n\n", "a two-column delimiter row without outer pipes is withheld (hidden)", P,
          H);
   expect("A\n\n| a | b |\n- | -", "A\n\n| a | b |\n- | -", "a dash and a space start a list item, not a delimiter row");
-  expect("A\n\n| a | b |\n- | -\n", "A\n\n| a | b |\n- | -\n",
-         "an ended list item after a row of pipes is shown (hidden)", P, H);
+  expect("A\n\n| a | b |\n- | -\n", "A\n\n| a | b |\n",
+         "a list item that starts with a pipe after a row of pipes may become a table (hidden)", P, H);
+  expect("| a | b |\n| --- | --- |\n| 1 | 2 |\n- second", "| a | b |\n| --- | --- |\n| 1 | 2 |\n- second",
+         "a list item after a table ends the table", P, H);
+  expect("- | a | b |\n  | --- | --- |\n  | 1 | 2 |\n- second", "- | a | b |\n  | --- | --- |\n  | 1 | 2 |\n- second",
+         "the next list item after a table in a list item ends the table", P, H);
+  expect("| a | b |\n| --- | --- |\n| 1 | 2 |\n-5", "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+         "a row that starts with a dash is still a row");
+  for (const char *marker : {"-", "+", "*", "1."})
+    expect(std::string("A\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n") + marker, "A\n\n",
+           "a list marker still arriving does not end the table (hidden)", P, H);
+  expect("| a | b |\n| --- | --- |\n| 1 | 2 |\n- ```js\n  x", "| a | b |\n| --- | --- |\n| 1 | 2 |\n- ```js\n  x",
+         "a fence in a list item ends the table above it (hidden)", P, H);
+  expect("| a | b |\n| --- | --- |\n| 1 | 2 |\n- | c |\n  | --- |\n  | 3 |", "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+         "a table in a list item after a table is withheld on its own (hidden)", P, H);
+  expect("| a | b |\n| --- | --- |\n| 1 | 2 |\n- | c |", "| a | b |\n| --- | --- |\n| 1 | 2 |\n",
+         "a header row in a list item is withheld (hidden)", P, H);
   expect("| a | b |\n```js\nx", "```js\nx", "header row before a fence is not a table");
+  expect("||a|| | b\n```js\nx", "||a|| | b\n```js\nx", "text after a leading spoiler stays above a fence");
   expect("A\n\n| a | b |\n| - |\n", "A\n\n| a | b |\n| - |\n",
          "an ended delimiter row sets the columns even when the header has more cells");
   expect("A\n\n    | a | b |\n", "A\n\n", "indented code is not a header row");
@@ -235,15 +251,41 @@ int main() {
   expect("A\n\n||hidden|| and text", "A\n\n||hidden|| and text", "a paragraph that starts with a spoiler is prose");
   expect("A\n\n||hidden|| and | text\nmore", "A\n\n||hidden|| and | text\nmore",
          "a paragraph that starts with a spoiler stays prose with a pipe in it");
+  expect("A\n\n||hidden|| and | text", "A\n\n||hidden|| and | text", "text after a leading spoiler is prose", P, H);
+  expect("A\n\n||hidden|| and | text |\n", "A\n\n||hidden|| and | text |\n",
+         "text after a leading spoiler does not start a header row");
+  expect("A\n\n||a|| | b\n||c|| | d\n||e||", "A\n\n||a|| | b\n||c|| | d\n||e||",
+         "lines that start with a spoiler are prose once the second is not a delimiter row");
   expect("A\n\n||| a | b |\n", "A\n\n", "a longer run of pipes starts a row that waits for its delimiter row");
+  expect("A\n\n|||a|||\n", "A\n\n", "a run of three pipes is not a spoiler mark (hidden)", P, H);
+  expect("A\n\n||a ||| b|| c", "A\n\n||a ||| b|| c", "a run of three pipes does not close a leading spoiler");
   expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n",
          "a spoiler in the first header cell still makes a table");
-  expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n",
-         "a table with a spoiler in the first header cell withheld (hidden)", P, H);
+  expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n", "A\n\n||a||",
+         "a table with a spoiler in the first header cell withheld except the spoiler (hidden)", P, H);
   expect("A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n| 3 |", "A\n\n||a|| | b |\n| --- | --- |\n| 1 | 2 |\n",
          "a row with fewer cells than a header that starts with a spoiler is trimmed");
+  expect("A\n\n||a|| | b |\n| -", "A\n\n||a|| | b |\n| --- | --- |",
+         "a header that starts with a spoiler shows with a delimiter like any header row");
+  expect("A\n\n||a|| | b", "A\n\n||a||", "a header that starts with a spoiler keeps the spoiler while the row arrives");
+  expect("||a|| | b |\n| --- | --- |\n| 1 | 2 |\n```js\nx", "||a||\n```js\nx",
+         "a fence after a withheld table starts on its own line (hidden)", P, H);
   expect("A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n| 3 | ||hid", "A\n\n| a | b |\n| --- | --- |\n||x|| | 2 |\n",
          "a row that starts with a spoiler leaves a later row arriving trimmed");
+  expect("A\n\n| a | b |\n| --- | --- |\n| `C:\\` | `b` |", "A\n\n| a | b |\n| --- | --- |\n| `C:\\` | `b` |",
+         "a backslash before a closing backtick stays inside the code span");
+  expect("A\n\n| a | b |\n| --- | --- |\n| 1 | ||secret|", "A\n\n| a | b |\n| --- | --- |\n",
+         "a last cell with an open spoiler waits for its closer");
+  expect("A\n\n| a | b |\n| --- | --- |\n| 1 | ||secret|| |", "A\n\n| a | b |\n| --- | --- |\n| 1 | ||secret|| |",
+         "a last cell with a closed spoiler shows");
+  expect("A\n\n| a | b |\n| --- | --- |\n| 1 | `x |", "A\n\n| a | b |\n| --- | --- |\n",
+         "a last cell with an open code span waits for its closer");
+  expect("A\n\n| a | b |\n| --- | --- |\n| 1 | `x || y` |", "A\n\n| a | b |\n| --- | --- |\n| 1 | `x || y` |",
+         "spoiler marks inside a code span do not open a spoiler");
+  expect("a | b\n--- | ---\n1 | `x |", "a | b\n--- | ---\n1 | `x ",
+         "a row without outer pipes stays while its last pipe may be code");
+  expect("a | b\n--- | ---\n1 | ||secret|", "a | b\n--- | ---\n1 | ||secret",
+         "a row without outer pipes stays while its last pipe may close a spoiler");
   expect("A\n\n|\n| --- |\n| a |\n", "A\n\n|\n| --- |\n| a |\n",
          "a header of one empty cell takes its columns from the delimiter row");
   expect("A\n\n| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n", "A\n\n| a || b |\n| - | - | - |\n| 1 | 2 | 3 |\n",

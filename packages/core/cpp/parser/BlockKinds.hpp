@@ -76,6 +76,7 @@ private:
   struct Run {
     size_t start;
     size_t length;
+    bool escaped;
   };
   std::vector<Run> runs_;
   std::vector<size_t> next_;
