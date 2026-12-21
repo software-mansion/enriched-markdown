@@ -11,6 +11,7 @@ import {
 import { MaterialIcons } from '@expo/vector-icons';
 import {
   EnrichedMarkdownTextInput,
+  type AdmonitionType,
   type EnrichedMarkdownTextInputInstance,
   type HistoryState,
   type StyleState,
@@ -48,6 +49,14 @@ const CODE_LANGUAGES = [
   'tsx',
   'typescript',
   'yaml',
+];
+
+const ADMONITION_TYPES: AdmonitionType[] = [
+  'note',
+  'tip',
+  'important',
+  'warning',
+  'caution',
 ];
 
 interface Button {
@@ -170,6 +179,13 @@ const GROUPS: Button[][] = [
       icon: 'format-quote',
       active: (s) => !!s?.blockquote.isActive,
       run: (i) => i.toggleBlockquote(),
+    },
+    {
+      key: 'admonition',
+      title: 'Admonition',
+      icon: 'info-outline',
+      active: (s) => !!s?.admonition.isActive,
+      run: (i, s) => i.toggleAdmonition(s?.admonition.type ?? 'note'),
     },
     {
       key: 'code-block',
@@ -336,6 +352,29 @@ function CodeLanguageSelect({
   );
 }
 
+function AdmonitionTypeSelect({
+  type,
+  onSelect,
+}: {
+  type: AdmonitionType;
+  onSelect: (type: AdmonitionType) => void;
+}) {
+  return (
+    <select
+      aria-label="Admonition type"
+      value={type}
+      onChange={(event) => onSelect(event.target.value as AdmonitionType)}
+      style={languageSelectStyle}
+    >
+      {ADMONITION_TYPES.map((name) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function InputEditor() {
   const inputRef = useRef<Instance>(null);
   const [state, setState] = useState<StyleState | null>(null);
@@ -375,6 +414,16 @@ export function InputEditor() {
                           button.run(inputRef.current, state);
                       }}
                     />
+                    {button.key === 'admonition' &&
+                    state?.admonition.isActive ? (
+                      <AdmonitionTypeSelect
+                        type={state.admonition.type}
+                        onSelect={(type) => {
+                          inputRef.current?.toggleAdmonition(type);
+                          inputRef.current?.focus();
+                        }}
+                      />
+                    ) : null}
                     {button.key === 'code-block' &&
                     state?.codeBlock.isActive ? (
                       <CodeLanguageSelect

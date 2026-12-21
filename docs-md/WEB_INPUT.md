@@ -47,7 +47,7 @@ The parser is warmed up when the module loads, so the first `defaultValue` is re
 | Kind | Supported on web |
 |---|---|
 | Inline | Bold, italic, underline, strikethrough, spoiler |
-| Block | Headings (H1–H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks, tables |
+| Block | Headings (H1–H6), bullet lists, numbered lists, task lists, nested lists, quotes, admonitions, code blocks, tables |
 | Links | Links that come in through `defaultValue`, `setValue`, `insertText` or paste are kept and rendered; they cannot be created or edited from the web editor yet |
 
 ### Props
@@ -62,6 +62,7 @@ The parser is warmed up when the module loads, so the first `defaultValue` is re
 | `style` | React `CSSProperties`, applied to the editor `<div>`. React Native style shorthands (`paddingHorizontal`, …) do not apply. |
 | `className` | Added next to the editor's own class. |
 | `markdownStyle` | Everything except `linkVariants`; see [Styling](#styling). |
+| `admonitionTitles` | Titles of the admonition headers, as on native. |
 | `selectionColor` | Background of selected text. Without it the browser's own highlight is used. |
 | `cursorColor` | The caret's color (`caret-color`). |
 | `testID` | Rendered as `data-testid`. |
@@ -87,7 +88,7 @@ Any other DOM attribute (`id`, `aria-*`, `data-*`, DOM event handlers) is forwar
 | `setSelection(start, end)` | |
 | `getCaretRect()` | Rejects with `Error('Component unmounted')` after unmount. |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()` | |
-| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`, `toggleCodeBlock()`, `setCodeBlockLanguage(language)`, `toggleTaskList()`, `toggleTaskListItemChecked()`, `indentList()`, `outdentList()` | |
+| `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`, `toggleAdmonition(type)`, `toggleCodeBlock()`, `setCodeBlockLanguage(language)`, `toggleTaskList()`, `toggleTaskListItemChecked()`, `indentList()`, `outdentList()` | |
 | `undo()`, `redo()` | See [Undo and redo](#undo-and-redo). |
 | `measure()`, `measureInWindow()`, `measureLayout()` | Same contract as the React Native host-component methods. |
 

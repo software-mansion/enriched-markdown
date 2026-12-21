@@ -12,6 +12,7 @@ import {
 import {
   EnrichedMarkdownTextInput,
   EnrichedMarkdownText,
+  type AdmonitionType,
   type EnrichedMarkdownTextInputInstance,
   type StyleState,
   type TableColumnAlignment,
@@ -88,6 +89,14 @@ const NEXT_ALIGNMENT: Record<TableColumnAlignment, TableColumnAlignment> = {
   left: 'center',
   center: 'right',
   right: 'none',
+};
+
+const NEXT_ADMONITION: Record<AdmonitionType, AdmonitionType> = {
+  note: 'tip',
+  tip: 'important',
+  important: 'warning',
+  warning: 'caution',
+  caution: 'note',
 };
 
 const ALIGNMENT_LABELS: Record<TableColumnAlignment, string> = {
@@ -421,6 +430,40 @@ export default function InputScreen() {
               ❝
             </Text>
           </Pressable>
+          <Pressable
+            style={[
+              styles.toolbarButton,
+              state?.admonition.isActive && styles.toolbarButtonActive,
+            ]}
+            onPress={() =>
+              inputRef.current?.toggleAdmonition(
+                state?.admonition.type ?? 'note'
+              )
+            }
+          >
+            <Text
+              style={[
+                styles.toolbarButtonText,
+                state?.admonition.isActive && styles.toolbarButtonTextActive,
+              ]}
+            >
+              ⓘ
+            </Text>
+          </Pressable>
+          {state?.admonition.isActive && (
+            <Pressable
+              style={styles.toolbarButton}
+              onPress={() =>
+                inputRef.current?.toggleAdmonition(
+                  NEXT_ADMONITION[state.admonition.type]
+                )
+              }
+            >
+              <Text style={styles.toolbarButtonText}>
+                {`${state.admonition.type} ▸`}
+              </Text>
+            </Pressable>
+          )}
           <Pressable
             style={[
               styles.toolbarButton,

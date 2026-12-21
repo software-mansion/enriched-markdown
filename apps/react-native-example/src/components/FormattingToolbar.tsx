@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {
+  type AdmonitionType,
   type EnrichedMarkdownTextInputInstance,
   type StyleState,
   type TableColumnAlignment,
@@ -92,6 +93,14 @@ const NEXT_ALIGNMENT: Record<TableColumnAlignment, TableColumnAlignment> = {
   left: 'center',
   center: 'right',
   right: 'none',
+};
+
+const NEXT_ADMONITION: Record<AdmonitionType, AdmonitionType> = {
+  note: 'tip',
+  tip: 'important',
+  important: 'warning',
+  warning: 'caution',
+  caution: 'note',
 };
 
 const ALIGNMENT_LABELS: Record<TableColumnAlignment, string> = {
@@ -221,6 +230,33 @@ export function FormattingToolbar({
         >
           <Text style={styles.headingButtonText}>❝</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.toolbarButton,
+            state?.admonition.isActive && styles.toolbarButtonActive,
+          ]}
+          onPress={() =>
+            inputRef.current?.toggleAdmonition(state?.admonition.type ?? 'note')
+          }
+          testID="toolbar-admonition"
+        >
+          <Text style={styles.headingButtonText}>ⓘ</Text>
+        </TouchableOpacity>
+        {state?.admonition.isActive && (
+          <TouchableOpacity
+            style={styles.toolbarButton}
+            onPress={() =>
+              inputRef.current?.toggleAdmonition(
+                NEXT_ADMONITION[state.admonition.type]
+              )
+            }
+            testID="toolbar-admonition-type"
+          >
+            <Text style={styles.headingButtonText}>
+              {`${state.admonition.type} ▸`}
+            </Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           style={[
             styles.toolbarButton,

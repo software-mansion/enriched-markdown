@@ -5,6 +5,19 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 ## Unreleased
 
+### EnrichedMarkdownTextInput supports admonitions
+
+- `StyleState` has a new required member, `admonition`, and `EnrichedMarkdownTextInputInstance` has a new required
+  method, `toggleAdmonition()`.
+- A GitHub alert (`> [!NOTE]` and the other four types) loads as an admonition and is saved with its type line. It used
+  to load as a plain quote, without the type line.
+- On iOS, macOS and Android, `markdownShortcuts={true}` also turns `[!NOTE] ` and the other four markers at the start
+  of a quote line into an admonition.
+
+**Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
+To keep the markers as text and the other shortcuts on, pass `markdownShortcuts` an object with every key except
+`admonition` set to `true`.
+
 ### EnrichedMarkdownTextInput highlights code blocks
 
 - `StyleState.codeBlock` has a new required member, `language`, and `EnrichedMarkdownTextInputInstance` has a new
