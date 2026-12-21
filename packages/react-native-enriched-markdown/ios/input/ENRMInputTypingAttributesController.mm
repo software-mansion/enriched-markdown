@@ -126,7 +126,7 @@
   NSMutableDictionary *attrs = [_textView.typingAttributes mutableCopy];
   attrs[NSFontAttributeName] = font;
   BOOL listItem = ENRMBlockTypeIsListItem(blockType);
-  BOOL quote = blockType == ENRMInputBlockTypeBlockquote;
+  BOOL quote = ENRMInputBlockTypeIsQuoted(blockType);
   RCTUIColor *headingColor = headingLevel >= 1 ? [_formatterStyle headingColorForLevel:headingLevel] : nil;
   RCTUIColor *quoteColor = quote ? _formatterStyle.blockquoteColor : nil;
   RCTUIColor *codeColor = code ? _formatterStyle.codeBlockColor : nil;

@@ -5,6 +5,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+@class ENRMInputAdmonitionDrawer;
 @class ENRMInputBlockquoteDrawer;
 @class ENRMInputCodeBlockDrawer;
 @class ENRMInputListMarkerDrawer;
@@ -15,6 +16,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, strong, readonly) ENRMInputListMarkerDrawer *listMarkerDrawer;
 @property (nonatomic, strong, readonly) ENRMInputBlockquoteDrawer *blockquoteDrawer;
+@property (nonatomic, strong, readonly) ENRMInputAdmonitionDrawer *admonitionDrawer;
 @property (nonatomic, strong, readonly) ENRMInputCodeBlockDrawer *codeBlockDrawer;
 @property (nonatomic, strong, readonly) ENRMInputTableDrawer *tableDrawer;
 @property (nonatomic, copy) NSArray<id<ENRMInputDecorationDrawer>> *decorationDrawers;

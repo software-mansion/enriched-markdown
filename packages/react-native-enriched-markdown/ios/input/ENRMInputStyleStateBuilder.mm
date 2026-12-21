@@ -34,6 +34,8 @@
   snapshot->orderedList = type == ENRMInputBlockTypeOrderedListItem;
   snapshot->listDepth = ENRMBlockTypeIsListItem(type) ? block.level : 0;
   snapshot->blockquote = type == ENRMInputBlockTypeBlockquote;
+  snapshot->admonition = type == ENRMInputBlockTypeAdmonition;
+  snapshot->admonitionType = ENRMInputAdmonitionTypeName(snapshot->admonition ? block.level : 0).UTF8String;
   snapshot->codeBlock = type == ENRMInputBlockTypeCodeBlock;
   if (snapshot->codeBlock) {
     snapshot->codeBlockLanguage = [dataSource languageOfBlockWithCodeLine:block].UTF8String ?: "";
@@ -46,6 +48,7 @@
 {
   NSUInteger cursor = [dataSource selectedRange].location;
   ENRMInputStyleSnapshot snapshot = {};
+  snapshot.admonitionType = ENRMInputAdmonitionTypeName(0).UTF8String;
   snapshot.tableAlignment = "none";
   if (cursor == NSNotFound) {
     return snapshot;
@@ -65,6 +68,7 @@
 + (ENRMInputStyleSnapshot)snapshotForRange:(NSRange)range dataSource:(id<ENRMInputStyleStateDataSource>)dataSource
 {
   ENRMInputStyleSnapshot snapshot = {};
+  snapshot.admonitionType = ENRMInputAdmonitionTypeName(0).UTF8String;
   snapshot.tableAlignment = "none";
   if (range.location == NSNotFound) {
     return snapshot;

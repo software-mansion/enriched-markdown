@@ -44,6 +44,10 @@ typedef NS_ENUM(NSInteger, ENRMDepthChangeResult) {
 - (NSArray<NSValue *> *)rangesOutsideCodeLinesInRange:(NSRange)range inText:(NSString *)text;
 - (NSUInteger)codeRunCount;
 
+/// Whether the line at `position` is the first line of an admonition: the line above is no admonition of its kind.
+- (BOOL)startsAdmonitionAtPosition:(NSUInteger)position inText:(NSString *)text;
+- (NSUInteger)admonitionCount;
+
 /// The language of the code block `codeLine` is in, empty when it has none.
 - (NSString *)languageOfBlockWithCodeLine:(ENRMBlockRange *)codeLine;
 

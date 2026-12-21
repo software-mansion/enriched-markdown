@@ -14,12 +14,13 @@ typedef struct {
   BOOL blockquote;
   BOOL codeBlock;
   BOOL taskList;
+  BOOL admonition;
 } ENRMMarkdownShortcutsConfig;
 
 static inline BOOL ENRMMarkdownShortcutsEnabled(ENRMMarkdownShortcutsConfig config)
 {
   return config.heading || config.unorderedList || config.orderedList || config.blockquote || config.codeBlock ||
-         config.taskList;
+         config.taskList || config.admonition;
 }
 
 /// Recognizes the markdown block prefixes a user types at the start of a
@@ -43,6 +44,13 @@ static inline BOOL ENRMMarkdownShortcutsEnabled(ENRMMarkdownShortcutsConfig conf
      allowingListMarker:(BOOL)allowingListMarker
                  config:(ENRMMarkdownShortcutsConfig)config
              outChecked:(BOOL *)outChecked;
+
+/// Matches `[!NOTE]` and the other four words, in any case. With `afterQuoteMarker`
+/// the prefix must start with `>` and may have one space after it.
++ (BOOL)matchAdmonitionPrefix:(NSString *)prefix
+             afterQuoteMarker:(BOOL)afterQuoteMarker
+                       config:(ENRMMarkdownShortcutsConfig)config
+                      outKind:(NSInteger *)outKind;
 
 @end
 

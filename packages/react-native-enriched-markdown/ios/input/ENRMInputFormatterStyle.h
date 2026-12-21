@@ -52,6 +52,19 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) CGFloat blockquoteGapWidth;
 @property (nonatomic, strong, nullable) RCTUIColor *blockquoteColor;
 
+/// Admonitions, by kind (the block's level). The color tints the bar, the icon and the title.
+/// Configured from `markdownStyle.blockquote.admonitions` and `admonitionTitles`.
+- (nullable RCTUIColor *)admonitionColorForKind:(NSInteger)kind;
+- (void)setAdmonitionColor:(nullable RCTUIColor *)color forKind:(NSInteger)kind;
+- (nullable RCTUIColor *)admonitionBackgroundColorForKind:(NSInteger)kind;
+- (void)setAdmonitionBackgroundColor:(nullable RCTUIColor *)color forKind:(NSInteger)kind;
+- (NSString *)admonitionTitleForKind:(NSInteger)kind;
+- (void)setAdmonitionTitle:(nullable NSString *)title forKind:(NSInteger)kind;
+@property (nonatomic, readonly) CGFloat admonitionIconSize;
+@property (nonatomic, readonly) CGFloat admonitionHeaderLineHeight;
+/// The space above the first line of an admonition: the header line and the gap below it.
+@property (nonatomic, readonly) CGFloat admonitionHeaderHeight;
+
 @property (nonatomic, strong, nullable) RCTUIColor *codeBlockColor;
 @property (nonatomic, strong, nullable) RCTUIColor *codeBlockBackgroundColor;
 @property (nonatomic, strong, nullable) RCTUIColor *codeBlockBorderColor;

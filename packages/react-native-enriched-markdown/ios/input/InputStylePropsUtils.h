@@ -59,6 +59,35 @@ static BOOL applyHeadingLevelProps(ENRMInputFormatterStyle *style, NSInteger lev
   return changed;
 }
 
+template <typename AdmonitionProps>
+static BOOL ENRMInputApplyAdmonitionProps(ENRMInputFormatterStyle *style, NSInteger kind,
+                                          const AdmonitionProps &newAdmonition, const AdmonitionProps &oldAdmonition,
+                                          const std::string &newTitle)
+{
+  BOOL changed = NO;
+
+  if (newAdmonition.color != oldAdmonition.color) {
+    RCTUIColor *color = isColorMeaningful(newAdmonition.color) ? RCTUIColorFromSharedColor(newAdmonition.color) : nil;
+    [style setAdmonitionColor:color forKind:kind];
+    changed = YES;
+  }
+
+  if (newAdmonition.backgroundColor != oldAdmonition.backgroundColor) {
+    RCTUIColor *backgroundColor = RCTUIColorFromSharedColor(newAdmonition.backgroundColor);
+    [style setAdmonitionBackgroundColor:CGColorGetAlpha(backgroundColor.CGColor) > 0 ? backgroundColor : nil
+                                forKind:kind];
+    changed = YES;
+  }
+
+  NSString *title = [NSString stringWithUTF8String:newTitle.c_str()] ?: @"";
+  if (![title isEqualToString:[style admonitionTitleForKind:kind]]) {
+    [style setAdmonitionTitle:title forKind:kind];
+    changed = YES;
+  }
+
+  return changed;
+}
+
 template <typename InputProps>
 BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newProps, const InputProps &oldProps)
 {
@@ -209,6 +238,17 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     style.blockquoteColor = RCTUIColorFromSharedColor(newQuote.color);
     changed = YES;
   }
+
+  const auto &newTitles = newProps.admonitionTitles;
+  changed |=
+      ENRMInputApplyAdmonitionProps(style, 0, newQuote.admonitions.note, oldQuote.admonitions.note, newTitles.note);
+  changed |= ENRMInputApplyAdmonitionProps(style, 1, newQuote.admonitions.tip, oldQuote.admonitions.tip, newTitles.tip);
+  changed |= ENRMInputApplyAdmonitionProps(style, 2, newQuote.admonitions.important, oldQuote.admonitions.important,
+                                           newTitles.important);
+  changed |= ENRMInputApplyAdmonitionProps(style, 3, newQuote.admonitions.warning, oldQuote.admonitions.warning,
+                                           newTitles.warning);
+  changed |= ENRMInputApplyAdmonitionProps(style, 4, newQuote.admonitions.caution, oldQuote.admonitions.caution,
+                                           newTitles.caution);
 
   const auto &newCode = newProps.markdownStyle.codeBlock;
   const auto &oldCode = oldProps.markdownStyle.codeBlock;

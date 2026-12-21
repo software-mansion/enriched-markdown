@@ -48,6 +48,7 @@ typedef struct {
 - (void)toggleUnorderedList;
 - (void)toggleOrderedList;
 - (void)toggleBlockquote;
+- (void)toggleAdmonition:(NSString *)type;
 - (void)toggleCodeBlock;
 - (void)setCodeBlockLanguage:(NSString *)language;
 - (void)toggleTaskList;
