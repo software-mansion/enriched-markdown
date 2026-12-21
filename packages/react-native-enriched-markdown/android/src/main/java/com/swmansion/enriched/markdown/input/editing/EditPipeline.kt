@@ -75,9 +75,9 @@ class EditPipeline(
     adjustStores(context)
     pruneOrphanedAnchors()
     val emptyItemLineStart = continueBlocks(context)
+    applyPendingStyles(context)
     val convertedShortcut = convertMarkdownShortcut(context)
     host.editable?.let { blockStore.normalizeToLineBounds(it) }
-    applyPendingStyles(context)
     if (convertedShortcut) {
       removeInlineStylesFromCodeLines()
     } else {
