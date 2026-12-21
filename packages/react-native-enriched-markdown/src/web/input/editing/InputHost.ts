@@ -1137,7 +1137,9 @@ export class InputHost {
     if (this.destroyed) {
       return;
     }
-    this.session.scoped('formatting', () => this.writeSelectionToDom());
+    if (!this.pointerSelecting) {
+      this.session.scoped('formatting', () => this.writeSelectionToDom());
+    }
     // As natives emit on every selection callback, deduplicated: focusing a
     // freshly loaded editor tells a toolbar what the caret sits in.
     this.emitState();

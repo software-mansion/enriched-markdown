@@ -471,6 +471,25 @@ describe('links are atomic', () => {
     expect(host.getMarkdown()).toBe('[link](https://example.com)W tail');
   });
 
+  it('keeps the caret a press placed when the press focuses the editor', async () => {
+    const { root, host, selections } = mount();
+    await host.importValue('hello world');
+    const down = new Event('pointerdown', { bubbles: true });
+    Object.defineProperties(down, {
+      isPrimary: { value: true },
+      button: { value: 0 },
+    });
+    root.dispatchEvent(down);
+    caretAt(root, 3);
+    root.focus();
+    document.dispatchEvent(new Event('selectionchange'));
+    document.dispatchEvent(new Event('pointerup'));
+
+    expect(selections.at(-1)).toEqual({ start: 3, end: 3 });
+    typeText(root, 'X');
+    expect(host.value).toBe('helXlo world');
+  });
+
   it('waits for a pointer selection to finish before snapping', async () => {
     const { root, selections } = await mountWithLink();
     // jsdom has no PointerEvent; the host reads only these two fields.
