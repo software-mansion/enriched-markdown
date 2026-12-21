@@ -59,6 +59,9 @@ class LinkRenderer(
     factory.renderWithSpan(builder, { factory.renderChildren(node, builder, onLinkPress, onLinkLongPress) }) { start, end, blockStyle ->
       val variant = factory.styleCache.resolvedVariantForUrl(url)
       val inlineIcon = variant?.inlineIcon?.takeIf { builder.getSpans(start, end, ReplacementSpan::class.java).isEmpty() }
+      val asPill = variant?.pill != null && canPresentAsPill(builder, factory, start, end)
+      val hasOwnFont = variant?.fontFamily?.isNotEmpty() == true || factory.styleCache.linkFontFamily.isNotEmpty()
+      val measuresWithLinkFont = !asPill && (inlineIcon != null || hasOwnFont)
       val linkSpan =
         LinkSpan(
           url,
@@ -69,9 +72,9 @@ class LinkRenderer(
           factory.context,
           recognizedLink = recognizedLink,
           keepsCodeFont = recognizedLink && node.children.any { it.type == MarkdownASTNode.NodeType.Code },
-          appliesFont = inlineIcon == null,
+          appliesFont = !measuresWithLinkFont,
         )
-      if (variant?.pill != null && canPresentAsPill(builder, factory, start, end)) {
+      if (variant != null && asPill) {
         val fontFamily = variant.fontFamily.ifEmpty { factory.styleCache.linkFontFamily }.ifEmpty { blockStyle.fontFamily }
         val font = fontProbe.apply { applyBlockStyleFont(blockStyle.copy(fontFamily = fontFamily), factory.context) }
         val pill =
@@ -89,11 +92,13 @@ class LinkRenderer(
         // need to come after the block spans, and a late insertion makes the builder re-sort.
         builder.setSpan(pill, start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
         factory.runAfterRender { text -> pill.resolveLeadingMargin(text, text.getSpanStart(pill), text.getSpanEnd(pill)) }
-      } else if (inlineIcon != null) {
+      } else if (measuresWithLinkFont) {
         // The link font is applied while measuring, not only while drawing, so the text wraps where it
         // is drawn. Set after the children's spans: their fonts lose to the link's, an enclosing
         // bold or italic set later still applies.
         builder.setSpan(LinkFontSpan(linkSpan), start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+      }
+      if (!asPill && inlineIcon != null) {
         // Leading whitespace can sit in a run of its own (a soft line break), and a replacement
         // spanning two runs is drawn once per run, so the icon starts at the first visible character.
         val iconStart = (start until end).firstOrNull { !builder[it].isWhitespace() }
