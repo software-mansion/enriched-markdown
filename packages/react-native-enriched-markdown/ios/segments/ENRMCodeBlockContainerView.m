@@ -10,6 +10,7 @@
 #import "PasteboardUtils.h"
 #if TARGET_OS_OSX
 #import "ENRMMenuAction.h"
+#import <QuartzCore/QuartzCore.h>
 #endif
 
 // Block segment view for fenced code blocks (see SegmentRenderer.m):
@@ -37,6 +38,8 @@ static const CGFloat kENRMHeaderDividerAlpha = 0.2;
 static NSString *const kENRMCopySymbolName = @"doc.on.doc";
 static NSString *const kENRMCopiedSymbolName = @"checkmark";
 static const NSTimeInterval kENRMCopyFeedbackDuration = 1.5;
+static const CGFloat kENRMHeaderPressedAlpha = 0.2;
+static const NSTimeInterval kENRMHeaderFadeDuration = 0.4;
 
 // Height geometry and code-run construction shared by the instance layout path
 // and the view-free measureHeightForCodeBlockNode:, so the two cannot drift.
@@ -478,6 +481,40 @@ static const CGFloat kENRMCodeOverdraw = 64;
 @end
 #endif
 
+#if TARGET_OS_OSX
+@interface ENRMCodeBlockHeaderButton : NSButton
+- (void)fadeIn;
+@end
+
+@implementation ENRMCodeBlockHeaderButton
+
+- (void)mouseDown:(NSEvent *)event
+{
+  if (!self.enabled) {
+    [super mouseDown:event];
+    return;
+  }
+  [self.layer removeAnimationForKey:@"fadeIn"];
+  self.alphaValue = kENRMHeaderPressedAlpha;
+  [super mouseDown:event];
+  [self fadeIn];
+  self.alphaValue = 1;
+}
+
+- (void)fadeIn
+{
+  CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+  fade.fromValue = @(kENRMHeaderPressedAlpha);
+  fade.toValue = @1;
+  fade.duration = kENRMHeaderFadeDuration;
+  fade.fillMode = kCAFillModeBackwards;
+  fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+  [self.layer addAnimation:fade forKey:@"fadeIn"];
+}
+
+@end
+#endif
+
 #if !TARGET_OS_OSX
 @interface ENRMCodeBlockContainerView () <UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate,
                                           UIScrollViewDelegate>
@@ -509,7 +546,7 @@ static const CGFloat kENRMCodeOverdraw = 64;
   UIView *_dividerView;
 #else
   NSFont *_headerFont;
-  NSButton *_copyButton;
+  ENRMCodeBlockHeaderButton *_copyButton;
 #endif
   BOOL _showingCopyFeedback;
   // Bumped on every show and reset so a stale restore timer does nothing.
@@ -571,9 +608,9 @@ static const CGFloat kENRMCodeOverdraw = 64;
     _tapRecognizer.delegate = self;
     [self addGestureRecognizer:_tapRecognizer];
 #else
-    _copyButton = [NSButton buttonWithImage:ENRMCodeBlockHeaderSymbol(kENRMCopySymbolName, config)
-                                     target:self
-                                     action:@selector(copyCodeToPasteboard)];
+    _copyButton = [ENRMCodeBlockHeaderButton buttonWithImage:ENRMCodeBlockHeaderSymbol(kENRMCopySymbolName, config)
+                                                      target:self
+                                                      action:@selector(copyCodeToPasteboard)];
     _copyButton.bordered = NO;
     _copyButton.contentTintColor = [[config codeBlockColor] colorWithAlphaComponent:kENRMHeaderSecondaryAlpha];
     [self addSubview:_copyButton];
@@ -1067,7 +1104,31 @@ static const CGFloat kENRMCodeOverdraw = 64;
 {
   if (generation == _copyFeedbackGeneration) {
     [self resetCopyFeedback];
+    [self fadeInCopyButton];
   }
+}
+
+- (void)fadeInCopyButton
+{
+  if (ENRMShouldReduceMotion()) {
+    return;
+  }
+#if !TARGET_OS_OSX
+  UIButton *copyButton = _copyButton;
+  if (copyButton.highlighted) {
+    return;
+  }
+  copyButton.alpha = kENRMHeaderPressedAlpha;
+  [UIView animateWithDuration:kENRMHeaderFadeDuration
+                        delay:0
+                      options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                   animations:^{ copyButton.alpha = 1; }
+                   completion:nil];
+#else
+  if (_copyButton.alphaValue == 1) {
+    [_copyButton fadeIn];
+  }
+#endif
 }
 
 - (void)resetCopyFeedback

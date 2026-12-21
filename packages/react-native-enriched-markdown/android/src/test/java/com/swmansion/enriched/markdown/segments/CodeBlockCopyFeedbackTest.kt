@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -50,6 +51,39 @@ class CodeBlockCopyFeedbackTest {
     assertTrue(view.showsCopyFeedback)
     then_timePasses(500)
     assertFalse(view.showsCopyFeedback)
+  }
+
+  @Test
+  fun copyIconFadesInAfterTheCheckmark() {
+    // GIVEN
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    val view = given_codeBlockView()
+    when_copyPressed(view)
+    assertEquals(1f, copyButton(view).alpha)
+
+    // WHEN
+    then_timePasses(CodeBlockContainerView.COPY_FEEDBACK_DURATION_MS)
+
+    // THEN
+    assertTrue(copyButton(view).alpha < 1f)
+    repeat(50) { then_timePasses(16) }
+    assertEquals(1f, copyButton(view).alpha)
+  }
+
+  @Test
+  fun pressDimsTheButtonUntilRelease() {
+    // GIVEN
+    val button = copyButton(given_codeBlockView())
+
+    // WHEN
+    button.isPressed = true
+
+    // THEN
+    assertEquals(CodeBlockContainerView.HEADER_PRESSED_ALPHA, button.alpha)
+    button.isPressed = false
+    then_timePasses(CodeBlockContainerView.HEADER_FADE_DURATION_MS * 2)
+    assertEquals(1f, button.alpha)
   }
 
   @Test
@@ -99,12 +133,14 @@ class CodeBlockCopyFeedbackTest {
     }
 
   private fun when_copyPressed(view: CodeBlockContainerView) {
+    copyButton(view).performClick()
+  }
+
+  private fun copyButton(view: CodeBlockContainerView): ImageButton =
     (0 until view.childCount)
       .map(view::getChildAt)
       .filterIsInstance<ImageButton>()
       .first { it.contentDescription == copyLabel }
-      .performClick()
-  }
 
   private fun then_timePasses(millis: Long) {
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
