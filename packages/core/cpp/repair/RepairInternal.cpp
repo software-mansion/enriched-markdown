@@ -358,14 +358,6 @@ CodeLookup::CodeLookup(std::string_view text) : insideAt_(text.size() + 1, 0) {
   ClosedCodeSpans closed(text);
   size_t i = 0;
   while (i < n) {
-    const size_t spanEnd = fence.c == 0 ? closed.endAt(i) : 0;
-    if (spanEnd == 0 && text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
-      const uint8_t state = (inInline || fence.c != 0) ? 1 : 0;
-      insideAt_[i + 1] = state;
-      insideAt_[i + 2] = state;
-      i += 2;
-      continue;
-    }
     size_t marker = i;
     if (consumeFence(text, marker, fence)) {
       const uint8_t state = (inInline || fence.c != 0) ? 1 : 0;
@@ -373,6 +365,14 @@ CodeLookup::CodeLookup(std::string_view text) : insideAt_(text.size() + 1, 0) {
         insideAt_[p] = state;
       }
       i = marker + 1;
+      continue;
+    }
+    const size_t spanEnd = fence.c == 0 ? closed.endAt(i) : 0;
+    if (spanEnd == 0 && text[i] == '\\' && i + 1 < n && text[i + 1] == '`') {
+      const uint8_t state = (inInline || fence.c != 0) ? 1 : 0;
+      insideAt_[i + 1] = state;
+      insideAt_[i + 2] = state;
+      i += 2;
       continue;
     }
     if (fence.c == 0 && spanEnd == 0 && text[i] == '`') {

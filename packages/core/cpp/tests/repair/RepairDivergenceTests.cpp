@@ -365,6 +365,11 @@ TEST_CASE("inline code parity ignores backticks inside a closed fence") {
   CHECK(repair("```\n`\n```\n`b") == "```\n`\n```\n`b`");
 }
 
+TEST_CASE("markers next to finished code spans are closed") {
+  CHECK(repair("\\``a` **bold `c`") == "\\``a` **bold `c`**");
+  CHECK(repair("```\nx\n````\n||secret ```") == "```\nx\n````\n||secret ```||");
+}
+
 TEST_CASE("a setext `=` underline ends the paragraph") {
   CHECK(repair("**a\n===") == "**a\n===");
   CHECK(repair("**a\n=\nb") == "**a\n=\nb");

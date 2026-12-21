@@ -186,15 +186,10 @@ bool isEscaped(std::string_view text, size_t index) {
 }
 
 CodeSpans::CodeSpans(std::string_view text) {
-  for (size_t i = 0; i < text.size();) {
-    if (text[i] != '`') {
-      i++;
-      continue;
-    }
-    size_t start = i;
-    while (i < text.size() && text[i] == '`')
-      i++;
-    runs_.push_back({start, i - start, isEscaped(text, start)});
+  for (size_t start = text.find('`'); start != std::string_view::npos;) {
+    const size_t end = std::min(text.find_first_not_of('`', start), text.size());
+    runs_.push_back({start, end - start, isEscaped(text, start)});
+    start = text.find('`', end);
   }
   next_.assign(runs_.size(), runs_.size());
   std::unordered_map<size_t, size_t> lastOfLength;
@@ -226,7 +221,8 @@ size_t CodeSpans::Cursor::spanEndAt(size_t index) {
 }
 
 void CodeSpans::Cursor::skipTo(size_t index) {
-  while (run_ < spans_.runs_.size() && spans_.runs_[run_].start < index)
+  const auto &runs = spans_.runs_;
+  while (run_ < runs.size() && runs[run_].start + (runs[run_].escaped ? 1 : 0) < index)
     run_++;
 }
 
