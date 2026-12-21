@@ -24,7 +24,9 @@ class OrderedListBlockHandler(
     style: InputFormatterStyle,
     bodyTextAttributes: TextAttributes,
   ): List<Any> {
-    val spans = mutableListOf<Any>(InputOrderedListMarkerSpan(blockRange.level, blockRange.ordinal, density))
+    val marker =
+      InputOrderedListMarkerSpan(blockRange.level, blockRange.ordinal, density, bodyTextAttributes.effectiveFontSize.toFloat())
+    val spans = mutableListOf<Any>(marker)
     val spacingPx = (style.listItemSpacing * density).toInt()
     if (spacingPx > 0) {
       spans.add(InputListItemSpacingSpan(spacingPx))

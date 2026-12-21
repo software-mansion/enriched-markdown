@@ -17,11 +17,14 @@ class InputOrderedListMarkerSpan(
   val depth: Int,
   private val ordinal: Int,
   density: Float,
+  // Body text size in px. The number is drawn at this size, so the marker
+  // column must fit it; a fixed 18dp clipped "1." at large font scales.
+  bodyTextSizePx: Float,
 ) : LeadingMarginSpan,
   MarkdownSpan {
   private val indentPerDepth = INDENT_PER_DEPTH_DP * density
-  private val markerWidth = MARKER_WIDTH_DP * density
   private val markerGap = MARKER_GAP_DP * density
+  private val markerWidth = maxOf(MARKER_WIDTH_DP * density, measureLabelColumn(bodyTextSizePx, ordinal) + markerGap)
 
   override fun getLeadingMargin(first: Boolean): Int = (depth * indentPerDepth + markerWidth).toInt()
 
@@ -55,6 +58,18 @@ class InputOrderedListMarkerSpan(
   }
 
   companion object {
+    /**
+     * Width of the widest label among "99." and this item's own, so items below
+     * 100 share one text column, as the readonly OrderedListSpan does.
+     */
+    private fun measureLabelColumn(
+      textSizePx: Float,
+      ordinal: Int,
+    ): Float {
+      val paint = Paint().apply { textSize = textSizePx }
+      return kotlin.math.ceil(maxOf(paint.measureText("99."), paint.measureText("$ordinal.")))
+    }
+
     // Geometry mirrors InputBulletSpan so ordered and bullet items align.
     private const val INDENT_PER_DEPTH_DP = 18f
     private const val MARKER_WIDTH_DP = 18f
