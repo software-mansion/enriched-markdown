@@ -316,7 +316,7 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
   /**
    * Fine-grained control over streaming behavior.
    * Only effective while streaming (`streaming`, or a `stream` that hasn't
-   * ended). On web `tableMode`, `codeBlockMode` and `mediaMode` apply.
+   * ended).
    * @platform ios, android, web
    */
   streamingConfig?: StreamingConfig;
@@ -324,9 +324,8 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * Called when the view stops streaming: once `streaming` turns `false` (or
    * the `stream` ends) and, with `smooth`, the last words have appeared. Fires
    * after the final render shows the whole text, once per stream, and not when
-   * the view unmounts while streaming. Not called on web, where a `stream`
-   * still shows its text.
-   * @platform ios, android
+   * the view unmounts while streaming.
+   * @platform ios, android, web
    */
   onStreamingEnd?: () => void;
   /**

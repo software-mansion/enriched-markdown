@@ -10,7 +10,7 @@ import StreamingSrc from '!!raw-loader!@site/src/examples/react-native/rich-text
 When Markdown arrives incrementally - token by token from an LLM, for example - you can render it as it streams instead of waiting for the whole string. The display component fades in newly appended text and handles half-formed block elements gracefully while the rest is still arriving.
 
 :::note
-Streaming ships in the React Native package, on iOS, Android and web. Web holds back incomplete blocks, repairs half-written syntax and animates new content with the same core as native. The `smooth` key of `streamingConfig` is ignored there, and `onStreamingEnd` does not fire.
+Streaming ships in the React Native package, on iOS, Android and web. Web holds back incomplete blocks, repairs half-written syntax, and paces and animates new content with the same core as native.
 
 The standalone iOS and Android packages have no streaming API. You can still hand them a growing Markdown string and each update renders it, but new text does not fade in and half-formed tables, code blocks and math are not held back.
 :::
@@ -18,7 +18,7 @@ The standalone iOS and Android packages have no streaming API. You can still han
 :::warning Migrating from `react-native-streamdown` or `streamingAnimation`
 `react-native-streamdown` is no longer needed: streaming is built into this package, which holds back incomplete blocks and repairs half-written Markdown itself, in native code, with no Worklets setup. See [Migrating from `react-native-streamdown`](#migrating-from-react-native-streamdown) for the steps.
 
-`streamingAnimation` is deprecated in favor of `streaming` and logs a warning in development. It no longer only animates: while it is on, incomplete blocks are held back and inline syntax is repaired, so turn it off when the stream ends, or the final render keeps doing so.
+`streamingAnimation` is deprecated in favor of `streaming` and logs a warning in development. It works only on native, and web ignores it. It no longer only animates: while it is on, incomplete blocks are held back and inline syntax is repaired, so turn it off when the stream ends, or the final render keeps doing so.
 :::
 
 ## Incremental rendering
@@ -86,8 +86,6 @@ socket.onclose = () => stream.end();
 ```
 
 `end()` stops streaming and renders the whole text; `reset()` starts over for a retry. Keep the stream outside the component, so a row of a list that unmounts and mounts again shows the same text. See [`stream`](/react-native/api-reference/enriched-markdown-text#stream).
-
-On web the view also streams until `end()`, but `onStreamingEnd` does not fire.
 
 ## Incomplete blocks
 

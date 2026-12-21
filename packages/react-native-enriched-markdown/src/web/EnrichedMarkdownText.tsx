@@ -33,6 +33,7 @@ import type { ASTNode, RendererCallbacks, RenderCapabilities } from './types';
 import { indexTaskItems, markInlineImages } from './utils';
 import { collectBlocks, type CollectedBlocks } from './blockSlots';
 import { StreamingAnimator } from './streamingAnimator';
+import { usePacedMarkdown } from './streamingPacer';
 import { useResolvedImageSources } from '../imageSources';
 import { useLinksChange } from '../linkOccurrences';
 import { hasRenderers, useRenderedBlocks } from '../blockRenderers';
@@ -77,6 +78,7 @@ export const EnrichedMarkdownText = ({
   onCodeBlockPress,
   onLatexError,
   onCopyPress,
+  onStreamingEnd,
   renderers,
   resolveImageSource,
   onLinksChange,
@@ -94,9 +96,7 @@ export const EnrichedMarkdownText = ({
   ...rest
 }: EnrichedMarkdownTextProps) => {
   const streamSnapshot = useMarkdownStreamSnapshot(stream);
-  const markdown = streamSnapshot?.text ?? markdownProp;
   const streamEnded = useMarkdownStreamEnded(stream);
-  const streaming = streamingProp ?? (streamEnded != null && !streamEnded);
   const tableMode = streamingConfig?.tableMode ?? 'progressive';
   const codeBlockMode = streamingConfig?.codeBlockMode ?? 'progressive';
   const mediaMode = streamingConfig?.mediaMode ?? 'progressive';
@@ -134,6 +134,15 @@ export const EnrichedMarkdownText = ({
     subscribeParserReady,
     isParserReady,
     isParserReadyOnServer
+  );
+  const source = {
+    markdown: streamSnapshot?.text ?? markdownProp,
+    streaming: streamingProp ?? (streamEnded != null && !streamEnded),
+  };
+  const { markdown, streaming } = usePacedMarkdown(
+    source,
+    streamingConfig?.smooth ?? false,
+    parserReady
   );
 
   // Only the first load waits; once the WASM is up, every render parses the
@@ -236,6 +245,12 @@ export const EnrichedMarkdownText = ({
       console.error('[EnrichedMarkdownText] Parse failed:', parsed.error);
     }
   }, [parsed]);
+
+  useStreamingEnd(
+    source.streaming,
+    streaming || (parsed === null && !loadFailed),
+    onStreamingEnd
+  );
 
   const ast = parsed?.ast ?? null;
   const collected = parsed?.collected ?? EMPTY;
@@ -421,6 +436,30 @@ export const EnrichedMarkdownText = ({
     </div>
   );
 };
+
+function useStreamingEnd(
+  isRequested: boolean,
+  isUnfinished: boolean,
+  onStreamingEnd: (() => void) | undefined
+): void {
+  const last = useRef({
+    isRequested: false,
+    hasStreamed: false,
+    onStreamingEnd,
+  });
+  useEffect(() => {
+    const previous = last.current;
+    const restarts = isRequested && !previous.isRequested;
+    const ends =
+      previous.hasStreamed && (restarts || !(isRequested || isUnfinished));
+    last.current = {
+      isRequested,
+      hasStreamed: isRequested || (previous.hasStreamed && !ends),
+      onStreamingEnd,
+    };
+    if (ends) (restarts ? previous : last.current).onStreamingEnd?.();
+  }, [isRequested, isUnfinished, onStreamingEnd]);
+}
 
 /**
  * The `imageSources` capability: resolved `src` by occurrence id, `null` while
