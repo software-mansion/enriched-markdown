@@ -110,7 +110,7 @@ function subscribeReducedMotion(onChange: () => void): () => void {
   return () => query?.removeEventListener('change', onChange);
 }
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return reducedMotionQuery()?.matches ?? false;
 }
 

@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { extractNodeText, filenameFromUrl } from '../utils';
 import {
@@ -8,7 +8,11 @@ import {
 } from '../codeHighlight';
 import { displayLanguageName } from '../parseMarkdown';
 import { CodeBlockHeaderButton } from './CodeBlockHeaderButton';
-import { COPY_ICON_PATH, WRAP_ICON_PATH } from './codeBlockIcons';
+import {
+  COPIED_ICON_PATH,
+  COPY_ICON_PATH,
+  WRAP_ICON_PATH,
+} from './codeBlockIcons';
 import type { MarkdownStyleInternal } from '../../types/MarkdownStyleInternal';
 import type {
   ASTNode,
@@ -239,6 +243,37 @@ function trimTrailingNewlines(text: string): string {
 
 const COPY_LABEL = 'Copy';
 
+const COPY_FEEDBACK_MS = 1500;
+
+function useCopyFeedback(code: string, language: string, pending: boolean) {
+  const [copied, setCopied] = useState<{
+    code: string;
+    language: string;
+  } | null>(null);
+  const fadeInRef = useRef<() => void>(null);
+  const showsCheckmark =
+    !pending && copied?.code === code && copied.language === language;
+
+  useEffect(() => {
+    if (!copied) return;
+    if (!showsCheckmark) {
+      setCopied(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setCopied(null);
+      fadeInRef.current?.();
+    }, COPY_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [copied, showsCheckmark]);
+
+  return {
+    fadeInRef,
+    showsCheckmark,
+    showCheckmark: () => setCopied({ code, language }),
+  };
+}
+
 function CodeBlockRenderer({
   node,
   style,
@@ -266,6 +301,11 @@ function CodeBlockRenderer({
     () => displayLanguageName(language ?? ''),
     [language]
   );
+  const { fadeInRef, showsCheckmark, showCheckmark } = useCopyFeedback(
+    code,
+    language ?? '',
+    pending
+  );
 
   if (slot !== undefined) {
     return <div style={slotSpacing(styles.codeBlock)}>{slot}</div>;
@@ -276,7 +316,7 @@ function CodeBlockRenderer({
 
   const copy = () => {
     if (!code) return;
-    navigator.clipboard?.writeText(code).catch(() => {});
+    navigator.clipboard?.writeText(code).then(showCheckmark, () => {});
     callbacks.onCopyPress?.({ code, language: language ?? '' });
   };
 
@@ -333,8 +373,10 @@ function CodeBlockRenderer({
           <CodeBlockHeaderButton
             styles={styles}
             label={COPY_LABEL}
-            icon={COPY_ICON_PATH}
+            icon={showsCheckmark ? COPIED_ICON_PATH : COPY_ICON_PATH}
+            roundCaps={showsCheckmark}
             disabled={pending}
+            fadeInRef={fadeInRef}
             onPress={copy}
           />
         </div>
