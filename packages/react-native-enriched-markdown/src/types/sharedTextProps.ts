@@ -140,7 +140,8 @@ export interface StreamingConfig<Color = string> {
   /**
    * How newly arrived content appears during streaming.
    * - `'fade'` (default): each new word fades in over 200 ms, new blocks and
-   *   table rows fade in, and a block drawn by `renderers` grows into place.
+   *   table rows fade in, and on iOS and Android a block drawn by `renderers`
+   *   grows into place.
    * - `'gradient'`: the last 20 characters run from their own color to
    *   transparent, following the end of the text (see `StreamingGradient`).
    * - `'none'`: new content appears at once.
@@ -148,7 +149,7 @@ export interface StreamingConfig<Color = string> {
    * ended). Reduce Motion turns it off, and on macOS new content appears at
    * once.
    * @default 'fade'
-   * @platform ios, android
+   * @platform ios, android, web
    */
   animation?: StreamingAnimation<Color>;
   /**

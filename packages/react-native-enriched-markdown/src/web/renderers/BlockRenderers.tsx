@@ -1,6 +1,6 @@
 import { useContext, useMemo } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { extractNodeText, filenameFromUrl } from '../utils';
+import { arrivingBlockRef, extractNodeText, filenameFromUrl } from '../utils';
 import {
   SYNTAX_TOKEN_KEYS,
   useHighlightTokens,
@@ -132,11 +132,16 @@ function HeadingRenderer({
 function BlockquoteRenderer({
   node,
   styles,
+  parentType,
   capabilities,
   renderChildren,
 }: RendererProps) {
   return (
-    <blockquote style={styles.blockquote} dir={capabilities.blockDir}>
+    <blockquote
+      ref={arrivingBlockRef({ parentType, capabilities })}
+      style={styles.blockquote}
+      dir={capabilities.blockDir}
+    >
       {renderChildren(node)}
     </blockquote>
   );
@@ -156,6 +161,7 @@ function AdmonitionRenderer({
   node,
   style,
   styles,
+  parentType,
   capabilities,
   renderChildren,
 }: RendererProps) {
@@ -184,6 +190,7 @@ function AdmonitionRenderer({
   };
   return (
     <div
+      ref={arrivingBlockRef({ parentType, capabilities })}
       className={ENRM_ADMONITION_CLASS}
       style={boxStyle}
       dir={capabilities.blockDir}
@@ -243,6 +250,7 @@ function CodeBlockRenderer({
   node,
   style,
   styles,
+  parentType,
   renderChildren,
   callbacks,
   capabilities,
@@ -272,6 +280,7 @@ function CodeBlockRenderer({
   }
 
   const label = language ? `Code block: ${language}` : 'Code block';
+  const arrivingRef = arrivingBlockRef({ parentType, capabilities });
   const content = highlighted ?? renderChildren(node);
 
   const copy = () => {
@@ -312,7 +321,7 @@ function CodeBlockRenderer({
   };
 
   return (
-    <div style={styles.codeBlock} dir="ltr">
+    <div ref={arrivingRef} style={styles.codeBlock} dir="ltr">
       <div style={styles.codeBlockHeader}>
         {languageName ? (
           <span style={styles.codeBlockLanguage} aria-hidden="true">
@@ -347,8 +356,13 @@ function CodeBlockRenderer({
   );
 }
 
-function ThematicBreakRenderer({ styles }: RendererProps) {
-  return <hr style={styles.thematicBreak} />;
+function ThematicBreakRenderer({ node, styles, capabilities }: RendererProps) {
+  return (
+    <hr
+      ref={capabilities.animator?.object(node)}
+      style={styles.thematicBreak}
+    />
+  );
 }
 
 // Each blank line in the source becomes one empty line. Rendered as a spacer
@@ -423,9 +437,13 @@ function ImageRenderer({
 
   const interactive =
     callbacks.onImagePress != null && !isConcealed && !isInsideLink;
+  const arrivingRef = isInImageOnlySpoiler
+    ? undefined
+    : capabilities.animator?.object(node);
   if (!interactive) {
     const img = (
       <img
+        ref={arrivingRef}
         src={src}
         alt={alt}
         title={title}
@@ -456,6 +474,7 @@ function ImageRenderer({
 
   const img = (
     <img
+      ref={arrivingRef}
       src={src}
       alt={alt}
       title={title}
@@ -537,6 +556,7 @@ const SPOILER_COVER_STYLE: CSSProperties = {
 function LatexMathDisplayRenderer({
   node,
   styles,
+  parentType,
   callbacks,
   capabilities,
 }: RendererProps) {
@@ -547,13 +567,22 @@ function LatexMathDisplayRenderer({
       content={content}
       katex={capabilities.katex}
       displayMode
+      elementRef={
+        arrivingBlockRef({ parentType, capabilities }) ??
+        capabilities.animator?.object(node)
+      }
       style={styles.mathDisplay}
       onError={callbacks.onLatexError}
     />
   );
 }
 
-function VideoRenderer({ node, styles, capabilities }: RendererProps) {
+function VideoRenderer({
+  node,
+  styles,
+  parentType,
+  capabilities,
+}: RendererProps) {
   const slot = blockSlotFor(node, capabilities);
   if (slot !== undefined) {
     return <div style={slotSpacing(styles.video)}>{slot}</div>;
@@ -568,6 +597,10 @@ function VideoRenderer({ node, styles, capabilities }: RendererProps) {
 
   return (
     <video
+      ref={
+        arrivingBlockRef({ parentType, capabilities }) ??
+        capabilities.animator?.object(node)
+      }
       controls
       playsInline
       preload="metadata"

@@ -148,9 +148,9 @@ Each has its own page - under **Rich text formatting**, or under the React Nativ
 LaTeX math on web needs the optional `katex` peer dependency, passed to
 `registerKaTeX` with bundlers other than Metro; without it the formula falls back to
 its raw `$...$` source. Code blocks on web have the header bar, the copy button
-and the line wrap toggle, but no long-press menu. Streaming on web holds back and
-repairs the unfinished end as on native, but new content appears without the
-fade. Link pills render
+and the line wrap toggle, but no long-press menu. Streaming on web holds back,
+repairs and animates the unfinished end as on native, without `smooth` pacing.
+Link pills render
 on web, where plain-text copy gets the pill's label and a tinted icon needs a
 same-origin, `data:` or CORS-enabled source; custom link menus are an
 iOS 17+ feature, and a long press on web is the `contextmenu` event delivered

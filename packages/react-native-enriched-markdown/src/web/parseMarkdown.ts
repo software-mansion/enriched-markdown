@@ -182,6 +182,7 @@ export type StreamingBlockModes = Pick<
 export interface StreamingParseResult {
   ast: ASTNode;
   endsInsideOpenCodeFence: boolean;
+  showsOnlyFinishedBlocks: boolean;
 }
 
 export function parseStreamingMarkdownSync(
@@ -214,6 +215,9 @@ export function parseStreamingMarkdownSync(
     endsInsideOpenCodeFence:
       'endsInsideOpenCodeFence' in result &&
       result.endsInsideOpenCodeFence === true,
+    showsOnlyFinishedBlocks:
+      'showsOnlyFinishedBlocks' in result &&
+      result.showsOnlyFinishedBlocks === true,
   };
 }
 

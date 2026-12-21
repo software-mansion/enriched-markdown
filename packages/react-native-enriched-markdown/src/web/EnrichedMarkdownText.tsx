@@ -2,6 +2,7 @@ import {
   useState,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useSyncExternalStore,
   type CSSProperties,
@@ -31,9 +32,11 @@ import { RenderNode } from './renderers';
 import type { ASTNode, RendererCallbacks, RenderCapabilities } from './types';
 import { indexTaskItems, markInlineImages } from './utils';
 import { collectBlocks, type CollectedBlocks } from './blockSlots';
+import { StreamingAnimator } from './streamingAnimator';
 import { useResolvedImageSources } from '../imageSources';
 import { useLinksChange } from '../linkOccurrences';
 import { hasRenderers, useRenderedBlocks } from '../blockRenderers';
+import { useStreamingEffectOptions } from '../streamingEffectOptions';
 import type { MarkdownImageOccurrence } from '../types/markdownBlocks';
 import type { LatexErrorEvent } from '../types/events';
 import { loadKaTeX, subscribeKaTeX } from './katex';
@@ -50,6 +53,7 @@ interface ParseResult {
   ast: ASTNode | null;
   collected: CollectedBlocks;
   openCodeBlock?: ASTNode;
+  showsOnlyFinishedBlocks: boolean;
   error: unknown;
 }
 
@@ -96,6 +100,7 @@ export const EnrichedMarkdownText = ({
   const tableMode = streamingConfig?.tableMode ?? 'progressive';
   const codeBlockMode = streamingConfig?.codeBlockMode ?? 'progressive';
   const mediaMode = streamingConfig?.mediaMode ?? 'progressive';
+  const animation = useStreamingEffectOptions(streamingConfig?.animation);
   const normalizedStyle = useMemo(
     () => normalizeMarkdownStyle(markdownStyle),
     [markdownStyle]
@@ -163,7 +168,11 @@ export const EnrichedMarkdownText = ({
         preserveBlankLines,
         admonitions,
       };
-      const { ast: result, endsInsideOpenCodeFence } = streaming
+      const {
+        ast: result,
+        endsInsideOpenCodeFence,
+        showsOnlyFinishedBlocks,
+      } = streaming
         ? parseStreamingMarkdownSync(markdown, flags, {
             tableMode,
             codeBlockMode,
@@ -172,6 +181,7 @@ export const EnrichedMarkdownText = ({
         : {
             ast: parseMarkdownSync(markdown, flags),
             endsInsideOpenCodeFence: false,
+            showsOnlyFinishedBlocks: false,
           };
       indexTaskItems(result);
       markInlineImages(result);
@@ -188,10 +198,16 @@ export const EnrichedMarkdownText = ({
         openCodeBlock: endsInsideOpenCodeFence
           ? trailingCodeBlock(ast)
           : undefined,
+        showsOnlyFinishedBlocks,
         error: null,
       };
     } catch (error) {
-      return { ast: null, collected: EMPTY, error };
+      return {
+        ast: null,
+        collected: EMPTY,
+        showsOnlyFinishedBlocks: false,
+        error,
+      };
     }
     // The regexes are keyed by their text, see above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -223,6 +239,18 @@ export const EnrichedMarkdownText = ({
 
   const ast = parsed?.ast ?? null;
   const collected = parsed?.collected ?? EMPTY;
+
+  const [, renderSettledText] = useReducer((count: number) => count + 1, 0);
+  const [animator] = useState(() => new StreamingAnimator(renderSettledText));
+  useEffect(() => animator.mount(), [animator]);
+  if (parsed?.ast) {
+    animator.update(parsed.ast, {
+      streaming,
+      showsOnlyFinishedBlocks: parsed.showsOnlyFinishedBlocks,
+      animation,
+    });
+  }
+
   // Subscribed, so a `registerKaTeX` call after mount re-renders with math.
   const katex = useSyncExternalStore(
     subscribeKaTeX,
@@ -300,6 +328,7 @@ export const EnrichedMarkdownText = ({
       spoilerOverlay,
       openCodeBlock,
       codeBlockWrap,
+      animator,
     }),
     [
       katex,
@@ -312,6 +341,7 @@ export const EnrichedMarkdownText = ({
       spoilerOverlay,
       openCodeBlock,
       codeBlockWrap,
+      animator,
     ]
   );
 

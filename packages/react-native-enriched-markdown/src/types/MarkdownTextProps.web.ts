@@ -53,9 +53,8 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   streaming?: boolean;
   /**
-   * How incomplete blocks show while streaming. On web `tableMode`,
-   * `codeBlockMode` and `mediaMode` apply. New content appears at once,
-   * without `animation` or `smooth`.
+   * How incomplete blocks show while streaming and how new content appears.
+   * On web everything but `smooth` applies.
    * @platform ios, android, web
    */
   streamingConfig?: StreamingConfig;

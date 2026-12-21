@@ -1,4 +1,5 @@
-import type { ASTNode, NodeType } from './types';
+import type { ElementRef } from './streamingAnimator';
+import type { ASTNode, NodeType, RendererProps } from './types';
 
 /**
  * Whether `text` has a letter to resolve `dir="auto"` from. Chromium resolves
@@ -24,6 +25,13 @@ export function extractNodeText(node: ASTNode): string {
   if (node.type === 'SoftBreak' || node.type === 'LineBreak') return ' ';
   if (node.content !== undefined) return node.content;
   return node.children?.map(extractNodeText).join('') ?? '';
+}
+
+export function arrivingBlockRef({
+  parentType,
+  capabilities,
+}: Pick<RendererProps, 'parentType' | 'capabilities'>): ElementRef | undefined {
+  return parentType ? undefined : capabilities.animator?.block;
 }
 
 /** Extracts the filename from a URL path, without extension. */

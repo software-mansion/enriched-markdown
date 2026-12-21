@@ -267,7 +267,10 @@ it.each([
 
 it('holds copying back until a streamed code block closes', async () => {
   const stream = createMarkdownStream('```js\ncode\n');
-  const root = await render({ stream });
+  const root = await render({
+    stream,
+    streamingConfig: { animation: 'none' },
+  });
 
   expect(copyButton(root).props.disabled).toBe(true);
   expect(copyButton(root).props.style).toMatchObject({

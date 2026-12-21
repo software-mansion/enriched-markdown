@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type CSSProperties } from 'react';
 import type { KaTeXInstance } from '../katex';
+import type { ElementRef } from '../streamingAnimator';
 import type { LatexErrorEvent } from '../../types/events';
 import { isDev } from '../../utils/isDev';
 
@@ -10,6 +11,7 @@ interface KaTeXRendererProps {
   katex: KaTeXInstance | null;
   displayMode: boolean;
   style: CSSProperties;
+  elementRef?: ElementRef;
   onError?: (event: LatexErrorEvent) => void;
 }
 
@@ -67,6 +69,7 @@ export function KaTeXRenderer({
   katex,
   displayMode,
   style,
+  elementRef,
   onError,
 }: KaTeXRendererProps) {
   const delimiter = displayMode ? '$$' : '$';
@@ -99,7 +102,12 @@ export function KaTeXRenderer({
 
   if (!html) {
     return (
-      <span role="math" aria-label={content} style={displayStyle}>
+      <span
+        ref={elementRef}
+        role="math"
+        aria-label={content}
+        style={displayStyle}
+      >
         {`${delimiter}${content}${delimiter}`}
       </span>
     );
@@ -107,6 +115,7 @@ export function KaTeXRenderer({
 
   return (
     <span
+      ref={elementRef}
       role="math"
       aria-label={content}
       style={displayStyle}

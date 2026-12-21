@@ -9,6 +9,8 @@ std::string parseStreamingMarkdownToJson(const std::string &markdown, const Stre
   const auto root = parser.parse(snapshot.markdown, options.flags, options.blocks.tables);
   std::string json = "{\"endsInsideOpenCodeFence\":";
   json += snapshot.endsInsideOpenCodeFence ? "true" : "false";
+  json += ",\"showsOnlyFinishedBlocks\":";
+  json += snapshot.showsOnlyFinishedBlocks ? "true" : "false";
   json += ",\"ast\":";
   json += ASTSerializer::serialize(*root);
   json += '}';

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { extractNodeText } from '../utils';
 import type { RendererProps, RendererMap, ASTNode, NodeType } from '../types';
+import type { ElementRef } from '../streamingAnimator';
 import {
   ENRM_LIST_ATTR,
   ENRM_LIST_MARKER_ATTR,
@@ -152,13 +153,16 @@ function ListMarker({
   style,
   index,
   top,
+  elementRef,
 }: {
   list: ListInfo;
   style: RendererProps['style'];
   index: number;
   top: number;
+  elementRef: ElementRef | undefined;
 }) {
   const cell = {
+    'ref': elementRef,
     [ENRM_LIST_MARKER_ATTR]: true,
     'aria-hidden': true,
     'style': listMarkerStyle(style, list.column, top),
@@ -278,6 +282,7 @@ function ListItemRenderer({
         style={style}
         index={index ?? 0}
         top={markerTop(style, inlineNode)}
+        elementRef={capabilities.animator?.object(node)}
       />
     ) : null;
   const nestedOffset = !(marker && list)
@@ -298,6 +303,7 @@ function ListItemRenderer({
       <span style={checkedStyle}>
         {isTask && (
           <input
+            ref={capabilities.animator?.object(node)}
             type="checkbox"
             className={ENRM_TASK_CHECKBOX_CLASS}
             checked={isChecked}
