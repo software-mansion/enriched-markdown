@@ -471,6 +471,24 @@ describe('links are atomic', () => {
     expect(host.getMarkdown()).toBe('[link](https://example.com)W tail');
   });
 
+  it('reports the state of the pressed line once the press that focused the editor ends', async () => {
+    const { root, host, states } = mount();
+    await host.importValue('**bold** plain');
+    const down = new Event('pointerdown', { bubbles: true });
+    Object.defineProperties(down, {
+      isPrimary: { value: true },
+      button: { value: 0 },
+    });
+    root.dispatchEvent(down);
+    caretAt(root, 2);
+    root.focus();
+    expect(states).toHaveLength(0);
+
+    document.dispatchEvent(new Event('selectionchange'));
+    document.dispatchEvent(new Event('pointerup'));
+    expect(lastState(states).bold.isActive).toBe(true);
+  });
+
   it('keeps the caret a press placed when the press focuses the editor', async () => {
     const { root, host, selections } = mount();
     await host.importValue('hello world');
