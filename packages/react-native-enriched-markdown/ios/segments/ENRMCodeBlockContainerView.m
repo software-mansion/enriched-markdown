@@ -503,6 +503,9 @@ static const CGFloat kENRMCodeOverdraw = 64;
 
 - (void)fadeIn
 {
+  if (ENRMShouldReduceMotion()) {
+    return;
+  }
   CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
   fade.fromValue = @(kENRMHeaderPressedAlpha);
   fade.toValue = @1;
