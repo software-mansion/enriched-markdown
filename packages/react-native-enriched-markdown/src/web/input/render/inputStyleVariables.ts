@@ -120,17 +120,11 @@ function admonitionVariables(
 }
 
 export function cssString(text: string): string {
-  let escaped = '';
-  for (const char of text) {
-    const code = char.charCodeAt(0);
-    if (char === '"' || char === '\\') {
-      escaped += `\\${char}`;
-    } else if (code < 0x20 || code === 0x7f) {
-      escaped += `\\${code.toString(16)} `;
-    } else {
-      escaped += char;
-    }
-  }
+  const escaped = text.replace(/["\\]|\p{Cc}/gu, (char) =>
+    char === '"' || char === '\\'
+      ? `\\${char}`
+      : `\\${char.charCodeAt(0).toString(16)} `
+  );
   return `"${escaped}"`;
 }
 

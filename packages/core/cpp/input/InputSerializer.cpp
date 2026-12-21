@@ -18,7 +18,6 @@ constexpr size_t kNone = static_cast<size_t>(-1);
 constexpr const char16_t *kTableRowPrefix = u"| ";
 
 constexpr int kNoQuote = -2;
-constexpr int kPlainQuote = -1;
 
 const char16_t *openingDelimiter(StyleType type) {
   switch (type) {

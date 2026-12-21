@@ -64,6 +64,9 @@ std::u16string serializeInline(std::u16string_view text, const std::vector<Forma
 inline constexpr std::array<std::u16string_view, kAdmonitionKindCount> kAdmonitionWords = {
     u"note", u"tip", u"important", u"warning", u"caution"};
 
+// The kind of a quote that is not an admonition.
+inline constexpr int kPlainQuote = -1;
+
 // The marker a block's line starts with. `parentContentColumn` is the parent
 // item's content column, or -1 to assume single-digit markers.
 std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColumn = -1);

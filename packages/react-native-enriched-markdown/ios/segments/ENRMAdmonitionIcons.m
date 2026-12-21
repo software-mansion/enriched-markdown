@@ -1,5 +1,6 @@
 #import "ENRMAdmonitionIcons.h"
 #import "ENRMSVGPath.h"
+#import "ParagraphStyleUtils.h"
 
 const CGFloat ENRMAdmonitionIconViewBox = 16.0;
 
@@ -73,4 +74,55 @@ static NSDictionary<NSString *, id> *ENRMAdmonitionIconPaths(void)
 CGPathRef ENRMAdmonitionIconPath(NSString *type)
 {
   return (__bridge CGPathRef)ENRMAdmonitionIconPaths()[type];
+}
+
+void ENRMDrawAdmonitionHeader(NSString *type, NSString *title, RCTUIColor *tint, UIFont *titleFont, CGFloat iconSize,
+                              CGRect rect, BOOL rtl)
+{
+  CGFloat titleInset = 0;
+  CGPathRef iconPath = ENRMAdmonitionIconPath(type);
+  if (iconPath) {
+#if !TARGET_OS_OSX
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+#else
+    CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
+#endif
+    if (ctx) {
+      CGFloat scale = iconSize / ENRMAdmonitionIconViewBox;
+      CGFloat iconX = rtl ? CGRectGetMaxX(rect) - iconSize : CGRectGetMinX(rect);
+      CGFloat iconY = CGRectGetMinY(rect) + (rect.size.height - iconSize) / 2.0;
+      CGContextSaveGState(ctx);
+      CGContextTranslateCTM(ctx, iconX, iconY);
+      CGContextScaleCTM(ctx, scale, scale);
+      CGContextAddPath(ctx, iconPath);
+      [tint setFill];
+      CGContextFillPath(ctx);
+      CGContextRestoreGState(ctx);
+    }
+    titleInset = iconSize + round(iconSize * 0.4);
+  }
+
+  CGFloat titleWidth = rect.size.width - titleInset;
+  if (title.length == 0 || titleWidth <= 0) {
+    return;
+  }
+  NSWritingDirection titleDirection = ENRMFirstStrongDirection(title);
+  NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+  paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
+  paragraph.baseWritingDirection = titleDirection != NSWritingDirectionNatural
+                                       ? titleDirection
+                                       : (rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight);
+  paragraph.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+  NSDictionary<NSAttributedStringKey, id> *attributes = @{
+    NSFontAttributeName : titleFont,
+    NSForegroundColorAttributeName : tint,
+    NSParagraphStyleAttributeName : paragraph,
+  };
+  NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:title attributes:attributes];
+  CGFloat titleHeight = [attributed size].height;
+  CGFloat titleX = rtl ? CGRectGetMinX(rect) : CGRectGetMinX(rect) + titleInset;
+  CGFloat titleY = CGRectGetMinY(rect) + (rect.size.height - titleHeight) / 2.0;
+  [attributed drawWithRect:CGRectMake(titleX, titleY, titleWidth, ceil(titleHeight))
+                   options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine
+                   context:nil];
 }

@@ -25,8 +25,6 @@ constexpr int kMaxWalkDepth = 512;
 // Every code line holds a copy of its block's language, so a longer info word is dropped.
 constexpr size_t kMaxLanguageBytes = 256;
 
-constexpr int kPlainQuote = -1;
-
 // Where the whitespace stand-ins come from: spaces md4c never reads as an indent
 // but lets a style open after. None has a named entity.
 constexpr std::array<char16_t, 6> kStandInSpaces = {0x1680, 0x2000, 0x2001, 0x2006, 0x202F, 0x3000};

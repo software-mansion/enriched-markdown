@@ -1,9 +1,8 @@
 #import "ENRMInputAdmonitionDrawer.h"
 #import "ENRMAdmonitionIcons.h"
 #import "ENRMInputBlockType.h"
+#import "ENRMInputBlockquoteDrawer.h"
 #import "ParagraphStyleUtils.h"
-
-static const CGFloat kENRMInputAdmonitionTitleGapRatio = 0.4;
 
 #if !TARGET_OS_OSX
 
@@ -113,19 +112,8 @@ static const CGFloat kENRMInputAdmonitionTitleGapRatio = 0.4;
                     origin:(CGPoint)origin
                        rtl:(BOOL)rtl
 {
-  CGFloat width = _style.blockquoteBorderWidth;
-  RCTUIColor *color = [_style admonitionColorForKind:kind];
-  CGContextRef ctx = UIGraphicsGetCurrentContext();
-  if (!ctx || width <= 0 || color == nil) {
-    return;
-  }
-  CGFloat padding = container ? container.lineFragmentPadding : 0;
-  CGFloat x = rtl && container ? origin.x + container.size.width - padding - width : origin.x + padding;
-  CGContextSaveGState(ctx);
-  CGContextSetShouldAntialias(ctx, NO);
-  [color setFill];
-  CGContextFillRect(ctx, CGRectMake(x, origin.y + lineRect.origin.y, width, lineRect.size.height));
-  CGContextRestoreGState(ctx);
+  ENRMInputFillQuoteBar(lineRect, [_style admonitionColorForKind:kind], _style.blockquoteBorderWidth, container, origin,
+                        rtl);
 }
 
 - (void)drawHeaderForLineRect:(CGRect)lineRect
@@ -135,57 +123,15 @@ static const CGFloat kENRMInputAdmonitionTitleGapRatio = 0.4;
                           rtl:(BOOL)rtl
 {
   RCTUIColor *tint = [_style admonitionColorForKind:kind] ?: _style.baseTextColor;
-  CGContextRef ctx = UIGraphicsGetCurrentContext();
-  if (!ctx || !container || tint == nil) {
+  if (!container || tint == nil) {
     return;
   }
   CGFloat padding = container.lineFragmentPadding;
-  CGFloat left = origin.x + padding;
-  CGFloat right = origin.x + container.size.width - padding;
   CGFloat indent = _style.blockquoteBorderWidth + _style.blockquoteGapWidth;
-  CGFloat iconSize = _style.admonitionIconSize;
-  CGFloat lineHeight = _style.admonitionHeaderLineHeight;
-  CGFloat top = origin.y + lineRect.origin.y;
-  CGFloat iconX = rtl ? right - indent - iconSize : left + indent;
-
-  CGPathRef iconPath = ENRMAdmonitionIconPath(ENRMInputAdmonitionTypeName(kind));
-  if (iconPath) {
-    CGFloat scale = iconSize / ENRMAdmonitionIconViewBox;
-    CGContextSaveGState(ctx);
-    CGContextTranslateCTM(ctx, iconX, top + (lineHeight - iconSize) / 2);
-    CGContextScaleCTM(ctx, scale, scale);
-    CGContextAddPath(ctx, iconPath);
-    [tint setFill];
-    CGContextFillPath(ctx);
-    CGContextRestoreGState(ctx);
-  }
-
-  NSString *title = [_style admonitionTitleForKind:kind];
-  CGFloat titleGap = round(kENRMInputAdmonitionTitleGapRatio * iconSize);
-  CGFloat titleLeft = rtl ? left : iconX + iconSize + titleGap;
-  CGFloat titleRight = rtl ? iconX - titleGap : right;
-  if (title.length == 0 || titleRight <= titleLeft) {
-    return;
-  }
-  NSWritingDirection titleDirection = ENRMFirstStrongDirection(title);
-  NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-  paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
-  paragraph.baseWritingDirection = titleDirection != NSWritingDirectionNatural
-                                       ? titleDirection
-                                       : (rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight);
-  paragraph.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-  NSAttributedString *attributed =
-      [[NSAttributedString alloc] initWithString:title
-                                      attributes:@{
-                                        NSFontAttributeName : [_style fontForTraits:UIFontDescriptorTraitBold],
-                                        NSForegroundColorAttributeName : tint,
-                                        NSParagraphStyleAttributeName : paragraph,
-                                      }];
-  CGFloat titleHeight = [attributed size].height;
-  [attributed drawWithRect:CGRectMake(titleLeft, top + (lineHeight - titleHeight) / 2, titleRight - titleLeft,
-                                      ceil(titleHeight))
-                   options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine
-                   context:nil];
+  CGRect header = CGRectMake(origin.x + padding + (rtl ? 0 : indent), origin.y + lineRect.origin.y,
+                             container.size.width - 2 * padding - indent, _style.admonitionHeaderLineHeight);
+  ENRMDrawAdmonitionHeader(ENRMInputAdmonitionTypeName(kind), [_style admonitionTitleForKind:kind], tint,
+                           [_style fontForTraits:UIFontDescriptorTraitBold], _style.admonitionIconSize, header, rtl);
 }
 
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphRange

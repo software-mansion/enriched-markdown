@@ -7,10 +7,8 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.Spanned
 import android.text.TextPaint
-import android.text.TextUtils
 import android.text.style.LineHeightSpan
 import android.text.style.UpdateLayout
-import androidx.core.graphics.withSave
 import com.swmansion.enriched.markdown.input.model.AdmonitionKind
 import com.swmansion.enriched.markdown.input.model.InputAdmonitionStyle
 import com.swmansion.enriched.markdown.segments.AdmonitionIcons
@@ -30,7 +28,6 @@ class InputAdmonitionSpan(
   LineHeightSpan,
   UpdateLayout {
   private val iconSidePx = ceil(fontSizePx).toInt()
-  private val titleGapPx = (iconSidePx * TITLE_GAP_RATIO).roundToInt()
   private val headerLineHeightPx = ceil(fontSizePx * HEADER_LINE_HEIGHT_RATIO).toInt()
 
   val headerHeightPx: Int = headerLineHeightPx + (fontSizePx * HEADER_SPACING_RATIO).roundToInt()
@@ -90,11 +87,25 @@ class InputAdmonitionSpan(
     super.drawLeadingMargin(canvas, paint, x, dir, top, baseline, bottom, text, start, end, first, layout)
     if (!startsHeaderLine(text, start)) return
     val rightToLeft = dir < 0
-    val textEdge = x + dir * getLeadingMargin(true)
-    drawIcon(canvas, if (rightToLeft) textEdge - iconSidePx else textEdge, top)
-    val titleEdge = textEdge + dir * (iconSidePx + titleGapPx)
-    val titleWidth = if (rightToLeft) titleEdge else (layout?.width ?: canvas.width) - titleEdge
-    drawTitle(canvas, paint, titleEdge, titleWidth, rightToLeft, top)
+    val textEdge = (x + dir * getLeadingMargin(true)).toFloat()
+    shapePaint.color = colors.color
+    titlePaint.set(paint)
+    titlePaint.typeface = Typeface.create(paint.typeface, Typeface.BOLD)
+    titlePaint.textSize = fontSizePx
+    titlePaint.color = colors.color
+    AdmonitionIcons.drawHeader(
+      canvas,
+      kind.jsName,
+      title,
+      iconSidePx,
+      left = if (rightToLeft) 0f else textEdge,
+      top = top.toFloat(),
+      right = if (rightToLeft) textEdge else (layout?.width ?: canvas.width).toFloat(),
+      height = headerLineHeightPx.toFloat(),
+      rightToLeft,
+      shapePaint,
+      titlePaint,
+    )
   }
 
   private fun startsHeaderLine(
@@ -102,45 +113,9 @@ class InputAdmonitionSpan(
     lineStart: Int,
   ): Boolean = startsRun && text is Spanned && lineStart == text.getSpanStart(this)
 
-  private fun drawIcon(
-    canvas: Canvas,
-    left: Int,
-    top: Int,
-  ) {
-    val path = AdmonitionIcons.path(kind.jsName) ?: return
-    val scale = iconSidePx / AdmonitionIcons.VIEWBOX
-    shapePaint.color = colors.color
-    canvas.withSave {
-      translate(left.toFloat(), top + (headerLineHeightPx - iconSidePx) / 2f)
-      scale(scale, scale)
-      drawPath(path, shapePaint)
-    }
-  }
-
-  private fun drawTitle(
-    canvas: Canvas,
-    paint: Paint,
-    edge: Int,
-    width: Int,
-    rightToLeft: Boolean,
-    top: Int,
-  ) {
-    if (title.isEmpty() || width <= 0) return
-    titlePaint.set(paint)
-    titlePaint.typeface = Typeface.create(paint.typeface, Typeface.BOLD)
-    titlePaint.textSize = fontSizePx
-    titlePaint.color = colors.color
-    val fitted = TextUtils.ellipsize(title, titlePaint, width.toFloat(), TextUtils.TruncateAt.END)
-    val metrics = titlePaint.fontMetrics
-    val baseline = top + headerLineHeightPx / 2f - (metrics.ascent + metrics.descent) / 2f
-    val left = if (rightToLeft) edge - titlePaint.measureText(fitted, 0, fitted.length) else edge.toFloat()
-    canvas.drawText(fitted, 0, fitted.length, left, baseline, titlePaint)
-  }
-
   companion object {
     private const val HEADER_LINE_HEIGHT_RATIO = 1.2f
     private const val HEADER_SPACING_RATIO = 0.4f
-    private const val TITLE_GAP_RATIO = 0.4f
 
     private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)

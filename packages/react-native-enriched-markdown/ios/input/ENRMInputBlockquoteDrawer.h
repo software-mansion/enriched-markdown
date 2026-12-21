@@ -6,6 +6,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Fills the bar at the start of a quote or admonition line.
+void ENRMInputFillQuoteBar(CGRect lineRect, RCTUIColor *_Nullable color, CGFloat width,
+                           NSTextContainer *_Nullable container, CGPoint origin, BOOL rtl);
+
 /// Draws the bar at the start of each quote line.
 @interface ENRMInputBlockquoteDrawer : NSObject <ENRMInputDecorationDrawer>
 
