@@ -220,10 +220,11 @@ describe('buildInputState', () => {
       { blocks: [block('code-block', 0, 5, 0, 'js')] },
       { start: 2, end: 2 }
     );
-    expect(code.codeBlock).toEqual({ isActive: true });
+    expect(code.codeBlock).toEqual({ isActive: true, language: 'js' });
     expect(code.blockquote).toEqual({ isActive: false });
     expect(build({}, { start: 2, end: 2 }).codeBlock).toEqual({
       isActive: false,
+      language: '',
     });
   });
 

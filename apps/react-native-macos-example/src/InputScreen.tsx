@@ -1,5 +1,7 @@
 import { useRef, useState, useCallback, useMemo } from 'react';
 import {
+  ActionSheetIOS,
+  findNodeHandle,
   View,
   Text,
   ScrollView,
@@ -54,6 +56,26 @@ const INITIAL_MESSAGES: Message[] = [
 
 const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
+const PLAIN_TEXT_LABEL = 'Plain text';
+
+const CODE_LANGUAGES = [
+  '',
+  'bash',
+  'c',
+  'css',
+  'go',
+  'html',
+  'java',
+  'javascript',
+  'json',
+  'markdown',
+  'python',
+  'rust',
+  'tsx',
+  'typescript',
+  'yaml',
+];
+
 const TABLE_ACTIONS = [
   { key: 'row-add', label: '+R', action: 'insertTableRow' },
   { key: 'column-add', label: '+C', action: 'insertTableColumn' },
@@ -85,6 +107,7 @@ let nextId = 5;
 export default function InputScreen() {
   const inputRef = useRef<EnrichedMarkdownTextInputInstance>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const languageButtonRef = useRef<View>(null);
   const [state, setState] = useState<StyleState | null>(null);
   const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
 
@@ -157,6 +180,17 @@ export default function InputScreen() {
 
     inputRef.current?.setValue('');
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+  }, []);
+
+  const showLanguageMenu = useCallback(() => {
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        options: CODE_LANGUAGES.map((name) => name || PLAIN_TEXT_LABEL),
+        anchor: findNodeHandle(languageButtonRef.current) ?? undefined,
+      },
+      (index) =>
+        inputRef.current?.setCodeBlockLanguage(CODE_LANGUAGES[index] ?? '')
+    );
   }, []);
 
   return (
@@ -403,6 +437,17 @@ export default function InputScreen() {
               {'</>'}
             </Text>
           </Pressable>
+          {state?.codeBlock.isActive && (
+            <Pressable
+              ref={languageButtonRef}
+              style={styles.toolbarButton}
+              onPress={showLanguageMenu}
+            >
+              <Text style={styles.toolbarButtonText}>
+                {`${state.codeBlock.language || PLAIN_TEXT_LABEL} ▾`}
+              </Text>
+            </Pressable>
+          )}
           <Pressable
             style={styles.toolbarButton}
             onPress={() => inputRef.current?.outdentList()}

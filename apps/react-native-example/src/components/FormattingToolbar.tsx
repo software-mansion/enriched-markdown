@@ -12,6 +12,7 @@ import {
   type StyleState,
   type TableColumnAlignment,
 } from 'react-native-enriched-markdown';
+import { CodeLanguageModal, PLAIN_TEXT_LABEL } from './CodeLanguageModal';
 import { LinkModal } from './LinkModal';
 import BoldIcon from '../assets/icons/format_bold_24dp.svg';
 import ItalicIcon from '../assets/icons/format_italic_24dp.svg';
@@ -109,6 +110,7 @@ export function FormattingToolbar({
   testID,
 }: FormattingToolbarProps) {
   const [linkModalVisible, setLinkModalVisible] = useState(false);
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const selectionAtOpen = useRef(false);
 
   const handleLinkButtonPress = useCallback(() => {
@@ -129,6 +131,14 @@ export function FormattingToolbar({
       } else {
         inputRef.current?.insertLink(text, url);
       }
+    },
+    [inputRef]
+  );
+
+  const handleLanguageSelect = useCallback(
+    (language: string) => {
+      setLanguageModalVisible(false);
+      inputRef.current?.setCodeBlockLanguage(language);
     },
     [inputRef]
   );
@@ -221,6 +231,17 @@ export function FormattingToolbar({
         >
           <Text style={styles.headingButtonText}>{'</>'}</Text>
         </TouchableOpacity>
+        {state?.codeBlock.isActive && (
+          <TouchableOpacity
+            style={styles.toolbarButton}
+            onPress={() => setLanguageModalVisible(true)}
+            testID="toolbar-code-language"
+          >
+            <Text style={styles.headingButtonText}>
+              {`${state.codeBlock.language || PLAIN_TEXT_LABEL} ▾`}
+            </Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           style={styles.toolbarButton}
           onPress={() => inputRef.current?.outdentList()}
@@ -308,6 +329,12 @@ export function FormattingToolbar({
         initialUrl=""
         onClose={() => setLinkModalVisible(false)}
         onSubmit={handleLinkSubmit}
+      />
+      <CodeLanguageModal
+        visible={languageModalVisible}
+        language={state?.codeBlock.language ?? ''}
+        onClose={() => setLanguageModalVisible(false)}
+        onSelect={handleLanguageSelect}
       />
     </>
   );

@@ -51,6 +51,7 @@ import ToggleHeadingSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import ToggleUnorderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleUnorderedList';
 import ToggleOrderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleOrderedList';
 import ToggleBlockquoteSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleBlockquote';
+import SetCodeBlockLanguageSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/SetCodeBlockLanguage';
 import ToggleCodeBlockSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleCodeBlock';
 import ToggleTaskListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleTaskList';
 import IndentOutdentSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/IndentOutdent';
@@ -195,7 +196,7 @@ Whether the input accepts multiple lines.
 
 ### `markdownShortcuts`
 
-Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block, `[ ] `, `[] `, `[x] ` or `[X] ` into a task item - and the prefix plus its space is removed from the text. The task prefixes also work after `- `, and at the start of a bullet or numbered item.
+Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block (```` ```js ```` and a space also sets its language), `[ ] `, `[] `, `[x] ` or `[X] ` into a task item - and the prefix plus its space is removed from the text. The task prefixes also work after `- `, and at the start of a bullet or numbered item.
 
 `true` enables all six. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
 
@@ -207,7 +208,7 @@ interface MarkdownShortcutsConfig {
   unorderedList?: boolean; // `-`, `*` or `+` + space
   orderedList?: boolean; // `1.` or `1)` + space
   blockquote?: boolean; // `>` + space
-  codeBlock?: boolean; // ``` + space
+  codeBlock?: boolean; // ``` or ```js + space
   taskList?: boolean; // `[ ]`, `[]`, `[x]` or `[X]` + space
 }
 ```
@@ -445,7 +446,7 @@ Fires when the selection changes. Useful when applying [links](#setlinkurl-strin
 
 ### `onChangeState`
 
-Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `table` carries the `row` and `column` of the cell at the start of the selection, both starting at `0` (row `0` is the header), and the `alignment` of its column. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
+Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `codeBlock` carries the block's `language`. `table` carries the `row` and `column` of the cell at the start of the selection, both starting at `0` (row `0` is the header), and the `alignment` of its column. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
 
 <PropInfo type="(state: StyleState) => void" />
 
@@ -465,7 +466,8 @@ interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
-  codeBlock: { isActive: boolean };
+  // `language` is the word after the opening fence, or "" when there is none.
+  codeBlock: { isActive: boolean; language: string };
   taskList: { isActive: boolean; depth: number; checked: boolean };
   table: {
     isActive: boolean;
@@ -715,9 +717,19 @@ Turns every paragraph the selection touches into quote lines, or back into regul
 
 Turns every paragraph the selection touches into code lines, or back into regular paragraphs. A heading, list item or quote line on those lines becomes a code line. Code lines next to each other are saved as one fenced code block.
 
-Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved. On iOS and Android the keyboard does not capitalize or autocorrect code lines.
+Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved, and code with a language is [colored](#setcodeblocklanguage). On iOS and Android the keyboard does not capitalize or autocorrect code lines.
 
 <LivePreview src={ToggleCodeBlockSrc} />
+
+### `setCodeBlockLanguage()`
+
+Sets the language of every code block the selection touches, for example `'ts'`. It applies to the whole block, wherever the cursor is in it. Only the first word is used, and an empty string removes the language. Outside a code block it does nothing.
+
+Code with a language is colored as the user types, for the same [languages](/rich-text-formatting/code-highlighting#supported-languages) as in `EnrichedMarkdownText`. Change the colors with [`codeBlock.syntaxColors`](/react-native/api-reference/style-properties#editor-styles). Read the current language from `codeBlock.language` in [`onChangeState`](#onchangestate).
+
+<PropInfo type="(language: string) => void" />
+
+<LivePreview src={SetCodeBlockLanguageSrc} />
 
 ### `toggleTaskList()`
 

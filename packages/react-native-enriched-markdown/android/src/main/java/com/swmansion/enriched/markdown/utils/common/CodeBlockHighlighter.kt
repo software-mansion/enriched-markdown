@@ -54,6 +54,17 @@ object CodeBlockHighlighter {
     language: String,
   ): IntArray?
 
+  /** Tokens of [code] as (start, end, type) triplets, or null when highlighting is unavailable. */
+  fun tokens(
+    code: String,
+    language: String,
+  ): IntArray? =
+    try {
+      nativeHighlightCode(code, language)
+    } catch (e: UnsatisfiedLinkError) {
+      null
+    }
+
   /**
    * Applies token colors onto [target]. Token offsets are relative to [code];
    * [offset] is where that code begins in [target] (0 for the github container
@@ -68,12 +79,7 @@ object CodeBlockHighlighter {
     style: CodeBlockStyle,
     offset: Int = 0,
   ) {
-    val tokens =
-      try {
-        nativeHighlightCode(code, language.orEmpty())
-      } catch (e: UnsatisfiedLinkError) {
-        null
-      } ?: return
+    val tokens = tokens(code, language.orEmpty()) ?: return
 
     val colors = style.syntaxColors
     var i = 0

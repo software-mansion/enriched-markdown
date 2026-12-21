@@ -1,6 +1,7 @@
 #import "ENRMBlockEditCoordinator.h"
 #import "ENRMBlockRange.h"
 #import "ENRMBlockStore.h"
+#import "ENRMInputCodeBlocks.h"
 #import "ENRMRangeStoreUtils.h"
 
 static BOOL ENRMSelectionReachesEmptyLastLine(NSRange selection, NSString *text)
@@ -124,17 +125,17 @@ static void ENRMEnumerateLinesOutsideTables(NSRange selection, NSString *text, E
 
 - (NSUInteger)codeRunCount
 {
-  NSUInteger count = 0;
-  ENRMBlockRange *previous = nil;
-  for (ENRMBlockRange *block in _blockStore.allRanges) {
-    BOOL continuesRun = previous != nil && previous.type == ENRMInputBlockTypeCodeBlock &&
-                        NSMaxRange(previous.range) + 1 == block.range.location;
-    if (block.type == ENRMInputBlockTypeCodeBlock && !continuesRun) {
-      count++;
+  return ENRMInputCodeBlocks(_blockStore.allRanges).count;
+}
+
+- (NSString *)languageOfBlockWithCodeLine:(ENRMBlockRange *)codeLine
+{
+  for (NSArray<ENRMBlockRange *> *lines in ENRMInputCodeBlocks(_blockStore.allRanges)) {
+    if ([lines containsObject:codeLine]) {
+      return ENRMInputCodeBlockLanguage(lines);
     }
-    previous = block;
   }
-  return count;
+  return @"";
 }
 
 - (BOOL)isEveryLineCodeInRange:(NSRange)range inText:(NSString *)text
@@ -235,6 +236,27 @@ static void ENRMEnumerateLinesOutsideTables(NSRange selection, NSString *text, E
 
   [_blockStore normalizeToLineBoundsInText:text];
   return turningOff;
+}
+
+- (BOOL)setCodeBlockLanguage:(NSString *)language inSelection:(NSRange)selection text:(NSString *)text
+{
+  NSRange selectedLines = [text paragraphRangeForRange:selection];
+  BOOL changed = NO;
+  for (NSArray<ENRMBlockRange *> *lines in ENRMInputCodeBlocks(_blockStore.allRanges)) {
+    NSUInteger start = lines.firstObject.range.location;
+    NSUInteger end = NSMaxRange(lines.lastObject.range);
+    BOOL isSelected = start == selectedLines.location ||
+                      (start < NSMaxRange(selectedLines) && end >= selectedLines.location) ||
+                      (start == text.length && ENRMSelectionReachesEmptyLastLine(selection, text));
+    if (!isSelected) {
+      continue;
+    }
+    for (ENRMBlockRange *line in lines) {
+      changed = changed || ![line.language ?: @"" isEqualToString:language];
+      line.language = language;
+    }
+  }
+  return changed;
 }
 
 - (NSArray<ENRMBlockRange *> *)toggleTaskItemsCheckedInSelection:(NSRange)selection inText:(NSString *)text

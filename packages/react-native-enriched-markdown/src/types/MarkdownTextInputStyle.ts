@@ -1,3 +1,5 @@
+import type { CodeBlockSyntaxColors } from './MarkdownStyle';
+
 export interface LinkStyle {
   color?: string;
   underline?: boolean;
@@ -72,6 +74,11 @@ export interface MarkdownTextInputStyle {
     fontFamily?: string;
     /** @default 14 */
     fontSize?: number;
+    /**
+     * Colors of the syntax tokens in a code block with a language. An omitted
+     * key falls back to the same palette as in `EnrichedMarkdownText`.
+     */
+    syntaxColors?: CodeBlockSyntaxColors;
   };
   /** Task list items: the checkbox in front of them and their text once ticked. */
   taskList?: {

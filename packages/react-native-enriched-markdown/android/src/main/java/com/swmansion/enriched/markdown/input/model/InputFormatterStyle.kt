@@ -32,6 +32,8 @@ data class InputFormatterStyle(
   val codeBlockPadding: Float = 0f,
   val codeBlockTypeface: Typeface? = null,
   val codeBlockFontSizePx: Float? = null,
+  /** Indexed by `HighlightTokenType`. */
+  val codeBlockSyntaxColors: List<Int> = emptyList(),
   val taskListCheckedColor: Int = 0,
   val taskListBorderColor: Int = 0,
   val taskListCheckmarkColor: Int = 0,

@@ -9,6 +9,7 @@ import {
   isTableRow,
   isTaskListItem,
   MAX_LIST_DEPTH,
+  type BlockRange,
   type BlockType,
 } from '../model/blocks';
 import type { RangeBounds } from '../model/rangeBounds';
@@ -151,6 +152,33 @@ export class BlockEditCoordinator {
         return { type, level: isListItem(existing) ? existing.level : 0 };
       })
     );
+  }
+
+  // Returns false when no code block the selection touches changed.
+  setCodeBlockLanguage(
+    language: string,
+    selection: RangeBounds,
+    text: string
+  ): boolean {
+    const codeLines: BlockRange[] = [];
+    for (const { start } of linesTouching(selection, text)) {
+      const covered = codeLines[codeLines.length - 1];
+      if (covered !== undefined && start <= covered.end) {
+        continue;
+      }
+      for (const line of this.blockStore.codeLinesAround(start, text)) {
+        codeLines.push(line);
+      }
+    }
+    if (codeLines.every((line) => (line.language ?? '') === language)) {
+      return false;
+    }
+    this.blockStore.edit(text, (blocks) => {
+      for (const { start, end } of codeLines) {
+        blocks.setBlock('code-block', 0, start, end, language);
+      }
+    });
+    return true;
   }
 
   toggleTaskListItemChecked(selection: RangeBounds, text: string): boolean {

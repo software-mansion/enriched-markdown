@@ -2,6 +2,7 @@
 
 #import "ENRMInputFormatter.h"
 #import "ENRMInputFormatterStyle.h"
+#import "ENRMSyntaxColorProps.h"
 #import "ENRMUIKit.h"
 #import "FontUtils.h"
 #import "ParagraphStyleUtils.h"
@@ -244,6 +245,8 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     style.codeBlockFontSize = newCode.fontSize;
     changed = YES;
   }
+
+  changed = ENRMApplySyntaxColors(style, newCode.syntaxColors, oldCode.syntaxColors) || changed;
 
   const auto &newTask = newProps.markdownStyle.taskList;
   const auto &oldTask = oldProps.markdownStyle.taskList;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -18,7 +18,7 @@ import {
 } from 'react-native-enriched-markdown';
 
 const SAMPLE =
-  '## Rebase\n\nfetch **now**, then *merge* the [branch](https://git-scm.com)\n\n- stack\n   - review\n\n1. fetch\n2. merge\n\n||spoiler|| and _underline_ and 🎉';
+  '## Rebase\n\nfetch **now**, then *merge* the [branch](https://git-scm.com)\n\n- stack\n   - review\n\n1. fetch\n2. merge\n\n||spoiler|| and _underline_ and 🎉\n\n```typescript\nconst branch: string = `feat/${name}`; // rebase\n```';
 
 const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
@@ -32,6 +32,23 @@ type WebPressableState = PressableStateCallbackType & {
   hovered?: boolean;
   focused?: boolean;
 };
+
+const CODE_LANGUAGES = [
+  'bash',
+  'c',
+  'css',
+  'go',
+  'html',
+  'java',
+  'javascript',
+  'json',
+  'markdown',
+  'python',
+  'rust',
+  'tsx',
+  'typescript',
+  'yaml',
+];
 
 interface Button {
   key: string;
@@ -293,6 +310,32 @@ function ToolbarButton({
   );
 }
 
+function CodeLanguageSelect({
+  language,
+  onSelect,
+}: {
+  language: string;
+  onSelect: (language: string) => void;
+}) {
+  const isListed = language === '' || CODE_LANGUAGES.includes(language);
+  return (
+    <select
+      aria-label="Code block language"
+      value={language}
+      onChange={(event) => onSelect(event.target.value)}
+      style={languageSelectStyle}
+    >
+      <option value="">Plain text</option>
+      {isListed ? null : <option value={language}>{language}</option>}
+      {CODE_LANGUAGES.map((name) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function InputEditor() {
   const inputRef = useRef<Instance>(null);
   const [state, setState] = useState<StyleState | null>(null);
@@ -322,15 +365,27 @@ export function InputEditor() {
               <View key={index} style={styles.group}>
                 {index > 0 ? <View style={styles.separator} /> : null}
                 {group.map((button) => (
-                  <ToolbarButton
-                    key={button.key}
-                    button={button}
-                    active={button.active(state)}
-                    disabled={button.disabled?.(history, state) ?? false}
-                    onRun={() => {
-                      if (inputRef.current) button.run(inputRef.current, state);
-                    }}
-                  />
+                  <Fragment key={button.key}>
+                    <ToolbarButton
+                      button={button}
+                      active={button.active(state)}
+                      disabled={button.disabled?.(history, state) ?? false}
+                      onRun={() => {
+                        if (inputRef.current)
+                          button.run(inputRef.current, state);
+                      }}
+                    />
+                    {button.key === 'code-block' &&
+                    state?.codeBlock.isActive ? (
+                      <CodeLanguageSelect
+                        language={state.codeBlock.language}
+                        onSelect={(language) => {
+                          inputRef.current?.setCodeBlockLanguage(language);
+                          inputRef.current?.focus();
+                        }}
+                      />
+                    ) : null}
+                  </Fragment>
                 ))}
               </View>
             ))}
@@ -432,6 +487,14 @@ const styles = StyleSheet.create({
     color: COLORS.label,
   },
 });
+
+const languageSelectStyle: React.CSSProperties = {
+  height: 30,
+  margin: '0 4px',
+  borderRadius: 7,
+  border: `1px solid ${COLORS.border}`,
+  color: COLORS.icon,
+};
 
 const editorStyle: React.CSSProperties = {
   fontSize: 16,

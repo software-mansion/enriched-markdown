@@ -595,14 +595,20 @@ describe('InputHost', () => {
       typeText(root, 'a');
 
       host.toggleCodeBlock();
-      expect(lastState(states).codeBlock).toEqual({ isActive: true });
+      expect(lastState(states).codeBlock).toEqual({
+        isActive: true,
+        language: '',
+      });
       expect(host.getMarkdown()).toBe('```\na\n```');
       expect(root.firstElementChild!.getAttribute('data-block')).toBe(
         'code-block'
       );
 
       host.toggleCodeBlock();
-      expect(lastState(states).codeBlock).toEqual({ isActive: false });
+      expect(lastState(states).codeBlock).toEqual({
+        isActive: false,
+        language: '',
+      });
       expect(host.getMarkdown()).toBe('a');
     });
 

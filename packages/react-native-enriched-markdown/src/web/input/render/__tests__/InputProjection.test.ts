@@ -102,6 +102,7 @@ describe('projectParagraphs', () => {
           alignments: '',
           columns: 0,
           cells: 0,
+          language: '',
           runs: [],
         },
       ],
@@ -122,6 +123,7 @@ describe('projectParagraphs', () => {
           alignments: '',
           columns: 0,
           cells: 0,
+          language: '',
           runs: [{ startInLine: 0, endInLine: 9, styles: [] }],
         },
         {
@@ -133,6 +135,7 @@ describe('projectParagraphs', () => {
           alignments: '',
           columns: 0,
           cells: 0,
+          language: '',
           runs: [{ startInLine: 0, endInLine: 6, styles: [] }],
         },
       ],
@@ -152,6 +155,7 @@ describe('projectParagraphs', () => {
       alignments: '',
       columns: 0,
       cells: 0,
+      language: '',
       runs: [],
     });
     expect(lineStarts).toEqual([0, 4]);
@@ -263,6 +267,7 @@ describe('table rows', () => {
       blockType: 'paragraph',
       columns: 0,
       cells: 0,
+      language: '',
       alignments: '',
     });
   });

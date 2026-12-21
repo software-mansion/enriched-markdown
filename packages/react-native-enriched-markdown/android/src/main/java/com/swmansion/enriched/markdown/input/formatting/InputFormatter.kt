@@ -28,6 +28,7 @@ import com.swmansion.enriched.markdown.input.styles.TableBlockHandler
 import com.swmansion.enriched.markdown.input.styles.TaskListBlockHandler
 import com.swmansion.enriched.markdown.input.styles.UnderlineStyleHandler
 import com.swmansion.enriched.markdown.input.styles.UnorderedListBlockHandler
+import com.swmansion.enriched.markdown.utils.common.CodeBlockHighlighter
 
 /**
  * Marker interface so we only remove spans we created, leaving
@@ -46,6 +47,7 @@ interface MarkdownSpan {
 class InputFormatter(
   private val displayDensity: Float = 1f,
   imageLoader: InputImageLoader? = null,
+  private val highlightCode: CodeHighlighter = CodeBlockHighlighter::tokens,
 ) {
   val handlers: Map<StyleType, StyleHandler> =
     mapOf(
@@ -59,6 +61,7 @@ class InputFormatter(
     )
 
   private val tableHandler = TableBlockHandler(displayDensity)
+  private val codeTokenStamper = CodeTokenStamper(highlightCode)
 
   /**
    * Block handlers, keyed by block type. A single [HeadingBlockHandler] serves all
@@ -88,7 +91,7 @@ class InputFormatter(
   var textPaint: TextPaint? = null
   var contentWidth: Int = 0
 
-  private var keepsTableMeasurements = false
+  private var isMeasuring = false
 
   fun updateStyle(newStyle: InputFormatterStyle): Boolean {
     if (newStyle == style) return false
@@ -107,13 +110,13 @@ class InputFormatter(
     val blockSpanClasses = blockHandlers.values.flatMap { it.spanClasses() }.toSet()
     val existingSpans =
       spannable
-        .getSpans(0, spannable.length, CharacterStyle::class.java)
-        .filterIsInstance<MarkdownSpan>()
+        .getSpans(0, spannable.length, MarkdownSpan::class.java)
+        .filterIsInstance<CharacterStyle>()
         .filter { span -> blockSpanClasses.none { it.isInstance(span) } }
     val linkSpanClasses = handlers[StyleType.LINK]?.spanClasses().orEmpty().toSet()
     val existingLinkSpans = existingSpans.filter { span -> linkSpanClasses.any { it.isInstance(span) } }
     for (span in existingLinkSpans) {
-      spannable.removeSpan(span as CharacterStyle)
+      spannable.removeSpan(span)
     }
 
     val desired = mutableListOf<Pair<SpanDescriptor, CharacterStyle>>()
@@ -129,10 +132,7 @@ class InputFormatter(
     val existing =
       existingSpans
         .filter { span -> span !in existingLinkSpans }
-        .map { span ->
-          span as CharacterStyle
-          descriptor(span, spannable.getSpanStart(span), spannable.getSpanEnd(span)) to span
-        }
+        .map { span -> descriptor(span, spannable.getSpanStart(span), spannable.getSpanEnd(span)) to span }
 
     val desiredSet = desired.map { it.first }.toSet()
     val existingSet = existing.map { it.first }.toSet()
@@ -189,10 +189,10 @@ class InputFormatter(
         .flatMap { it.spanClasses() }
         .toSet()
 
-    val spansInScope = spannable.getSpans(start, end, Any::class.java)
+    val spansInScope = spannable.getSpans(start, end, MarkdownSpan::class.java)
     val existingBlockSpans =
       spansInScope
-        .filter { span -> span is MarkdownSpan && blockSpanClasses.any { it.isInstance(span) } }
+        .filter { span -> blockSpanClasses.any { it.isInstance(span) } }
         .filter { span -> spannable.getSpanEnd(span) > start || spannable.getSpanStart(span) >= start }
     for (span in existingBlockSpans) {
       spannable.removeSpan(span)
@@ -203,7 +203,7 @@ class InputFormatter(
       blockRanges.any { it.type == BlockType.TABLE_ROW } || spansInScope.any { span -> tableSpanClasses.any { it.isInstance(span) } }
     if (hasTables) {
       tableHandler.stampTables(spannable, blockRanges, start, end, currentStyle, textPaint ?: TextPaint(), contentWidth) { row ->
-        !keepsTableMeasurements && row.start <= end && row.end >= start
+        !isMeasuring && row.start <= end && row.end >= start
       }
     }
 
@@ -246,6 +246,11 @@ class InputFormatter(
         spannable.setSpan(span, range.start, spanEnd, flags)
       }
     }
+
+    // Colors never change the size of text, so measuring skips them.
+    if (!isMeasuring) {
+      codeTokenStamper.stamp(spannable, blockRanges, start, end, currentStyle.codeBlockSyntaxColors)
+    }
   }
 
   /**
@@ -255,7 +260,7 @@ class InputFormatter(
    * instance is safe.
    */
   internal fun copy(): InputFormatter =
-    InputFormatter(displayDensity).also {
+    InputFormatter(displayDensity, highlightCode = highlightCode).also {
       it.style = style
       it.bodyTextAttributes = bodyTextAttributes
       it.textPaint = textPaint
@@ -269,7 +274,7 @@ class InputFormatter(
     copy().also {
       it.textPaint = paint
       it.contentWidth = contentWidth
-      it.keepsTableMeasurements = true
+      it.isMeasuring = true
     }
 
   private fun descriptor(
