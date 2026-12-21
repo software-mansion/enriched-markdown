@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.text.TextPaint
 import android.text.style.ClickableSpan
+import android.text.style.MetricAffectingSpan
 import android.view.View
 import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
 import com.swmansion.enriched.markdown.renderer.BlockStyle
@@ -43,15 +44,7 @@ class LinkSpan(
   override fun updateDrawState(textPaint: TextPaint) {
     super.updateDrawState(textPaint)
 
-    textPaint.textSize = blockStyle.fontSize
-
-    val fontFamily = styleCache.linkFontFamily
-    if (fontFamily.isNotEmpty()) {
-      val overriddenBlockStyle = blockStyle.copy(fontFamily = fontFamily)
-      textPaint.applyBlockStyleFont(overriddenBlockStyle, context)
-    } else {
-      textPaint.applyBlockStyleFont(blockStyle, context)
-    }
+    applyLinkFont(textPaint)
 
     textPaint.color = styleCache.linkColor
     textPaint.isUnderlineText = styleCache.linkUnderline
@@ -63,4 +56,29 @@ class LinkSpan(
       textPaint.bgColor = backgroundColor
     }
   }
+
+  /** The font this link draws with. */
+  fun applyLinkFont(textPaint: TextPaint) {
+    textPaint.textSize = blockStyle.fontSize
+
+    val fontFamily = styleCache.linkFontFamily
+    if (fontFamily.isNotEmpty()) {
+      val overriddenBlockStyle = blockStyle.copy(fontFamily = fontFamily)
+      textPaint.applyBlockStyleFont(overriddenBlockStyle, context)
+    } else {
+      textPaint.applyBlockStyleFont(blockStyle, context)
+    }
+  }
+}
+
+/**
+ * Measures a link with the font it draws with. [LinkSpan] sets that font only when drawing,
+ * which is too late for line breaking.
+ */
+class LinkFontSpan(
+  private val link: LinkSpan,
+) : MetricAffectingSpan() {
+  override fun updateMeasureState(textPaint: TextPaint) = link.applyLinkFont(textPaint)
+
+  override fun updateDrawState(textPaint: TextPaint) = link.applyLinkFont(textPaint)
 }
