@@ -33,7 +33,8 @@ import com.swmansion.enriched.markdown.utils.text.interaction.TaskListTapUtils
 import com.swmansion.enriched.markdown.utils.text.interaction.TaskListToggleUtils
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfigurable
-import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColor
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -316,13 +317,17 @@ class EnrichedMarkdown(
   fun setSelectionColor(color: Int?) {
     if (selectionColor == color) return
     selectionColor = color
-    applySelectionColorsToSegments()
+    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
+      it.applySelectionColor(color)
+    }
   }
 
   fun setSelectionHandleColor(color: Int?) {
     if (selectionHandleColor == color) return
     selectionHandleColor = color
-    applySelectionColorsToSegments()
+    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
+      it.applySelectionHandleColor(color)
+    }
   }
 
   fun setSelectionMenuConfig(config: SelectionMenuConfig) {
@@ -330,12 +335,6 @@ class EnrichedMarkdown(
     selectionMenuConfig = config
     segmentViews.filterIsInstance<SelectionMenuConfigurable>().forEach {
       it.selectionMenuConfig = config
-    }
-  }
-
-  private fun applySelectionColorsToSegments() {
-    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
-      it.applySelectionColors(selectionColor, selectionHandleColor)
     }
   }
 

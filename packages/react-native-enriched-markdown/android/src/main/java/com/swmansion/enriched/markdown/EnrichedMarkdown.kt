@@ -62,7 +62,8 @@ import com.swmansion.enriched.markdown.utils.text.view.OnSelectionCopy
 import com.swmansion.enriched.markdown.utils.text.view.SelectionCopyFormat
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.text.view.TextPressHost
-import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColor
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 import com.swmansion.enriched.markdown.utils.text.view.emitImagePressEvent
 import com.swmansion.enriched.markdown.utils.text.view.emitStreamingEndEvent
 import com.swmansion.enriched.markdown.utils.text.view.emitTextPressEvent
@@ -565,13 +566,17 @@ class EnrichedMarkdown(
   fun setSelectionColor(color: Int?) {
     if (selectionColor == color) return
     selectionColor = color
-    applySelectionColorsToSegments()
+    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
+      it.applySelectionColor(color)
+    }
   }
 
   fun setSelectionHandleColor(color: Int?) {
     if (selectionHandleColor == color) return
     selectionHandleColor = color
-    applySelectionColorsToSegments()
+    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
+      it.applySelectionHandleColor(color)
+    }
   }
 
   fun setTextBreakStrategy(strategy: String) {
@@ -586,12 +591,6 @@ class EnrichedMarkdown(
     }
     dirtyFlags += DirtyFlag.FORCE_HEIGHT
     renderPending = true
-  }
-
-  private fun applySelectionColorsToSegments() {
-    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
-      it.applySelectionColors(selectionColor, selectionHandleColor)
-    }
   }
 
   fun setOnLinkPressCallback(callback: (String) -> Unit) {

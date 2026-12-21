@@ -16,7 +16,7 @@ import com.swmansion.enriched.markdown.utils.common.BreakStrategyUtils
 import com.swmansion.enriched.markdown.utils.common.FeatureFlags
 import com.swmansion.enriched.markdown.utils.text.view.OnSelectionCopy
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
-import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 
 /**
  * Runtime-mutable block props that a prop update can flip WITHOUT recreating the
@@ -130,7 +130,8 @@ object SegmentViewCreators {
         }
       }
 
-      applySelectionColors(config.selectionColor, config.selectionHandleColor)
+      config.selectionColor?.let { highlightColor = it }
+      config.selectionHandleColor?.let { applySelectionHandleColor(it) }
     }
 
   fun updateTextView(

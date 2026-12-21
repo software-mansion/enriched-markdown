@@ -55,7 +55,8 @@ import com.swmansion.enriched.markdown.utils.text.view.LinkLongPressMovementMeth
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.text.view.TextPressHost
 import com.swmansion.enriched.markdown.utils.text.view.applySelectableState
-import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColor
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForCheckboxTap
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
 import com.swmansion.enriched.markdown.utils.text.view.createSelectionActionModeCallback
@@ -596,8 +597,6 @@ class EnrichedMarkdownText
         previousTextLength = if (isStreaming) styledText.length else 0
         streamEnding = false
       }
-
-      applySelectionColors(selectionColor, selectionHandleColor)
     }
 
     // Trailing bottom margin included in the shadow-node measurement — must be
@@ -625,13 +624,13 @@ class EnrichedMarkdownText
     fun setSelectionColor(color: Int?) {
       if (selectionColor == color) return
       selectionColor = color
-      applySelectionColors(selectionColor, selectionHandleColor)
+      applySelectionColor(color)
     }
 
     fun setSelectionHandleColor(color: Int?) {
       if (selectionHandleColor == color) return
       selectionHandleColor = color
-      applySelectionColors(selectionColor, selectionHandleColor)
+      applySelectionHandleColor(color)
     }
 
     fun setTextBreakStrategy(strategy: String) {
