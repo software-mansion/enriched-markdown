@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
 import com.swmansion.enriched.markdown.utils.common.SlotLayoutReuse
 import kotlin.math.ceil
 import kotlin.math.max
@@ -127,6 +128,15 @@ open class ContainerNodeView(
       outChildren.add(view)
     } else {
       view.addChildrenForAccessibility(outChildren)
+    }
+  }
+
+  internal fun forEachTextView(action: (EnrichedMarkdownInternalText) -> Unit) {
+    segmentViews.forEach { view ->
+      when (view) {
+        is EnrichedMarkdownInternalText -> action(view)
+        is ContainerNodeView -> view.forEachTextView(action)
+      }
     }
   }
 

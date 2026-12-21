@@ -205,8 +205,6 @@ class EnrichedMarkdownText
     private var mdEllipsizeMode: String = EllipsizeUtils.DEFAULT_MODE
     private var mdSelectable: Boolean = true
 
-    private var selectionColor: Int? = null
-    private var selectionHandleColor: Int? = null
     private var selectionMenuConfig = SelectionMenuConfig()
     private var baseHorizontalPaddingLeft = 0
     private var baseHorizontalPaddingRight = 0
@@ -621,17 +619,9 @@ class EnrichedMarkdownText
       applyInteractivity()
     }
 
-    fun setSelectionColor(color: Int?) {
-      if (selectionColor == color) return
-      selectionColor = color
-      applySelectionColor(color)
-    }
+    fun setSelectionColor(color: Int?) = applySelectionColor(color)
 
-    fun setSelectionHandleColor(color: Int?) {
-      if (selectionHandleColor == color) return
-      selectionHandleColor = color
-      applySelectionHandleColor(color)
-    }
+    fun setSelectionHandleColor(color: Int?) = applySelectionHandleColor(color)
 
     fun setTextBreakStrategy(strategy: String) {
       MeasurementStore.updateBreakStrategy(id, strategy)

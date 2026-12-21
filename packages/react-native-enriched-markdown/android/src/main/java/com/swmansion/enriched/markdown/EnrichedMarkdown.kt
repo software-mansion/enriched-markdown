@@ -271,8 +271,6 @@ class EnrichedMarkdown(
   private val blockSlotReveal =
     BlockSlotRevealController(durationScale = { animatorDurationScale(context) }) { stepBlockSlotReveal() }
   private var selectable: Boolean = true
-  private var selectionColor: Int? = null
-  private var selectionHandleColor: Int? = null
   private var selectionMenuConfig = SelectionMenuConfig()
   private var accessibilityLabels = AccessibilityLabels()
   private var textBreakStrategy: String = BreakStrategyUtils.DEFAULT_STRATEGY
@@ -564,19 +562,15 @@ class EnrichedMarkdown(
   }
 
   fun setSelectionColor(color: Int?) {
-    if (selectionColor == color) return
-    selectionColor = color
-    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
-      it.applySelectionColor(color)
-    }
+    if (dynamicProps.selectionColor == color) return
+    dynamicProps.selectionColor = color
+    forEachTextView { it.applySelectionColor(color) }
   }
 
   fun setSelectionHandleColor(color: Int?) {
-    if (selectionHandleColor == color) return
-    selectionHandleColor = color
-    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
-      it.applySelectionHandleColor(color)
-    }
+    if (dynamicProps.selectionHandleColor == color) return
+    dynamicProps.selectionHandleColor = color
+    forEachTextView { it.applySelectionHandleColor(color) }
   }
 
   fun setTextBreakStrategy(strategy: String) {
@@ -998,8 +992,6 @@ class EnrichedMarkdown(
       selectionMenuConfig = selectionMenuConfig,
       textBreakStrategy = textBreakStrategy,
       selectable = selectable,
-      selectionColor = selectionColor,
-      selectionHandleColor = selectionHandleColor,
       contextMenuItemTexts = contextMenuItemTexts,
       dynamicProps = dynamicProps,
       onLinkPress = onLinkPressCallback,

@@ -8,20 +8,15 @@ import android.os.Build
 import android.util.Log
 import android.widget.TextView
 import androidx.annotation.ColorInt
+import androidx.core.content.res.use
 
 private const val TAG = "TextSelectionColors"
 
 private typealias HandleGetter = (TextView) -> Drawable?
 private typealias HandleSetter = (TextView, Drawable) -> Unit
 
-private fun Context.themeHighlightColor(): Int {
-  val attrs = theme.obtainStyledAttributes(intArrayOf(android.R.attr.textColorHighlight))
-  return try {
-    attrs.getColor(0, 0)
-  } finally {
-    attrs.recycle()
-  }
-}
+private fun Context.themeHighlightColor(): Int =
+  theme.obtainStyledAttributes(intArrayOf(android.R.attr.textColorHighlight)).use { it.getColor(0, 0) }
 
 /** Colors the selection highlight with [color]. A null [color] brings back the theme's highlight color. */
 fun TextView.applySelectionColor(

@@ -16,6 +16,7 @@ import com.swmansion.enriched.markdown.utils.common.BreakStrategyUtils
 import com.swmansion.enriched.markdown.utils.common.FeatureFlags
 import com.swmansion.enriched.markdown.utils.text.view.OnSelectionCopy
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColor
 import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 
 /**
@@ -28,10 +29,11 @@ import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
  * (menu-open, tap). That single shared box is the source of truth, so a view
  * created after a toggle (e.g. a code block added to a blockquote once
  * onCodeBlockPress is on) is born current instead of from a stale snapshot, and
- * no per-toggle push into existing views is needed. See issues #768 and #822.
+ * a prop read at use-time needs no push into existing views. See issues #768 and #822.
  *
- * Only props read at interaction-time, with no layout/draw dependency, belong
- * here; anything that rebuilds the tree on change stays an immutable field on
+ * The draw-time props (spoilerOverlay, selectionColor, selectionHandleColor) are
+ * read when a view is created, so the root also pushes a change into the existing
+ * views. Anything that rebuilds the tree on change stays an immutable field on
  * SegmentViewConfig, where a snapshot can never go stale.
  */
 class DynamicBlockProps {
@@ -43,9 +45,9 @@ class DynamicBlockProps {
   var onCopyPress: ((code: String, language: String) -> Unit)? = null
   var onCodeBlockPress: ((code: String, language: String) -> Unit)? = null
 
-  // The one draw-time prop here: views read it when they are created, and the root also pushes a
-  // change into the existing ones (EnrichedMarkdown.spoilerOverlay), since the tree is not rebuilt.
   var spoilerOverlay: SpoilerOverlayMode = SpoilerOverlayMode.PARTICLES
+  var selectionColor: Int? = null
+  var selectionHandleColor: Int? = null
 }
 
 /**
@@ -70,8 +72,6 @@ data class SegmentViewConfig(
   val selectionMenuConfig: SelectionMenuConfig,
   val textBreakStrategy: String,
   val selectable: Boolean,
-  val selectionColor: Int?,
-  val selectionHandleColor: Int?,
   val contextMenuItemTexts: List<String>,
   val dynamicProps: DynamicBlockProps,
   val onLinkPress: ((String) -> Unit)?,
@@ -130,8 +130,8 @@ object SegmentViewCreators {
         }
       }
 
-      config.selectionColor?.let { highlightColor = it }
-      config.selectionHandleColor?.let { applySelectionHandleColor(it) }
+      config.dynamicProps.selectionColor?.let { applySelectionColor(it) }
+      config.dynamicProps.selectionHandleColor?.let { applySelectionHandleColor(it) }
     }
 
   fun updateTextView(

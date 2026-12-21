@@ -56,8 +56,6 @@ class ContainerAccessibilityOrderTest {
         selectionMenuConfig = SelectionMenuConfig(),
         textBreakStrategy = "highQuality",
         selectable = false,
-        selectionColor = null,
-        selectionHandleColor = null,
         contextMenuItemTexts = emptyList(),
         dynamicProps = DynamicBlockProps(),
         onLinkPress = null,
