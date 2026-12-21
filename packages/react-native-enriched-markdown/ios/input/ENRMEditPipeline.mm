@@ -63,8 +63,14 @@
 {
   NSUInteger editLocation = context.editLocation;
   NSUInteger insertedLength = context.insertedLength;
+  BOOL insertedLineBreak = insertedLength == 1 && ![self insertedHasGlyphContentAtLocation:editLocation
+                                                                                    length:1
+                                                                                      text:[_host plainText]];
 
-  [self adjustStoresForEditAtLocation:editLocation deletedLength:context.deletedLength insertedLength:insertedLength];
+  [self adjustStoresForEditAtLocation:editLocation
+                        deletedLength:context.deletedLength
+                       insertedLength:insertedLength
+              recomputingListMetadata:!insertedLineBreak];
 
   NSString *plainText = [_host plainText];
 
@@ -107,12 +113,23 @@
                               deletedLength:(NSUInteger)deletedLength
                              insertedLength:(NSUInteger)insertedLength
 {
+  return [self adjustStoresForEditAtLocation:editLocation
+                               deletedLength:deletedLength
+                              insertedLength:insertedLength
+                     recomputingListMetadata:YES];
+}
+
+- (NSString *)adjustStoresForEditAtLocation:(NSUInteger)editLocation
+                              deletedLength:(NSUInteger)deletedLength
+                             insertedLength:(NSUInteger)insertedLength
+                    recomputingListMetadata:(BOOL)recomputesListMetadata
+{
   [_formattingStore adjustForEditAtLocation:editLocation deletedLength:deletedLength insertedLength:insertedLength];
   [_blockStore adjustForEditAtLocation:editLocation deletedLength:deletedLength insertedLength:insertedLength];
   [self pruneOrphanedBlockAnchors];
   NSString *plainText = [_host plainText];
   [_formattingStore removeImageRangesOffPlaceholdersInText:plainText];
-  [_blockStore normalizeToLineBoundsInText:plainText];
+  [_blockStore normalizeToLineBoundsInText:plainText recomputingListMetadata:recomputesListMetadata];
   return plainText;
 }
 

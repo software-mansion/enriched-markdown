@@ -60,6 +60,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// final. Idempotent.
 - (void)normalizeToLineBoundsInText:(NSString *)text;
 
+/// Same, but leaves list depths and numbers alone when `recomputesListMetadata`
+/// is NO: an edit that will add a list item on a new line normalizes before the
+/// item exists, and clamping then would lift the items nested below it.
+- (void)normalizeToLineBoundsInText:(NSString *)text recomputingListMetadata:(BOOL)recomputesListMetadata;
+
 @end
 
 NS_ASSUME_NONNULL_END
