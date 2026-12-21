@@ -150,6 +150,24 @@ describe('BlockEditCoordinator', () => {
     expect(store.allRanges).toEqual([]);
   });
 
+  it('lists an empty last line too when the selection reaches the end', () => {
+    const store = new BlockStore();
+    store.setRanges([block('blockquote', 0, 1), block('blockquote', 2, 3)]);
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleListType(
+      'ordered-list-item',
+      { start: 0, end: 4 },
+      'a\nb\n'
+    );
+
+    expect(store.allRanges.map((b) => [b.type, b.start, b.end])).toEqual([
+      ['ordered-list-item', 0, 1],
+      ['ordered-list-item', 2, 3],
+      ['ordered-list-item', 4, 4],
+    ]);
+  });
+
   it('stops indenting at MAX_LIST_DEPTH', () => {
     // A ladder of items each one level deeper, so the last already sits at
     // the cap and the ancestry clamp is not what holds it there.
@@ -280,6 +298,19 @@ describe('toggleBlock with a quote', () => {
     coordinator.toggleBlock('blockquote', 0, { start: 0, end: 4 }, 'a\nb\n');
 
     expect(store.allRanges).toEqual([]);
+  });
+
+  it('quotes an empty last line too when the selection reaches the end', () => {
+    const store = new BlockStore();
+    const coordinator = new BlockEditCoordinator(store);
+
+    coordinator.toggleBlock('blockquote', 0, { start: 0, end: 4 }, 'a\nb\n');
+
+    expect(store.allRanges.map((b) => [b.type, b.start, b.end])).toEqual([
+      ['blockquote', 0, 1],
+      ['blockquote', 2, 3],
+      ['blockquote', 4, 4],
+    ]);
   });
 
   it('keeps an empty last quote line the selection stops short of', () => {
