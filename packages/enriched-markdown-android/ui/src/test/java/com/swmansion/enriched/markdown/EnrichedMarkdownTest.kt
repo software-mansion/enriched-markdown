@@ -205,14 +205,15 @@ class EnrichedMarkdownTest {
     container.setSelectionHandleColor(Color.GREEN)
     container.applyRenderedSegments(renderSegmentsOf(mixedBlocks))
     val child = container.getChildAt(0) as EnrichedMarkdownInternalText
+    val handles = { listOf(child.textSelectHandleLeft, child.textSelectHandle, child.textSelectHandleRight) }
     assertEquals(Color.RED, child.highlightColor)
-    assertNotNull(child.textSelectHandle!!.colorFilter)
+    handles().forEach { assertNotNull(it!!.colorFilter) }
 
     container.setSelectionColor(null)
     container.setSelectionHandleColor(null)
 
     assertEquals(EnrichedMarkdownInternalText(context).highlightColor, child.highlightColor)
-    assertNull(child.textSelectHandle!!.colorFilter)
+    handles().forEach { assertNull(it!!.colorFilter) }
   }
 
   @Test

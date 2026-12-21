@@ -36,11 +36,11 @@ class SelectionColorResetTest {
     val outer = paragraph(text("outer"))
     val inner = quote(paragraph(text("inner")))
     render(view, paragraph(text("plain")), quote(outer, inner))
-    assertEquals(List(3) { Color.RED to true }, colorsIn(view))
+    assertEquals(List(3) { Color.RED to 3 }, colorsIn(view))
 
     view.setSelectionColor(null)
     view.setSelectionHandleColor(null)
-    val default = EnrichedMarkdownInternalText(context).highlightColor to false
+    val default = EnrichedMarkdownInternalText(context).highlightColor to 0
     assertEquals(List(3) { default }, colorsIn(view))
 
     render(view, paragraph(text("plain")), quote(outer, inner, paragraph(text("added"))))
@@ -55,7 +55,7 @@ class SelectionColorResetTest {
 
     view.setSelectionColor(Color.RED)
     view.setSelectionHandleColor(Color.GREEN)
-    assertEquals(Color.RED to true, colorsOf(view))
+    assertEquals(Color.RED to 3, colorsOf(view))
 
     view.setSelectionColor(null)
     view.setSelectionHandleColor(null)
@@ -78,9 +78,12 @@ class SelectionColorResetTest {
 
   private fun quote(vararg children: MarkdownASTNode) = MarkdownASTNode(NodeType.Blockquote, children = children.toList())
 
-  private fun colorsOf(view: TextView) = view.highlightColor to (view.textSelectHandle?.colorFilter != null)
+  private fun colorsOf(view: TextView) = view.highlightColor to coloredHandles(view)
 
-  private fun colorsIn(view: View): List<Pair<Int, Boolean>> =
+  private fun coloredHandles(view: TextView) =
+    listOf(view.textSelectHandleLeft, view.textSelectHandle, view.textSelectHandleRight).count { it!!.colorFilter != null }
+
+  private fun colorsIn(view: View): List<Pair<Int, Int>> =
     when (view) {
       is EnrichedMarkdownInternalText -> listOf(colorsOf(view))
       is ViewGroup -> view.children.flatMap(::colorsIn).toList()
