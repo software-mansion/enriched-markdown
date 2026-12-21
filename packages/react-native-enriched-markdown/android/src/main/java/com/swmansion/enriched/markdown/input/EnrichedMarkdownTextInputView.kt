@@ -1391,7 +1391,9 @@ class EnrichedMarkdownTextInputView(
       lastProcessedText = text?.toString() ?: ""
     }
     syncHintVisibility()
+    resetPendingStylesForSelection(selectionStart, selectionEnd)
     emitSelectionIfChanged()
+    eventEmitter.emitState()
     syncKeyboardWithCodeLine()
   }
 
