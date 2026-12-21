@@ -1,3 +1,4 @@
+import type { AdmonitionType } from '../../../admonitionDefaults';
 import {
   BlockStore,
   lineAtPosition,
@@ -29,9 +30,11 @@ import {
 import { CodeTokenPainter } from '../render/CodeTokenPainter';
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
 import {
+  admonitionLevelOf,
   blockWord,
   continuesOnNewline,
   createBlockRange,
+  isAdmonition,
   isBlockquote,
   isCodeBlock,
   isListItem,
@@ -630,6 +633,10 @@ export class InputHost {
 
   toggleBlockquote(): void {
     this.command(() => this.toggleBlock('blockquote', 0));
+  }
+
+  toggleAdmonition(type: AdmonitionType): void {
+    this.command(() => this.toggleBlock('admonition', admonitionLevelOf(type)));
   }
 
   toggleCodeBlock(): void {
@@ -1985,12 +1992,12 @@ export class InputHost {
       return false;
     }
     const block = this.blockStore.blockAt(caret, this.text);
-    if (isListItem(block)) {
-      this.outdentList();
+    if (isBlockquote(block) || isAdmonition(block)) {
+      this.toggleBlock(block.type, block.level);
       return true;
     }
-    if (isBlockquote(block)) {
-      this.toggleBlock('blockquote', 0);
+    if (isListItem(block)) {
+      this.outdentList();
       return true;
     }
     if (isCodeBlock(block) && (caret === 0 || !this.isCodeLineAt(caret - 1))) {

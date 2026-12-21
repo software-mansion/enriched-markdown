@@ -111,4 +111,32 @@ static NSString *const kENRMCodeFence = @"```";
   return NO;
 }
 
++ (BOOL)matchAdmonitionPrefix:(NSString *)prefix
+             afterQuoteMarker:(BOOL)afterQuoteMarker
+                       config:(ENRMMarkdownShortcutsConfig)config
+                      outKind:(NSInteger *)outKind
+{
+  if (!config.admonition) {
+    return NO;
+  }
+  NSString *mark = prefix;
+  if (afterQuoteMarker) {
+    if (![prefix hasPrefix:@">"]) {
+      return NO;
+    }
+    mark = [prefix substringFromIndex:[prefix hasPrefix:@"> "] ? 2 : 1];
+  }
+  if (mark.length < 4 || ![mark hasPrefix:@"[!"] || ![mark hasSuffix:@"]"]) {
+    return NO;
+  }
+  NSString *word = [mark substringWithRange:NSMakeRange(2, mark.length - 3)];
+  for (NSInteger kind = 0; kind < kENRMInputAdmonitionKindCount; kind++) {
+    if ([word caseInsensitiveCompare:ENRMInputAdmonitionTypeName(kind)] == NSOrderedSame) {
+      *outKind = kind;
+      return YES;
+    }
+  }
+  return NO;
+}
+
 @end

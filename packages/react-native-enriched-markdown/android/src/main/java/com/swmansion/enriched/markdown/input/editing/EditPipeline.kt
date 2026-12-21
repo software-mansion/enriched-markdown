@@ -239,14 +239,16 @@ class EditPipeline(
     while (lineStart > 0 && editable[lineStart - 1] != '\n') lineStart--
     val lineBlock = blockStore.blockStartingAt(lineStart)
     val onListItem = lineBlock?.type == BlockType.UNORDERED_LIST_ITEM || lineBlock?.type == BlockType.ORDERED_LIST_ITEM
-    if (spaceIndex == lineStart || (lineBlock != null && !onListItem)) return false
+    val onQuoteLine = lineBlock?.type == BlockType.BLOCKQUOTE
+    if (spaceIndex == lineStart || (lineBlock != null && !onListItem && !onQuoteLine)) return false
 
+    val prefix = editable.subSequence(lineStart, spaceIndex)
     val match =
-      MarkdownShortcutMatcher.match(
-        editable.subSequence(lineStart, spaceIndex),
-        config,
-        onListItem,
-      ) ?: return false
+      if (onQuoteLine) {
+        MarkdownShortcutMatcher.matchOnQuoteLine(prefix, config)
+      } else {
+        MarkdownShortcutMatcher.match(prefix, config, onListItem)
+      } ?: return false
 
     val deleteEnd = spaceIndex + 1
     val deletedLength = deleteEnd - lineStart
@@ -255,7 +257,7 @@ class EditPipeline(
     blockStore.adjustForEdit(lineStart, deletedLength, 0)
     blockStore.setBlock(
       match.type,
-      lineBlock?.level ?: match.level,
+      if (onListItem) lineBlock?.level ?: match.level else match.level,
       lineStart,
       lineStart,
       editable,

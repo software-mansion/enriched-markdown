@@ -927,6 +927,7 @@ class TableInputTest {
     view.toggleUnorderedList()
     view.toggleOrderedList()
     view.toggleBlockquote()
+    view.toggleAdmonition("note")
     view.toggleCodeBlock()
     view.toggleTaskList()
     view.indentList()

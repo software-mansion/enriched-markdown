@@ -19,6 +19,12 @@ export const ADMONITION_TYPES = [
   'caution',
 ] as const satisfies readonly AdmonitionType[];
 
+export function toAdmonitionType(value: string): AdmonitionType {
+  return (ADMONITION_TYPES as readonly string[]).includes(value)
+    ? (value as AdmonitionType)
+    : 'note';
+}
+
 export const DEFAULT_ADMONITION_TITLES: Readonly<
   Record<AdmonitionType, string>
 > = Object.freeze({
@@ -32,7 +38,7 @@ export const DEFAULT_ADMONITION_TITLES: Readonly<
 // GitHub alert palette. Each `color` tints the left accent bar, the title label
 // and the icon for that type. Backgrounds default to transparent (no fill) per
 // the issue; users opt into a tint via markdownStyle.blockquote.admonitions.
-const ADMONITION_COLOR_DEFAULTS: Record<AdmonitionType, string> = {
+export const ADMONITION_COLOR_DEFAULTS: Record<AdmonitionType, string> = {
   note: '#0969DA',
   tip: '#1A7F37',
   important: '#8250DF',

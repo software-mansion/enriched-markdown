@@ -21,6 +21,7 @@ import com.swmansion.enriched.markdown.input.events.OnRequestCaretRectResultEven
 import com.swmansion.enriched.markdown.input.events.OnRequestMarkdownResultEvent
 import com.swmansion.enriched.markdown.input.events.OnStartMentionEvent
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
+import com.swmansion.enriched.markdown.input.model.AdmonitionState
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.CaretRect
 import com.swmansion.enriched.markdown.input.model.CodeBlockState
@@ -37,6 +38,7 @@ class InputEventEmitter(
   private var prevUnorderedList: Pair<Boolean, Int> = false to 0
   private var prevOrderedList: Pair<Boolean, Int> = false to 0
   private var prevBlockquote: Boolean = false
+  private var prevAdmonition: AdmonitionState = AdmonitionState()
   private var prevCodeBlock: CodeBlockState = CodeBlockState()
   private var prevTaskList: TaskListState = TaskListState()
   private var prevTable: TableState = TableState()
@@ -75,13 +77,14 @@ class InputEventEmitter(
     val unorderedList = view.listStateAtCursor(BlockType.UNORDERED_LIST_ITEM)
     val orderedList = view.listStateAtCursor(BlockType.ORDERED_LIST_ITEM)
     val blockquote = view.blockquoteAtCursor()
+    val admonition = view.admonitionStateAtCursor()
     val codeBlock = view.codeBlockStateAtCursor()
     val taskList = view.taskListStateAtCursor()
     val table = view.tableStateAtCursor()
 
     if (current == prevState && headingLevel == prevHeadingLevel && unorderedList == prevUnorderedList &&
-      orderedList == prevOrderedList && blockquote == prevBlockquote && codeBlock == prevCodeBlock &&
-      taskList == prevTaskList && table == prevTable && link == prevLink
+      orderedList == prevOrderedList && blockquote == prevBlockquote && admonition == prevAdmonition &&
+      codeBlock == prevCodeBlock && taskList == prevTaskList && table == prevTable && link == prevLink
     ) {
       return
     }
@@ -91,6 +94,7 @@ class InputEventEmitter(
     prevUnorderedList = unorderedList
     prevOrderedList = orderedList
     prevBlockquote = blockquote
+    prevAdmonition = admonition
     prevCodeBlock = codeBlock
     prevTaskList = taskList
     prevTable = table
@@ -112,6 +116,7 @@ class InputEventEmitter(
         orderedList.first,
         orderedList.second,
         blockquote,
+        admonition,
         codeBlock,
         taskList,
         table,
@@ -182,7 +187,7 @@ class InputEventEmitter(
 
     val line = textLayout.getLineForOffset(cursorOffset)
     val rawX = textLayout.getPrimaryHorizontal(cursorOffset) + view.paddingLeft
-    val rawY = (textLayout.getLineTop(line) + view.paddingTop).toFloat()
+    val rawY = (textLayout.getLineTop(line) + view.caretTopInset(cursorOffset) + view.paddingTop).toFloat()
     val rawBottom = (textLayout.getLineBottom(line) + view.paddingTop).toFloat()
     val density = view.resources.displayMetrics.density
 
@@ -234,6 +239,7 @@ class InputEventEmitter(
         isOrderedList = contextMenuOrderedState.first,
         orderedListDepth = contextMenuOrderedState.second,
         isBlockquote = view.blockquoteAtCursor(),
+        admonition = view.admonitionStateAtCursor(),
         codeBlock = view.codeBlockStateAtCursor(),
         taskList = view.taskListStateAtCursor(),
         table = view.tableStateAtCursor(),

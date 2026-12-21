@@ -1,3 +1,7 @@
+import {
+  ADMONITION_TYPES,
+  type AdmonitionType,
+} from '../../../admonitionDefaults';
 import type { RangeBounds } from './rangeBounds';
 
 // Line-scoped block types, in the order of the C++ `BlockType` values. Every
@@ -16,6 +20,7 @@ export const BLOCK_TYPES = [
   'code-block',
   'task-list-item',
   'table-row',
+  'admonition',
 ] as const;
 
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -43,6 +48,7 @@ export const ANCHORED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
   'blockquote',
   'code-block',
   'table-row',
+  'admonition',
 ]);
 
 export function isListItem(block: BlockRange | null): block is BlockRange {
@@ -55,6 +61,20 @@ export function isTaskListItem(block: BlockRange | null): block is BlockRange {
 
 export function isBlockquote(block: BlockRange | null): block is BlockRange {
   return block !== null && block.type === 'blockquote';
+}
+
+export function isAdmonition(block: BlockRange | null): block is BlockRange {
+  return block !== null && block.type === 'admonition';
+}
+
+// An admonition line keeps its type in `level`, as an index of
+// `ADMONITION_TYPES`.
+export function admonitionTypeOf(level: number): AdmonitionType {
+  return ADMONITION_TYPES[level] ?? 'note';
+}
+
+export function admonitionLevelOf(type: AdmonitionType): number {
+  return Math.max(ADMONITION_TYPES.indexOf(type), 0);
 }
 
 export function isCodeBlock(block: BlockRange | null): block is BlockRange {
@@ -77,7 +97,12 @@ export function isTableRow(block: BlockRange | null): block is BlockRange {
 export function continuesOnNewline(
   block: BlockRange | null
 ): block is BlockRange {
-  return isListItem(block) || isBlockquote(block) || isCodeBlock(block);
+  return (
+    isListItem(block) ||
+    isBlockquote(block) ||
+    isAdmonition(block) ||
+    isCodeBlock(block)
+  );
 }
 
 const HEADING_BLOCK_TYPES_SET: ReadonlySet<BlockType> = new Set(
@@ -100,7 +125,7 @@ export const MAX_LIST_DEPTH = 5;
 export const LIST_INDENT_PER_DEPTH = 18;
 
 // `level` is a generic payload: headings keep the H-level (1-6), list items
-// their nesting depth. `ordinal` is the 1-based position of an ordered list
+// their nesting depth, admonition lines their type. `ordinal` is the 1-based position of an ordered list
 // item among adjacent siblings at the same depth, recomputed by the store.
 // `language` is the word after a code block's opening fence. `checked` is
 // set on a ticked task list item.

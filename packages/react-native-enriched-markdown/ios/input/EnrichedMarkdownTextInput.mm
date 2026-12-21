@@ -10,6 +10,7 @@
 #import "ENRMEditSession.h"
 #import "ENRMFormattingRange.h"
 #import "ENRMFormattingStore.h"
+#import "ENRMInputAdmonitionDrawer.h"
 #import "ENRMInputBlockquoteDrawer.h"
 #import "ENRMInputCodeBlockDrawer.h"
 #import "ENRMInputEventEmitter.h"
@@ -228,6 +229,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     _tableLayoutWidth = NAN;
     [self setupTextView];
     _layoutManager.blockquoteDrawer.style = _formatterStyle;
+    _layoutManager.admonitionDrawer.style = _formatterStyle;
     _layoutManager.codeBlockDrawer.style = _formatterStyle;
     _layoutManager.listMarkerDrawer.style = _formatterStyle;
     _layoutManager.tableDrawer.style = _formatterStyle;
@@ -467,7 +469,8 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   CGSize size = ENRMMeasureAttributedTextViewFree(measuredText, maxWidth, config, NO, 0, RCTScreenScale(), 0,
                                                   NSLineBreakByWordWrapping, NO, _textView.layoutManager.delegate);
   CGFloat codeBlockInsets = 2 * _formatterStyle.codeBlockInset * [_blockCoordinator codeRunCount];
-  return CGSizeMake(maxWidth, size.height + codeBlockInsets + [self tableRowInsets]);
+  CGFloat admonitionHeaders = _formatterStyle.admonitionHeaderHeight * [_blockCoordinator admonitionCount];
+  return CGSizeMake(maxWidth, size.height + codeBlockInsets + admonitionHeaders + [self tableRowInsets]);
 }
 
 - (CGFloat)tableRowInsets
@@ -499,6 +502,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
       .blockquote = newViewProps.markdownShortcuts.blockquote,
       .codeBlock = newViewProps.markdownShortcuts.codeBlock,
       .taskList = newViewProps.markdownShortcuts.taskList,
+      .admonition = newViewProps.markdownShortcuts.admonition,
   };
 
 #if !TARGET_OS_OSX
@@ -1367,6 +1371,11 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   [self toggleBlockType:ENRMInputBlockTypeBlockquote level:0];
 }
 
+- (void)toggleAdmonition:(NSString *)type
+{
+  [self toggleBlockType:ENRMInputBlockTypeAdmonition level:ENRMInputAdmonitionKindForTypeName(type)];
+}
+
 - (void)toggleCodeBlock
 {
   [self toggleBlockType:ENRMInputBlockTypeCodeBlock level:0];
@@ -1554,7 +1563,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
       [_blockCoordinator isCodeLineAtPosition:NSMaxRange(paragraph) inText:text]) {
     return NO;
   }
-  [self toggleBlockType:block.type level:0];
+  [self toggleBlockType:block.type level:block.level];
   return YES;
 }
 
@@ -1582,7 +1591,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   if (ENRMBlockTypeIsListItem(block.type) && block.level > 0) {
     [self outdentList];
   } else {
-    [self toggleBlockType:block.type level:0];
+    [self toggleBlockType:block.type level:block.level];
   }
   return YES;
 }
@@ -1611,6 +1620,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 - (void)updateEmptyBulletMarker
 {
   [self updateTrailingBlockquoteBar];
+  [self updateTrailingAdmonition];
   [self updateTrailingCodeBlock];
   NSString *text = ENRMGetPlainText(_textView);
   NSRange selection = _textView.selectedRange;
@@ -1740,6 +1750,40 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     ENRMSetNeedsDisplay(_textView);
   }
 #endif
+}
+
+- (void)updateTrailingAdmonition
+{
+  ENRMInputAdmonitionDrawer *drawer = _layoutManager.admonitionDrawer;
+  NSString *text = ENRMGetPlainText(_textView);
+  ENRMBlockRange *lastBlock = [self blockOfEmptyLastLineInText:text];
+  BOOL show = lastBlock != nil && lastBlock.type == ENRMInputBlockTypeAdmonition;
+  if (!show && drawer.trailingKind == NSNotFound) {
+    return;
+  }
+  NSInteger kind = show ? lastBlock.level : NSNotFound;
+  BOOL startsAdmonition = show && [_blockCoordinator startsAdmonitionAtPosition:text.length inText:text];
+  BOOL headerChanged = (drawer.trailingLineTopInset > 0) != startsAdmonition;
+  drawer.trailingKind = kind;
+  drawer.trailingStartsAdmonition = startsAdmonition;
+  drawer.trailingRTL = _formatterStyle.emptyLineIsRightToLeft;
+  if (headerChanged && text.length > 0) {
+    NSRange lastLine = [text paragraphRangeForRange:NSMakeRange(text.length - 1, 0)];
+    [_layoutManager invalidateLayoutForCharacterRange:lastLine actualCharacterRange:NULL];
+  } else if (headerChanged) {
+    [_layoutManager textContainerChangedGeometry:_textView.textContainer];
+  }
+#if !TARGET_OS_OSX
+  if (show && text.length > 0) {
+    [_layoutManager ensureLayoutForTextContainer:_textView.textContainer];
+  }
+  if (show && text.length > 0 && _layoutManager.extraLineFragmentTextContainer != nil) {
+    [drawer showTrailingLineInTextView:_textView layoutManager:_layoutManager];
+  } else {
+    [drawer hideTrailingLine];
+  }
+#endif
+  ENRMSetNeedsDisplay(_textView);
 }
 
 #if !TARGET_OS_OSX
@@ -2404,7 +2448,8 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   ENRMBlockRange *lineBlock = [_blockCoordinator blockAtPosition:lineStart inText:text];
   BOOL onListItem =
       lineBlock.type == ENRMInputBlockTypeUnorderedListItem || lineBlock.type == ENRMInputBlockTypeOrderedListItem;
-  if (spaceIndex == lineStart || (lineBlock != nil && !onListItem)) {
+  BOOL onQuote = lineBlock.type == ENRMInputBlockTypeBlockquote;
+  if (spaceIndex == lineStart || (lineBlock != nil && !onListItem && !onQuote)) {
     return NO;
   }
 
@@ -2413,10 +2458,17 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   NSInteger level = 0;
   BOOL checked = NO;
   NSString *language = nil;
-  if ([ENRMMarkdownShortcutMatcher matchTaskPrefix:prefix
-                                allowingListMarker:!onListItem
-                                            config:_markdownShortcutsConfig
-                                        outChecked:&checked]) {
+  if (!onListItem && [ENRMMarkdownShortcutMatcher matchAdmonitionPrefix:prefix
+                                                       afterQuoteMarker:!onQuote
+                                                                 config:_markdownShortcutsConfig
+                                                                outKind:&level]) {
+    type = ENRMInputBlockTypeAdmonition;
+  } else if (onQuote) {
+    return NO;
+  } else if ([ENRMMarkdownShortcutMatcher matchTaskPrefix:prefix
+                                       allowingListMarker:!onListItem
+                                                   config:_markdownShortcutsConfig
+                                               outChecked:&checked]) {
     type = ENRMInputBlockTypeTaskListItem;
     level = lineBlock.level;
   } else if (onListItem || ![ENRMMarkdownShortcutMatcher matchPrefix:prefix

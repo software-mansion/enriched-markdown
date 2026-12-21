@@ -1,7 +1,13 @@
 package com.swmansion.enriched.markdown.segments
 
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Path
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.core.graphics.PathParser
+import androidx.core.graphics.withSave
+import kotlin.math.roundToInt
 
 /**
  * GitHub admonition/alert header assets shared with iOS and web.
@@ -47,4 +53,44 @@ object AdmonitionIcons {
 
   /** The octicon path for [type] in the 16x16 icon space. */
   fun path(type: String): Path? = PATHS[type]
+
+  /**
+   * Draws an admonition's header between [left] and [right]: the icon of [type] at the
+   * leading edge and [title] after it, both centered in [height] below [top]. The
+   * paints carry the tint.
+   */
+  fun drawHeader(
+    canvas: Canvas,
+    type: String,
+    title: String,
+    iconSizePx: Int,
+    left: Float,
+    top: Float,
+    right: Float,
+    height: Float,
+    rightToLeft: Boolean,
+    iconPaint: Paint,
+    titlePaint: TextPaint,
+  ) {
+    var titleInset = 0f
+    path(type)?.let { icon ->
+      val scale = iconSizePx / VIEWBOX
+      canvas.withSave {
+        translate(if (rightToLeft) right - iconSizePx else left, top + (height - iconSizePx) / 2f)
+        scale(scale, scale)
+        drawPath(icon, iconPaint)
+      }
+      titleInset = (iconSizePx + (iconSizePx * TITLE_GAP_RATIO).roundToInt()).toFloat()
+    }
+
+    val titleWidth = right - left - titleInset
+    if (title.isEmpty() || titleWidth <= 0f) return
+    val metrics = titlePaint.fontMetrics
+    val baseline = top + height / 2f - (metrics.ascent + metrics.descent) / 2f
+    val fitted = TextUtils.ellipsize(title, titlePaint, titleWidth, TextUtils.TruncateAt.END)
+    val x = if (rightToLeft) right - titleInset - titlePaint.measureText(fitted, 0, fitted.length) else left + titleInset
+    canvas.drawText(fitted, 0, fitted.length, x, baseline, titlePaint)
+  }
+
+  private const val TITLE_GAP_RATIO = 0.4f
 }

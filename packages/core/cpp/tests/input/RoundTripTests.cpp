@@ -95,25 +95,29 @@ TEST_CASE("property 3, by example: typed text comes back as typed") {
   }
 }
 
-TEST_CASE("property 3, by example: typed text survives inside a heading, a list item, a task item, a quote and bold") {
+TEST_CASE(
+    "property 3, by example: typed text survives inside a heading, a list item, a task item, a quote, an "
+    "admonition and bold") {
   for (const auto &fixture : FixtureFile::load("plain-text.json")) {
     const std::u16string &text = fixture[0];
     if (text.find(u'\n') != std::u16string::npos) {
       continue;
     }
-    for (BlockType type :
-         {BlockType::H2, BlockType::UnorderedListItem, BlockType::TaskListItem, BlockType::Blockquote}) {
+    for (BlockType type : {BlockType::H2, BlockType::UnorderedListItem, BlockType::TaskListItem, BlockType::Blockquote,
+                           BlockType::Admonition}) {
       const uint32_t length = static_cast<uint32_t>(text.size());
       FormattingRange bold;
       bold.type = StyleType::Strong;
       bold.start = 0;
       bold.end = length;
-      const std::u16string markdown = serialize(text, {bold}, {block(type, 0, length, type == BlockType::H2 ? 2 : 0)});
+      const uint8_t level = type == BlockType::H2 ? 2 : type == BlockType::Admonition ? 3 : 0;
+      const std::u16string markdown = serialize(text, {bold}, {block(type, 0, length, level)});
       INFO("text: " << show(text) << ", markdown: " << show(markdown));
       const ParseResult parsed = parse(markdown);
       CHECK(show(parsed.plainText) == show(text));
       REQUIRE(parsed.blockRanges.size() == 1);
       CHECK(parsed.blockRanges[0].type == type);
+      CHECK(parsed.blockRanges[0].level == level);
     }
   }
 }

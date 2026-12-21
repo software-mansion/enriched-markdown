@@ -3,6 +3,7 @@ export type NormalizedMarkdownShortcuts = {
   unorderedList: boolean;
   orderedList: boolean;
   blockquote: boolean;
+  admonition: boolean;
   codeBlock: boolean;
   taskList: boolean;
 };
@@ -12,6 +13,7 @@ const OFF: NormalizedMarkdownShortcuts = {
   unorderedList: false,
   orderedList: false,
   blockquote: false,
+  admonition: false,
   codeBlock: false,
   taskList: false,
 };
@@ -31,6 +33,7 @@ export const normalizeMarkdownShortcuts = (
       unorderedList: raw,
       orderedList: raw,
       blockquote: raw,
+      admonition: raw,
       codeBlock: raw,
       taskList: raw,
     };
@@ -43,6 +46,7 @@ export const normalizeMarkdownShortcuts = (
     unorderedList?: unknown;
     orderedList?: unknown;
     blockquote?: unknown;
+    admonition?: unknown;
     codeBlock?: unknown;
     taskList?: unknown;
   };
@@ -51,6 +55,7 @@ export const normalizeMarkdownShortcuts = (
     unorderedList: flag(obj.unorderedList),
     orderedList: flag(obj.orderedList),
     blockquote: flag(obj.blockquote),
+    admonition: flag(obj.admonition),
     codeBlock: flag(obj.codeBlock),
     taskList: flag(obj.taskList),
   };

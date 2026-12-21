@@ -15,6 +15,7 @@ static EnrichedMarkdownTextInputEventEmitter::OnChangeState ENRMFabricChangeStat
       .unorderedList = {.isActive = s.unorderedList, .depth = static_cast<int>(s.unorderedList ? s.listDepth : 0)},
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
       .blockquote = {.isActive = s.blockquote},
+      .admonition = {.isActive = s.admonition, .type = s.admonitionType},
       .codeBlock = {.isActive = s.codeBlock, .language = s.codeBlockLanguage},
       .taskList = {.isActive = s.taskList,
                    .depth = static_cast<int>(s.taskList ? s.listDepth : 0),
@@ -40,6 +41,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       .unorderedList = {.isActive = s.unorderedList, .depth = static_cast<int>(s.unorderedList ? s.listDepth : 0)},
       .orderedList = {.isActive = s.orderedList, .depth = static_cast<int>(s.orderedList ? s.listDepth : 0)},
       .blockquote = {.isActive = s.blockquote},
+      .admonition = {.isActive = s.admonition, .type = s.admonitionType},
       .codeBlock = {.isActive = s.codeBlock, .language = s.codeBlockLanguage},
       .taskList = {.isActive = s.taskList,
                    .depth = static_cast<int>(s.taskList ? s.listDepth : 0),
@@ -68,6 +70,8 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
     BOOL orderedList;
     NSInteger listDepth;
     BOOL blockquote;
+    BOOL admonition;
+    std::string admonitionType;
     BOOL codeBlock;
     std::string codeBlockLanguage;
     BOOL taskList;
@@ -209,6 +213,7 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
       _prevState.linkDestination == snapshot.linkDestination && _prevState.headingLevel == snapshot.headingLevel &&
       _prevState.unorderedList == snapshot.unorderedList && _prevState.orderedList == snapshot.orderedList &&
       _prevState.listDepth == snapshot.listDepth && _prevState.blockquote == snapshot.blockquote &&
+      _prevState.admonition == snapshot.admonition && _prevState.admonitionType == snapshot.admonitionType &&
       _prevState.codeBlock == snapshot.codeBlock && _prevState.codeBlockLanguage == snapshot.codeBlockLanguage &&
       _prevState.taskList == snapshot.taskList && _prevState.taskListChecked == snapshot.taskListChecked &&
       _prevState.table == snapshot.table && _prevState.tableRow == snapshot.tableRow &&
@@ -228,6 +233,8 @@ ENRMFabricContextMenuStyleState(ENRMInputStyleSnapshot s)
   _prevState.orderedList = snapshot.orderedList;
   _prevState.listDepth = snapshot.listDepth;
   _prevState.blockquote = snapshot.blockquote;
+  _prevState.admonition = snapshot.admonition;
+  _prevState.admonitionType = snapshot.admonitionType;
   _prevState.codeBlock = snapshot.codeBlock;
   _prevState.codeBlockLanguage = snapshot.codeBlockLanguage;
   _prevState.taskList = snapshot.taskList;

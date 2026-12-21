@@ -32,6 +32,10 @@ import {
   DEFAULT_TASK_LIST_CHECKED_COLOR_ANDROID,
   DEFAULT_TASK_LIST_CHECKMARK_COLOR,
 } from './inputStyleDefaults';
+import {
+  resolveAdmonitionColors,
+  type ResolvedAdmonitions,
+} from './admonitionDefaults';
 import { normalizeLinkVariantEntries } from './linkVariantUtils';
 import { normalizeColor } from './normalizeColor';
 import { resolveSyntaxColors, type SyntaxToken } from './syntaxColorDefaults';
@@ -85,6 +89,7 @@ interface MarkdownTextInputStyleInternal {
     borderWidth: number;
     gapWidth: number;
     color: ColorValue;
+    admonitions: ResolvedAdmonitions<ColorValue>;
   };
   inlineImage: {
     size: number;
@@ -161,6 +166,7 @@ const defaultInternal: MarkdownTextInputStyleInternal = Object.freeze({
     borderWidth: DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
     gapWidth: DEFAULT_BLOCKQUOTE_GAP_WIDTH,
     color: processColor(DEFAULT_BLOCKQUOTE_COLOR)!,
+    admonitions: resolveAdmonitionColors(undefined, normalizeColor),
   },
   inlineImage: {
     size: DEFAULT_INLINE_IMAGE_SIZE,
@@ -289,6 +295,10 @@ export const normalizeMarkdownTextInputStyle = (
       color:
         normalizeColor(style.blockquote?.color) ??
         defaultInternal.blockquote.color,
+      admonitions: resolveAdmonitionColors(
+        style.blockquote?.admonitions,
+        normalizeColor
+      ),
     },
     inlineImage: {
       size: style.inlineImage?.size ?? defaultInternal.inlineImage.size,

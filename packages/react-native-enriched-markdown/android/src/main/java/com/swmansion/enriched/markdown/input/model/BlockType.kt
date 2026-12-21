@@ -24,6 +24,7 @@ enum class BlockType {
   CODE_BLOCK,
   TASK_LIST_ITEM,
   TABLE_ROW,
+  ADMONITION,
   ;
 
   companion object {
@@ -38,9 +39,9 @@ enum class BlockType {
      * Block types whose emptied line persists as a zero-length anchor (an emptied
      * heading stays a heading, an emptied list item keeps its marker) until toggled off.
      */
-    val ANCHORED: Set<BlockType> = HEADINGS.toSet() + LIST_ITEMS + BLOCKQUOTE + CODE_BLOCK + TABLE_ROW
+    val ANCHORED: Set<BlockType> = HEADINGS.toSet() + LIST_ITEMS + BLOCKQUOTE + CODE_BLOCK + TABLE_ROW + ADMONITION
 
-    internal val INDENTED: Set<BlockType> = LIST_ITEMS + BLOCKQUOTE + CODE_BLOCK
+    internal val INDENTED: Set<BlockType> = LIST_ITEMS + BLOCKQUOTE + CODE_BLOCK + ADMONITION
 
     /** Block types whose empty line holds a ZWSP anchor, so its marker or bar and indent show. */
     val LINE_ANCHORED: Set<BlockType> = INDENTED + TABLE_ROW

@@ -1,5 +1,6 @@
 package com.swmansion.enriched.markdown.input.editing
 
+import com.swmansion.enriched.markdown.input.model.AdmonitionKind
 import com.swmansion.enriched.markdown.input.model.BlockType
 
 /**
@@ -11,11 +12,12 @@ data class MarkdownShortcutsConfig(
   val unorderedList: Boolean = false,
   val orderedList: Boolean = false,
   val blockquote: Boolean = false,
+  val admonition: Boolean = false,
   val codeBlock: Boolean = false,
   val taskList: Boolean = false,
 ) {
   val isEnabled: Boolean
-    get() = heading || unorderedList || orderedList || blockquote || codeBlock || taskList
+    get() = heading || unorderedList || orderedList || blockquote || admonition || codeBlock || taskList
 }
 
 /**
@@ -69,8 +71,10 @@ internal object MarkdownShortcutMatcher {
     if (prefix.length == 1 && first in "-*+") {
       return if (config.unorderedList) Match(BlockType.UNORDERED_LIST_ITEM, 0) else null
     }
-    if (prefix.length == 1 && first == '>') {
-      return if (config.blockquote) Match(BlockType.BLOCKQUOTE, 0) else null
+    if (first == '>') {
+      if (prefix.length == 1) return if (config.blockquote) Match(BlockType.BLOCKQUOTE, 0) else null
+      val marker = prefix.subSequence(if (prefix[1] == ' ') 2 else 1, prefix.length)
+      return matchOnQuoteLine(marker, config)
     }
     if (prefix.startsWith(CODE_FENCE)) {
       val language = prefix.drop(CODE_FENCE.length).toString()
@@ -85,5 +89,14 @@ internal object MarkdownShortcutMatcher {
       }
     }
     return null
+  }
+
+  fun matchOnQuoteLine(
+    prefix: CharSequence,
+    config: MarkdownShortcutsConfig,
+  ): Match? {
+    if (!config.admonition) return null
+    val kind = AdmonitionKind.fromMarker(prefix) ?: return null
+    return Match(BlockType.ADMONITION, kind.ordinal)
   }
 }

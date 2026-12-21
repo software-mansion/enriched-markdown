@@ -141,11 +141,34 @@ Behavior notes:
 - **Return continues the quote.** Pressing Return on an empty quote line ends the quote.
 - **Backspace at the start of a quote line** ends the quote on that line.
 - An emptied quote line stays in the quote (its bar keeps showing), so text you type next continues it.
-- Quotes are one level deep. A nested quote loads as one quote, and a heading or list item inside a quote keeps its heading or list and loses the quote. An alert (`> [!NOTE]`) loads as a plain quote.
+- Quotes are one level deep. A nested quote loads as one quote, and a heading or list item inside a quote keeps its heading or list and loses the quote.
 
 Whether the cursor's paragraph is a quote line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `blockquote` (`{ isActive }`).
 
 Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle-1) to change the bar, the gap before the text and the text color.
+
+## Admonitions
+
+Admonitions are GitHub alerts: a quote that starts with a `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]` or `> [!CAUTION]` line. The input draws them with a bar in the type's color and a header with an icon and a title. The header is not text, so the cursor does not enter it. Like a quote, an admonition applies to whole paragraphs, and lines of the same type next to each other form one admonition. Toggle it through the component ref:
+
+- [`toggleAdmonition(type)`](API_REFERENCE.md#toggleadmonitiontype-admonitiontype) — turns the cursor's paragraph(s) into an admonition of that type, or back into regular paragraphs if they already are one of that type. Use it with another type to change the type. A heading, list item or quote line on those lines becomes an admonition line.
+
+```tsx
+<Button title="Note" onPress={() => ref.current?.toggleAdmonition('note')} />
+<Button title="Warning" onPress={() => ref.current?.toggleAdmonition('warning')} />
+```
+
+Behavior notes:
+
+- **Return continues the admonition.** Pressing Return on an empty admonition line ends it.
+- **Backspace at the start of an admonition line** ends the admonition on that line.
+- Two admonitions of different types next to each other are saved with a blank line between them. So are an admonition and a quote.
+- Typing `[!NOTE]` in a quote does not start an admonition. The text is saved escaped (`> \[!NOTE\]`) and stays text. Use `toggleAdmonition` or the [markdown shortcut](#markdown-shortcuts).
+- Admonitions are one level deep, like quotes. A heading, list item, code block or table inside an admonition keeps its own block and loses the admonition.
+
+Whether the cursor's paragraph is an admonition line, and its type, are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `admonition` (`{ isActive, type }`). `blockquote.isActive` is `false` in an admonition.
+
+Use [`markdownStyle.blockquote.admonitions`](API_REFERENCE.md#markdownstyle-1) to change the color and background of each type, and [`admonitionTitles`](API_REFERENCE.md#admonitiontitles-1) to rename or translate the titles.
 
 ## Code Blocks
 
@@ -293,6 +316,7 @@ On iOS, macOS and Android, with `markdownShortcuts` enabled, typing a markdown b
 | `- `, `* `, `+ ` | Bullet list item |
 | `1. `, `1) ` (any number) | Numbered list item |
 | `> ` | Quote |
+| `[!NOTE] `, `[!TIP] `, `[!IMPORTANT] `, `[!WARNING] `, `[!CAUTION] ` at the start of a quote line, in any letter case | Admonition of that type |
 | ```` ``` ```` + space | Code block |
 | ```` ```js ```` + space (any language) | Code block in that language |
 | `[ ] `, `[] `, `[x] `, `[X] `, alone or after `- `, `* ` or `+ ` | Task list item, ticked for `[x]` and `[X]` |
@@ -309,7 +333,7 @@ It is **off by default**: an app that treats `#` or `-` as literal text (tags, c
 
 Behavior notes:
 
-- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone. The one exception is a task prefix (`[ ] `, `[] `, `[x] ` or `[X] `) at the start of a bullet or numbered item, which turns it into a task item at the same depth.
+- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone. There are two exceptions. A task prefix (`[ ] `, `[] `, `[x] ` or `[X] `) at the start of a bullet or numbered item turns it into a task item at the same depth. An admonition marker (`[!NOTE] ` and the other four) at the start of a quote line turns that line into an admonition, so typing `> [!NOTE] ` gives one.
 - It is a **typing** affordance: it converts only text that was inserted, so pasting `# Title`, typing over a selection or committing an autocorrection never reformats a line. Markdown that is loaded into the input is parsed as markdown already.
 - The conversion goes through the same block pipeline as [`toggleHeading`](#headings) and the [list commands](#lists), so `onChangeState`, serialization and Return-continues-the-list behave exactly as if the block had been toggled from a toolbar.
 - Backspace at the start of a freshly converted **list item** removes the marker again (the existing list Backspace rule). A converted heading is turned off with `toggleHeading` or by deleting the line.
@@ -457,6 +481,7 @@ Available style properties:
 - `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines (defaults to `#D1D5DB` and `3`).
 - `blockquote.gapWidth` — space between the bar and the text (defaults to `16`).
 - `blockquote.color` — text color in quotes (defaults to `#4B5563`). Text that has its own color, like a link, keeps it.
+- `blockquote.admonitions` — colors of admonitions, keyed by type (`note`, `tip`, `important`, `warning`, `caution`). Each type accepts `color` (the bar, the icon and the title; defaults to GitHub's alert colors) and `backgroundColor` (defaults to `transparent`). Admonitions keep the quote's `borderWidth`, `gapWidth` and text `color`.
 - `inlineImage.size` — width and height of the box an image is drawn in (defaults to `20`).
 - `codeBlock.color`, `codeBlock.backgroundColor` — text and background color of code blocks (defaults to `#F3F4F6` and `#1F2937`).
 - `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box (defaults to `#374151`, `1` and `8`).

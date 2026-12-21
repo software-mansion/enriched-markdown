@@ -19,6 +19,8 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
 
 static const CGFloat kENRMDefaultInlineImageSize = 20.0;
 static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
+static const CGFloat kENRMInputAdmonitionHeaderLineHeightRatio = 1.2;
+static const CGFloat kENRMInputAdmonitionHeaderGapRatio = 0.4;
 
 @implementation ENRMInputLinkVariantStyle
 @end
@@ -32,6 +34,9 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   UIFont *_headingFontCache[7];
   UIFont *_codeBlockFontCache;
   NSMutableDictionary<NSNumber *, RCTUIColor *> *_codeBlockSyntaxColors;
+  RCTUIColor *_admonitionColors[kENRMInputAdmonitionKindCount];
+  RCTUIColor *_admonitionBackgroundColors[kENRMInputAdmonitionKindCount];
+  NSString *_admonitionTitles[kENRMInputAdmonitionKindCount];
 }
 
 - (instancetype)init
@@ -103,6 +108,11 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   copy.tableHeaderTextColor = _tableHeaderTextColor;
   copy.tableCellPaddingHorizontal = _tableCellPaddingHorizontal;
   copy.tableCellPaddingVertical = _tableCellPaddingVertical;
+  for (NSInteger kind = 0; kind < kENRMInputAdmonitionKindCount; kind++) {
+    copy->_admonitionColors[kind] = _admonitionColors[kind];
+    copy->_admonitionBackgroundColors[kind] = _admonitionBackgroundColors[kind];
+    copy->_admonitionTitles[kind] = _admonitionTitles[kind];
+  }
   copy.inlineImageSize = _inlineImageSize;
   copy.writingDirectionMode = _writingDirectionMode;
   copy.layoutDirection = _layoutDirection;
@@ -226,6 +236,64 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
 - (CGFloat)codeBlockInset
 {
   return MAX(_codeBlockPadding, 0) + MAX(_codeBlockBorderWidth, 0);
+}
+
+- (BOOL)isValidAdmonitionKind:(NSInteger)kind
+{
+  return kind >= 0 && kind < kENRMInputAdmonitionKindCount;
+}
+
+- (nullable RCTUIColor *)admonitionColorForKind:(NSInteger)kind
+{
+  RCTUIColor *color = [self isValidAdmonitionKind:kind] ? _admonitionColors[kind] : nil;
+  return color ?: _blockquoteBorderColor;
+}
+
+- (void)setAdmonitionColor:(nullable RCTUIColor *)color forKind:(NSInteger)kind
+{
+  if ([self isValidAdmonitionKind:kind]) {
+    _admonitionColors[kind] = color;
+  }
+}
+
+- (nullable RCTUIColor *)admonitionBackgroundColorForKind:(NSInteger)kind
+{
+  return [self isValidAdmonitionKind:kind] ? _admonitionBackgroundColors[kind] : nil;
+}
+
+- (void)setAdmonitionBackgroundColor:(nullable RCTUIColor *)color forKind:(NSInteger)kind
+{
+  if ([self isValidAdmonitionKind:kind]) {
+    _admonitionBackgroundColors[kind] = color;
+  }
+}
+
+- (NSString *)admonitionTitleForKind:(NSInteger)kind
+{
+  NSString *title = [self isValidAdmonitionKind:kind] ? _admonitionTitles[kind] : nil;
+  return title ?: @"";
+}
+
+- (void)setAdmonitionTitle:(nullable NSString *)title forKind:(NSInteger)kind
+{
+  if ([self isValidAdmonitionKind:kind]) {
+    _admonitionTitles[kind] = [title copy];
+  }
+}
+
+- (CGFloat)admonitionIconSize
+{
+  return ceil(_baseFont.pointSize);
+}
+
+- (CGFloat)admonitionHeaderLineHeight
+{
+  return kENRMInputAdmonitionHeaderLineHeightRatio * _baseFont.pointSize;
+}
+
+- (CGFloat)admonitionHeaderHeight
+{
+  return self.admonitionHeaderLineHeight + round(kENRMInputAdmonitionHeaderGapRatio * _baseFont.pointSize);
 }
 
 - (CGFloat)effectiveTaskListCheckboxSize

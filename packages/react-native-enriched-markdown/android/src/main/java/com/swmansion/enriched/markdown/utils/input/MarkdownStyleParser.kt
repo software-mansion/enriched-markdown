@@ -5,6 +5,8 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.common.ReactConstants
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.text.ReactTypefaceUtils
+import com.swmansion.enriched.markdown.input.model.AdmonitionKind
+import com.swmansion.enriched.markdown.input.model.InputAdmonitionStyle
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
 import com.swmansion.enriched.markdown.input.model.InputLinkVariantStyle
@@ -12,6 +14,7 @@ import com.swmansion.enriched.markdown.styles.CodeBlockStyle
 import com.swmansion.enriched.markdown.utils.common.getBooleanOrDefault
 import com.swmansion.enriched.markdown.utils.common.getFloatOrDefault
 import com.swmansion.enriched.markdown.utils.common.getIntOrDefault
+import com.swmansion.enriched.markdown.utils.common.getMapOrNull
 import com.swmansion.enriched.markdown.utils.common.getStringOrDefault
 
 object MarkdownStyleParser {
@@ -48,6 +51,7 @@ object MarkdownStyleParser {
       blockquoteBorderWidth = blockquoteMap.getFloatOrDefault("borderWidth", 0f),
       blockquoteGapWidth = blockquoteMap.getFloatOrDefault("gapWidth", 0f),
       blockquoteColor = if (blockquoteMap?.hasKey("color") == true) blockquoteMap.getInt("color") else null,
+      admonitions = parseAdmonitions(blockquoteMap),
       codeBlockColor = if (codeBlockMap?.hasKey("color") == true) codeBlockMap.getInt("color") else null,
       codeBlockBackgroundColor = codeBlockMap.getIntOrDefault("backgroundColor", 0),
       codeBlockBorderColor = codeBlockMap.getIntOrDefault("borderColor", 0),
@@ -101,6 +105,15 @@ object MarkdownStyleParser {
         color = if (headingMap?.hasKey("color") == true) headingMap.getInt("color") else null,
       )
     }
+
+  private fun parseAdmonitions(blockquoteMap: ReadableMap?): List<InputAdmonitionStyle> {
+    val admonitionsMap = blockquoteMap.getMapOrNull("admonitions") ?: return emptyList()
+    val borderColor = blockquoteMap.getIntOrDefault("borderColor", 0)
+    return AdmonitionKind.entries.map { kind ->
+      val colors = admonitionsMap.getMapOrNull(kind.jsName)
+      InputAdmonitionStyle(colors.getIntOrDefault("color", borderColor), colors.getIntOrDefault("backgroundColor", 0))
+    }
+  }
 
   private fun parseLinkVariants(map: ReadableMap): List<InputLinkVariantStyle> {
     if (!map.hasKey("linkVariants")) return emptyList()

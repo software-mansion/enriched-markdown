@@ -38,8 +38,8 @@ std::string utf8(std::u16string_view s) {
 
 // One line per range, e.g. "ul:0-5/0" and "strong:6-10".
 std::string describe(const std::vector<BlockRange> &blocks) {
-  static const char *const names[] = {"p",  "h1", "h2",    "h3",   "h4",   "h5", "h6",
-                                      "ul", "ol", "quote", "code", "task", "row"};
+  static const char *const names[] = {"p",  "h1", "h2",    "h3",   "h4",   "h5",  "h6",
+                                      "ul", "ol", "quote", "code", "task", "row", "admonition"};
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
     out << names[static_cast<int>(b.type)] << (b.checked ? "[x]" : "") << ":" << b.start << "-" << b.end << "/"
@@ -627,11 +627,42 @@ TEST_CASE("parse: a task mark that is not followed by a blank is text") {
   CHECK(describe(parseUtf8("- [ ] ```js\n      x").blockRanges) == "task:0-5/0 ");
 }
 
-TEST_CASE("parse: an admonition is a quote without its type line") {
+TEST_CASE("parse: an admonition is a block on each of its lines, with its kind and without its type line") {
   ParseResult result = parseUtf8("> [!NOTE]\n> x\n> y");
   CHECK(result.plainText == u"x\ny");
-  CHECK(describe(result.blockRanges) == "quote:0-1/0 quote:2-3/0 ");
-  CHECK(describe(parseUtf8("> [!TIP]").blockRanges) == "quote:0-0/0 ");
+  CHECK(describe(result.blockRanges) == "admonition:0-1/0 admonition:2-3/0 ");
+  CHECK(describe(parseUtf8("> [!TIP]").blockRanges) == "admonition:0-0/1 ");
+  CHECK(describe(parseUtf8("> [!important]\n> x").blockRanges) == "admonition:0-1/2 ");
+  CHECK(describe(parseUtf8("> [!Warning]\n>\n> x").blockRanges) == "admonition:0-0/3 admonition:1-2/3 ");
+  CHECK(describe(parseUtf8("> [!CAUTION]\n> x\n>").blockRanges) == "admonition:0-1/4 admonition:2-2/4 ");
+}
+
+TEST_CASE("parse: a type line is text anywhere but on the first line of a quote") {
+  CHECK(textOf("> a\n> [!NOTE]") == "a\n[!NOTE]");
+  CHECK(describe(parseUtf8("> a\n> [!NOTE]").blockRanges) == "quote:0-1/0 quote:2-9/0 ");
+  CHECK(describe(parseUtf8("> [!NOTE] a").blockRanges) == "quote:0-9/0 ");
+  CHECK(describe(parseUtf8("> [!OTHER]\n> a").blockRanges) == "quote:0-8/0 quote:9-10/0 ");
+  CHECK(describe(parseUtf8("[!NOTE]\na").blockRanges).empty());
+}
+
+TEST_CASE("parse: the outer quote decides whether nested quotes are an admonition") {
+  CHECK(describe(parseUtf8("> [!NOTE]\n> > a\n> b").blockRanges) == "admonition:0-1/0 admonition:2-3/0 ");
+  CHECK(describe(parseUtf8("> > [!NOTE]\n> > a").blockRanges) == "quote:0-1/0 ");
+  CHECK(describe(parseUtf8("> [!NOTE]\n> # h\n> a\n> - b").blockRanges) == "h1:0-1/1 admonition:2-3/0 ul:4-5/0 ");
+  CHECK(describe(parseUtf8("- a\n  > [!TIP]\n  > t").blockRanges) == "ul:0-1/0 admonition:2-3/1 ");
+}
+
+TEST_CASE("parse: one blank line between two quotes of different kinds only separates them") {
+  CHECK(textOf("> [!NOTE]\n> a\n\n> b") == "a\nb");
+  CHECK(describe(parseUtf8("> [!NOTE]\n> a\n\n> b").blockRanges) == "admonition:0-1/0 quote:2-3/0 ");
+  CHECK(textOf("> a\n\n> [!NOTE]\n> b") == "a\nb");
+  CHECK(textOf("> [!NOTE]\n> a\n\n> [!TIP]\n> b") == "a\nb");
+  CHECK(textOf("> [!NOTE]\n> a\n\n\n> [!TIP]\n> b") == "a\n\nb");
+  CHECK(textOf("> [!NOTE]\n> a\n\n> [!NOTE]\n> b") == "a\n\nb");
+  CHECK(textOf("> [!NOTE]\n> a\n\n> # b") == "a\n\nb");
+  CHECK(textOf("> [!NOTE]\n> a\n\n> - b") == "a\n\nb");
+  CHECK(textOf("> [!NOTE]\n> - a\n\n> b") == "a\n\nb");
+  CHECK(textOf("> [!NOTE]\n> a\n\nb") == "a\nb");
 }
 
 TEST_CASE("parse: list items and headings keep their lines inside a quote") {
@@ -845,6 +876,10 @@ TEST_CASE("normalizeBlockRanges: a list item wins over a heading over a quote ov
         "h2:0-2/2 ");
   CHECK(describe(normalizeBlockRanges(
             u"ab", {block(BlockType::Paragraph, 0, 2), block(BlockType::Blockquote, 0, 2)})) == "quote:0-2/0 ");
+  CHECK(describe(normalizeBlockRanges(u"ab", {block(BlockType::Admonition, 0, 2, 3), block(BlockType::H2, 0, 2, 2)})) ==
+        "h2:0-2/2 ");
+  CHECK(describe(normalizeBlockRanges(
+            u"ab", {block(BlockType::Paragraph, 0, 2), block(BlockType::Admonition, 0, 2, 3)})) == "admonition:0-2/3 ");
 }
 
 TEST_CASE("normalizeFormattingRanges: merges overlapping and touching same-type ranges, sorted by start") {

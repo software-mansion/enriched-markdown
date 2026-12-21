@@ -31,6 +31,7 @@ import com.swmansion.enriched.markdown.input.events.OnRequestCaretRectResultEven
 import com.swmansion.enriched.markdown.input.events.OnRequestMarkdownResultEvent
 import com.swmansion.enriched.markdown.input.events.OnStartMentionEvent
 import com.swmansion.enriched.markdown.input.layout.InputMeasurementStore
+import com.swmansion.enriched.markdown.input.model.AdmonitionKind
 import com.swmansion.enriched.markdown.input.model.StyleType
 import com.swmansion.enriched.markdown.input.toolbar.FormatMenuConfig
 import com.swmansion.enriched.markdown.input.toolbar.InputSelectionMenuConfig
@@ -58,7 +59,9 @@ class EnrichedMarkdownTextInputManager :
     props: ReactStylesDiffMap?,
     stateWrapper: StateWrapper?,
   ): Any? {
+    val isFirstState = view.stateWrapper == null
     view.stateWrapper = stateWrapper
+    if (isFirstState) view.layoutManager.invalidateLayout()
     return super.updateState(view, props, stateWrapper)
   }
 
@@ -175,10 +178,19 @@ class EnrichedMarkdownTextInputManager :
           unorderedList = value.getBoolean("unorderedList"),
           orderedList = value.getBoolean("orderedList"),
           blockquote = value.getBoolean("blockquote"),
+          admonition = value.getBoolean("admonition"),
           codeBlock = value.getBoolean("codeBlock"),
           taskList = value.getBoolean("taskList"),
         )
       }
+  }
+
+  @ReactProp(name = "admonitionTitles")
+  override fun setAdmonitionTitles(
+    view: EnrichedMarkdownTextInputView?,
+    value: ReadableMap?,
+  ) {
+    view?.setAdmonitionTitlesFromProps(AdmonitionKind.entries.map { value?.getString(it.jsName).orEmpty() })
   }
 
   @ReactProp(name = "autoCapitalize")
@@ -467,6 +479,13 @@ class EnrichedMarkdownTextInputManager :
 
   override fun toggleBlockquote(view: EnrichedMarkdownTextInputView?) {
     view?.toggleBlockquote()
+  }
+
+  override fun toggleAdmonition(
+    view: EnrichedMarkdownTextInputView?,
+    type: String?,
+  ) {
+    view?.toggleAdmonition(type)
   }
 
   override fun toggleCodeBlock(view: EnrichedMarkdownTextInputView?) {

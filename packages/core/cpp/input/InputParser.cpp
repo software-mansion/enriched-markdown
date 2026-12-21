@@ -114,6 +114,7 @@ struct WalkState {
   std::vector<ItemLine *> pendingItemLines;
   int quoteDepth = 0;
   bool afterQuote = false;
+  int lastQuoteKind = kPlainQuote;
   bool wroteBlock = false;
   size_t lastCodeEnd = std::u16string::npos;
   size_t lastItemLineEnd = std::u16string::npos;
@@ -174,6 +175,30 @@ bool isQuoteNode(const MarkdownASTNode &node) {
   return node.type == NodeType::Blockquote || node.type == NodeType::Admonition;
 }
 
+int quoteKindOf(const MarkdownASTNode &node) {
+  const std::string *type = node.type == NodeType::Admonition ? attributeOf(node, "admonitionType") : nullptr;
+  if (type == nullptr) {
+    return kPlainQuote;
+  }
+  const auto word = std::find(kAdmonitionWords.begin(), kAdmonitionWords.end(), Markdown::toUtf16(*type));
+  return word == kAdmonitionWords.end() ? kPlainQuote : static_cast<int>(word - kAdmonitionWords.begin());
+}
+
+const MarkdownASTNode *firstBlockIn(const MarkdownASTNode &node) {
+  const auto first = std::find_if(node.children.begin(), node.children.end(),
+                                  [](const auto &child) { return child->type != NodeType::BlankLine; });
+  return first == node.children.end() ? nullptr : first->get();
+}
+
+bool keepsFirstLine(const MarkdownASTNode &quote) {
+  const MarkdownASTNode *current = &quote;
+  while (current != nullptr && isQuoteNode(*current)) {
+    current = firstBlockIn(*current);
+  }
+  return current == nullptr || (current->type != NodeType::Heading && !isListNode(*current) &&
+                                current->type != NodeType::CodeBlock && current->type != NodeType::Table);
+}
+
 // Whether the first block in `node`, through quotes and lists, is a `type`.
 bool startsWithBlock(const MarkdownASTNode &node, NodeType type) {
   const MarkdownASTNode *current = &node;
@@ -181,12 +206,10 @@ bool startsWithBlock(const MarkdownASTNode &node, NodeType type) {
     if (!isQuoteNode(*current) && !isListNode(*current) && current->type != NodeType::ListItem) {
       return false;
     }
-    const auto first = std::find_if(current->children.begin(), current->children.end(),
-                                    [](const auto &child) { return child->type != NodeType::BlankLine; });
-    if (first == current->children.end()) {
+    current = firstBlockIn(*current);
+    if (current == nullptr) {
       return false;
     }
-    current = first->get();
   }
   return true;
 }
@@ -450,6 +473,9 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
             (state.afterQuote ||
              (endsOnItemLine(state) && !startsWithItemContinuationIndent(child, state, depth + 1)))) {
           state.pendingBlankLines--;
+        } else if (isQuoteNode(child) && state.quoteDepth == 0 && state.afterQuote && state.pendingBlankLines > 0 &&
+                   quoteKindOf(child) != state.lastQuoteKind && keepsFirstLine(child)) {
+          state.pendingBlankLines--;
         }
         append(state, std::u16string(1 + state.pendingBlankLines, u'\n'));
       }
@@ -483,10 +509,13 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
         const BlockRange &block = state.blockRanges[i];
         lastLineTaken = block.start == lastLine || (block.start < lastLine && block.end > lastLine);
       }
+      const int kind = quoteKindOf(node);
       BlockRange quote;
-      quote.type = BlockType::Blockquote;
+      quote.type = kind == kPlainQuote ? BlockType::Blockquote : BlockType::Admonition;
+      quote.level = static_cast<uint8_t>(std::max(kind, 0));
       addLineBlocks(state, blockStartPosition, quote);
       state.afterQuote = !lastLineTaken;
+      state.lastQuoteKind = kind;
     }
   }
 

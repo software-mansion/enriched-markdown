@@ -227,6 +227,31 @@ describe('DomRenderer inserts', () => {
   });
 });
 
+describe('DomRenderer admonitions', () => {
+  const kinds = (root: HTMLElement) =>
+    [...root.children].map((line) => {
+      const { block: type, admonition } = (line as HTMLElement).dataset;
+      return `${type ?? 'p'}:${admonition ?? '-'}`;
+    });
+
+  it('marks each admonition line with its type and follows a type change', () => {
+    const root = document.createElement('div');
+    const renderer = new DomRenderer(root);
+
+    render(renderer, [['admonition', 'a', 0], ['admonition', 'b', 3], 'c']);
+    expect(kinds(root)).toEqual([
+      'admonition:note',
+      'admonition:warning',
+      'p:-',
+    ]);
+    const first = root.firstElementChild;
+
+    render(renderer, [['admonition', 'a', 4], ['blockquote', 'b'], 'c']);
+    expect(kinds(root)).toEqual(['admonition:caution', 'blockquote:-', 'p:-']);
+    expect(root.firstElementChild).toBe(first);
+  });
+});
+
 describe('DomRenderer direction', () => {
   it('lets every line resolve its own direction, as native does', () => {
     const root = document.createElement('div');

@@ -452,6 +452,17 @@ Model withTaskItems(Model model, uint32_t seed) {
   return model;
 }
 
+Model withAdmonitions(Model model, uint32_t seed) {
+  Rng rng(seed ^ 0xAD30171Fu);
+  for (BlockRange &block : model.blocks) {
+    if (block.type == BlockType::Blockquote && rng.chance(0.7)) {
+      block.type = BlockType::Admonition;
+      block.level = static_cast<uint8_t>(rng.pick(3));
+    }
+  }
+  return model;
+}
+
 bool isEdgeBlank(char16_t c) {
   return c == u' ' || c == u'\t';
 }
@@ -660,6 +671,50 @@ TEST_CASE("fuzz: task items survive styles anywhere, which never change the text
   CHECK(skipped < kModelSeeds / 10);
 }
 
+TEST_CASE("fuzz: admonitions in a model come back, with its text, blocks and styles on whole words") {
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withAdmonitions(makeModel(seed, false), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(stylesPerCharacter(parsed.plainText, parsed.formattingRanges) ==
+            stylesPerCharacter(model.text, model.ranges));
+  }
+}
+
+TEST_CASE("fuzz: admonitions survive styles anywhere, which never change the text or blocks and never add a style") {
+  uint32_t skipped = 0;
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withAdmonitions(makeModel(seed, true), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    if (markdown.find(u"****") != std::u16string::npos) {
+      skipped++;
+      continue;
+    }
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(addsNoStyle(model.text, model.ranges, parsed.formattingRanges));
+  }
+  CHECK(skipped < kModelSeeds / 10);
+}
+
+TEST_CASE("fuzz: admonitions beside code blocks, task items and tables come back with the model's text and blocks") {
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    Model model =
+        withTables(withTaskItems(withCodeBlocks(withAdmonitions(makeModel(seed, false), seed), seed), seed), seed);
+    normalizeListMetadata(model.blocks);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+  }
+}
+
 TEST_CASE("fuzz: tables in a model come back, with its text, blocks and styles on whole words") {
   for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
     const Model model = withTables(makeModel(seed, false), seed);
@@ -820,6 +875,20 @@ std::u16string randomTaskMarkdown(uint32_t seed) {
   return markdown;
 }
 
+const std::u16string kAdmonitionPieces[] = {
+    u"> [!NOTE]\n", u"> [!TIP]\n> ", u"\n> [!WARNING]\n> ", u"[!NOTE]",       u"> [!note]  \n", u"\n> ",
+    u"\n>\n",       u"\n\n> ",       u">> [!TIP]\n",        u"- > [!NOTE]\n", u"[!CAUTION]\n"};
+
+std::u16string randomAdmonitionMarkdown(uint32_t seed) {
+  Rng rng(seed);
+  std::u16string markdown;
+  for (size_t n = 1 + rng.pick(18); n > 0; n--) {
+    markdown += rng.chance(0.3) ? kAdmonitionPieces[rng.pick(std::size(kAdmonitionPieces))]
+                                : kSyntaxPieces[rng.pick(std::size(kSyntaxPieces))];
+  }
+  return markdown;
+}
+
 std::u16string randomImageMarkdown(uint32_t seed) {
   Rng rng(seed);
   std::u16string markdown;
@@ -916,6 +985,21 @@ TEST_CASE("fuzz: any markdown with task items settles within three round trips a
   size_t notFixedAfterOne = 0;
   for (uint32_t seed = 1; seed <= kMarkdownSeeds; seed++) {
     const std::u16string markdown = randomTaskMarkdown(seed);
+    std::u16string settled = roundTrip(markdown);
+    const std::u16string once = settled;
+    INFO("seed " << seed << ", markdown " << show(markdown) << ", once " << show(once));
+    const size_t trips = tripsToFixedPoint(settled, 2);
+    REQUIRE(trips != std::u16string::npos);
+    notFixedAfterOne += trips > 0 ? 1 : 0;
+    REQUIRE(show(comparable(parse(settled).plainText)) == show(comparable(parse(markdown).plainText)));
+  }
+  CHECK(notFixedAfterOne < kMarkdownSeeds / 20);
+}
+
+TEST_CASE("fuzz: any markdown with admonitions settles within three round trips and keeps its text") {
+  size_t notFixedAfterOne = 0;
+  for (uint32_t seed = 1; seed <= kMarkdownSeeds; seed++) {
+    const std::u16string markdown = randomAdmonitionMarkdown(seed);
     std::u16string settled = roundTrip(markdown);
     const std::u16string once = settled;
     INFO("seed " << seed << ", markdown " << show(markdown) << ", once " << show(once));

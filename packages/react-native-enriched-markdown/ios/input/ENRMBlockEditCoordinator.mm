@@ -128,6 +128,35 @@ static void ENRMEnumerateLinesOutsideTables(NSRange selection, NSString *text, E
   return ENRMInputCodeBlocks(_blockStore.allRanges).count;
 }
 
+- (BOOL)startsAdmonitionAtPosition:(NSUInteger)position inText:(NSString *)text
+{
+  ENRMBlockRange *block = [self blockAtPosition:position inText:text];
+  if (block.type != ENRMInputBlockTypeAdmonition) {
+    return NO;
+  }
+  NSUInteger lineStart = [text paragraphRangeForRange:NSMakeRange(position, 0)].location;
+  if (lineStart == 0) {
+    return YES;
+  }
+  ENRMBlockRange *above = [self blockAtPosition:lineStart - 1 inText:text];
+  return above.type != ENRMInputBlockTypeAdmonition || above.level != block.level;
+}
+
+- (NSUInteger)admonitionCount
+{
+  NSUInteger count = 0;
+  ENRMBlockRange *previous = nil;
+  for (ENRMBlockRange *line in _blockStore.allRanges) {
+    BOOL continues = previous.type == ENRMInputBlockTypeAdmonition && previous.level == line.level &&
+                     NSMaxRange(previous.range) + 1 == line.range.location;
+    if (line.type == ENRMInputBlockTypeAdmonition && !continues) {
+      count++;
+    }
+    previous = line;
+  }
+  return count;
+}
+
 - (NSString *)languageOfBlockWithCodeLine:(ENRMBlockRange *)codeLine
 {
   for (NSArray<ENRMBlockRange *> *lines in ENRMInputCodeBlocks(_blockStore.allRanges)) {
@@ -181,7 +210,8 @@ static void ENRMEnumerateLinesOutsideTables(NSRange selection, NSString *text, E
   NSRange paragraphRange = [text paragraphRangeForRange:selection];
 
   ENRMBlockRange *current = [_blockStore blockStartingAtLocation:paragraphRange.location];
-  BOOL alreadyActive = current != nil && current.type == type;
+  BOOL alreadyActive =
+      current != nil && current.type == type && (type != ENRMInputBlockTypeAdmonition || current.level == level);
 
   if (alreadyActive) {
     ENRMEnumerateLinesOutsideTables(selection, text, _blockStore, ^(NSRange line) {

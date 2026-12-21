@@ -50,7 +50,7 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
   std::vector<Markdown::Input::BlockRange> result;
   result.reserve(blocks.count);
   for (ENRMBlockRange *block in blocks) {
-    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeTableRow) {
+    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeAdmonition) {
       continue;
     }
     Markdown::Input::BlockRange converted;

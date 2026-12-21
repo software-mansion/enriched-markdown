@@ -76,10 +76,10 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
 ### The editor
 
 - **Block elements are limited.** [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input)
-  supports headings, lists, task lists, one-level quotes, code blocks and
-  tables; anything else, such as block math, needs the read-only renderer.
-  Nested quotes load as one level, an alert (`> [!NOTE]`) loads as a plain
-  quote, and a heading or list inside a quote loses the quote.
+  supports headings, lists, task lists, one-level quotes, admonitions, code
+  blocks and tables; anything else, such as block math, needs the read-only
+  renderer. Nested quotes load as one level, and a heading or list inside a
+  quote or an admonition loses the quote or the admonition.
 - **Table cells in the editor hold one line of inline text.** There are no
   lists, headings or line breaks in a cell, and a table inside a quote or
   list item loses the quote or list.

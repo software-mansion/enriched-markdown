@@ -23,6 +23,9 @@ typedef struct {
   BOOL orderedList;
   NSInteger listDepth;
   BOOL blockquote;
+  BOOL admonition;
+  /// The lowercase word of the admonition's kind, "note" outside an admonition.
+  std::string admonitionType;
   BOOL codeBlock;
   std::string codeBlockLanguage;
   BOOL taskList;

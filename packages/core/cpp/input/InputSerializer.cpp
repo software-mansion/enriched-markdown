@@ -17,6 +17,8 @@ constexpr size_t kNone = static_cast<size_t>(-1);
 
 constexpr const char16_t *kTableRowPrefix = u"| ";
 
+constexpr int kNoQuote = -2;
+
 const char16_t *openingDelimiter(StyleType type) {
   switch (type) {
     case StyleType::Strong:
@@ -644,6 +646,24 @@ bool isListItem(BlockType type) {
   return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem || type == BlockType::TaskListItem;
 }
 
+int quoteKindOf(const BlockRange &block) {
+  if (block.type == BlockType::Blockquote) {
+    return kPlainQuote;
+  }
+  if (block.type != BlockType::Admonition) {
+    return kNoQuote;
+  }
+  return block.level < kAdmonitionKindCount ? block.level : 0;
+}
+
+std::u16string admonitionLine(int kind) {
+  std::u16string line = u"> [!";
+  for (char16_t c : kAdmonitionWords[static_cast<size_t>(kind)]) {
+    line.push_back(static_cast<char16_t>(c - u'a' + u'A'));
+  }
+  return line + u"]\n";
+}
+
 // Width of "- " or "1. ", the narrowest markers a list item can carry.
 constexpr int kSingleDigitMarkerWidth = 3;
 constexpr size_t kTaskMarkWidth = 4;
@@ -685,6 +705,7 @@ std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColu
       // The level comes from the type, not from `level`.
       return std::u16string(static_cast<size_t>(block.type) - static_cast<size_t>(BlockType::H1) + 1, u'#') + u" ";
     case BlockType::Blockquote:
+    case BlockType::Admonition:
       return u"> ";
     case BlockType::CodeBlock:
       return {};
@@ -715,7 +736,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     // Per line: its item's depth, INT_MAX for a heading, a quote or code, -1 for
     // a paragraph.
     std::vector<int> lineDepths(lineCount, -1);
-    std::vector<char> quoteLines(lineCount, 0);
+    std::vector<int> quoteKinds(lineCount, kNoQuote);
     std::vector<char> itemLines(lineCount, 0);
     std::vector<char> codeLines(lineCount, 0);
     std::vector<const std::u16string *> codeLanguages(lineCount, nullptr);
@@ -736,7 +757,8 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     for (const BlockRange &block : blockRanges) {
       const bool item = isListItem(block.type);
       const bool task = block.type == BlockType::TaskListItem;
-      const bool quote = block.type == BlockType::Blockquote;
+      const int quoteKind = quoteKindOf(block);
+      const bool quote = quoteKind != kNoQuote;
       const bool code = block.type == BlockType::CodeBlock;
       const bool row = block.type == BlockType::TableRow;
       const int depth = item ? std::min<int>(block.level, kMaxListDepth) : 0;
@@ -794,7 +816,9 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
         if (item && !task && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
           continue;
         }
-        quoteLines[line] = quoteLines[line] || quote;
+        if (quote) {
+          quoteKinds[line] = quoteKind;
+        }
         itemLines[line] = itemLines[line] || item;
         const bool emptyQuoteLine = quote && lineEnd(line) == lineStart;
         linePrefixes[line] = (emptyQuoteLine ? std::u16string(u">") : prefix) + linePrefixes[line];
@@ -807,7 +831,15 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
         table.rows[line] = 0;
       } else if (table.rows[line]) {
         linePrefixes[line].clear();
-        quoteLines[line] = 0;
+        quoteKinds[line] = kNoQuote;
+      }
+    }
+
+    const auto quoteKindAt = [&](size_t line) { return codeLines[line] ? kNoQuote : quoteKinds[line]; };
+    for (size_t line = 0; line < lineCount; line++) {
+      const int kind = quoteKindAt(line);
+      if (kind > kPlainQuote && (line == 0 || quoteKindAt(line - 1) != kind)) {
+        linePrefixes[line] = admonitionLine(kind) + linePrefixes[line];
       }
     }
 
@@ -825,7 +857,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       }
       for (size_t codeLine = first; codeLine <= line; codeLine++) {
         linePrefixes[codeLine].clear();
-        quoteLines[codeLine] = 0;
+        quoteKinds[codeLine] = kNoQuote;
         itemLines[codeLine] = 0;
       }
       const std::u16string fence = codeFence(text, lineStarts, first, line);
@@ -899,14 +931,27 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     }
 
     for (size_t line = 1; line < lineCount; line++) {
-      if ((!quoteLines[line - 1] && !itemLines[line - 1]) || quoteLines[line] || itemLines[line]) {
+      const int above = quoteKinds[line - 1];
+      if (above == kNoQuote && !itemLines[line - 1]) {
+        continue;
+      }
+      const auto startsOtherQuote = [&](size_t at) {
+        return above != kNoQuote && quoteKinds[at] != kNoQuote && quoteKinds[at] != above;
+      };
+      if (quoteKinds[line] != kNoQuote || itemLines[line]) {
+        if (startsOtherQuote(line)) {
+          linePrefixes[line] = u"\n" + linePrefixes[line];
+        }
         continue;
       }
       size_t next = line;
       while (next < lineCount && linePrefixes[next].empty() && isBlankLine(next)) {
         next++;
       }
-      if (next < lineCount && linePrefixes[next].empty() && (quoteLines[line - 1] || !continuesItem(next))) {
+      if (next == lineCount) {
+        continue;
+      }
+      if (linePrefixes[next].empty() ? above != kNoQuote || !continuesItem(next) : startsOtherQuote(next)) {
         linePrefixes[line] = u"\n";
       }
     }

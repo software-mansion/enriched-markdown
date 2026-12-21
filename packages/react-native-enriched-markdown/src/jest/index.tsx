@@ -90,6 +90,7 @@ export const EnrichedMarkdownTextInput = ({
   formatMenuConfig: _formatMenuConfig,
   linkRegex: _linkRegex,
   markdownShortcuts: _markdownShortcuts,
+  admonitionTitles: _inputAdmonitionTitles,
   writingDirection: _writingDirection,
 }: EnrichedMarkdownTextInputProps) => {
   const [text, setText] = useState(defaultValue ?? '');
@@ -128,6 +129,7 @@ export const EnrichedMarkdownTextInput = ({
       toggleUnorderedList: spy(() => {}),
       toggleOrderedList: spy(() => {}),
       toggleBlockquote: spy(() => {}),
+      toggleAdmonition: spy((_type) => {}),
       toggleCodeBlock: spy(() => {}),
       setCodeBlockLanguage: spy((_language: string) => {}),
       toggleTaskList: spy(() => {}),

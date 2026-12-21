@@ -1,7 +1,10 @@
 import { lineAtPosition, type BlockStore } from '../formatting/BlockStore';
 import type { FormattingStore } from '../formatting/FormattingStore';
+import type { AdmonitionType } from '../../../admonitionDefaults';
 import {
+  admonitionTypeOf,
   codeLanguageOf,
+  isAdmonition,
   isHeading,
   isTableRow,
   isTaskListItem,
@@ -26,6 +29,7 @@ export interface InputState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  admonition: { isActive: boolean; type: AdmonitionType };
   codeBlock: { isActive: boolean; language: string };
   taskList: { isActive: boolean; depth: number; checked: boolean };
   table: {
@@ -117,6 +121,10 @@ export function buildInputState(
     unorderedList: { isActive: unordered, depth: unordered ? block.level : 0 },
     orderedList: { isActive: ordered, depth: ordered ? block.level : 0 },
     blockquote: { isActive: blockquote },
+    admonition: {
+      isActive: isAdmonition(block),
+      type: admonitionTypeOf(isAdmonition(block) ? block.level : 0),
+    },
     codeBlock: {
       isActive: block?.type === 'code-block',
       language: codeLanguageOf(
@@ -152,6 +160,7 @@ const INPUT_STATE_KEYS = Object.keys({
   unorderedList: true,
   orderedList: true,
   blockquote: true,
+  admonition: true,
   codeBlock: true,
   taskList: true,
   table: true,

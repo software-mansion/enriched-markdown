@@ -943,9 +943,9 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block (```` ```js ```` + space also sets its language), `[ ]`/`[]`/`[x]`/`[X]` + space, alone or after `-`/`*`/`+` → task item. Only fires on a plain paragraph (for a task item, also at the start of a bullet or numbered item), and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block (```` ```js ```` + space also sets its language), `[ ]`/`[]`/`[x]`/`[X]` + space, alone or after `-`/`*`/`+` → task item, `[!NOTE]`/`[!TIP]`/`[!IMPORTANT]`/`[!WARNING]`/`[!CAUTION]` + space at the start of a quote line → admonition. Only fires on a plain paragraph (for a task item, also at the start of a bullet or numbered item; for an admonition, on a quote line), and only for text that was typed.
 
-`true` enables all six families; a config object enables a subset, where an omitted key is off:
+`true` enables all seven families; a config object enables a subset, where an omitted key is off:
 
 ```ts
 type MarkdownShortcutsConfig = {
@@ -955,6 +955,7 @@ type MarkdownShortcutsConfig = {
   blockquote?: boolean;
   codeBlock?: boolean;
   taskList?: boolean;
+  admonition?: boolean;
 };
 ```
 
@@ -1029,6 +1030,7 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines; default to `#D1D5DB` and `3`.
 - `blockquote.gapWidth` — space between the bar and the text; defaults to `16`.
 - `blockquote.color` — text color in quotes; defaults to `#4B5563`. Text that has its own color, like a link, keeps it.
+- `blockquote.admonitions` — colors of [admonitions](INPUT.md#admonitions), keyed by type (`note`, `tip`, `important`, `warning`, `caution`). Each type accepts `color` (the bar, the icon and the title; defaults to GitHub's alert colors) and `backgroundColor` (defaults to `transparent`).
 - `inlineImage.size` — width and height of the box an image is drawn in; defaults to `20`.
 - `codeBlock.color`, `codeBlock.backgroundColor` — text and background color of code blocks; default to `#F3F4F6` and `#1F2937`.
 - `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box; default to `#374151`, `1` and `8`.
@@ -1045,6 +1047,14 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `table.headerBackgroundColor` — background of the header row; defaults to `#9CA3AF1F`.
 - `table.headerTextColor` — text color of the header row; defaults to the input's text color. Text that has its own color, like a link, keeps it.
 - `table.cellPaddingHorizontal`, `table.cellPaddingVertical` — space between a cell's border and its text; default to `12` and `8`.
+
+### `admonitionTitles`
+
+Header titles of [admonitions](INPUT.md#admonitions) in the input, keyed by type. It works like [`admonitionTitles`](#admonitiontitles) of `EnrichedMarkdownText`: a type left out keeps its English title, and an empty string shows the icon alone.
+
+| Type               | Default Value                                    | Platform |
+| ------------------ | ------------------------------------------------ | -------- |
+| `AdmonitionTitles` | `Note`, `Tip`, `Important`, `Warning`, `Caution` | iOS, Android, macOS, Web |
 
 ### `mentionIndicators`
 
@@ -1106,7 +1116,7 @@ Fires when the text selection changes.
 
 ### `onChangeState`
 
-Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`. `taskList` carries `depth` too, and `checked`, whether the task item at the start of the selection is ticked. `table` carries the 0-based `row` and `column` of the cell at the start of the selection (row `0` is the header) and the `alignment` of its column.
+Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`. `admonition` carries the `type` of the admonition at the cursor. `taskList` carries `depth` too, and `checked`, whether the task item at the start of the selection is ticked. `table` carries the 0-based `row` and `column` of the cell at the start of the selection (row `0` is the header) and the `alignment` of its column.
 
 | Type                              | Default Value | Platform |
 | --------------------------------- | ------------- | -------- |
@@ -1137,6 +1147,13 @@ interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  // `type` is the type of the admonition at the start of the selection. It
+  // is 'note' when `isActive` is false. `blockquote.isActive` is false in an
+  // admonition.
+  admonition: {
+    isActive: boolean;
+    type: 'note' | 'tip' | 'important' | 'warning' | 'caution';
+  };
   // `language` is the word after the opening fence of the code block at the
   // start of the selection. It is "" when there is none.
   codeBlock: { isActive: boolean; language: string };
@@ -1496,6 +1513,10 @@ Turns the cursor's paragraph(s) into numbered list items, or back into regular p
 ### `toggleBlockquote()`
 
 Turns the cursor's paragraph(s) into quote lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading or list item on those lines. Quotes are one level deep.
+
+### `toggleAdmonition(type: AdmonitionType)`
+
+Turns the cursor's paragraph(s) into an admonition of the given type (`'note'`, `'tip'`, `'important'`, `'warning'` or `'caution'`), or back into regular paragraphs if they already are one of that type. Called with another type, it changes the type. Operates on the whole paragraph, and replaces a heading, list item or quote on those lines. Lines of the same type next to each other are saved as one admonition. See [INPUT — Admonitions](INPUT.md#admonitions).
 
 ### `toggleCodeBlock()`
 

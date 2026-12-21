@@ -12,7 +12,7 @@ package com.swmansion.enriched.markdown.input.model
  * @property start inclusive start offset, in plain-text characters.
  * @property end exclusive end offset, in plain-text characters.
  * @property level generic integer payload, 0 by default. Headings use it for the
- *   H-level (1-6); list items use it for nesting depth.
+ *   H-level (1-6); list items use it for nesting depth; admonitions use it for the kind.
  * @property ordinal 1-based position of an ordered list item among its adjacent
  *   siblings at the same depth, or of a table row in its table; recomputed by the
  *   store's metadata passes.

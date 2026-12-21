@@ -51,6 +51,7 @@ import ToggleHeadingSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import ToggleUnorderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleUnorderedList';
 import ToggleOrderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleOrderedList';
 import ToggleBlockquoteSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleBlockquote';
+import ToggleAdmonitionSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleAdmonition';
 import SetCodeBlockLanguageSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/SetCodeBlockLanguage';
 import ToggleCodeBlockSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleCodeBlock';
 import ToggleTaskListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleTaskList';
@@ -196,9 +197,9 @@ Whether the input accepts multiple lines.
 
 ### `markdownShortcuts`
 
-Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block (```` ```js ```` and a space also sets its language), `[ ] `, `[] `, `[x] ` or `[X] ` into a task item - and the prefix plus its space is removed from the text. The task prefixes also work after `- `, and at the start of a bullet or numbered item.
+Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block (```` ```js ```` and a space also sets its language), `[ ] `, `[] `, `[x] ` or `[X] ` into a task item - and the prefix plus its space is removed from the text. The task prefixes also work after `- `, and at the start of a bullet or numbered item. In a quote line, `[!NOTE] ` or one of the other four markers at the start turns the line into an [admonition](#toggleadmonition), so typing `> [!NOTE] ` gives one.
 
-`true` enables all six. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
+`true` enables all seven. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
 
 <PropInfo type="boolean | MarkdownShortcutsConfig" default="false" />
 
@@ -210,6 +211,7 @@ interface MarkdownShortcutsConfig {
   blockquote?: boolean; // `>` + space
   codeBlock?: boolean; // ``` or ```js + space
   taskList?: boolean; // `[ ]`, `[]`, `[x]` or `[X]` + space
+  admonition?: boolean; // `[!NOTE]` + space in a quote line
 }
 ```
 
@@ -273,13 +275,19 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, tables, and the size of images. Every field is optional. The defaults match the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. Task lists differ in one way: ticked text keeps the input's text color, while the renderer draws it black. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, admonitions, code blocks, tables, and the size of images. Every field is optional. The defaults match the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. Task lists differ in one way: ticked text keeps the input's text color, while the renderer draws it black. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
 On web, the [web editor](/react-native/guides/web-editor#styling) honors every key except `linkVariants`.
 
 <LivePreview src={MarkdownStyleSrc} />
+
+### `admonitionTitles`
+
+Header titles of [admonitions](#toggleadmonition) in the input, keyed by type. It works like [`admonitionTitles`](/react-native/api-reference/enriched-markdown-text#admonitiontitles) of `EnrichedMarkdownText`: a type left out keeps its English title, and an empty string shows the icon alone.
+
+<PropInfo type="AdmonitionTitles" default="Note, Tip, Important, Warning, Caution" />
 
 ### `linkRegex`
 
@@ -446,7 +454,7 @@ Fires when the selection changes. Useful when applying [links](#setlinkurl-strin
 
 ### `onChangeState`
 
-Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `codeBlock` carries the block's `language`. `table` carries the `row` and `column` of the cell at the start of the selection, both starting at `0` (row `0` is the header), and the `alignment` of its column. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
+Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `codeBlock` carries the block's `language`. `admonition` carries the `type` of the admonition at the cursor. `table` carries the `row` and `column` of the cell at the start of the selection, both starting at `0` (row `0` is the header), and the `alignment` of its column. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
 
 <PropInfo type="(state: StyleState) => void" />
 
@@ -466,6 +474,9 @@ interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  // `type` is 'note' when `isActive` is false. `blockquote.isActive` is false
+  // in an admonition.
+  admonition: { isActive: boolean; type: AdmonitionType };
   // `language` is the word after the opening fence, or "" when there is none.
   codeBlock: { isActive: boolean; language: string };
   taskList: { isActive: boolean; depth: number; checked: boolean };
@@ -712,6 +723,16 @@ Same as above for numbered items. Numbering derives from each item's position am
 Turns every paragraph the selection touches into quote lines, or back into regular paragraphs. A heading or list item on those lines becomes a quote line. Return continues the quote; Return on an empty quote line ends it.
 
 <LivePreview src={ToggleBlockquoteSrc} />
+
+### `toggleAdmonition()`
+
+Turns every paragraph the selection touches into an admonition of the given type, or back into regular paragraphs if they already are one of that type. Called with another type, it changes the type. The types are `'note'`, `'tip'`, `'important'`, `'warning'` and `'caution'`. A heading, list item or quote line on those lines becomes an admonition line.
+
+An admonition is saved as a GitHub alert: a quote that starts with a line like `> [!NOTE]`. The input draws a bar in the type's color and a header with an icon and a title. The header is not text, so the cursor does not enter it. Return continues the admonition; Return on an empty admonition line ends it. Change the colors with [`blockquote.admonitions`](/react-native/api-reference/style-properties#editor-styles) and the titles with [`admonitionTitles`](#admonitiontitles).
+
+<PropInfo type="(type: AdmonitionType) => void" />
+
+<LivePreview src={ToggleAdmonitionSrc} />
 
 ### `toggleCodeBlock()`
 

@@ -1,3 +1,5 @@
+import type { AdmonitionType } from './admonitionTitles';
+
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type TableColumnAlignment = 'left' | 'center' | 'right' | 'none';
@@ -20,6 +22,11 @@ export interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  /**
+   * `type` is the type of the admonition at the start of the selection.
+   * Outside an admonition it is `'note'`.
+   */
+  admonition: { isActive: boolean; type: AdmonitionType };
   /**
    * `language` is the word after the opening fence of the code block at the
    * start of the selection. It is `""` when there is none.
@@ -100,6 +107,11 @@ export interface MarkdownTextInputInstance<Node = unknown> {
   toggleUnorderedList: () => void;
   toggleOrderedList: () => void;
   toggleBlockquote: () => void;
+  /**
+   * Turns the selected lines into an admonition of this type. On an
+   * admonition of the same type it turns them back into plain lines.
+   */
+  toggleAdmonition: (type: AdmonitionType) => void;
   toggleCodeBlock: () => void;
   /**
    * Sets the language of every code block the selection touches, e.g. `'ts'`.

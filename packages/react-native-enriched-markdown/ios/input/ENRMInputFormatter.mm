@@ -1,4 +1,5 @@
 #import "ENRMInputFormatter.h"
+#import "ENRMAdmonitionBlockHandler.h"
 #import "ENRMBlockHandler.h"
 #import "ENRMBlockquoteBlockHandler.h"
 #import "ENRMBoldStyleHandler.h"
@@ -106,6 +107,7 @@ static const CGFloat kENRMUnboundedTableWidth = 100000;
     blockMap[@(ENRMInputBlockTypeCodeBlock)] = [[ENRMCodeBlockBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeTaskListItem)] = [[ENRMTaskListBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeTableRow)] = [[ENRMTableRowBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeAdmonition)] = [[ENRMAdmonitionBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;

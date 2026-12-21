@@ -11,7 +11,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
-import android.text.TextUtils
 import android.view.View
 import androidx.core.graphics.withSave
 import com.facebook.react.common.ReactConstants
@@ -285,33 +284,21 @@ class BlockquoteContainerView(
     type: String,
     tint: Int,
   ) {
-    val headerTop = verticalInset.toFloat()
-    val headerHeight = admonitionHeaderContentHeight(blockquoteStyle)
-    var titleInset = leadingInset.toFloat()
-
-    val iconPath = AdmonitionIcons.path(type)
-    if (iconPath != null) {
-      val scale = iconSizePx / AdmonitionIcons.VIEWBOX
-      val iconX = if (rightToLeft) width - leadingInset - iconSizePx else leadingInset
-      val iconY = headerTop + (headerHeight - iconSizePx) / 2f
-      iconPaint.color = tint
-      canvas.withSave {
-        translate(iconX.toFloat(), iconY)
-        scale(scale, scale)
-        drawPath(iconPath, iconPaint)
-      }
-      titleInset = (leadingInset + iconSizePx + (iconSizePx * 0.4f).roundToInt()).toFloat()
-    }
-
+    iconPaint.color = tint
     titlePaint.color = tint
-    val fm = titlePaint.fontMetrics
-    val baseline = headerTop + headerHeight / 2f - (fm.ascent + fm.descent) / 2f
-    val title = parentConfig.style.admonitionTitles[type].orEmpty()
-    val titleWidth = width - trailingInset - titleInset
-    if (title.isEmpty() || titleWidth <= 0f) return
-    val fitted = TextUtils.ellipsize(title, titlePaint, titleWidth, TextUtils.TruncateAt.END)
-    val titleX = if (rightToLeft) width - titleInset - titlePaint.measureText(fitted, 0, fitted.length) else titleInset
-    canvas.drawText(fitted, 0, fitted.length, titleX, baseline, titlePaint)
+    AdmonitionIcons.drawHeader(
+      canvas,
+      type,
+      parentConfig.style.admonitionTitles[type].orEmpty(),
+      iconSizePx,
+      left = (if (rightToLeft) trailingInset else leadingInset).toFloat(),
+      top = verticalInset.toFloat(),
+      right = (width - if (rightToLeft) leadingInset else trailingInset).toFloat(),
+      height = admonitionHeaderContentHeight(blockquoteStyle),
+      rightToLeft,
+      iconPaint,
+      titlePaint,
+    )
   }
 
   /**

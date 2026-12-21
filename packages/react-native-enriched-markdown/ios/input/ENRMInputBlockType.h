@@ -25,6 +25,7 @@ typedef NS_ENUM(NSInteger, ENRMInputBlockType) {
   ENRMInputBlockTypeCodeBlock = 10,
   ENRMInputBlockTypeTaskListItem = 11,
   ENRMInputBlockTypeTableRow = 12,
+  ENRMInputBlockTypeAdmonition = 13,
 };
 
 /// Whether the type is a list item (nesting depth rides in the range's level).
@@ -34,10 +35,47 @@ static inline BOOL ENRMBlockTypeIsListItem(ENRMInputBlockType type)
          type == ENRMInputBlockTypeTaskListItem;
 }
 
-/// Whether the type indents its lines: list items, quotes and code lines.
+/// Whether the type is a quote or an admonition: a bar, a gap and the quote text color.
+static inline BOOL ENRMInputBlockTypeIsQuoted(ENRMInputBlockType type)
+{
+  return type == ENRMInputBlockTypeBlockquote || type == ENRMInputBlockTypeAdmonition;
+}
+
+/// Whether the type indents its lines: list items, quotes, admonitions and code lines.
 static inline BOOL ENRMBlockTypeIsIndented(ENRMInputBlockType type)
 {
-  return ENRMBlockTypeIsListItem(type) || type == ENRMInputBlockTypeBlockquote || type == ENRMInputBlockTypeCodeBlock;
+  return ENRMBlockTypeIsListItem(type) || ENRMInputBlockTypeIsQuoted(type) || type == ENRMInputBlockTypeCodeBlock;
+}
+
+/// An admonition's kind rides in the range's level: 0 note, 1 tip, 2 important, 3 warning, 4 caution.
+static const NSInteger kENRMInputAdmonitionKindCount = 5;
+
+/// The lowercase word of a kind. A kind out of range is a note.
+static inline NSString *ENRMInputAdmonitionTypeName(NSInteger kind)
+{
+  switch (kind) {
+    case 1:
+      return @"tip";
+    case 2:
+      return @"important";
+    case 3:
+      return @"warning";
+    case 4:
+      return @"caution";
+    default:
+      return @"note";
+  }
+}
+
+/// The kind of a lowercase word. An unknown word is a note.
+static inline NSInteger ENRMInputAdmonitionKindForTypeName(NSString *_Nullable typeName)
+{
+  for (NSInteger kind = 1; kind < kENRMInputAdmonitionKindCount; kind++) {
+    if ([typeName isEqualToString:ENRMInputAdmonitionTypeName(kind)]) {
+      return kind;
+    }
+  }
+  return 0;
 }
 
 /// Maximum bullet-list nesting depth (0-based). Depth is carried as the block's
@@ -107,6 +145,20 @@ extern NSAttributedStringKey const ENRMBlockLevelAttributeName;
 extern NSAttributedStringKey const ENRMBlockOrdinalAttributeName;
 
 extern NSAttributedStringKey const ENRMBlockCheckedAttributeName;
+
+/// The admonition kind of the line the character at `index` sits on, or NSNotFound when it is not an admonition line.
+static inline NSInteger ENRMInputAdmonitionKindAtIndex(NSAttributedString *text, NSUInteger index)
+{
+  if (index >= text.length) {
+    return NSNotFound;
+  }
+  NSNumber *type = [text attribute:ENRMBlockTypeAttributeName atIndex:index effectiveRange:NULL];
+  if (type == nil || type.integerValue != ENRMInputBlockTypeAdmonition) {
+    return NSNotFound;
+  }
+  NSNumber *kind = [text attribute:ENRMBlockLevelAttributeName atIndex:index effectiveRange:NULL];
+  return kind.integerValue;
+}
 
 /// Whether the character at `index` sits on a code line.
 static inline BOOL ENRMIsCodeLineAtIndex(NSAttributedString *text, NSUInteger index)

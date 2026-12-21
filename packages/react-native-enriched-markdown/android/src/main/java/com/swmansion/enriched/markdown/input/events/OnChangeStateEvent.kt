@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.input.events
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.events.Event
+import com.swmansion.enriched.markdown.input.model.AdmonitionState
 import com.swmansion.enriched.markdown.input.model.CodeBlockState
 import com.swmansion.enriched.markdown.input.model.TableState
 import com.swmansion.enriched.markdown.input.model.TaskListState
@@ -23,6 +24,7 @@ class OnChangeStateEvent(
   private val isOrderedList: Boolean,
   private val orderedListDepth: Int,
   private val isBlockquote: Boolean,
+  internal val admonition: AdmonitionState,
   private val codeBlock: CodeBlockState,
   private val taskList: TaskListState,
   internal val table: TableState,
@@ -83,6 +85,7 @@ class OnChangeStateEvent(
         "blockquote",
         Arguments.createMap().apply { putBoolean("isActive", isBlockquote) },
       )
+      putMap("admonition", admonition.toWritableMap())
       putMap("codeBlock", codeBlock.toWritableMap())
       putMap("taskList", taskList.toWritableMap())
       putMap("table", table.toWritableMap())
@@ -92,6 +95,12 @@ class OnChangeStateEvent(
     const val EVENT_NAME = "onChangeState"
   }
 }
+
+internal fun AdmonitionState.toWritableMap(): WritableMap =
+  Arguments.createMap().apply {
+    putBoolean("isActive", isActive)
+    putString("type", type)
+  }
 
 internal fun CodeBlockState.toWritableMap(): WritableMap =
   Arguments.createMap().apply {

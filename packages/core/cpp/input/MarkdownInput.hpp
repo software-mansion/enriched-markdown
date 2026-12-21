@@ -40,7 +40,12 @@ enum class BlockType : uint8_t {
   CodeBlock = 10,
   TaskListItem = 11,
   TableRow = 12,
+  Admonition = 13,
 };
+
+// An admonition's `level`: 0 note, 1 tip, 2 important, 3 warning, 4 caution.
+// Adjacent admonition lines of one kind are one admonition.
+inline constexpr uint8_t kAdmonitionKindCount = 5;
 
 // What separates two cells in a table row's line.
 inline constexpr char16_t kTableCellSeparator = u'\t';
@@ -56,7 +61,8 @@ struct FormattingRange {
   std::u16string alt; // images only
 };
 
-// `level`: a heading's level (1-6) or a list item's depth (0-based).
+// `level`: a heading's level (1-6), a list item's depth (0-based) or an
+// admonition's kind.
 // `ordinal`: 1-based position among adjacent same-depth ordered items.
 // `language`: the word after a code block's opening fence. Adjacent code lines
 // are one block, which takes the first language set on them.

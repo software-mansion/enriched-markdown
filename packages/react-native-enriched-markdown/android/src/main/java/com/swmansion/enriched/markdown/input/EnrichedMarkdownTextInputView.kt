@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BlendMode
 import android.graphics.BlendModeColorFilter
+import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Build
 import android.text.Editable
@@ -25,6 +26,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.widget.AppCompatEditText
+import androidx.core.graphics.withSave
 import com.facebook.react.common.ReactConstants
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.PixelUtil
@@ -57,10 +59,13 @@ import com.swmansion.enriched.markdown.input.formatting.FormattingStore
 import com.swmansion.enriched.markdown.input.formatting.InputFormatter
 import com.swmansion.enriched.markdown.input.formatting.InputParser
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
+import com.swmansion.enriched.markdown.input.layout.InputCaretDrawable
 import com.swmansion.enriched.markdown.input.layout.InputEventEmitter
 import com.swmansion.enriched.markdown.input.layout.InputLayoutManager
 import com.swmansion.enriched.markdown.input.layout.InputMeasurementStore
 import com.swmansion.enriched.markdown.input.layout.InputTextDirection
+import com.swmansion.enriched.markdown.input.model.AdmonitionKind
+import com.swmansion.enriched.markdown.input.model.AdmonitionState
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.CodeBlockState
@@ -81,6 +86,7 @@ import com.swmansion.enriched.markdown.input.model.isAtCellStart
 import com.swmansion.enriched.markdown.input.model.isBlank
 import com.swmansion.enriched.markdown.input.model.lastCell
 import com.swmansion.enriched.markdown.input.model.withoutCellBreaks
+import com.swmansion.enriched.markdown.input.spans.InputAdmonitionSpan
 import com.swmansion.enriched.markdown.input.spans.InputImage
 import com.swmansion.enriched.markdown.input.spans.InputImageLoader
 import com.swmansion.enriched.markdown.input.spans.InputImageSpan
@@ -198,6 +204,9 @@ class EnrichedMarkdownTextInputView(
 
   private var inputTextDirection: InputTextDirection? = null
 
+  private var markdownStyle: InputFormatterStyle? = null
+  private var admonitionTitles: List<String> = emptyList()
+
   private var bodySizeBeforeHeadingOverridePx: Float? = null
   private var baseHintColor: Int? = null
 
@@ -240,6 +249,7 @@ class EnrichedMarkdownTextInputView(
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
+      textCursorDrawable?.let { caret -> textCursorDrawable = InputCaretDrawable(caret) { caretTopInset(selectionStart) } }
     }
 
     setEditableFactory(MarkdownEditableFactory(this))
@@ -442,7 +452,7 @@ class EnrichedMarkdownTextInputView(
         if (caretAtLineStart()) {
           when {
             block.type == BlockType.CODE_BLOCK -> return deleteAtCodeLineStart(block)
-            !isListItem -> toggleBlockquote()
+            !isListItem -> toggleBlockType(block.type, block.level)
             block.level > 0 -> outdentList()
             else -> toggleListType(block.type)
           }
@@ -638,6 +648,31 @@ class EnrichedMarkdownTextInputView(
   ) {
     super.onLayout(changed, left, top, right, bottom)
     InputMeasurementStore.onLaidOut(id, (bottom - top - paddingTop - paddingBottom).toFloat())
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    drawAdmonitionBackgrounds(canvas)
+    super.onDraw(canvas)
+  }
+
+  private fun drawAdmonitionBackgrounds(canvas: Canvas) {
+    val editable = text ?: return
+    val textLayout = layout ?: return
+    val visibleTop = scrollY - extendedPaddingTop
+    val firstLine = textLayout.getLineForVertical(visibleTop)
+    val lastLine = textLayout.getLineForVertical(visibleTop + height)
+    val spans = editable.getSpans(textLayout.getLineStart(firstLine), textLayout.getLineEnd(lastLine), InputAdmonitionSpan::class.java)
+    if (spans.isEmpty()) return
+    canvas.withSave {
+      clipRect(
+        scrollX + compoundPaddingLeft,
+        if (scrollY == 0) 0 else scrollY + extendedPaddingTop,
+        scrollX + width - compoundPaddingRight,
+        scrollY + height - if (canScrollVertically(1)) extendedPaddingBottom else 0,
+      )
+      translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
+      for (span in spans) span.drawBackground(this, editable, textLayout)
+    }
   }
 
   override fun canScrollVertically(direction: Int): Boolean = scrollEnabled && super.canScrollVertically(direction)
@@ -1086,6 +1121,24 @@ class EnrichedMarkdownTextInputView(
   fun toggleBlockquote() = toggleBlockType(BlockType.BLOCKQUOTE, 0)
 
   fun blockquoteAtCursor(): Boolean = blockOnParagraphAt(selectionStart)?.type == BlockType.BLOCKQUOTE
+
+  fun toggleAdmonition(type: String?) = toggleBlockType(BlockType.ADMONITION, AdmonitionKind.fromName(type).ordinal)
+
+  fun admonitionStateAtCursor(): AdmonitionState {
+    val block = blockOnParagraphAt(selectionStart)?.takeIf { it.type == BlockType.ADMONITION } ?: return AdmonitionState()
+    return AdmonitionState(isActive = true, type = AdmonitionKind.fromLevel(block.level).jsName)
+  }
+
+  internal fun caretTopInset(offset: Int): Int {
+    val editable = text ?: return 0
+    val textLayout = layout ?: return 0
+    if (offset < 0 || offset > editable.length) return 0
+    val lineStart = textLayout.getLineStart(textLayout.getLineForOffset(offset))
+    return editable
+      .getSpans(lineStart, lineStart, InputAdmonitionSpan::class.java)
+      .firstOrNull { it.startsRun && editable.getSpanStart(it) == lineStart }
+      ?.headerHeightPx ?: 0
+  }
 
   fun toggleCodeBlock() = toggleBlockType(BlockType.CODE_BLOCK, 0)
 
@@ -1736,6 +1789,17 @@ class EnrichedMarkdownTextInputView(
    * if the effective style changed.
    */
   fun setMarkdownStyleFromProps(style: InputFormatterStyle) {
+    markdownStyle = style
+    updateFormatterStyle()
+  }
+
+  fun setAdmonitionTitlesFromProps(titles: List<String>) {
+    admonitionTitles = titles
+    updateFormatterStyle()
+  }
+
+  private fun updateFormatterStyle() {
+    val style = markdownStyle?.copy(admonitionTitles = admonitionTitles) ?: return
     setAutoLinkStyle(style)
     if (formatter.updateStyle(style)) formattingDirty = true
   }

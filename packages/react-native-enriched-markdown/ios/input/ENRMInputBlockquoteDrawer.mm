@@ -2,6 +2,22 @@
 #import "ENRMInputBlockType.h"
 #import "ParagraphStyleUtils.h"
 
+void ENRMInputFillQuoteBar(CGRect lineRect, RCTUIColor *color, CGFloat width, NSTextContainer *container,
+                           CGPoint origin, BOOL rtl)
+{
+  CGContextRef ctx = UIGraphicsGetCurrentContext();
+  if (!ctx || width <= 0 || color == nil) {
+    return;
+  }
+  CGFloat padding = container ? container.lineFragmentPadding : 0;
+  CGFloat x = rtl && container ? origin.x + container.size.width - padding - width : origin.x + padding;
+  CGContextSaveGState(ctx);
+  CGContextSetShouldAntialias(ctx, NO);
+  [color setFill];
+  CGContextFillRect(ctx, CGRectMake(x, origin.y + lineRect.origin.y, width, lineRect.size.height));
+  CGContextRestoreGState(ctx);
+}
+
 @interface ENRMInputBlockquoteDrawer ()
 - (void)drawTrailingQuoteBarInRect:(CGRect)bounds;
 @end
@@ -36,19 +52,7 @@
                     origin:(CGPoint)origin
                        rtl:(BOOL)rtl
 {
-  CGFloat width = _style.blockquoteBorderWidth;
-  RCTUIColor *color = _style.blockquoteBorderColor;
-  CGContextRef ctx = UIGraphicsGetCurrentContext();
-  if (!ctx || width <= 0 || color == nil) {
-    return;
-  }
-  CGFloat padding = container ? container.lineFragmentPadding : 0;
-  CGFloat x = rtl && container ? origin.x + container.size.width - padding - width : origin.x + padding;
-  CGContextSaveGState(ctx);
-  CGContextSetShouldAntialias(ctx, NO);
-  [color setFill];
-  CGContextFillRect(ctx, CGRectMake(x, origin.y + lineRect.origin.y, width, lineRect.size.height));
-  CGContextRestoreGState(ctx);
+  ENRMInputFillQuoteBar(lineRect, _style.blockquoteBorderColor, _style.blockquoteBorderWidth, container, origin, rtl);
 }
 
 #pragma mark - ENRMInputDecorationDrawer

@@ -189,8 +189,8 @@ Markdown shortcuts, link or mention commands, auto-link detection or
 :::
 
 The editor is a **flat inline-formatting surface**: it supports inline styles
-plus block-level headings, lists, task lists, one-level quotes, code blocks
-and tables, but not the other blocks the renderer handles. For those, render
+plus block-level headings, lists, task lists, one-level quotes, admonitions,
+code blocks and tables, but not the other blocks the renderer handles. For those, render
 with [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text).
 
 ### CommonMark
@@ -216,6 +216,7 @@ no link commands to create or edit one.
 | Strikethrough |     Yes      | Yes |
 | Tables        |     Yes      | Yes |
 | Task lists    |     Yes      | Yes |
+| Admonitions   |     Yes      | Yes |
 
 ### Inline extensions
 

@@ -734,63 +734,13 @@ static BOOL ENRMQuoteTextHandlesTapAtPoint(ENRMPlatformTextView *textView, CGPoi
 // platforms.
 - (void)drawAdmonitionHeaderForType:(NSString *)type config:(StyleConfig *)config
 {
-  RCTUIColor *tint = [config admonitionColorForType:type];
-  BOOL rtl = self.rightToLeft;
-  CGFloat width = self.bounds.size.width;
-  CGFloat padding = config.blockquotePadding;
   CGFloat leadingInset = ENRMBlockquoteLeadingInset(config);
-  CGFloat trailingInset = ceil(padding);
-  CGFloat iconSize = ENRMAdmonitionIconSize(config);
-  CGFloat headerHeight = ENRMAdmonitionHeaderContentHeight(config);
-  CGFloat headerTop = ceil(padding);
-  CGFloat titleInset = leadingInset;
-
-  CGPathRef iconPath = ENRMAdmonitionIconPath(type);
-  if (iconPath) {
-#if !TARGET_OS_OSX
-    CGContextRef ctx = UIGraphicsGetCurrentContext();
-#else
-    CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
-#endif
-    if (ctx) {
-      CGFloat scale = iconSize / ENRMAdmonitionIconViewBox;
-      CGFloat iconX = rtl ? width - leadingInset - iconSize : leadingInset;
-      CGFloat iconY = headerTop + (headerHeight - iconSize) / 2.0;
-      CGContextSaveGState(ctx);
-      CGContextTranslateCTM(ctx, iconX, iconY);
-      CGContextScaleCTM(ctx, scale, scale);
-      CGContextAddPath(ctx, iconPath);
-      [tint setFill];
-      CGContextFillPath(ctx);
-      CGContextRestoreGState(ctx);
-    }
-    titleInset = leadingInset + iconSize + round(iconSize * 0.4);
-  }
-
-  NSString *title = [config admonitionTitleForType:type];
-  CGFloat titleWidth = width - trailingInset - titleInset;
-  if (title.length == 0 || titleWidth <= 0) {
-    return;
-  }
-  NSWritingDirection titleDirection = ENRMFirstStrongDirection(title);
-  NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
-  paragraph.lineBreakMode = NSLineBreakByTruncatingTail;
-  paragraph.baseWritingDirection = titleDirection != NSWritingDirectionNatural
-                                       ? titleDirection
-                                       : (rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight);
-  paragraph.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
-  NSDictionary<NSAttributedStringKey, id> *attributes = @{
-    NSFontAttributeName : ENRMAdmonitionTitleFont(config),
-    NSForegroundColorAttributeName : tint,
-    NSParagraphStyleAttributeName : paragraph,
-  };
-  NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:title attributes:attributes];
-  CGFloat titleHeight = [attributed size].height;
-  CGFloat titleX = rtl ? trailingInset : titleInset;
-  CGFloat titleY = headerTop + (headerHeight - titleHeight) / 2.0;
-  [attributed drawWithRect:CGRectMake(titleX, titleY, titleWidth, ceil(titleHeight))
-                   options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine
-                   context:nil];
+  CGFloat trailingInset = ceil(config.blockquotePadding);
+  CGRect header =
+      CGRectMake(self.rightToLeft ? trailingInset : leadingInset, ceil(config.blockquotePadding),
+                 self.bounds.size.width - leadingInset - trailingInset, ENRMAdmonitionHeaderContentHeight(config));
+  ENRMDrawAdmonitionHeader(type, [config admonitionTitleForType:type], [config admonitionColorForType:type],
+                           ENRMAdmonitionTitleFont(config), ENRMAdmonitionIconSize(config), header, self.rightToLeft);
 }
 
 #pragma mark - Context menu

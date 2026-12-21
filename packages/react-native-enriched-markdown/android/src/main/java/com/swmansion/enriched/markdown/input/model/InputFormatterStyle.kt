@@ -24,6 +24,8 @@ data class InputFormatterStyle(
   val blockquoteBorderWidth: Float = 0f,
   val blockquoteGapWidth: Float = 0f,
   val blockquoteColor: Int? = null,
+  val admonitions: List<InputAdmonitionStyle> = emptyList(),
+  val admonitionTitles: List<String> = emptyList(),
   val codeBlockColor: Int? = null,
   val codeBlockBackgroundColor: Int = 0,
   val codeBlockBorderColor: Int = 0,
@@ -54,7 +56,17 @@ data class InputFormatterStyle(
    * to the nearest valid level so a malformed parse can never crash the formatter.
    */
   fun headingStyle(level: Int): InputHeadingStyle = headings[(level - 1).coerceIn(0, headings.size - 1)]
+
+  fun admonitionStyle(kind: AdmonitionKind): InputAdmonitionStyle =
+    admonitions.getOrNull(kind.ordinal) ?: InputAdmonitionStyle(blockquoteBorderColor, 0)
+
+  fun admonitionTitle(kind: AdmonitionKind): String = admonitionTitles.getOrNull(kind.ordinal).orEmpty()
 }
+
+data class InputAdmonitionStyle(
+  val color: Int,
+  val backgroundColor: Int,
+)
 
 /**
  * Resolved per-level heading style for the input editor.

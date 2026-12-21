@@ -65,7 +65,7 @@ rather than acting on an empty document.
 | Kind   | On web                                                                                                                                             |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inline | Bold, italic, underline, strikethrough, spoiler                                                                                                    |
-| Block  | Headings (H1-H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks, tables                                              |
+| Block  | Headings (H1-H6), bullet lists, numbered lists, task lists, nested lists, quotes, admonitions, code blocks, tables                                 |
 | Links  | Links that arrive through `defaultValue`, `setValue`, `insertText` or paste are kept and rendered; they cannot be created or edited on web yet |
 
 ### Props
@@ -80,6 +80,7 @@ rather than acting on an empty document.
 | `style`                                | React `CSSProperties`, applied to the editor `<div>`. React Native shorthands such as `paddingHorizontal` do not apply. |
 | `className`                            | Added next to the editor's own class.                                                                                       |
 | `markdownStyle`                        | Everything except `linkVariants` - see [Styling](#styling).                                                                 |
+| `admonitionTitles`                     | Titles of the admonition headers, as on native.                                                                             |
 | `selectionColor`                       | Background of selected text. Without it the browser's own highlight is used.                                                |
 | `cursorColor`                          | The caret's color (`caret-color`).                                                                                          |
 | `testID`                               | Rendered as `data-testid`.                                                                                                  |
@@ -111,7 +112,7 @@ when you need it. Without it nothing is serialized until you call
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()`         |                                                             |
 | `toggleHeading(level)`, `toggleUnorderedList()`, `toggleOrderedList()`, `toggleBlockquote()`              |                                                             |
 | `toggleCodeBlock()`, `setCodeBlockLanguage(language)`, `indentList()`, `outdentList()`                    |                                                             |
-| `toggleTaskList()`, `toggleTaskListItemChecked()`                                                         |                                                             |
+| `toggleTaskList()`, `toggleTaskListItemChecked()`, `toggleAdmonition(type)`                               |                                                             |
 | `insertTable(rows?, columns?)`, `insertTableRow()`, `insertTableColumn()`                                 |                                                             |
 | `removeTableRow()`, `removeTableColumn()`, `setTableColumnAlignment(alignment)`                           |                                                             |
 | `undo()`, `redo()`                                                                                        | See [Undo and redo](#undo-and-redo).                        |
