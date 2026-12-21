@@ -7,6 +7,7 @@
 - (void)setValue:(NSString *)markdown;
 - (void)toggleBlockquote;
 - (void)toggleUnorderedList;
+- (void)outdentList;
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text;
 - (void)textViewDidChange:(UITextView *)textView;
 - (void)textViewDidChangeSelection:(UITextView *)textView;
@@ -92,6 +93,43 @@
 
   [self selectRange:NSMakeRange(0, _textView.text.length)];
   [_input toggleUnorderedList];
+
+  XCTAssertEqual([self blocks].count, 0u);
+}
+
+- (void)testSelectAllQuoteOnQuotesTheEmptyLastLineToo
+{
+  [_input setValue:@"a\nb"];
+  [self pressReturnAtTheEnd];
+  XCTAssertEqualObjects(_textView.text, @"a\nb\n");
+  XCTAssertEqual([self blocks].count, 0u);
+
+  [self selectRange:NSMakeRange(0, _textView.text.length)];
+  [_input toggleBlockquote];
+
+  XCTAssertEqual([self blocks].count, 3u);
+  XCTAssertTrue([self drawsTheLastLineQuoteBar]);
+}
+
+- (void)testSelectAllListOnListsTheEmptyLastLineToo
+{
+  [_input setValue:@"a\nb"];
+  [self pressReturnAtTheEnd];
+
+  [self selectRange:NSMakeRange(0, _textView.text.length)];
+  [_input toggleUnorderedList];
+
+  XCTAssertEqual([self blocks].count, 3u);
+}
+
+- (void)testSelectAllOutdentAtTheTopLevelClearsTheEmptyLastListItem
+{
+  [_input setValue:@"- a\n- b"];
+  [self pressReturnAtTheEnd];
+  XCTAssertEqual([self blocks].count, 3u);
+
+  [self selectRange:NSMakeRange(0, _textView.text.length)];
+  [_input outdentList];
 
   XCTAssertEqual([self blocks].count, 0u);
 }
