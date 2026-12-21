@@ -142,7 +142,7 @@ class BlockEditCoordinator(
     } else {
       forEachLine(text, selStart, selEnd) { ls, le ->
         val existing = listBlockAtLineStart(ls)
-        blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
+        if (existing?.type != type) blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
       }
     }
     blockStore.normalizeToLineBounds(text)
@@ -192,13 +192,28 @@ class BlockEditCoordinator(
 
     forEachLine(text, selStart, selEnd) { ls, _ ->
       val block = listBlockAtLineStart(ls)
-      if (block != null) {
-        val newDepth = (block.level + delta).coerceIn(0, MAX_LIST_DEPTH)
-        blockStore.setBlock(block.type, newDepth, ls, ls, text)
-      }
+      if (block != null) block.level = (block.level + delta).coerceIn(0, MAX_LIST_DEPTH)
     }
     blockStore.normalizeToLineBounds(text)
     return DepthChangeResult.CHANGED
+  }
+
+  fun toggleTaskItemsChecked(
+    text: CharSequence,
+    selStart: Int,
+    selEnd: Int,
+  ): List<BlockRange> {
+    val start = minOf(selStart, selEnd)
+    val end = maxOf(selStart, selEnd)
+    val items = mutableListOf<BlockRange>()
+    forEachLine(text, start, end) { ls, _ ->
+      val selected = ls < end || start == end || (ls until text.length).all { text[it] == ZWSP }
+      val item = blockStore.blockStartingAt(ls)
+      if (selected && item?.type == BlockType.TASK_LIST_ITEM) items.add(item)
+    }
+    val checked = items.firstOrNull()?.checked == false
+    for (item in items) item.checked = checked
+    return items
   }
 
   // ── Line utilities ───────────────────────────────────────────────────

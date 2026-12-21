@@ -28,7 +28,7 @@
   // Reserve a marker column per nesting level. Both the first (marker) line and
   // wrapped continuation lines align to the same text inset so wrapped text
   // hangs under the text, not under the bullet.
-  CGFloat indent = (depth + 1) * kENRMListIndentPerDepth;
+  CGFloat indent = [style listIndentForType:self.blockType depth:depth];
   paragraphStyle.firstLineHeadIndent = indent;
   paragraphStyle.headIndent = indent;
   paragraphStyle.paragraphSpacingBefore = style.listItemSpacing;

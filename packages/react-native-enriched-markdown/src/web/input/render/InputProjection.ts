@@ -156,6 +156,7 @@ export interface ParagraphProjection {
   readonly blockType: BlockType;
   readonly level: number;
   readonly ordinal: number;
+  readonly checked: boolean;
   readonly runs: readonly StyleRun[];
 }
 
@@ -231,6 +232,7 @@ export function projectParagraphs(
       blockType: block?.type ?? 'paragraph',
       level: block?.level ?? 0,
       ordinal: block?.ordinal ?? 1,
+      checked: block?.checked === true,
       runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
     });
     lineStart = lineEnd + 1;
@@ -363,15 +365,17 @@ export class ParagraphProjector {
       const blockType = block?.type ?? 'paragraph';
       const level = block?.level ?? 0;
       const ordinal = block?.ordinal ?? 1;
+      const checked = block?.checked === true;
 
       const kept = this.paragraphs[i];
       if (kept != null) {
         paragraphs[i] =
           kept.blockType === blockType &&
           kept.level === level &&
-          kept.ordinal === ordinal
+          kept.ordinal === ordinal &&
+          kept.checked === checked
             ? kept
-            : { ...kept, blockType, level, ordinal };
+            : { ...kept, blockType, level, ordinal, checked };
         continue;
       }
 
@@ -390,6 +394,7 @@ export class ParagraphProjector {
         blockType,
         level,
         ordinal,
+        checked,
         runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
       };
     }

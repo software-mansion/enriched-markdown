@@ -6,6 +6,7 @@ import {
 import {
   blockTypeForHeadingLevel,
   isListItem,
+  isTaskListItem,
   MAX_LIST_DEPTH,
   type BlockType,
 } from '../model/blocks';
@@ -62,7 +63,7 @@ export class BlockEditCoordinator {
       blocks.rewriteLines(lines, (_line, existing) =>
         isListItem(existing)
           ? {
-              type: existing.type,
+              ...existing,
               level: clamp(existing.level + delta, 0, MAX_LIST_DEPTH),
             }
           : existing
@@ -130,8 +131,28 @@ export class BlockEditCoordinator {
         if (turningOff) {
           return null;
         }
+        if (existing?.type === type) {
+          return existing;
+        }
         return { type, level: isListItem(existing) ? existing.level : 0 };
       })
     );
+  }
+
+  toggleTaskListItemChecked(selection: RangeBounds, text: string): boolean {
+    const lines = linesToClear(selection, text);
+    const first = lines
+      .map((line) => this.blockStore.blockStartingAt(line.start))
+      .find(isTaskListItem);
+    if (first === undefined) {
+      return false;
+    }
+    const checked = first.checked !== true;
+    this.blockStore.edit(text, (blocks) =>
+      blocks.rewriteLines(lines, (_line, existing) =>
+        isTaskListItem(existing) ? { ...existing, checked } : existing
+      )
+    );
+    return true;
   }
 }

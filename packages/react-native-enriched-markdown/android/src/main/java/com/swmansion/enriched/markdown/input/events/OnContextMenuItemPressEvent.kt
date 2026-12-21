@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.input.events
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.events.Event
+import com.swmansion.enriched.markdown.input.model.TaskListState
 
 class OnContextMenuItemPressEvent(
   surfaceId: Int,
@@ -25,6 +26,7 @@ class OnContextMenuItemPressEvent(
   private val orderedListDepth: Int,
   private val isBlockquote: Boolean,
   private val isCodeBlock: Boolean,
+  private val taskList: TaskListState,
 ) : Event<OnContextMenuItemPressEvent>(surfaceId, viewId) {
   override fun getEventName(): String = EVENT_NAME
 
@@ -76,6 +78,7 @@ class OnContextMenuItemPressEvent(
           )
           putMap("blockquote", styleEntry(isBlockquote))
           putMap("codeBlock", styleEntry(isCodeBlock))
+          putMap("taskList", taskList.toWritableMap())
         },
       )
     }

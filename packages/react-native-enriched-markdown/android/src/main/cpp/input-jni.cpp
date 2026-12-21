@@ -19,11 +19,11 @@ namespace {
 
 // The input core (cpp/input) works on UTF-16 like Java strings, so text crosses as
 // is. Ranges are packed as ints: (type, start, end) for formatting and
-// (type, start, end, level, ordinal) for blocks, with link and image URLs and image
+// (type, start, end, level, ordinal, checked) for blocks, with link and image URLs and image
 // alt texts in arrays that run parallel to the formatting ranges (null where a range
 // has none), and code block languages in an array that runs parallel to the blocks.
 constexpr jsize kFormattingStride = 3;
-constexpr jsize kBlockStride = 5;
+constexpr jsize kBlockStride = 6;
 
 std::u16string utf16String(JNIEnv *env, jstring string) {
   if (!string)
@@ -96,6 +96,7 @@ JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_format
       blocks.push_back(static_cast<jint>(block.end));
       blocks.push_back(static_cast<jint>(block.level));
       blocks.push_back(static_cast<jint>(block.ordinal));
+      blocks.push_back(block.checked ? 1 : 0);
     }
 
     jclass objectClass = env->FindClass("java/lang/Object");
@@ -194,7 +195,7 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
       for (jsize i = 0; i < count; i++) {
         jint type = data[i * kBlockStride];
         if (type < static_cast<jint>(Markdown::Input::BlockType::Paragraph) ||
-            type > static_cast<jint>(Markdown::Input::BlockType::CodeBlock))
+            type > static_cast<jint>(Markdown::Input::BlockType::TaskListItem))
           continue;
         Markdown::Input::BlockRange block;
         block.type = static_cast<Markdown::Input::BlockType>(type);
@@ -202,6 +203,7 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
         block.end = static_cast<uint32_t>(nonNegative(data[i * kBlockStride + 2]));
         block.level = static_cast<uint8_t>(std::min<jint>(nonNegative(data[i * kBlockStride + 3]), 255));
         block.ordinal = static_cast<uint32_t>(nonNegative(data[i * kBlockStride + 4]));
+        block.checked = data[i * kBlockStride + 5] != 0;
         if (i < languageCount)
           block.language = utf16Element(env, languages, i);
         blockRanges.push_back(std::move(block));

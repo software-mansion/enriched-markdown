@@ -13,11 +13,13 @@ typedef struct {
   BOOL orderedList;
   BOOL blockquote;
   BOOL codeBlock;
+  BOOL taskList;
 } ENRMMarkdownShortcutsConfig;
 
 static inline BOOL ENRMMarkdownShortcutsEnabled(ENRMMarkdownShortcutsConfig config)
 {
-  return config.heading || config.unorderedList || config.orderedList || config.blockquote || config.codeBlock;
+  return config.heading || config.unorderedList || config.orderedList || config.blockquote || config.codeBlock ||
+         config.taskList;
 }
 
 /// Recognizes the markdown block prefixes a user types at the start of a
@@ -35,6 +37,11 @@ static inline BOOL ENRMMarkdownShortcutsEnabled(ENRMMarkdownShortcutsConfig conf
              config:(ENRMMarkdownShortcutsConfig)config
             outType:(ENRMInputBlockType *)outType
            outLevel:(NSInteger *)outLevel;
+
++ (BOOL)matchTaskPrefix:(NSString *)prefix
+     allowingListMarker:(BOOL)allowingListMarker
+                 config:(ENRMMarkdownShortcutsConfig)config
+             outChecked:(BOOL *)outChecked;
 
 @end
 

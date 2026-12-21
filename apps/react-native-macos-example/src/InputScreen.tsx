@@ -55,6 +55,7 @@ const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
 const MARKDOWN_STYLE = {
   link: { color: '#2563EB', underline: true },
+  taskList: { checkedStrikethrough: true },
 };
 
 let nextId = 5;
@@ -329,6 +330,22 @@ export default function InputScreen() {
               ]}
             >
               1.
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[
+              styles.toolbarButton,
+              state?.taskList.isActive && styles.toolbarButtonActive,
+            ]}
+            onPress={() => inputRef.current?.toggleTaskList()}
+          >
+            <Text
+              style={[
+                styles.toolbarButtonText,
+                state?.taskList.isActive && styles.toolbarButtonTextActive,
+              ]}
+            >
+              ☐
             </Text>
           </Pressable>
           <Pressable

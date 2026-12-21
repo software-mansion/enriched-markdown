@@ -302,6 +302,9 @@ export const EnrichedMarkdownTextInput = forwardRef<
       toggleOrderedList: () => run(() => live()?.toggleOrderedList()),
       toggleBlockquote: () => run(() => live()?.toggleBlockquote()),
       toggleCodeBlock: () => run(() => live()?.toggleCodeBlock()),
+      toggleTaskList: () => run(() => live()?.toggleTaskList()),
+      toggleTaskListItemChecked: () =>
+        run(() => live()?.toggleTaskListItemChecked()),
       indentList: () => run(() => live()?.indentList()),
       outdentList: () => run(() => live()?.outdentList()),
       undo: () => run(() => live()?.undo()),

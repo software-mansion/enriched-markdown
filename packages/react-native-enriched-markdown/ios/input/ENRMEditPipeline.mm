@@ -185,7 +185,12 @@
   NSRange line = [text paragraphRangeForRange:NSMakeRange(MIN(location, end), 0)];
   NSString *language = [_blockStore blockStartingAtLocation:line.location].language;
   while (YES) {
-    [_blockStore setBlockType:ENRMInputBlockTypeCodeBlock level:0 language:language forParagraphRange:line inText:text];
+    [_blockStore setBlockType:ENRMInputBlockTypeCodeBlock
+                        level:0
+                     language:language
+                      checked:NO
+            forParagraphRange:line
+                       inText:text];
     NSUInteger next = NSMaxRange(line);
     if (next > end || next == line.location || ![self isLineStart:next inText:text]) {
       break;
@@ -217,15 +222,28 @@
   NSRange originalParagraph = [text paragraphRangeForRange:NSMakeRange(newlineLocation, 0)];
   NSRange newParagraph = [text paragraphRangeForRange:NSMakeRange(newLineLocation, 0)];
 
-  ENRMBlockRange *source = [_blockStore blockStartingAtLocation:originalParagraph.location]
-                               ?: [_blockStore blockStartingAtLocation:newParagraph.location];
+  ENRMBlockRange *original = [_blockStore blockStartingAtLocation:originalParagraph.location];
+  ENRMBlockRange *next = [_blockStore blockStartingAtLocation:newParagraph.location];
+  ENRMBlockRange *source = original ?: next;
   NSString *language = source.type == blockType ? source.language : nil;
+  BOOL checked = source.type == blockType && source.checked;
+  BOOL textMovedDown =
+      originalParagraph.length == 1 && newParagraph.length > 0 && [text characterAtIndex:newParagraph.location] != '\n';
   [_blockStore setBlockType:blockType
                       level:blockLevel
                    language:language
+                    checked:checked && !textMovedDown
           forParagraphRange:originalParagraph
                      inText:text];
-  [_blockStore setBlockType:blockType level:blockLevel language:language forParagraphRange:newParagraph inText:text];
+  if (original != nil && next != nil) {
+    return;
+  }
+  [_blockStore setBlockType:blockType
+                      level:blockLevel
+                   language:language
+                    checked:checked && textMovedDown
+          forParagraphRange:newParagraph
+                     inText:text];
 }
 
 @end
