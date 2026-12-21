@@ -69,10 +69,12 @@ class RendererFactory internal constructor(
 
   fun flushDeferredSpans(builder: SpannableStringBuilder) {
     for (deferred in deferredSpans) {
+      val end = minOf(deferred.end, builder.length)
+      if (deferred.start >= end) continue
       builder.setSpan(
         deferred.span,
         deferred.start,
-        deferred.end,
+        end,
         com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
       )
     }

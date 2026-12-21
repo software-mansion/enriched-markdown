@@ -11,6 +11,7 @@ import com.swmansion.enriched.markdown.test.TestAstFactory.admonition
 import com.swmansion.enriched.markdown.test.TestAstFactory.blockquote
 import com.swmansion.enriched.markdown.test.TestAstFactory.document
 import com.swmansion.enriched.markdown.test.TestAstFactory.heading
+import com.swmansion.enriched.markdown.test.TestAstFactory.lineBreak
 import com.swmansion.enriched.markdown.test.TestAstFactory.paragraph
 import com.swmansion.enriched.markdown.test.TestAstFactory.spoiler
 import com.swmansion.enriched.markdown.test.TestAstFactory.superscript
@@ -62,5 +63,19 @@ class DeferredSpanPlacementTest {
   @Test
   fun anAdmonitionHeaderKeepsSuperscriptAndSpoilerOnTheirText() {
     assertSpansCoverTheirText(admonition("note", paragraph(*inlineContent())), marginTop = 0f)
+  }
+
+  @Test
+  fun aSpoilerEndingTheDocumentWithALineBreakStaysOnItsText() {
+    val rendered = render(document(admonition("note", paragraph(spoiler(text("secret"), lineBreak())))), styleWithBlockMarginTop(0f))
+
+    assertEquals(listOf("secret"), rendered.textsUnder<SpoilerSpan>())
+  }
+
+  @Test
+  fun aSpoilerEndingAParagraphWithAMarginTopAndALineBreakStaysOnItsText() {
+    val rendered = render(document(paragraph(spoiler(text("secret"), lineBreak()))), styleWithBlockMarginTop(12f))
+
+    assertEquals(listOf("secret"), rendered.textsUnder<SpoilerSpan>())
   }
 }
