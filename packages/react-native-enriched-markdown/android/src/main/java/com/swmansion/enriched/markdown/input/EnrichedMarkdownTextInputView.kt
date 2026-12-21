@@ -272,6 +272,7 @@ class EnrichedMarkdownTextInputView(
   ): Boolean {
     if (keyCode == KeyEvent.KEYCODE_TAB && event?.hasNoModifiers() != false) {
       eventEmitter.emitKeyPress("Tab")
+      if (handleBlockKey(keyCode, event)) return true
       val start = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
       val end = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
       text?.replace(start, end, "\t")
