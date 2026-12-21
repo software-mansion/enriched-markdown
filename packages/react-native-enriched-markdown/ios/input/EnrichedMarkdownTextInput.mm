@@ -2512,6 +2512,9 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 
 - (nullable NSString *)textInputShouldChangeText:(NSString *)text inRange:(NSRange)range
 {
+  if (_editSession.shouldSuppressFormatting) {
+    return text;
+  }
   [_inputEventEmitter emitOnKeyPress:text];
   if ([self deleteLinkForReplacementRange:range replacementText:text]) {
     return nil;
