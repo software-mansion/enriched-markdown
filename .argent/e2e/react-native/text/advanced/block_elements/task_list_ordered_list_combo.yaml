@@ -1,0 +1,33 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks the combination of task lists, ordered lists, and unordered lists in sequence
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        - [x] Buy groceries
+        - [ ] Cook dinner
+        - [x] Wash dishes
+
+        1. Prep
+        2. Cook
+        3. Serve
+
+        - Pasta
+        - Sauce
+        - Cheese
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: task_list_ordered_list_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

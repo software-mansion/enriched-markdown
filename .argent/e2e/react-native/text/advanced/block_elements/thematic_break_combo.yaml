@@ -1,0 +1,42 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks thematic breaks separating different block element types
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        A paragraph before a break.
+
+        ---
+
+        > A blockquote after a break.
+
+        ---
+
+        - List item one
+        - List item two
+
+        ---
+
+        ```
+        code block
+        ```
+
+        ---
+
+        ## Header after break
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: thematic_break_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

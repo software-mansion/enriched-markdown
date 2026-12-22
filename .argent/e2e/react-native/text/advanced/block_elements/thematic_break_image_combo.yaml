@@ -1,0 +1,28 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks the combination of thematic breaks surrounding a block image
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        Content above the break.
+
+        ---
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - tap: { id: insert-image-button }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: thematic_break_image_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

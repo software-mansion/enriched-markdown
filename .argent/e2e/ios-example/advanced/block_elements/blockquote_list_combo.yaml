@@ -1,0 +1,32 @@
+version: 3
+requires:
+  platform: ios
+steps:
+  # checks the combination of blockquotes and lists (quoted content adjacent to list items)
+  - launch: swmansion.enriched.markdown.ios.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        > Key principles:
+
+        - Keep it simple
+        - Be consistent
+        - Test everything
+
+        > Avoid:
+
+        1. Over-engineering
+        2. Premature optimization
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: blockquote_list_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

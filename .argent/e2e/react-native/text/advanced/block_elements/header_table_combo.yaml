@@ -1,0 +1,33 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks the combination of headers and tables (section headers above tabular data)
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        ## Results
+
+        | Name  | Value |
+        | ----- | ----- |
+        | Alpha | 10    |
+        | Beta  | 20    |
+
+        ## Summary
+
+        | Total | 30 |
+        | ----- | -- |
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: header_table_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

@@ -1,0 +1,32 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        $$
+        E = mc^2
+        $$
+
+        $$
+        \int_{a}^{b} f(x)\,dx = F(b) - F(a)
+        $$
+
+        $$
+        \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+        $$
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: math_display_display, cropOn: { id: preview-container }, maxMismatch: 0 }
