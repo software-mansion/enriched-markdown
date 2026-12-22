@@ -375,6 +375,32 @@ TEST_CASE("blocks: ranges past the text are clamped, not read out of bounds") {
   CHECK(serialize(u"ab", {range(Strong, 5, 9)}, {block(BlockType::UnorderedListItem, 7, 9)}) == u"ab");
 }
 
+TEST_CASE("rules: a rule's line is written as ---") {
+  CHECK(serialize(u"\uFFFC", {}, {block(BlockType::HorizontalRule, 0, 1)}) == u"---");
+  CHECK(serialize(u"\uFFFC\n\uFFFC", {},
+                  {block(BlockType::HorizontalRule, 0, 1), block(BlockType::HorizontalRule, 2, 3)}) == u"---\n---");
+  CHECK(serialize(u"a\n\uFFFC\nb", {}, {block(BlockType::H1, 0, 1, 1), block(BlockType::HorizontalRule, 2, 3)}) ==
+        u"# a\n---\nb");
+}
+
+TEST_CASE("rules: paragraph text above a rule gets an empty line, so it is not read as a heading") {
+  CHECK(serialize(u"a\n\uFFFC", {}, {block(BlockType::HorizontalRule, 2, 3)}) == u"a\n\n---");
+  CHECK(serialize(u"a\n\n\uFFFC", {}, {block(BlockType::HorizontalRule, 3, 4)}) == u"a\n\n\n---");
+  CHECK(serialize(u"a\n\uFFFC", {}, {block(BlockType::Blockquote, 0, 1), block(BlockType::HorizontalRule, 2, 3)}) ==
+        u"> a\n---");
+  CHECK(serialize(u"a\n\uFFFC", {},
+                  {block(BlockType::UnorderedListItem, 0, 1), block(BlockType::HorizontalRule, 2, 3)}) == u"- a\n---");
+  CHECK(serialize(u"a\n\uFFFC", {}, {block(BlockType::CodeBlock, 0, 1), block(BlockType::HorizontalRule, 2, 3)}) ==
+        u"```\na\n```\n---");
+}
+
+TEST_CASE("rules: styles never reach a rule's line, and a rule beside other text is a paragraph") {
+  CHECK(serialize(u"ab\n\uFFFC\ncd", {range(Strong, 0, 7)}, {block(BlockType::HorizontalRule, 3, 4)}) ==
+        u"**ab**\n\n---\n**cd**");
+  CHECK(serialize(u"a\uFFFC", {}, {block(BlockType::HorizontalRule, 0, 2)}) == u"a\uFFFC");
+  CHECK(serialize(u"", {}, {block(BlockType::HorizontalRule, 0, 0)}) == u"");
+}
+
 TEST_CASE("markdownLinePrefix: heading, bullet and numbered markers") {
   CHECK(markdownLinePrefix(block(BlockType::H3, 0, 5, 3)) == u"### ");
   CHECK(markdownLinePrefix(block(BlockType::Paragraph, 0, 5)).empty());

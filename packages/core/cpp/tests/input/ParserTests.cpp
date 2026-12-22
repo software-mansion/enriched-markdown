@@ -38,7 +38,8 @@ std::string utf8(std::u16string_view s) {
 
 // One line per range, e.g. "ul:0-5/0" and "strong:6-10".
 std::string describe(const std::vector<BlockRange> &blocks) {
-  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote", "code", "task"};
+  static const char *const names[] = {"p",  "h1", "h2",    "h3",   "h4",   "h5", "h6",
+                                      "ul", "ol", "quote", "code", "task", "hr"};
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
     out << names[static_cast<int>(b.type)] << (b.checked ? "[x]" : "") << ":" << b.start << "-" << b.end << "/"
@@ -348,8 +349,6 @@ TEST_CASE("parse: blank lines are empty lines") {
 
 TEST_CASE("parse: syntax the input has no model for loses its markers") {
   CHECK(textOf("| a | b |\n| - | - |\n| 1 | 2 |") == "ab12");
-  CHECK(textOf("---") == "");
-  CHECK(textOf("a\n\n---\n\nb") == "a\n\n\n\nb");
   CHECK(textOf("`inline code`") == "inline code");
   CHECK(textOf("$$x^2$$") == "$$x^2$$"); // latexMath is off
   CHECK(textOf("![alt](u)") == "alt");
@@ -432,6 +431,41 @@ TEST_CASE("parse: a task item is a list item with its checkbox") {
   CHECK(describe(result.blockRanges) == "task:0-1/0 task[x]:2-3/0 task[x]:4-5/0 ul:6-7/0 ");
   result = parseUtf8("- [ ] a\n  - b\n    - [x] c");
   CHECK(describe(result.blockRanges) == "task:0-1/0 ul:2-3/1 task[x]:4-5/2 ");
+}
+
+TEST_CASE("parse: a rule is its own line holding the placeholder") {
+  ParseResult result = parseUtf8("a\n\n---\n\nb");
+  CHECK(result.plainText == u"a\n\uFFFC\n\nb");
+  CHECK(describe(result.blockRanges) == "hr:2-3/0 ");
+  result = parseUtf8("***\n___\n- - -");
+  CHECK(result.plainText == u"\uFFFC\n\uFFFC\n\uFFFC");
+  CHECK(describe(result.blockRanges) == "hr:0-1/0 hr:2-3/0 hr:4-5/0 ");
+  CHECK(describe(parseUtf8("# h\n---\n> q\n---\n- i\n---").blockRanges) ==
+        "h1:0-1/1 hr:2-3/0 quote:4-5/0 hr:6-7/0 ul:8-9/0 hr:10-11/0 ");
+}
+
+TEST_CASE("parse: one empty line between paragraph text and a rule is dropped") {
+  CHECK(parseUtf8("a\n***").plainText == u"a\n\uFFFC");
+  CHECK(parseUtf8("a\n\n---").plainText == u"a\n\uFFFC");
+  CHECK(parseUtf8("a\n\n\n---").plainText == u"a\n\n\uFFFC");
+  CHECK(parseUtf8("- a\n  b\n\n---").plainText == u"a\n  b\n\uFFFC");
+  // Under a block, the empty line stays.
+  CHECK(parseUtf8("# a\n\n---").plainText == u"a\n\n\uFFFC");
+  CHECK(parseUtf8("> a\n\n---").plainText == u"a\n\n\uFFFC");
+  CHECK(parseUtf8("- a\n\n---").plainText == u"a\n\n\uFFFC");
+  CHECK(parseUtf8("---\n\n---").plainText == u"\uFFFC\n\n\uFFFC");
+  // Text after a rule keeps its empty lines.
+  CHECK(parseUtf8("---\n\nb").plainText == u"\uFFFC\n\nb");
+  CHECK(parseUtf8("> a\n\n---\n\nb").plainText == u"a\n\n\uFFFC\n\nb");
+}
+
+TEST_CASE("parse: a rule in a quote or a list item takes its line from the container") {
+  ParseResult result = parseUtf8("> a\n>\n> ---");
+  CHECK(result.plainText == u"a\n\uFFFC");
+  CHECK(describe(result.blockRanges) == "quote:0-1/0 hr:2-3/0 ");
+  result = parseUtf8("- ---");
+  CHECK(result.plainText == u"\uFFFC");
+  CHECK(describe(result.blockRanges) == "hr:0-1/0 ");
 }
 
 TEST_CASE("parse: a numbered task item loads as a task item") {
@@ -664,6 +698,13 @@ TEST_CASE("normalizeBlockRanges: a code block wins a line over every other block
   const auto result = normalizeBlockRanges(u"ab", {block(BlockType::OrderedListItem, 0, 2),
                                                    block(BlockType::CodeBlock, 0, 2), block(BlockType::H1, 0, 2, 1)});
   CHECK(describe(result) == "code:0-2/0 ");
+}
+
+TEST_CASE("normalizeBlockRanges: a rule wins a line over every other block") {
+  const auto result =
+      normalizeBlockRanges(u"\uFFFC", {block(BlockType::CodeBlock, 0, 1), block(BlockType::HorizontalRule, 0, 1),
+                                       block(BlockType::Blockquote, 0, 1)});
+  CHECK(describe(result) == "hr:0-1/0 ");
 }
 
 TEST_CASE("normalizeBlockRanges: a list item wins over a heading over a quote over a paragraph on one line") {

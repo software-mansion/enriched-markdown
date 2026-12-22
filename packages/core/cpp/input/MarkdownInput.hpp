@@ -24,6 +24,8 @@ inline constexpr size_t kStyleTypeCount = 7;
 
 // The one character an image takes in the plain text, under its Image range.
 inline constexpr char16_t kImagePlaceholder = u'\uFFFC';
+// The one character on a horizontal rule's line.
+inline constexpr char16_t kHorizontalRulePlaceholder = u'\uFFFC';
 
 // Line-scoped block types. Every line is a paragraph until a block claims it.
 enum class BlockType : uint8_t {
@@ -39,6 +41,7 @@ enum class BlockType : uint8_t {
   Blockquote = 9,
   CodeBlock = 10,
   TaskListItem = 11,
+  HorizontalRule = 12,
 };
 
 // Deepest list nesting a block can carry (0-based).
@@ -57,6 +60,8 @@ struct FormattingRange {
 // `language`: the word after a code block's opening fence. Adjacent code lines
 // are one block, which takes the first language set on them.
 // `checked`: whether a task list item is ticked.
+// A horizontal rule's line holds only kHorizontalRulePlaceholder; on any other
+// line the rule is dropped and the line is a paragraph.
 struct BlockRange {
   BlockType type = BlockType::Paragraph;
   uint32_t start = 0;
@@ -79,12 +84,15 @@ struct ParseOptions {
 };
 
 // Markdown to plain text and ranges. Unclosed delimiters stay literal; syntax
-// the input can't model (inline code, tables, rules) keeps only its content.
+// the input can't model (inline code, tables) keeps only its content.
 // On failure, returns the markdown as plain text.
 ParseResult parse(std::u16string_view markdown, const ParseOptions &options = {});
 
 // Plain text and ranges to markdown. Blocks are one per line, sorted by start.
-// Text that would read as markup is escaped. On failure, returns the plain text.
+// Text that would read as markup is escaped. A rule is written as "---", with
+// an extra empty line above it when paragraph text is the line above (or the
+// first line above that isn't empty); `parse` drops that line again. On
+// failure, returns the plain text.
 std::u16string serialize(std::u16string_view plainText, const std::vector<FormattingRange> &formattingRanges,
                          const std::vector<BlockRange> &blockRanges);
 
