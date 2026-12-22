@@ -68,6 +68,23 @@ rather than acting on an empty document.
 | Block  | Headings (H1-H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks                                                      |
 | Links  | Links that arrive through `defaultValue`, `setValue`, `insertText` or paste are kept and rendered; they cannot be created or edited on web yet |
 
+### Code blocks
+
+- Code lines keep their text exactly as typed. Spaces, tabs and characters
+  such as `*`, `#` or `\` are not escaped, and `getMarkdown()` writes them
+  inside the fence unchanged.
+- Copying part of one code line copies only that text, without the fence. Its
+  Markdown copy (`text/markdown`) escapes characters such as `*` and `#`, so
+  pasting it gives the same text back. Copying a whole line, or across lines,
+  copies a fenced block with its language as Markdown. The plain-text copy
+  (`text/plain`) always holds only the text.
+- Until the Markdown core has loaded, or if it fails to load, `getMarkdown()`
+  and copies give plain text, so code comes without its fence.
+- The bottom edge of the box (the border, rounded corners and padding under
+  the last line) uses the CSS `:has()` selector. Browsers without it (Chrome
+  and Edge before 105, Safari before 15.4, Firefox before 121) draw the box
+  without that edge.
+
 ### Props
 
 | Prop                                   | Notes                                                                                                                       |
