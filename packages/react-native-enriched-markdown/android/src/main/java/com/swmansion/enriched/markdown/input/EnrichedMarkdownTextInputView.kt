@@ -286,6 +286,9 @@ class EnrichedMarkdownTextInputView(
     return super.onKeyDown(keyCode, event)
   }
 
+  /** Backspace from a keyboard that deletes through the input connection instead of a key event. */
+  fun handleBlockBackspace(): Boolean = handleBlockKey(KeyEvent.KEYCODE_DEL, null)
+
   /**
    * Hardware-keyboard block editing: Tab indents a list item, Shift+Tab outdents it,
    * and Backspace at the start of a list item or quote line (or on its empty,
