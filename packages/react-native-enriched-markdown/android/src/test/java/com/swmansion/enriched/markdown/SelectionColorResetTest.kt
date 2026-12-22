@@ -1,5 +1,6 @@
 package com.swmansion.enriched.markdown
 
+import android.graphics.BlendModeColorFilter
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
@@ -36,11 +37,11 @@ class SelectionColorResetTest {
     val outer = paragraph(text("outer"))
     val inner = quote(paragraph(text("inner")))
     render(view, paragraph(text("plain")), quote(outer, inner))
-    assertEquals(List(3) { Color.RED to 3 }, colorsIn(view))
+    assertEquals(List(3) { listOf(Color.RED, Color.GREEN, Color.GREEN, Color.GREEN) }, colorsIn(view))
 
     view.setSelectionColor(null)
     view.setSelectionHandleColor(null)
-    val default = EnrichedMarkdownInternalText(context).highlightColor to 0
+    val default = listOf(EnrichedMarkdownInternalText(context).highlightColor, null, null, null)
     assertEquals(List(3) { default }, colorsIn(view))
 
     render(view, paragraph(text("plain")), quote(outer, inner, paragraph(text("added"))))
@@ -55,7 +56,7 @@ class SelectionColorResetTest {
 
     view.setSelectionColor(Color.RED)
     view.setSelectionHandleColor(Color.GREEN)
-    assertEquals(Color.RED to 3, colorsOf(view))
+    assertEquals(listOf(Color.RED, Color.GREEN, Color.GREEN, Color.GREEN), colorsOf(view))
 
     view.setSelectionColor(null)
     view.setSelectionHandleColor(null)
@@ -78,12 +79,12 @@ class SelectionColorResetTest {
 
   private fun quote(vararg children: MarkdownASTNode) = MarkdownASTNode(NodeType.Blockquote, children = children.toList())
 
-  private fun colorsOf(view: TextView) = view.highlightColor to coloredHandles(view)
+  private fun colorsOf(view: TextView): List<Int?> =
+    listOf(view.highlightColor) +
+      listOf(view.textSelectHandleLeft, view.textSelectHandle, view.textSelectHandleRight)
+        .map { (it!!.colorFilter as BlendModeColorFilter?)?.color }
 
-  private fun coloredHandles(view: TextView) =
-    listOf(view.textSelectHandleLeft, view.textSelectHandle, view.textSelectHandleRight).count { it!!.colorFilter != null }
-
-  private fun colorsIn(view: View): List<Pair<Int, Int>> =
+  private fun colorsIn(view: View): List<List<Int?>> =
     when (view) {
       is EnrichedMarkdownInternalText -> listOf(colorsOf(view))
       is ViewGroup -> view.children.flatMap(::colorsIn).toList()

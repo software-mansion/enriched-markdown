@@ -3,6 +3,7 @@
 package com.swmansion.enriched.markdown
 
 import android.content.Context
+import android.graphics.BlendModeColorFilter
 import android.graphics.Color
 import android.text.Spannable
 import android.text.SpannableString
@@ -37,7 +38,6 @@ import com.swmansion.enriched.markdown.test.TestAstFactory.tableRow
 import com.swmansion.enriched.markdown.test.TestAstFactory.text
 import com.swmansion.enriched.markdown.test.TestAstFactory.unorderedList
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -207,7 +207,7 @@ class EnrichedMarkdownTest {
     val child = container.getChildAt(0) as EnrichedMarkdownInternalText
     val handles = { listOf(child.textSelectHandleLeft, child.textSelectHandle, child.textSelectHandleRight) }
     assertEquals(Color.RED, child.highlightColor)
-    handles().forEach { assertNotNull(it!!.colorFilter) }
+    handles().forEach { assertEquals(Color.GREEN, (it!!.colorFilter as BlendModeColorFilter).color) }
 
     container.setSelectionColor(null)
     container.setSelectionHandleColor(null)
