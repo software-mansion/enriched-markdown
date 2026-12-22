@@ -1134,7 +1134,7 @@ export class InputHost {
     // `writeSelectionToDom` declines to write while the editor is unfocused.
     // Without this, a `setSelection` issued before the focus would be
     // overwritten by that caret the moment the focus arrived.
-    if (this.destroyed) {
+    if (this.destroyed || this.pointerSelecting) {
       return;
     }
     this.session.scoped('formatting', () => this.writeSelectionToDom());
