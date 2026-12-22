@@ -980,6 +980,9 @@ HTMLString _Nullable generateTableHTML(NSArray<NSArray<NSDictionary *> *> *rows,
 
   NSString *dirAttr = tableDirAttrFromRows(rows);
 
+  // The pasteboard holds this markup as bytes. Unless they declare UTF-8, the system's HTML import falls back to
+  // a legacy encoding on a rich-text paste and garbles non-ASCII text.
+  [htmlOutput appendString:@"<meta charset=\"UTF-8\">"];
   [htmlOutput appendFormat:
                   @"<table dir=\"%@\" style=\"border-collapse: separate; border-spacing: 0; "
                    "border: %.0fpx solid %@; border-radius: %.0fpx; overflow: hidden; font-size: %.0fpx;\">",

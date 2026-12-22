@@ -12,6 +12,7 @@ import UIKit
 enum MarkdownHTMLGenerator {
     // Fixed values not driven by the style config.
     private enum Fixed {
+        static let head = "<head><meta charset=\"UTF-8\"></head>"
         static let blockquotePaddingVertical = "8px"
         static let blockquoteBorderRadiusCorners = "border-start-end-radius: 8px; border-end-end-radius: 8px"
         static let blockquoteNestedMargin = "8px 0 0 0"
@@ -52,11 +53,11 @@ enum MarkdownHTMLGenerator {
             .baseWritingDirection ?? .natural
         switch direction {
         case .rightToLeft:
-            html += "<html dir=\"rtl\"><div dir=\"rtl\" style=\"direction: rtl; text-align: right;\">"
+            html += "<html dir=\"rtl\">\(Fixed.head)<div dir=\"rtl\" style=\"direction: rtl; text-align: right;\">"
         case .leftToRight:
-            html += "<html>"
+            html += "<html>\(Fixed.head)"
         default:
-            html += "<html dir=\"auto\">"
+            html += "<html dir=\"auto\">\(Fixed.head)"
         }
 
         for paragraph in collectParagraphs(in: text) {
