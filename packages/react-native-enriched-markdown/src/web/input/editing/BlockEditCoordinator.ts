@@ -13,7 +13,7 @@ import {
 import type { RangeBounds } from '../model/rangeBounds';
 import { clamp } from '../utils';
 
-function linesToClear(selection: RangeBounds, text: string): RangeBounds[] {
+function selectedLines(selection: RangeBounds, text: string): RangeBounds[] {
   const lines = linesTouching(selection, text);
   const reachesEmptyLastLine =
     selection.end > selection.start &&
@@ -102,9 +102,7 @@ export class BlockEditCoordinator {
       startBlock.type === type &&
       startBlock.level === level;
 
-    const lines = turningOff
-      ? linesToClear(selection, text)
-      : linesTouching(selection, text);
+    const lines = selectedLines(selection, text);
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
@@ -122,9 +120,7 @@ export class BlockEditCoordinator {
     const startBlock = this.blockStore.blockAt(selection.start, text);
     const turningOff = isListItem(startBlock) && startBlock.type === type;
 
-    const lines = turningOff
-      ? linesToClear(selection, text)
-      : linesTouching(selection, text);
+    const lines = selectedLines(selection, text);
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
@@ -140,7 +136,7 @@ export class BlockEditCoordinator {
   }
 
   toggleTaskListItemChecked(selection: RangeBounds, text: string): boolean {
-    const lines = linesToClear(selection, text);
+    const lines = selectedLines(selection, text);
     const first = lines
       .map((line) => this.blockStore.blockStartingAt(line.start))
       .find(isTaskListItem);
