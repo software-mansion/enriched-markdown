@@ -1,4 +1,8 @@
-import { BlockStore, lineAtPosition } from '../formatting/BlockStore';
+import {
+  BlockStore,
+  lineAtPosition,
+  linesTouching,
+} from '../formatting/BlockStore';
 import { FormattingStore } from '../formatting/FormattingStore';
 import {
   parseToPlainTextAndRanges,
@@ -17,8 +21,12 @@ import {
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
 import {
   continuesOnNewline,
+  createBlockRange,
   isBlockquote,
+  isCodeBlock,
   isListItem,
+  LIST_INDENT_PER_DEPTH,
+  type BlockRange,
   type BlockType,
 } from '../model/blocks';
 import {
@@ -130,6 +138,8 @@ export class InputHost {
   // Links snap only once a drag ends (as on iOS); rewriting the selection
   // mid-drag fights the browser for its anchor.
   private pointerSelecting = false;
+  private checkboxPressed = false;
+  private checkboxPressLineStart: number | null = null;
   // An edit the browser was left to perform (see `NativeEdit`), already in
   // the model and waiting for its `input` to be checked and rendered.
   private pendingNativeEdit: { edit: NativeEdit; runCount: number } | null =
@@ -170,6 +180,7 @@ export class InputHost {
       ['input', this.handleInput],
       ['keydown', this.handleKeyDown],
       ['pointerdown', this.handlePointerDown],
+      ['mousedown', this.handleMouseDown],
       ['click', this.handleClick],
       ['compositionstart', this.handleCompositionStart],
       ['compositionend', this.handleCompositionEnd],
@@ -258,6 +269,8 @@ export class InputHost {
       this.endComposition();
     }
     this.pointerSelecting = false;
+    this.checkboxPressed = false;
+    this.checkboxPressLineStart = null;
     this.removeListeners();
     // A node left in the page (hidden, or kept by whoever owns it) must not
     // take typing that nothing would see. `attach` restores both.
@@ -466,6 +479,7 @@ export class InputHost {
       this.projector.invalidate();
       this.selection = { start: plainText.length, end: plainText.length };
       this.selectionBackward = false;
+      this.checkboxPressLineStart = null;
       // A new value is a new document, as native's `setText` makes it.
       this.history.clear();
     });
@@ -531,6 +545,18 @@ export class InputHost {
     this.command(() => this.toggleBlock('blockquote', 0));
   }
 
+  toggleCodeBlock(): void {
+    this.command(() => this.toggleBlock('code-block', 0));
+  }
+
+  toggleTaskList(): void {
+    this.command(() => this.toggleListType('task-list-item'));
+  }
+
+  toggleTaskListItemChecked(): void {
+    this.command(() => this.toggleTaskItemsChecked(this.selection));
+  }
+
   toggleBold(): void {
     this.toggleInlineStyle('strong');
   }
@@ -552,18 +578,11 @@ export class InputHost {
   }
 
   toggleHeading(level: number): void {
-    this.command(() => {
-      this.recordFormatting();
-      const changed = this.session.scoped('processing', () =>
+    this.command(() =>
+      this.editBlocks(() =>
         this.blockCoordinator.toggleHeading(level, this.selection, this.text)
-      );
-      if (!changed) {
-        this.history.discardFormatting();
-        return;
-      }
-      this.render();
-      this.emitFormattingChanged();
-    });
+      )
+    );
   }
 
   undo(): void {
@@ -1014,10 +1033,34 @@ export class InputHost {
   };
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
+    this.checkboxPressLineStart = this.checkboxLineStartAt(event);
+    if (this.checkboxPressLineStart !== null) {
+      event.preventDefault();
+      this.pointerSelecting = false;
+      this.checkboxPressed = true;
+      return;
+    }
     this.pointerSelecting = event.isPrimary && event.button === 0;
   };
 
+  private readonly handleMouseDown = (event: MouseEvent): void => {
+    if (this.checkboxLineStartAt(event) !== null) {
+      event.preventDefault();
+    }
+  };
+
   private readonly handleClick = (event: MouseEvent): void => {
+    const pressed = this.checkboxPressLineStart;
+    this.checkboxPressLineStart = null;
+    const lineStart = this.checkboxLineStartAt(event);
+    if (lineStart !== null) {
+      if (lineStart === pressed) {
+        this.command(() =>
+          this.toggleTaskItemsChecked({ start: lineStart, end: lineStart })
+        );
+      }
+      return;
+    }
     const image = event.target as Node | null;
     if (
       !this.editable ||
@@ -1041,7 +1084,42 @@ export class InputHost {
     this.setSelection(caret, caret);
   };
 
+  private checkboxLineStartAt(event: MouseEvent): number | null {
+    const line = event.target as HTMLElement | null;
+    if (
+      !this.editable ||
+      this.session.isComposing ||
+      this.pendingImports > 0 ||
+      event.button !== 0 ||
+      line === null
+    ) {
+      return null;
+    }
+    const index = this.renderer.indexOfLine(line);
+    if (index === -1 || line.dataset.block !== 'task-list-item') {
+      return null;
+    }
+    const box = line.getBoundingClientRect();
+    const style = line.ownerDocument.defaultView?.getComputedStyle(line);
+    const lineHeight = parseFloat(style?.lineHeight ?? '');
+    const firstLineBottom = Number.isNaN(lineHeight)
+      ? firstTextRowBottom(line, box)
+      : box.top + lineHeight;
+    const fromLeadingEdge = isRightToLeft(line)
+      ? box.right - event.clientX
+      : event.clientX - box.left;
+    const slotStart = Number(line.dataset.depth) * LIST_INDENT_PER_DEPTH;
+    const textStart =
+      parseFloat(style?.paddingInlineStart ?? '') ||
+      slotStart + LIST_INDENT_PER_DEPTH;
+    const inSlot = fromLeadingEdge >= slotStart && fromLeadingEdge < textStart;
+    const onFirstLine =
+      event.clientY >= box.top && event.clientY < firstLineBottom;
+    return inSlot && onFirstLine ? this.renderer.lineStart(index) : null;
+  }
+
   private readonly handlePointerUp = (): void => {
+    this.checkboxPressed = false;
     if (!this.pointerSelecting) {
       return;
     }
@@ -1056,7 +1134,7 @@ export class InputHost {
     // `writeSelectionToDom` declines to write while the editor is unfocused.
     // Without this, a `setSelection` issued before the focus would be
     // overwritten by that caret the moment the focus arrived.
-    if (this.destroyed) {
+    if (this.destroyed || this.pointerSelecting) {
       return;
     }
     this.session.scoped('formatting', () => this.writeSelectionToDom());
@@ -1154,7 +1232,7 @@ export class InputHost {
   // still copies as a heading.
   private serializeRange(start: number, end: number): string {
     const clip = <T extends { start: number; end: number }>(range: T) =>
-      range.end <= start || range.start >= end
+      (range.start < start && range.end <= start) || range.start >= end
         ? []
         : [
             {
@@ -1163,10 +1241,17 @@ export class InputHost {
               end: Math.min(range.end, end) - start,
             },
           ];
+    const isPartOfCodeLine = (block: BlockRange) =>
+      block.type === 'code-block' &&
+      start >= block.start &&
+      end <= block.end &&
+      end - start < block.end - block.start;
     return serializeOrPlainText(
       this.text.slice(start, end),
       this.formattingStore.allRanges.flatMap(clip),
-      this.blockStore.allRanges.flatMap(clip)
+      this.blockStore.allRanges
+        .filter((block) => !isPartOfCodeLine(block))
+        .flatMap(clip)
     );
   }
 
@@ -1197,7 +1282,11 @@ export class InputHost {
   // "- item" or "**bold**" arrives formatted.
   private pasteFrom(data: DataTransfer | null): void {
     const pasted =
-      data?.getData(MARKDOWN_MIME_TYPE) || data?.getData('text/plain') || '';
+      (this.isCodeLineAt(this.selection.start)
+        ? ''
+        : data?.getData(MARKDOWN_MIME_TYPE)) ||
+      data?.getData('text/plain') ||
+      '';
     if (pasted.length > 0) {
       this.insertText(pasted).catch(reportPasteError);
     }
@@ -1224,6 +1313,10 @@ export class InputHost {
     // Without this, that unrestored selection arrives here and reports a
     // change for a document the user never touched.
     if (!this.hasFocus()) {
+      return;
+    }
+    if (this.checkboxPressed) {
+      this.session.scoped('formatting', () => this.writeSelectionToDom());
       return;
     }
     this.settleNativeEdit();
@@ -1349,10 +1442,19 @@ export class InputHost {
 
   private isEmptyContinuedBlockAt(caret: number): boolean {
     const line = lineAtPosition(caret, this.text);
+    const block = this.blockStore.blockAt(caret, this.text);
+    if (line.start !== line.end || !continuesOnNewline(block)) {
+      return false;
+    }
     return (
-      line.start === line.end &&
-      continuesOnNewline(this.blockStore.blockAt(caret, this.text))
+      !isCodeBlock(block) ||
+      line.end === this.text.length ||
+      !this.isCodeLineAt(line.end + 1)
     );
+  }
+
+  private isCodeLineAt(position: number): boolean {
+    return isCodeBlock(this.blockStore.blockAt(position, this.text));
   }
 
   private exitEmptyBlockAt(caret: number): boolean {
@@ -1381,20 +1483,33 @@ export class InputHost {
       this.toggleBlock('blockquote', 0);
       return true;
     }
+    if (isCodeBlock(block) && (caret === 0 || !this.isCodeLineAt(caret - 1))) {
+      this.toggleBlock('code-block', 0);
+      return true;
+    }
     return false;
   }
 
   private changeListDepthBy(delta: number): void {
-    this.recordFormatting();
-    const changed = this.session.scoped('processing', () =>
+    this.editBlocks(() =>
       this.blockCoordinator.changeListDepthBy(delta, this.selection, this.text)
     );
-    if (!changed) {
+  }
+
+  private toggleTaskItemsChecked(selection: RangeBounds): void {
+    this.editBlocks(() =>
+      this.blockCoordinator.toggleTaskListItemChecked(selection, this.text)
+    );
+  }
+
+  private editBlocks(edit: () => boolean): void {
+    this.recordFormatting();
+    if (!this.session.scoped('processing', edit)) {
       this.history.discardFormatting();
-    } else {
-      this.render();
-      this.emitFormattingChanged();
+      return;
     }
+    this.render();
+    this.emitFormattingChanged();
   }
 
   private toggleListType(type: BlockType): void {
@@ -1409,9 +1524,15 @@ export class InputHost {
 
   private toggleBlock(type: BlockType, level: number): void {
     this.recordFormatting();
-    this.session.scoped('processing', () =>
-      this.blockCoordinator.toggleBlock(type, level, this.selection, this.text)
-    );
+    const { start, end } = this.selection;
+    const hasCodeLine = this.session.scoped('processing', () => {
+      this.blockCoordinator.toggleBlock(type, level, this.selection, this.text);
+      return this.pipeline.clearStylesOnCodeLines(this.text, start, end);
+    });
+    if (hasCodeLine) {
+      this.projector.stylesChanged(start, end);
+      this.typing.resetForSelectionChange(this.selection);
+    }
     this.render();
     this.emitFormattingChanged();
   }
@@ -1419,6 +1540,11 @@ export class InputHost {
   private toggleInlineStyle(type: PendingStyleType): void {
     this.command(() => {
       const { start, end } = this.selection;
+      const lines = linesTouching(this.selection, this.text);
+      const styled = lines.filter((line) => !this.isCodeLineAt(line.start));
+      if (styled.length === 0) {
+        return;
+      }
       // A caret toggle changes no store, so there is nothing to undo; what
       // is typed with it is a step of its own, though.
       if (start !== end) {
@@ -1427,9 +1553,13 @@ export class InputHost {
         this.history.breakGroup();
       }
       if (start !== end) {
-        this.session.scoped('processing', () =>
-          this.formattingStore.toggleStyle(type, start, end, this.text)
-        );
+        this.session.scoped('processing', () => {
+          if (styled.length === lines.length) {
+            this.formattingStore.toggleStyle(type, start, end, this.text);
+          } else {
+            this.toggleStyleOnLines(type, styled);
+          }
+        });
         this.projector.stylesChanged(start, end);
       }
       if (start === end) {
@@ -1447,6 +1577,29 @@ export class InputHost {
     });
   }
 
+  private toggleStyleOnLines(
+    type: PendingStyleType,
+    lines: readonly RangeBounds[]
+  ): void {
+    const { start, end } = this.selection;
+    const ranges = lines
+      .map((line) => ({
+        start: Math.max(line.start, start),
+        end: Math.min(line.end, end),
+      }))
+      .filter((range) => range.start < range.end);
+    const wasActive = ranges.every((range) =>
+      this.formattingStore.isStyleFullyActive(type, range.start, range.end)
+    );
+    for (const range of ranges) {
+      if (wasActive) {
+        this.formattingStore.removeType(type, range.start, range.end);
+      } else {
+        this.formattingStore.addRange({ type, ...range });
+      }
+    }
+  }
+
   // The argument is markdown, as the API documents and both natives do
   // (`pasteMarkdown`): it is parsed and inserted at the selection with its
   // styles and blocks, as one undo step, and takes no style pending at the
@@ -1458,6 +1611,10 @@ export class InputHost {
       return;
     }
     const source = normalizeLineEndings(markdown);
+    if (this.isCodeLineAt(this.selection.start)) {
+      this.command(() => this.insertCode(source));
+      return;
+    }
     if (source === '\n') {
       this.command(() => this.insertNewline());
       return;
@@ -1477,6 +1634,22 @@ export class InputHost {
         blockRanges: [],
       })
     );
+  }
+
+  private insertCode(code: string): void {
+    const language = this.blockStore.blockAt(
+      this.selection.start,
+      this.text
+    )?.language;
+    const blockRanges: BlockRange[] = [];
+    let lineStart = 0;
+    for (const line of code.split('\n')) {
+      blockRanges.push(
+        createBlockRange('code-block', lineStart, lineStart, 0, language)
+      );
+      lineStart += line.length + 1;
+    }
+    this.insertParsed({ plainText: code, formattingRanges: [], blockRanges });
   }
 
   private insertParsed({
@@ -1519,11 +1692,18 @@ export class InputHost {
               block.type,
               block.level,
               block.start + start,
-              block.start + start
+              block.start + start,
+              block.language,
+              block.checked
             );
           }
         });
       }
+      this.pipeline.clearStylesOnCodeLines(
+        this.text,
+        start,
+        lineAtPosition(start + plainText.length, this.text).end
+      );
     });
     this.projector.invalidate();
     this.renderEdit();
@@ -1691,6 +1871,9 @@ export class InputHost {
   }
 
   private renderEdit(): void {
+    if (this.isCodeLineAt(this.selection.start)) {
+      this.typing.resetForSelectionChange(this.selection);
+    }
     this.render();
     this.scrollCaretIntoView();
     this.emitTextEdited();
@@ -1977,6 +2160,16 @@ interface CaretBox {
   top: number;
   width: number;
   height: number;
+}
+
+function firstTextRowBottom(line: HTMLElement, box: DOMRect): number {
+  const range = measuringRange(line.ownerDocument);
+  range.selectNodeContents(line);
+  const first =
+    typeof range.getClientRects === 'function'
+      ? range.getClientRects()[0]
+      : undefined;
+  return first === undefined || isZeroBox(first) ? box.bottom : first.bottom;
 }
 
 // The viewport box of a caret at `position`. Uses the last client rect: at a

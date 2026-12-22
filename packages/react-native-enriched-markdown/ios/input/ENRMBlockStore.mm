@@ -110,6 +110,16 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
     forParagraphRange:(NSRange)range
                inText:(NSString *)text
 {
+  [self setBlockType:type level:level language:nil checked:NO forParagraphRange:range inText:text];
+}
+
+- (void)setBlockType:(ENRMInputBlockType)type
+                level:(NSInteger)level
+             language:(nullable NSString *)language
+              checked:(BOOL)checked
+    forParagraphRange:(NSRange)range
+               inText:(NSString *)text
+{
   NSRange paragraphRange = paragraphBoundsForRange(range, text);
   [self removeBlocksOverlappingRange:paragraphRange];
 
@@ -120,9 +130,16 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
   }
 
   ENRMBlockRange *blockRange = [ENRMBlockRange rangeWithType:type range:paragraphRange level:level];
+  blockRange.language = language;
+  blockRange.checked = checked;
   NSUInteger insertAt = ENRMSortedInsertionIndex(
       _ranges, blockRange.range.location, ^NSUInteger(id range) { return ((ENRMBlockRange *)range).range.location; });
   [_ranges insertObject:blockRange atIndex:insertAt];
+}
+
+- (void)removeBlock:(ENRMBlockRange *)block
+{
+  [_ranges removeObjectIdenticalTo:block];
 }
 
 - (void)removeBlockInParagraphRange:(NSRange)range inText:(NSString *)text
@@ -194,6 +211,11 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
 
 - (void)normalizeToLineBoundsInText:(NSString *)text
 {
+  [self normalizeToLineBoundsInText:text recomputingListMetadata:YES];
+}
+
+- (void)normalizeToLineBoundsInText:(NSString *)text recomputingListMetadata:(BOOL)recomputesListMetadata
+{
   if (_ranges.count == 0) {
     return;
   }
@@ -224,7 +246,9 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
   }
 
   ENRMRemoveIndexesInReverse(_ranges, indexesToRemove);
-  [self recomputeListMetadata];
+  if (recomputesListMetadata) {
+    [self recomputeListMetadata];
+  }
 }
 
 /// Clamps list depths to valid ancestry (an item nests at most one level under

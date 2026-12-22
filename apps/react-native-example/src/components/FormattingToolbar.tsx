@@ -172,12 +172,32 @@ export function FormattingToolbar({
         <TouchableOpacity
           style={[
             styles.toolbarButton,
+            state?.taskList.isActive && styles.toolbarButtonActive,
+          ]}
+          onPress={() => inputRef.current?.toggleTaskList()}
+          testID="toolbar-task-list"
+        >
+          <Text style={styles.headingButtonText}>☐</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.toolbarButton,
             state?.blockquote.isActive && styles.toolbarButtonActive,
           ]}
           onPress={() => inputRef.current?.toggleBlockquote()}
           testID="toolbar-blockquote"
         >
           <Text style={styles.headingButtonText}>❝</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.toolbarButton,
+            state?.codeBlock.isActive && styles.toolbarButtonActive,
+          ]}
+          onPress={() => inputRef.current?.toggleCodeBlock()}
+          testID="toolbar-code-block"
+        >
+          <Text style={styles.headingButtonText}>{'</>'}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.toolbarButton}

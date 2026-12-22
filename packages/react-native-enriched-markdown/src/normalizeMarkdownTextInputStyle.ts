@@ -1,4 +1,4 @@
-import { processColor, type ColorValue } from 'react-native';
+import { Platform, processColor, type ColorValue } from 'react-native';
 import type {
   HeadingStyle,
   LinkStyle,
@@ -9,11 +9,23 @@ import {
   DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
   DEFAULT_BLOCKQUOTE_COLOR,
   DEFAULT_BLOCKQUOTE_GAP_WIDTH,
+  DEFAULT_CODE_BLOCK_BG_COLOR,
+  DEFAULT_CODE_BLOCK_BORDER_COLOR,
+  DEFAULT_CODE_BLOCK_BORDER_RADIUS,
+  DEFAULT_CODE_BLOCK_BORDER_WIDTH,
+  DEFAULT_CODE_BLOCK_COLOR,
+  DEFAULT_CODE_BLOCK_FONT_SIZE,
+  DEFAULT_CODE_BLOCK_PADDING,
   DEFAULT_INLINE_IMAGE_SIZE,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
   DEFAULT_SPOILER_COLOR,
+  DEFAULT_TASK_LIST_BORDER_COLOR,
+  DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
+  DEFAULT_TASK_LIST_CHECKED_COLOR,
+  DEFAULT_TASK_LIST_CHECKED_COLOR_ANDROID,
+  DEFAULT_TASK_LIST_CHECKMARK_COLOR,
 } from './inputStyleDefaults';
 import { normalizeLinkVariantEntries } from './linkVariantUtils';
 import { normalizeColor } from './normalizeColor';
@@ -71,6 +83,25 @@ interface MarkdownTextInputStyleInternal {
   inlineImage: {
     size: number;
   };
+  codeBlock: {
+    color: ColorValue;
+    backgroundColor: ColorValue;
+    borderColor: ColorValue;
+    borderWidth: number;
+    borderRadius: number;
+    padding: number;
+    fontFamily: string;
+    fontSize: number;
+  };
+  taskList: {
+    checkedColor: ColorValue;
+    borderColor: ColorValue;
+    checkmarkColor: ColorValue;
+    checkboxSize: number;
+    checkboxBorderRadius: number;
+    checkedTextColor?: ColorValue;
+    checkedStrikethrough: boolean;
+  };
 }
 
 // Defaults shared with the read-only renderer via headingDefaults; consumers
@@ -118,6 +149,29 @@ const defaultInternal: MarkdownTextInputStyleInternal = Object.freeze({
   },
   inlineImage: {
     size: DEFAULT_INLINE_IMAGE_SIZE,
+  },
+  codeBlock: {
+    color: processColor(DEFAULT_CODE_BLOCK_COLOR)!,
+    backgroundColor: processColor(DEFAULT_CODE_BLOCK_BG_COLOR)!,
+    borderColor: processColor(DEFAULT_CODE_BLOCK_BORDER_COLOR)!,
+    borderWidth: DEFAULT_CODE_BLOCK_BORDER_WIDTH,
+    borderRadius: DEFAULT_CODE_BLOCK_BORDER_RADIUS,
+    padding: DEFAULT_CODE_BLOCK_PADDING,
+    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' })!,
+    fontSize: DEFAULT_CODE_BLOCK_FONT_SIZE,
+  },
+  taskList: {
+    checkedColor: processColor(
+      Platform.OS === 'android'
+        ? DEFAULT_TASK_LIST_CHECKED_COLOR_ANDROID
+        : DEFAULT_TASK_LIST_CHECKED_COLOR
+    )!,
+    borderColor: processColor(DEFAULT_TASK_LIST_BORDER_COLOR)!,
+    checkmarkColor: processColor(DEFAULT_TASK_LIST_CHECKMARK_COLOR)!,
+    checkboxSize: 0,
+    checkboxBorderRadius: DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
+    checkedTextColor: undefined,
+    checkedStrikethrough: false,
   },
 });
 
@@ -208,6 +262,45 @@ export const normalizeMarkdownTextInputStyle = (
     },
     inlineImage: {
       size: style.inlineImage?.size ?? defaultInternal.inlineImage.size,
+    },
+    codeBlock: {
+      color:
+        normalizeColor(style.codeBlock?.color) ??
+        defaultInternal.codeBlock.color,
+      backgroundColor:
+        normalizeColor(style.codeBlock?.backgroundColor) ??
+        defaultInternal.codeBlock.backgroundColor,
+      borderColor:
+        normalizeColor(style.codeBlock?.borderColor) ??
+        defaultInternal.codeBlock.borderColor,
+      borderWidth:
+        style.codeBlock?.borderWidth ?? defaultInternal.codeBlock.borderWidth,
+      borderRadius:
+        style.codeBlock?.borderRadius ?? defaultInternal.codeBlock.borderRadius,
+      padding: style.codeBlock?.padding ?? defaultInternal.codeBlock.padding,
+      fontFamily:
+        style.codeBlock?.fontFamily ?? defaultInternal.codeBlock.fontFamily,
+      fontSize: style.codeBlock?.fontSize ?? defaultInternal.codeBlock.fontSize,
+    },
+    taskList: {
+      checkedColor:
+        normalizeColor(style.taskList?.checkedColor) ??
+        defaultInternal.taskList.checkedColor,
+      borderColor:
+        normalizeColor(style.taskList?.borderColor) ??
+        defaultInternal.taskList.borderColor,
+      checkmarkColor:
+        normalizeColor(style.taskList?.checkmarkColor) ??
+        defaultInternal.taskList.checkmarkColor,
+      checkboxSize:
+        style.taskList?.checkboxSize ?? defaultInternal.taskList.checkboxSize,
+      checkboxBorderRadius:
+        style.taskList?.checkboxBorderRadius ??
+        defaultInternal.taskList.checkboxBorderRadius,
+      checkedTextColor: normalizeColor(style.taskList?.checkedTextColor),
+      checkedStrikethrough:
+        style.taskList?.checkedStrikethrough ??
+        defaultInternal.taskList.checkedStrikethrough,
     },
   };
 

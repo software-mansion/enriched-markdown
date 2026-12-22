@@ -150,7 +150,7 @@ class ListItemReturnTest {
     type("\n\n")
 
     assertEquals(listOf("- apples", "", "bananas"), lines())
-    assertEquals("- apples\n\n**bananas**", markdown())
+    assertEquals("- apples\n\n\n**bananas**", markdown())
   }
 
   @Test

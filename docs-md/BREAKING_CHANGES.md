@@ -5,6 +5,52 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 ## Unreleased
 
+### EnrichedMarkdownTextInput supports task lists
+
+- `StyleState` has a new required member, `taskList`, and `EnrichedMarkdownTextInputInstance` has two new required
+  methods, `toggleTaskList()` and `toggleTaskListItemChecked()`.
+- On iOS, macOS and Android, `markdownShortcuts={true}` also turns `[ ] `, `[] `, `[x] ` and `[X] ` into a task item,
+  at the start of a paragraph and at the start of a bullet or numbered item.
+
+**Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
+To keep the brackets as text and the other shortcuts on, replace `markdownShortcuts={true}` with:
+
+```tsx
+<EnrichedMarkdownTextInput
+  markdownShortcuts={{
+    heading: true,
+    unorderedList: true,
+    orderedList: true,
+    blockquote: true,
+    codeBlock: true,
+  }}
+/>
+```
+
+### EnrichedMarkdownTextInput supports code blocks
+
+- `StyleState` has a new required member, `codeBlock`, and `EnrichedMarkdownTextInputInstance` has a new required
+  method, `toggleCodeBlock()`.
+- On iOS, macOS and Android, `markdownShortcuts={true}` also turns three backticks and a space into a code block.
+- On iOS and macOS, Return on an empty list item or quote line turns that line into a paragraph. It used to add
+  another empty line below it as well. Android and web already worked this way. A paragraph typed right after a
+  list is still saved with a blank line before it (`- a`, blank line, `b`).
+
+**Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
+To keep three backticks as text and the other shortcuts on, replace `markdownShortcuts={true}` with:
+
+```tsx
+<EnrichedMarkdownTextInput
+  markdownShortcuts={{
+    heading: true,
+    unorderedList: true,
+    orderedList: true,
+    blockquote: true,
+    taskList: true,
+  }}
+/>
+```
+
 ### EnrichedMarkdownTextInput on iOS and Android writes and reads markdown with the shared web rules
 
 `getMarkdown()`, `onChangeMarkdown`, copy and `setValue()` now go through one implementation shared with the web
@@ -24,6 +70,9 @@ What changes in the markdown the input writes:
   `[**docs**](url)` instead of `**[docs](url)**`.
 - Nested list items indent by the width of their parent's marker (`- ` is 2 columns, `1. ` is 3, `10. ` is 4)
   instead of 3 columns per level.
+- A paragraph right below a list is written with a blank line before it (`- a`, blank line, `b`), so it does not
+  become part of the last item after a reload. A line indented by two spaces or a tab belongs to the item above
+  it, so it is written without the blank line.
 - Spaces after a list marker are kept as text (`1.  x`) instead of collapsing to one.
 - Text such as `- > x` (a list item that starts with a quote marker) is saved as `- \> x`; it is no longer stripped.
 
@@ -33,17 +82,25 @@ What changes in how markdown is read:
   `[` dropped the rest of its block. `## Title [wip` followed by a paragraph now loads as both.
 - Markdown the input has no formatting for is not kept as written. iOS used to keep the raw characters as text,
   so they survived a save; they no longer do:
-  - Code spans, code blocks and rules lose their markers and keep their content as plain lines
+  - Code spans and rules lose their markers and keep their content as plain lines
     (`` `code` `` loads as `code`).
+  - A fenced code block stays a code block and keeps the language after its opening fence. Any text after the
+    language is dropped (```` ```js title="x" ```` is saved as ```` ```js ````), and so is a language longer than
+    256 bytes. Inside a quote or list item it loses the quote or list.
   - A quote stays a quote, one level deep. It loses its alert type, and a heading or list item inside it loses
     the quote (`> [!NOTE]` above `> x` loads as `> x`).
   - A table loses its markers and the text of its cells runs together (`| a | b |` above `| 1 | 2 |` loads as
     `ab12`).
   - An image stays an image. It loses its title (`![logo](a.png "Home")` loads as `![logo](a.png)`).
   - An HTML block is dropped. HTML inside a line stays as text.
-  - A task list item loses its checkbox (`- [x] done` loads as `- done`).
+  - A task list item stays a task list item and keeps its tick. A numbered one loses its number, and the numbered
+    items below it start again from 1 (`1. a`, `2. [x] b`, `3. c` is saved as `1. a`, `- [x] b`, `1. c`).
 - A list item with no text is kept (`- a`, `- `, `- c` loads as three items) instead of being dropped.
-- Blank lines between blocks are kept as empty lines, one per blank line.
+- Blank lines between blocks are kept as empty lines, one per blank line. Between a list or quote and a paragraph
+  below it, the first blank line only separates the two and is not shown. Below a list, it is shown when the
+  paragraph is indented.
+- If the line right below a list item's text has no indent, it loads with two spaces before it, so it stays in the item
+  (`- a` above `b` is saved as `- a` above two spaces and `b`). The lines after it load as they are.
 - On Android, an empty list item loaded this way shows its marker right away, like one created by pressing Enter.
   Copying part of an ordered list keeps the numbers (items 3 and 4 copy as `3.` and `4.`).
 

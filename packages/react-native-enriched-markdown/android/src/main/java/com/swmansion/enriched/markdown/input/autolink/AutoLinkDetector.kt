@@ -19,6 +19,7 @@ class AutoLinkDetector(
   private var compiledPattern: Pattern? = null
   var style: InputFormatterStyle? = null
   var onLinkDetected: OnLinkDetectedCallback? = null
+  var isPlainTextAt: (Int) -> Boolean = { false }
 
   fun setRegexConfig(newConfig: LinkRegexConfig) {
     if (newConfig == config) return
@@ -87,7 +88,7 @@ class AutoLinkDetector(
     val (word, wordStart, wordEnd) = wordResult
 
     val hasManualLink = formattingStore.rangeOfType(StyleType.LINK, wordStart) != null
-    if (hasManualLink) {
+    if (hasManualLink || isPlainTextAt(wordStart)) {
       removeAutoLinkSpans(spannable, wordStart, wordEnd)
       return null
     }

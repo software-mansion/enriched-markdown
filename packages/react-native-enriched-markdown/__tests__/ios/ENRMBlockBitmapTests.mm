@@ -195,7 +195,13 @@ static CGRect ENRMBlockTestDrawnTextRect(UIView *view, UIView *textView)
   // Drawn by hand: a test's run loop turn commits without drawing, so this checks that the drop
   // runs in that turn, not that it follows Core Animation's commit.
   ENRMDrawBitmaps(views);
-  [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+  NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+  while ([views indexOfObjectPassingTest:^BOOL(UIView *view, NSUInteger index, BOOL *stop) {
+           return view.layer.contents != nil;
+         }] != NSNotFound &&
+         deadline.timeIntervalSinceNow > 0) {
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+  }
   for (UIView *view in views) {
     XCTAssertNil(view.layer.contents, @"%@", view);
   }

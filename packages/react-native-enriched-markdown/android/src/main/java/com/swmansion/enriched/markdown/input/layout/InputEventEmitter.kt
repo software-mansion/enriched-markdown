@@ -24,6 +24,7 @@ import com.swmansion.enriched.markdown.input.formatting.MarkdownSerializer
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.CaretRect
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.model.TaskListState
 
 class InputEventEmitter(
   private val view: EnrichedMarkdownTextInputView,
@@ -34,6 +35,8 @@ class InputEventEmitter(
   private var prevUnorderedList: Pair<Boolean, Int> = false to 0
   private var prevOrderedList: Pair<Boolean, Int> = false to 0
   private var prevBlockquote: Boolean = false
+  private var prevCodeBlock: Boolean = false
+  private var prevTaskList: TaskListState = TaskListState()
   private var prevCaretRect: CaretRect? = null
 
   @VisibleForTesting
@@ -69,9 +72,12 @@ class InputEventEmitter(
     val unorderedList = view.listStateAtCursor(BlockType.UNORDERED_LIST_ITEM)
     val orderedList = view.listStateAtCursor(BlockType.ORDERED_LIST_ITEM)
     val blockquote = view.blockquoteAtCursor()
+    val codeBlock = view.codeBlockAtCursor()
+    val taskList = view.taskListStateAtCursor()
 
     if (current == prevState && headingLevel == prevHeadingLevel && unorderedList == prevUnorderedList &&
-      orderedList == prevOrderedList && blockquote == prevBlockquote && link == prevLink
+      orderedList == prevOrderedList && blockquote == prevBlockquote && codeBlock == prevCodeBlock &&
+      taskList == prevTaskList && link == prevLink
     ) {
       return
     }
@@ -81,6 +87,8 @@ class InputEventEmitter(
     prevUnorderedList = unorderedList
     prevOrderedList = orderedList
     prevBlockquote = blockquote
+    prevCodeBlock = codeBlock
+    prevTaskList = taskList
 
     dispatch(
       OnChangeStateEvent(
@@ -99,6 +107,8 @@ class InputEventEmitter(
         orderedList.first,
         orderedList.second,
         blockquote,
+        codeBlock,
+        taskList,
       ),
     )
   }
@@ -218,6 +228,8 @@ class InputEventEmitter(
         isOrderedList = contextMenuOrderedState.first,
         orderedListDepth = contextMenuOrderedState.second,
         isBlockquote = view.blockquoteAtCursor(),
+        isCodeBlock = view.codeBlockAtCursor(),
+        taskList = view.taskListStateAtCursor(),
       ),
     )
   }

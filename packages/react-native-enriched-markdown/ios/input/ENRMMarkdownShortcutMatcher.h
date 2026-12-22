@@ -12,15 +12,18 @@ typedef struct {
   BOOL unorderedList;
   BOOL orderedList;
   BOOL blockquote;
+  BOOL codeBlock;
+  BOOL taskList;
 } ENRMMarkdownShortcutsConfig;
 
 static inline BOOL ENRMMarkdownShortcutsEnabled(ENRMMarkdownShortcutsConfig config)
 {
-  return config.heading || config.unorderedList || config.orderedList || config.blockquote;
+  return config.heading || config.unorderedList || config.orderedList || config.blockquote || config.codeBlock ||
+         config.taskList;
 }
 
 /// Recognizes the markdown block prefixes a user types at the start of a
-/// paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>` — so the input can turn the
+/// paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>`, three backticks — so the input can turn the
 /// paragraph into the matching block and drop the prefix (Notion-style
 /// markdown shortcuts). Pure text matching; the caller owns the mutation.
 @interface ENRMMarkdownShortcutMatcher : NSObject
@@ -34,6 +37,11 @@ static inline BOOL ENRMMarkdownShortcutsEnabled(ENRMMarkdownShortcutsConfig conf
              config:(ENRMMarkdownShortcutsConfig)config
             outType:(ENRMInputBlockType *)outType
            outLevel:(NSInteger *)outLevel;
+
++ (BOOL)matchTaskPrefix:(NSString *)prefix
+     allowingListMarker:(BOOL)allowingListMarker
+                 config:(ENRMMarkdownShortcutsConfig)config
+             outChecked:(BOOL *)outChecked;
 
 @end
 

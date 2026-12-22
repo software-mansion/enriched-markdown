@@ -6,13 +6,14 @@ import {
 import {
   blockTypeForHeadingLevel,
   isListItem,
+  isTaskListItem,
   MAX_LIST_DEPTH,
   type BlockType,
 } from '../model/blocks';
 import type { RangeBounds } from '../model/rangeBounds';
 import { clamp } from '../utils';
 
-function linesToClear(selection: RangeBounds, text: string): RangeBounds[] {
+function selectedLines(selection: RangeBounds, text: string): RangeBounds[] {
   const lines = linesTouching(selection, text);
   const reachesEmptyLastLine =
     selection.end > selection.start &&
@@ -62,7 +63,7 @@ export class BlockEditCoordinator {
       blocks.rewriteLines(lines, (_line, existing) =>
         isListItem(existing)
           ? {
-              type: existing.type,
+              ...existing,
               level: clamp(existing.level + delta, 0, MAX_LIST_DEPTH),
             }
           : existing
@@ -101,12 +102,17 @@ export class BlockEditCoordinator {
       startBlock.type === type &&
       startBlock.level === level;
 
-    const lines = turningOff
-      ? linesToClear(selection, text)
-      : linesTouching(selection, text);
+    const lines = selectedLines(selection, text);
 
     this.blockStore.edit(text, (blocks) =>
-      blocks.rewriteLines(lines, () => (turningOff ? null : { type, level }))
+      blocks.rewriteLines(lines, (_line, existing) => {
+        if (turningOff) {
+          return null;
+        }
+        return existing?.type === type && existing.level === level
+          ? existing
+          : { type, level };
+      })
     );
   }
 
@@ -114,17 +120,35 @@ export class BlockEditCoordinator {
     const startBlock = this.blockStore.blockAt(selection.start, text);
     const turningOff = isListItem(startBlock) && startBlock.type === type;
 
-    const lines = turningOff
-      ? linesToClear(selection, text)
-      : linesTouching(selection, text);
+    const lines = selectedLines(selection, text);
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
         if (turningOff) {
           return null;
         }
+        if (existing?.type === type) {
+          return existing;
+        }
         return { type, level: isListItem(existing) ? existing.level : 0 };
       })
     );
+  }
+
+  toggleTaskListItemChecked(selection: RangeBounds, text: string): boolean {
+    const lines = selectedLines(selection, text);
+    const first = lines
+      .map((line) => this.blockStore.blockStartingAt(line.start))
+      .find(isTaskListItem);
+    if (first === undefined) {
+      return false;
+    }
+    const checked = first.checked !== true;
+    this.blockStore.edit(text, (blocks) =>
+      blocks.rewriteLines(lines, (_line, existing) =>
+        isTaskListItem(existing) ? { ...existing, checked } : existing
+      )
+    );
+    return true;
   }
 }

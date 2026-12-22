@@ -4,13 +4,26 @@ import {
   DEFAULT_BLOCKQUOTE_BORDER_WIDTH,
   DEFAULT_BLOCKQUOTE_COLOR,
   DEFAULT_BLOCKQUOTE_GAP_WIDTH,
+  DEFAULT_CODE_BLOCK_BG_COLOR,
+  DEFAULT_CODE_BLOCK_BORDER_COLOR,
+  DEFAULT_CODE_BLOCK_BORDER_RADIUS,
+  DEFAULT_CODE_BLOCK_BORDER_WIDTH,
+  DEFAULT_CODE_BLOCK_COLOR,
+  DEFAULT_CODE_BLOCK_FONT_SIZE,
+  DEFAULT_CODE_BLOCK_PADDING,
   DEFAULT_INLINE_IMAGE_SIZE,
   DEFAULT_LINK_BG_COLOR,
   DEFAULT_LINK_COLOR,
   DEFAULT_SPOILER_BG_COLOR,
   DEFAULT_SPOILER_COLOR,
+  DEFAULT_TASK_LIST_BORDER_COLOR,
+  DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
+  DEFAULT_TASK_LIST_CHECKED_COLOR,
+  DEFAULT_TASK_LIST_CHECKMARK_COLOR,
+  TASK_LIST_CHECKBOX_FONT_SIZE_RATIO,
 } from '../../../inputStyleDefaults';
 import { injectStyleOnce } from '../../injectStyle';
+import { CHECKBOX_BORDER_RATIO, checkmarkPolygon } from '../../taskCheckmark';
 import {
   HEADING_BLOCK_TYPES,
   LIST_INDENT_PER_DEPTH,
@@ -48,20 +61,37 @@ function bulletShape(depth: number): string {
 
 const IMAGE_SIZE = `var(${inputStyleVar.inlineImageSize}, ${DEFAULT_INLINE_IMAGE_SIZE}px)`;
 
-// Space between an ordered marker's "." and the item's text.
-const ORDERED_MARKER_GAP = 4;
+const CODE_LINE = `.${ENRM_INPUT_CLASS} > [data-block="code-block"]`;
+const CODE_BORDER_WIDTH = `var(${inputStyleVar.codeBlockBorderWidth}, ${DEFAULT_CODE_BLOCK_BORDER_WIDTH}px)`;
+const CODE_BORDER_RADIUS = `var(${inputStyleVar.codeBlockBorderRadius}, ${DEFAULT_CODE_BLOCK_BORDER_RADIUS}px)`;
+const CODE_PADDING = `var(${inputStyleVar.codeBlockPadding}, ${DEFAULT_CODE_BLOCK_PADDING}px)`;
+
+// Space between a number or a checkbox and the item's text.
+const MARKER_GAP = 4;
+// Keeps the default checkbox (0.9em of 16px) within the bullets' indent.
+const MIN_CHECKBOX_GAP = 3;
+
+const TASK_LINE = `.${ENRM_INPUT_CLASS} [data-block="task-list-item"]`;
+const CHECKBOX_SIZE = `var(${inputStyleVar.taskListCheckboxSize}, ${TASK_LIST_CHECKBOX_FONT_SIZE_RATIO}em)`;
+const CHECKBOX_BORDER_WIDTH = `max(1px, ${CHECKBOX_SIZE} * ${CHECKBOX_BORDER_RATIO})`;
+const CHECKBOX_TOP = `calc(0.5lh - ${CHECKBOX_SIZE} / 2)`;
 
 function listRules(): string {
   const rules: string[] = [];
   for (let depth = 0; depth <= MAX_LIST_DEPTH; depth++) {
     const indent = (depth + 1) * LIST_INDENT_PER_DEPTH;
     const markerLeft = depth * LIST_INDENT_PER_DEPTH;
+    const markerEnd = `100% - ${indent - MARKER_GAP}px`;
+    const checkboxStart = `${markerLeft}px + max(0px, ${LIST_INDENT_PER_DEPTH - MARKER_GAP}px - ${CHECKBOX_SIZE})`;
     rules.push(
       `.${ENRM_INPUT_CLASS} [data-depth="${depth}"] { padding-inline-start: ${indent}px; }`,
       `.${ENRM_INPUT_CLASS} [data-block="unordered-list-item"][data-depth="${depth}"]::before { inset-inline-start: ${markerLeft + 4}px; ${bulletShape(depth)} }`,
       // The number grows away from the text from a fixed end, as on native,
       // so "10." and up do not run into the text.
-      `.${ENRM_INPUT_CLASS} [data-block="ordered-list-item"][data-depth="${depth}"]::before { inset-inline-end: calc(100% - ${indent - ORDERED_MARKER_GAP}px); }`
+      `.${ENRM_INPUT_CLASS} [data-block="ordered-list-item"][data-depth="${depth}"]::before { inset-inline-end: calc(${markerEnd}); }`,
+      `${TASK_LINE}[data-depth="${depth}"] { padding-inline-start: calc(${markerLeft}px + max(${LIST_INDENT_PER_DEPTH}px, ${CHECKBOX_SIZE} + ${MIN_CHECKBOX_GAP}px)); }`,
+      `${TASK_LINE}[data-depth="${depth}"]::before { inset-inline-start: calc(${checkboxStart}); }`,
+      `${TASK_LINE}[data-depth="${depth}"]::after { inset-inline-start: calc(${checkboxStart} + ${CHECKBOX_BORDER_WIDTH}); }`
     );
   }
   return rules.join('\n');
@@ -120,6 +150,37 @@ const INPUT_CSS = `
   color: ${defaults.list.markerColor};
   font-weight: ${defaults.list.markerFontWeight};
 }
+${TASK_LINE}::before {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  top: ${CHECKBOX_TOP};
+  width: ${CHECKBOX_SIZE};
+  height: ${CHECKBOX_SIZE};
+  border: ${CHECKBOX_BORDER_WIDTH} solid var(${inputStyleVar.taskListBorderColor}, ${DEFAULT_TASK_LIST_BORDER_COLOR});
+  border-radius: var(${inputStyleVar.taskListCheckboxBorderRadius}, ${DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS}px);
+}
+${TASK_LINE}[data-checked]::before {
+  border-color: transparent;
+  background: var(${inputStyleVar.taskListCheckedColor}, ${DEFAULT_TASK_LIST_CHECKED_COLOR});
+}
+${TASK_LINE}[data-checked]::after {
+  content: '';
+  position: absolute;
+  top: calc(${CHECKBOX_TOP} + ${CHECKBOX_BORDER_WIDTH});
+  width: calc(${CHECKBOX_SIZE} - 2 * ${CHECKBOX_BORDER_WIDTH});
+  height: calc(${CHECKBOX_SIZE} - 2 * ${CHECKBOX_BORDER_WIDTH});
+  background: var(${inputStyleVar.taskListCheckmarkColor}, ${DEFAULT_TASK_LIST_CHECKMARK_COLOR});
+  clip-path: ${checkmarkPolygon(defaults.taskList.checkboxSize)};
+}
+${TASK_LINE}[data-checked] {
+  color: var(${inputStyleVar.taskListCheckedTextColor});
+  text-decoration: var(${inputStyleVar.taskListCheckedDecoration}, none);
+}
+@media (forced-colors: active) {
+  ${TASK_LINE}[data-checked]::before { forced-color-adjust: none; background: CanvasText; }
+  ${TASK_LINE}[data-checked]::after { forced-color-adjust: none; background: Canvas; }
+}
 .${ENRM_INPUT_CLASS} [data-block="blockquote"] {
   padding-inline-start: calc(var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px) + var(${inputStyleVar.blockquoteGapWidth}, ${DEFAULT_BLOCKQUOTE_GAP_WIDTH}px));
   color: var(${inputStyleVar.blockquoteColor}, ${DEFAULT_BLOCKQUOTE_COLOR});
@@ -132,6 +193,28 @@ const INPUT_CSS = `
   inset-inline-start: 0;
   width: var(${inputStyleVar.blockquoteBorderWidth}, ${DEFAULT_BLOCKQUOTE_BORDER_WIDTH}px);
   background: var(${inputStyleVar.blockquoteBorderColor}, ${DEFAULT_BLOCKQUOTE_BORDER_COLOR});
+}
+${CODE_LINE} {
+  font-family: var(${inputStyleVar.codeBlockFontFamily}, ${defaults.codeBlock.fontFamily});
+  font-size: var(${inputStyleVar.codeBlockFontSize}, ${DEFAULT_CODE_BLOCK_FONT_SIZE}px);
+  line-height: max(1lh, 1.5em);
+  color: var(${inputStyleVar.codeBlockColor}, ${DEFAULT_CODE_BLOCK_COLOR});
+  background: var(${inputStyleVar.codeBlockBackground}, ${DEFAULT_CODE_BLOCK_BG_COLOR});
+  border: 0 solid var(${inputStyleVar.codeBlockBorderColor}, ${DEFAULT_CODE_BLOCK_BORDER_COLOR});
+  border-inline-width: ${CODE_BORDER_WIDTH};
+  padding-inline: ${CODE_PADDING};
+}
+${CODE_LINE}:first-child, .${ENRM_INPUT_CLASS} > :not([data-block="code-block"]) + [data-block="code-block"] {
+  border-top-width: ${CODE_BORDER_WIDTH};
+  border-start-start-radius: ${CODE_BORDER_RADIUS};
+  border-start-end-radius: ${CODE_BORDER_RADIUS};
+  padding-top: ${CODE_PADDING};
+}
+${CODE_LINE}:not(:has(+ [data-block="code-block"])) {
+  border-bottom-width: ${CODE_BORDER_WIDTH};
+  border-end-start-radius: ${CODE_BORDER_RADIUS};
+  border-end-end-radius: ${CODE_BORDER_RADIUS};
+  padding-bottom: ${CODE_PADDING};
 }
 ${headingRules()}
 ${listRules()}

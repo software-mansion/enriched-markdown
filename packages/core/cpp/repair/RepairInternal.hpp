@@ -125,6 +125,8 @@ size_t skipListMarker(std::string_view line);
 // Strips the blockquote markers that open `line`, each allowed up to three
 // spaces of indentation before it and one space after, and counts them.
 std::string_view stripBlockquotes(std::string_view line, size_t &depth);
+// Start of the block after the one holding `from`, or the end of the text.
+size_t nextBlockStart(std::string_view text, size_t from);
 
 // --- Regex stand-ins -------------------------------------------------------
 
@@ -182,6 +184,9 @@ struct DollarRun {
   size_t length;
   bool canOpen;
   bool canClose;
+  // A lone `$` before a digit, a space or the end, as in `$5`. The parser still opens math
+  // there (`$10^6$`), so only withholding reads it as a price and keeps `It costs $5 and`.
+  bool currency = false;
 };
 DollarRun dollarRunAt(std::string_view text, size_t i);
 
@@ -192,7 +197,8 @@ DollarRun dollarRunAt(std::string_view text, size_t i);
 // always treats it as math, so `$5 and *x` never closed there.
 class MathLookup {
 public:
-  explicit MathLookup(std::string_view text, bool inlineDollar = true, const CodeLookup *code = nullptr);
+  explicit MathLookup(std::string_view text, bool inlineDollar = true, const CodeLookup *code = nullptr,
+                      bool latexDelimiters = true);
   bool inside(size_t position) const;
 
 private:
@@ -292,7 +298,15 @@ public:
     return closers_.empty() ? text() : text().substr(0, closersStart_);
   }
   const CodeLookup &code();
+  // text() with the label and destination of every finished link and image
+  // overwritten (maskLinks()), so the markers and `$` in them pair nothing
+  // outside. Same length as text(), and closers are inserted into it too.
+  std::string_view maskedText();
   const MathLookup &math();
+  // The closed `$…$` and `$$…$$` the parser reads as math, outside code and
+  // finished links. `\(` and `\[` are escapes to the parser, not math. Empty
+  // unless the options read `$` the parser's way (withholdMath).
+  const MathLookup &parsedMath();
   // Built over textBeforeClosers(); valid for positions before the tail.
   const LineContextLookup &lines();
   const LineMarkerLookup &markers();
@@ -333,7 +347,9 @@ private:
   bool parserMath_;
 
   std::optional<CodeLookup> code_;
+  std::optional<std::string> masked_;
   std::optional<MathLookup> math_;
+  std::optional<MathLookup> parsedMath_;
   std::optional<CompleteInlineCodeLookup> completeInline_;
   std::optional<LineContextLookup> lines_;
   std::optional<LineMarkerLookup> markers_;
@@ -369,6 +385,7 @@ void comparisonOperators(RepairContext &ctx);
 void htmlTags(RepairContext &ctx);
 void setextHeadings(RepairContext &ctx);
 void links(RepairContext &ctx, LinkMode mode);
+std::string maskLinks(RepairContext &ctx);
 void boldItalic(RepairContext &ctx);
 void bold(RepairContext &ctx);
 void italicDoubleUnderscore(RepairContext &ctx);

@@ -18,6 +18,9 @@ export interface StyleState {
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
   blockquote: { isActive: boolean };
+  codeBlock: { isActive: boolean };
+  /** `checked` is the state of the task item at the start of the selection. */
+  taskList: { isActive: boolean; depth: number; checked: boolean };
 }
 
 /**
@@ -80,6 +83,9 @@ export interface MarkdownTextInputInstance<Node = unknown> {
   toggleUnorderedList: () => void;
   toggleOrderedList: () => void;
   toggleBlockquote: () => void;
+  toggleCodeBlock: () => void;
+  toggleTaskList: () => void;
+  toggleTaskListItemChecked: () => void;
   indentList: () => void;
   outdentList: () => void;
   setLink: (url: string) => void;

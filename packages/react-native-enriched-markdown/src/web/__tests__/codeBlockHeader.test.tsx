@@ -7,6 +7,7 @@ import { TextEncoder } from 'util';
 import type { EnrichedMarkdownTextProps } from '../../types/MarkdownTextProps.web';
 import { createMarkdownStream } from '../../markdownStream';
 import { loadParser } from '../parseMarkdown';
+import { COPIED_ICON_PATH, COPY_ICON_PATH } from '../renderers/codeBlockIcons';
 
 jest.mock('react-native', () => ({
   Platform: { OS: 'web' },
@@ -62,6 +63,11 @@ function copyButton(root: Root): TestInstance {
 
 function wrapButton(root: Root): TestInstance {
   return headerButtons(root, false)[0]!;
+}
+
+function copyIconPath(root: Root): unknown {
+  const [svg] = copyButton(root).children as TestInstance[];
+  return (svg!.children[0] as TestInstance).props.d;
 }
 
 function mockClipboard(clipboard: unknown) {
@@ -183,7 +189,7 @@ it('copies and reports each block without its trailing newlines', async () => {
   expect(headerButtons(root, true)).toHaveLength(3);
 
   for (const button of headerButtons(root, true)) {
-    act(() => button.props.onClick());
+    await act(async () => button.props.onClick());
   }
 
   expect(writeText.mock.calls).toEqual([['let a;\n\nlet b;'], ['indented']]);
@@ -199,16 +205,63 @@ it('reports the copy when the clipboard is missing or refuses', async () => {
 
   mockClipboard(undefined);
   expect(() => copyButton(root).props.onClick()).not.toThrow();
+  expect(copyIconPath(root)).toBe(COPY_ICON_PATH);
 
   const writeText = jest.fn().mockRejectedValue(new Error('denied'));
   mockClipboard({ writeText });
   await act(async () => copyButton(root).props.onClick());
 
   expect(writeText).toHaveBeenCalledWith('code');
+  expect(copyIconPath(root)).toBe(COPY_ICON_PATH);
   expect(onCopyPress.mock.calls).toEqual([
     [{ code: 'code', language: '' }],
     [{ code: 'code', language: '' }],
   ]);
+});
+
+describe('copy checkmark', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockClipboard({ writeText: jest.fn().mockResolvedValue(undefined) });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const copy = (root: Root) =>
+    act(async () => copyButton(root).props.onClick());
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+
+  it('shows for 1.5 seconds after the last copy', async () => {
+    const root = await render({ markdown: '```\ncode\n```' });
+    expect(copyIconPath(root)).toBe(COPY_ICON_PATH);
+
+    await copy(root);
+    expect(copyIconPath(root)).toBe(COPIED_ICON_PATH);
+    await wait(1000);
+    await copy(root);
+    await wait(1499);
+    expect(copyIconPath(root)).toBe(COPIED_ICON_PATH);
+    await wait(1);
+    expect(copyIconPath(root)).toBe(COPY_ICON_PATH);
+  });
+
+  it.each([
+    ['code', '```js\nother\n```'],
+    ['language', '```ts\ncode\n```'],
+  ])('goes away when the %s changes', async (_name, markdown) => {
+    const root = await render({ markdown: '```js\ncode\n```' });
+    await copy(root);
+    expect(copyIconPath(root)).toBe(COPIED_ICON_PATH);
+
+    await act(async () => {
+      await root.render(<EnrichedMarkdownText markdown={markdown} />);
+    });
+    expect(copyIconPath(root)).toBe(COPY_ICON_PATH);
+
+    await act(async () => {
+      await root.render(<EnrichedMarkdownText markdown={'```js\ncode\n```'} />);
+    });
+    expect(copyIconPath(root)).toBe(COPY_ICON_PATH);
+  });
 });
 
 it('keeps the code block props off the root element', async () => {

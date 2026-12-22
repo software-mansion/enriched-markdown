@@ -23,6 +23,9 @@ typedef struct {
   BOOL orderedList;
   NSInteger listDepth;
   BOOL blockquote;
+  BOOL codeBlock;
+  BOOL taskList;
+  BOOL taskListChecked;
 } ENRMInputStyleSnapshot;
 
 @protocol ENRMInputStyleStateDataSource <NSObject>

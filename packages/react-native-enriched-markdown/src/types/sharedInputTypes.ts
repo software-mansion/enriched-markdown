@@ -66,6 +66,10 @@ export interface MarkdownShortcutsConfig {
   orderedList?: boolean;
   /** `>` + space. @default false */
   blockquote?: boolean;
+  /** Three backticks + space. @default false */
+  codeBlock?: boolean;
+  /** `[ ]`, `[]`, `[x]` or `[X]` + space, also after a bullet's `-`. @default false */
+  taskList?: boolean;
 }
 
 export interface OnKeyPressEvent {

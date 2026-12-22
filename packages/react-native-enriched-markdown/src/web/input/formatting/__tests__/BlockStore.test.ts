@@ -245,6 +245,53 @@ describe('BlockStore', () => {
     ]);
   });
 
+  it('keeps the language of a code line through edits', () => {
+    store.setRanges([block('code-block', 0, 1, 0, 'js')]);
+
+    store.edit('ab', (w) => w.adjustForEdit(1, 0, 1));
+    expect(store.allRanges).toEqual([block('code-block', 0, 2, 0, 'js')]);
+
+    store.edit('ab\n', (w) => {
+      w.adjustForEdit(2, 0, 1);
+      w.setBlock('code-block', 0, 3, 3, 'js');
+    });
+    expect(store.allRanges).toEqual([
+      block('code-block', 0, 2, 0, 'js'),
+      block('code-block', 3, 3, 0, 'js'),
+    ]);
+
+    store.edit('\n', (w) => w.adjustForEdit(0, 2, 0));
+    expect(store.allRanges).toEqual([
+      block('code-block', 0, 0, 0, 'js'),
+      block('code-block', 1, 1, 0, 'js'),
+    ]);
+  });
+
+  it('keeps a task item ticked through edits', () => {
+    const ticked = (start: number, end: number) =>
+      block('task-list-item', start, end, 0, undefined, true);
+    store.setRanges([ticked(0, 1)]);
+
+    store.edit('ab', (w) => w.adjustForEdit(1, 0, 1));
+    expect(store.allRanges).toEqual([ticked(0, 2)]);
+
+    store.edit('', (w) => w.adjustForEdit(0, 2, 0));
+    expect(store.allRanges).toEqual([ticked(0, 0)]);
+
+    store.edit('c', (w) => w.adjustForEdit(0, 0, 1));
+    expect(store.allRanges).toEqual([ticked(0, 1)]);
+  });
+
+  it('ticks only task items', () => {
+    expect(block('task-list-item', 0, 1, 0, undefined, true).checked).toBe(
+      true
+    );
+    expect(
+      block('unordered-list-item', 0, 1, 0, undefined, true)
+    ).not.toHaveProperty('checked');
+    expect(block('task-list-item', 0, 1)).not.toHaveProperty('checked');
+  });
+
   it('removeBlock clears blocks on every touched line, leaving neighbors', () => {
     store.setRanges([
       block('h1', 0, 9),

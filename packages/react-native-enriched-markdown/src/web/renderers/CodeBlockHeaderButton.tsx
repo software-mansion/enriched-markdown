@@ -1,9 +1,20 @@
-import { useState } from 'react';
-import type { Styles } from '../styles';
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
+import {
+  CODE_BLOCK_HEADER_PRESSED_OPACITY,
+  CODE_BLOCK_HEADER_RELEASE_MS,
+  type Styles,
+} from '../styles';
 import {
   CODE_BLOCK_ICON_STROKE_WIDTH,
   CODE_BLOCK_ICON_VIEWBOX,
 } from './codeBlockIcons';
+import { prefersReducedMotion } from './SpoilerParticles';
 
 interface CodeBlockHeaderButtonProps {
   styles: Styles;
@@ -12,6 +23,7 @@ interface CodeBlockHeaderButtonProps {
   roundCaps?: boolean;
   active?: boolean;
   disabled?: boolean;
+  fadeInRef?: Ref<() => void>;
   onPress: () => void;
 }
 
@@ -22,10 +34,31 @@ export function CodeBlockHeaderButton({
   roundCaps = false,
   active = false,
   disabled = false,
+  fadeInRef,
   onPress,
 }: CodeBlockHeaderButtonProps) {
   const [pressed, setPressed] = useState(false);
   const release = () => setPressed(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const fadeRef = useRef<Animation | undefined>(undefined);
+  const dimmed = pressed || disabled;
+
+  useImperativeHandle(
+    fadeInRef,
+    () => () => {
+      if (dimmed || prefersReducedMotion()) return;
+      fadeRef.current = buttonRef.current?.animate?.(
+        [{ opacity: CODE_BLOCK_HEADER_PRESSED_OPACITY }, { opacity: 1 }],
+        { duration: CODE_BLOCK_HEADER_RELEASE_MS, easing: 'ease-out' }
+      );
+    },
+    [dimmed]
+  );
+
+  useEffect(() => {
+    if (dimmed) fadeRef.current?.cancel();
+  }, [dimmed]);
+
   const style = disabled
     ? styles.codeBlockHeaderButtonDisabled
     : pressed
@@ -34,6 +67,7 @@ export function CodeBlockHeaderButton({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       style={style}
       aria-label={label}

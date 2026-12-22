@@ -32,6 +32,10 @@ NS_ASSUME_NONNULL_BEGIN
               inRange:(NSRange)range
     conflictingStyles:(NSSet<NSNumber *> *)conflictingStyles;
 
+- (BOOL)toggleStyle:(ENRMInputStyleType)type
+             inRanges:(NSArray<NSValue *> *)ranges
+    conflictingStyles:(NSSet<NSNumber *> *)conflictingStyles;
+
 /// YES when toggling `type` ON at `position` should be refused because one of
 /// the `blockingStyles` is active there. Toggling OFF is never blocked.
 - (BOOL)isToggleBlocked:(ENRMInputStyleType)type
@@ -40,6 +44,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)addRange:(ENRMFormattingRange *)range;
 - (void)removeType:(ENRMInputStyleType)type inRange:(NSRange)range;
+- (void)removeInlineStylesInRange:(NSRange)range;
 - (void)removeRange:(ENRMFormattingRange *)range;
 
 - (void)adjustForEditAtLocation:(NSUInteger)location

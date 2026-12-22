@@ -131,6 +131,17 @@ function buildInputMarkdownStyle(isDark: boolean): MarkdownTextInputStyle {
       borderWidth: 4,
       gapWidth: 12,
     },
+    codeBlock: {
+      color: text,
+      backgroundColor: isDark ? '#2a3147' : '#eceef5',
+      borderColor: isDark ? '#3a4360' : '#d7dbe8',
+    },
+    taskList: {
+      checkedColor: accent,
+      checkedTextColor: muted,
+      checkedStrikethrough: true,
+      borderColor: muted,
+    },
   };
 }
 

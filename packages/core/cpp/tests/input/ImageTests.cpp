@@ -105,6 +105,15 @@ TEST_CASE("images: styles and links around an image cover its placeholder") {
   CHECK(rangesOf(u"x **a ![a](u)** y") == "strong:2-5 image:4-5(u|a) ");
 }
 
+TEST_CASE("images: an image below a list item is a paragraph, or continues the item") {
+  for (const std::u16string markdown :
+       {u"- a\n\n![x](u)", u"- a\n\n![  x](u)", u"- a\n\n  ![x](u)", u"- a\n  ![x](u)"}) {
+    CHECK(show(roundTrip(markdown, kWithImages)) == show(markdown));
+  }
+  CHECK(show(roundTrip(u"- a\n![  x](u)", kWithImages)) == show(u"- a\n  ![  x](u)"));
+  CHECK(rangesOf(u"- a\n![x](u)") == "image:4-5(u|x) ");
+}
+
 TEST_CASE("images: a placeholder typed as text has no range") {
   CHECK(show(textOf(u"x￼y")) == show(u"x￼y"));
   CHECK(rangesOf(u"x￼y") == "");

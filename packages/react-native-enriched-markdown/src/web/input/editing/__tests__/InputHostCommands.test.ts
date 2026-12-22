@@ -484,7 +484,7 @@ describe('a selection ending at a line start', () => {
 
     host.setSelection(0, 4);
     host.toggleUnorderedList();
-    expect(host.getMarkdown()).toBe('- one\ntwo');
+    expect(host.getMarkdown()).toBe('- one\n\ntwo');
   });
 });
 
@@ -686,12 +686,12 @@ describe('Enter at the start of a list item', () => {
 
   it('still opens a plain line above a paragraph', async () => {
     const { host, root } = mount();
-    await host.setValue('- a\n\nb');
+    await host.setValue('- a\n\n\nb');
     selectRangeFocused(root, 3, 3);
 
     sendInput(root, 'insertParagraph');
 
-    expect(host.getMarkdown()).toBe('- a\n\n\nb');
+    expect(host.getMarkdown()).toBe('- a\n\n\n\nb');
   });
 });
 
@@ -840,6 +840,36 @@ describe('the clipboard', () => {
     expect(written.get('text/plain')).toBe('news tod');
     expect(written.get('text/markdown')).toBe('# **news** tod');
     expect(host.value).toBe('Big news today');
+  });
+
+  it('copies part of a code line without the block', async () => {
+    const { host, root } = mount();
+    await host.setValue('```js\nconst a = 1;\nlet b;\n```');
+    const copied = (start: number, end: number) => {
+      selectRangeFocused(root, start, end);
+      const { event, written } = clipboardEvent('copy');
+      root.dispatchEvent(event);
+      return written.get('text/markdown');
+    };
+
+    expect(copied(6, 7)).toBe('a');
+    expect(copied(0, 12)).toBe('```js\nconst a = 1;\n```');
+    expect(copied(6, 16)).toBe('```js\na = 1;\nlet\n```');
+  });
+
+  it('copies a blank first code line inside the block', async () => {
+    const { host, root } = mount();
+    await host.setValue('```js\n\na\n```\n\nb');
+    const copied = (start: number, end: number) => {
+      selectRangeFocused(root, start, end);
+      const { event, written } = clipboardEvent('copy');
+      root.dispatchEvent(event);
+      return written.get('text/markdown');
+    };
+
+    expect(host.value).toBe('\na\n\nb');
+    expect(copied(0, 2)).toBe('```js\n\na\n```');
+    expect(copied(1, 2)).toBe('```js\na\n```');
   });
 
   it('cuts with both flavors and deletes once', async () => {
