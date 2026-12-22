@@ -518,6 +518,10 @@ class EnrichedMarkdownTextInputManager :
     }
   }
 
+  override fun insertHorizontalRule(view: EnrichedMarkdownTextInputView?) {
+    view?.insertHorizontalRule()
+  }
+
   override fun insertText(
     view: EnrichedMarkdownTextInputView?,
     text: String?,
