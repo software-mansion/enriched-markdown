@@ -176,9 +176,12 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
       continue;
     }
 
+    // A rule follows its placeholder: a line break typed before it must not
+    // leave the rule on the new empty line above.
+    BOOL followsLineStart = blockRange.type != ENRMInputBlockTypeHorizontalRule;
     ENRMAdjustedRange adjusted = ENRMAdjustRangeForEdit(blockRange.range, editLocation, deletedLength, insertedLength,
-                                                        /* inheritsReplacementAtStart */ YES,
-                                                        /* growsAtStartOnInsert */ YES);
+                                                        /* inheritsReplacementAtStart */ followsLineStart,
+                                                        /* growsAtStartOnInsert */ followsLineStart);
     if (adjusted.shouldRemove) {
       // A persisting block deleted exactly to its end collapses to a zero-length
       // anchor (the line's newline survived, so the line stays the block); a
@@ -222,6 +225,7 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
 
   NSMutableIndexSet *indexesToRemove = [NSMutableIndexSet indexSet];
   NSInteger previousEnd = -1;
+  NSUInteger previousIndex = NSNotFound;
 
   for (NSUInteger idx = 0; idx < _ranges.count; idx++) {
     ENRMBlockRange *blockRange = _ranges[idx];
@@ -230,6 +234,16 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
     lineRange = ENRMTrimLineTerminators(lineRange, text);
 
     BOOL emptyLine = lineRange.length == 0;
+    // A rule merged into another block's line keeps the line, so the rule
+    // repair can split its placeholder back out.
+    BOOL takesClaimedLine = !emptyLine && (NSInteger)lineRange.location <= previousEnd &&
+                            blockRange.type == ENRMInputBlockTypeHorizontalRule && previousIndex != NSNotFound &&
+                            _ranges[previousIndex].type != ENRMInputBlockTypeHorizontalRule &&
+                            _ranges[previousIndex].range.location == lineRange.location;
+    if (takesClaimedLine) {
+      [indexesToRemove addIndex:previousIndex];
+      previousEnd = (NSInteger)lineRange.location - 1;
+    }
     if ((emptyLine && !ENRMBlockTypePersistsWhenEmpty(blockRange.type)) ||
         (NSInteger)lineRange.location <= previousEnd) {
       // Dedup: drop a range that resolves to an already-claimed paragraph. This is a
@@ -243,6 +257,7 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
 
     blockRange.range = lineRange;
     previousEnd = (NSInteger)NSMaxRange(lineRange);
+    previousIndex = idx;
   }
 
   ENRMRemoveIndexesInReverse(_ranges, indexesToRemove);

@@ -65,18 +65,24 @@
 
 #pragma mark - NSLayoutManagerDelegate
 
-- (UIEdgeInsets)codeBlockInsetsForLineWithCharacterRange:(NSRange)characters
+- (UIEdgeInsets)lineInsetsForLineWithCharacterRange:(NSRange)characters
 {
-  CGFloat inset = _codeBlockDrawer.style.codeBlockInset;
   NSString *string = self.textStorage.string;
-  if (inset <= 0 || characters.location >= string.length) {
+  if (characters.location >= string.length) {
     return UIEdgeInsetsZero;
   }
   if (!NSLocationInRange(characters.location, _insetsParagraph)) {
     _insetsParagraph = [string paragraphRangeForRange:NSMakeRange(characters.location, 0)];
   }
   NSRange paragraph = _insetsParagraph;
-  if (!ENRMIsCodeLineAtIndex(self.textStorage, paragraph.location)) {
+  NSNumber *type = [self.textStorage attribute:ENRMBlockTypeAttributeName
+                                       atIndex:paragraph.location
+                                effectiveRange:NULL];
+  if (type != nil && type.integerValue == ENRMInputBlockTypeHorizontalRule) {
+    return UIEdgeInsetsMake(MAX(_style.thematicBreakMarginTop, 0), 0, MAX(_style.thematicBreakMarginBottom, 0), 0);
+  }
+  CGFloat inset = _style.codeBlockInset;
+  if (inset <= 0 || type == nil || type.integerValue != ENRMInputBlockTypeCodeBlock) {
     return UIEdgeInsetsZero;
   }
 
@@ -102,7 +108,7 @@
   return index >= length && (length == 0 || [string characterAtIndex:length - 1] == '\n');
 }
 
-- (UIEdgeInsets)codeBlockInsetsForLineAtCharacterIndex:(NSUInteger)index
+- (UIEdgeInsets)lineInsetsForLineAtCharacterIndex:(NSUInteger)index
 {
   if ([self isEmptyLastLineAtCharacterIndex:index]) {
     return UIEdgeInsetsMake(_codeBlockDrawer.trailingLineTopInset, 0, _codeBlockDrawer.trailingLineBottomInset, 0);
@@ -110,8 +116,7 @@
   NSRange glyphs = NSMakeRange(0, 0);
   NSUInteger glyphIndex = [self glyphIndexForCharacterAtIndex:MIN(index, self.textStorage.length - 1)];
   [self lineFragmentRectForGlyphAtIndex:glyphIndex effectiveRange:&glyphs];
-  return [self codeBlockInsetsForLineWithCharacterRange:[self characterRangeForGlyphRange:glyphs
-                                                                         actualGlyphRange:NULL]];
+  return [self lineInsetsForLineWithCharacterRange:[self characterRangeForGlyphRange:glyphs actualGlyphRange:NULL]];
 }
 
 - (BOOL)layoutManager:(NSLayoutManager *)layoutManager
@@ -125,7 +130,7 @@
     return NO;
   }
   NSRange characters = [self characterRangeForGlyphRange:glyphRange actualGlyphRange:NULL];
-  UIEdgeInsets insets = [self codeBlockInsetsForLineWithCharacterRange:characters];
+  UIEdgeInsets insets = [self lineInsetsForLineWithCharacterRange:characters];
   if (insets.top <= 0 && insets.bottom <= 0) {
     return NO;
   }

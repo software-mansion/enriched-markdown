@@ -46,14 +46,24 @@
 
 - (NSString *)plainTextWithImageAltsInRange:(NSRange)range ofText:(NSString *)fullText
 {
-  NSMutableString *plainText = [[fullText substringWithRange:range] mutableCopy];
-  NSArray<ENRMFormattingRange *> *images = [_formattingStore rangesOfType:ENRMInputStyleTypeImage];
-  for (ENRMFormattingRange *image in images.reverseObjectEnumerator) {
-    if (!NSLocationInRange(image.range.location, range) || ![image isImageOnPlaceholderInText:fullText]) {
-      continue;
+  NSMutableDictionary<NSNumber *, NSString *> *replacements = [NSMutableDictionary dictionary];
+  for (ENRMFormattingRange *image in [_formattingStore rangesOfType:ENRMInputStyleTypeImage]) {
+    if (NSLocationInRange(image.range.location, range) && [image isImageOnPlaceholderInText:fullText]) {
+      replacements[@(image.range.location)] = image.alt ?: @"";
     }
-    [plainText replaceCharactersInRange:NSMakeRange(image.range.location - range.location, 1)
-                             withString:image.alt ?: @""];
+  }
+  for (ENRMBlockRange *block in _blockStore.allRanges) {
+    NSUInteger location = block.range.location;
+    if (block.type == ENRMInputBlockTypeHorizontalRule && NSLocationInRange(location, range) &&
+        [fullText characterAtIndex:location] == kENRMHorizontalRulePlaceholder) {
+      replacements[@(location)] = @"---";
+    }
+  }
+  NSMutableString *plainText = [[fullText substringWithRange:range] mutableCopy];
+  NSArray<NSNumber *> *locations = [replacements.allKeys sortedArrayUsingSelector:@selector(compare:)];
+  for (NSNumber *location in locations.reverseObjectEnumerator) {
+    [plainText replaceCharactersInRange:NSMakeRange(location.unsignedIntegerValue - range.location, 1)
+                             withString:replacements[location]];
   }
   return plainText;
 }

@@ -100,6 +100,7 @@ static void ENRMCodeBlockTestApplyStyle(ENRMInputFormatterStyle *style)
   _formatter = [[ENRMInputFormatter alloc] init];
   _style = [[ENRMInputFormatterStyle alloc] init];
   ENRMCodeBlockTestApplyStyle(_style);
+  _layoutManager.style = _style;
   _layoutManager.codeBlockDrawer.style = _style;
 }
 

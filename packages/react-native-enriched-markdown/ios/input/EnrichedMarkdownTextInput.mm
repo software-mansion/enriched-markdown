@@ -24,6 +24,7 @@
 #import "ENRMLinkRegexConfig.h"
 #import "ENRMMarkdownShortcutMatcher.h"
 #import "ENRMMentionCoordinator.h"
+#import "ENRMRangeStoreUtils.h"
 #import "ENRMStyleHandler.h"
 #import "ENRMStyleMergingConfig.h"
 #import "ENRMUIKit.h"
@@ -227,6 +228,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 
     _laidOutHeight = NAN;
     [self setupTextView];
+    _layoutManager.style = _formatterStyle;
     _layoutManager.blockquoteDrawer.style = _formatterStyle;
     _layoutManager.codeBlockDrawer.style = _formatterStyle;
     _layoutManager.listMarkerDrawer.style = _formatterStyle;
@@ -454,7 +456,10 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   CGSize size = ENRMMeasureAttributedTextViewFree(measuredText, maxWidth, config, NO, 0, RCTScreenScale(), 0,
                                                   NSLineBreakByWordWrapping, NO);
   CGFloat codeBlockInsets = 2 * _formatterStyle.codeBlockInset * [_blockCoordinator codeRunCount];
-  return CGSizeMake(maxWidth, size.height + codeBlockInsets);
+  CGFloat ruleMargins =
+      (MAX(_formatterStyle.thematicBreakMarginTop, 0) + MAX(_formatterStyle.thematicBreakMarginBottom, 0)) *
+      [_blockCoordinator ruleCount];
+  return CGSizeMake(maxWidth, size.height + codeBlockInsets + ruleMargins);
 }
 
 #pragma mark - Props
@@ -874,6 +879,12 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
             forParagraphRange:shifted
                        inText:plainText];
   }
+  if (blockRanges.count > 0) {
+    [_blockStore normalizeToLineBoundsInText:plainText];
+  }
+  if ([self repairRuleLines]) {
+    plainText = ENRMGetPlainText(_textView);
+  }
 
   _lastTextLength = plainText.length;
   _lastSelectedRange = _textView.selectedRange;
@@ -929,14 +940,37 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   ENRMInputParser *parser = [[ENRMInputParser alloc] init];
   ENRMParseResult *parsed = [parser parseToPlainTextAndRanges:core];
 
-  NSUInteger location = _textView.selectedRange.location;
-  BOOL startsLine =
-      lead > 0 || [ENRMGetPlainText(_textView) paragraphRangeForRange:NSMakeRange(location, 0)].location == location;
-  NSMutableArray<ENRMBlockRange *> *parsedBlocks = [NSMutableArray arrayWithCapacity:parsed.blockRanges.count];
+  NSString *text = ENRMGetPlainText(_textView);
+  NSRange selection = _textView.selectedRange;
+  NSUInteger location = selection.location;
+  BOOL hasBefore = [text paragraphRangeForRange:NSMakeRange(location, 0)].location != location;
+  BOOL startsLine = lead > 0 || !hasBefore;
+  BOOL hasAfter = NSMaxRange(selection) < text.length && [text characterAtIndex:NSMaxRange(selection)] != '\n';
+  ENRMBlockRange *lineBlock = [self blockForParagraphAtPosition:location];
+
+  // A rule pasted into a line splits it, and both halves keep the line's block.
+  ENRMBlockRange *firstBlock = parsed.blockRanges.firstObject;
+  ENRMBlockRange *lastBlock = parsed.blockRanges.lastObject;
+  if (!startsLine && firstBlock.type == ENRMInputBlockTypeHorizontalRule && firstBlock.range.location == 0) {
+    lead = 1;
+    startsLine = YES;
+  }
+  BOOL splitsAfter = hasAfter && lastBlock.type == ENRMInputBlockTypeHorizontalRule &&
+                     NSMaxRange(lastBlock.range) == parsed.plainText.length;
+  if (splitsAfter) {
+    trail = MAX(trail, (NSUInteger)1);
+  }
+  NSMutableArray<ENRMBlockRange *> *parsedBlocks = [NSMutableArray arrayWithCapacity:parsed.blockRanges.count + 1];
   for (ENRMBlockRange *block in parsed.blockRanges) {
     if (startsLine || block.range.location > 0) {
       [parsedBlocks addObject:block];
     }
+  }
+  if (splitsAfter && lineBlock != nil) {
+    ENRMBlockRange *afterBlock = [lineBlock copy];
+    afterBlock.range = NSMakeRange(parsed.plainText.length + trail, 0);
+    afterBlock.checked = !hasBefore && lineBlock.checked;
+    [parsedBlocks addObject:afterBlock];
   }
 
   if (lead == 0 && trail == 0) {
@@ -1463,7 +1497,145 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     return range.length == 0 && selection.length == 0 && [self leaveBlockOnEmptyLineAt:caret];
   }
   BOOL isBackspace = text.length == 0 && range.length == 1 && selection.length == 0 && selection.location == caret;
+  BOOL isForwardDelete =
+      text.length == 0 && range.length == 1 && selection.length == 0 && selection.location == range.location;
+  if (isBackspace && [self backspaceNextToRuleAt:caret]) {
+    return YES;
+  }
+  if (isForwardDelete && [self forwardDeleteNextToRuleAt:range.location]) {
+    return YES;
+  }
   return isBackspace && [self leaveBlockAtLineStart:caret];
+}
+
+- (BOOL)isRuleLineAtPosition:(NSUInteger)position
+{
+  return [self blockForParagraphAtPosition:position].type == ENRMInputBlockTypeHorizontalRule;
+}
+
+/// Backspace at the start of the line below a rule removes the rule's line. At
+/// the start of a rule line it only moves the caret up, so the line above keeps
+/// its block instead of merging into the rule.
+- (BOOL)backspaceNextToRuleAt:(NSUInteger)caret
+{
+  NSString *text = ENRMGetPlainText(_textView);
+  if (caret == 0 || caret > text.length || [text paragraphRangeForRange:NSMakeRange(caret, 0)].location != caret) {
+    return NO;
+  }
+  NSUInteger above = [text paragraphRangeForRange:NSMakeRange(caret - 1, 0)].location;
+  if ([self isRuleLineAtPosition:above]) {
+    [self removeRuleLineInRange:NSMakeRange(above, caret - above) caret:above];
+    return YES;
+  }
+  if ([self isRuleLineAtPosition:caret] && above < caret - 1) {
+    [self moveCaretTo:caret - 1];
+    return YES;
+  }
+  return NO;
+}
+
+/// Forward delete at the end of the line above a rule removes the rule's line;
+/// at the end of a rule line it does nothing unless the next line is empty.
+- (BOOL)forwardDeleteNextToRuleAt:(NSUInteger)caret
+{
+  NSString *text = ENRMGetPlainText(_textView);
+  if (caret >= text.length || [text characterAtIndex:caret] != '\n') {
+    return NO;
+  }
+  NSUInteger next = caret + 1;
+  if ([self isRuleLineAtPosition:caret]) {
+    return next < text.length && [text characterAtIndex:next] != '\n';
+  }
+  if (next >= text.length || ![self isRuleLineAtPosition:next]) {
+    return NO;
+  }
+  NSRange ruleLine = [text paragraphRangeForRange:NSMakeRange(next, 0)];
+  BOOL endsWithBreak = [text characterAtIndex:NSMaxRange(ruleLine) - 1] == '\n';
+  NSRange removed = endsWithBreak ? ruleLine : NSMakeRange(caret, ruleLine.length + 1);
+  [self removeRuleLineInRange:removed caret:caret];
+  return YES;
+}
+
+- (void)removeRuleLineInRange:(NSRange)range caret:(NSUInteger)caret
+{
+  [self replaceTextInRange:range withText:@"" formattingRanges:@[]];
+  [self moveCaretTo:caret];
+  [_typingController syncWithCursorBlock];
+}
+
+- (void)moveCaretTo:(NSUInteger)caret
+{
+  _textView.selectedRange = NSMakeRange(MIN(caret, ENRMGetPlainText(_textView).length), 0);
+  _lastSelectedRange = _textView.selectedRange;
+  [_inputEventEmitter emitOnChangeSelection];
+  [_inputEventEmitter emitOnChangeState];
+}
+
+/// Keeps every rule line holding exactly its placeholder. Text beside the
+/// placeholder moves to a paragraph line of its own above or below it, and a
+/// rule line that lost its placeholder becomes a paragraph. Returns YES when it
+/// changed the text or the blocks.
+- (BOOL)repairRuleLines
+{
+  BOOL changed = NO;
+  for (ENRMBlockRange *rule in _blockStore.allRanges.reverseObjectEnumerator) {
+    if (rule.type != ENRMInputBlockTypeHorizontalRule) {
+      continue;
+    }
+    NSString *text = ENRMGetPlainText(_textView);
+    NSUInteger start = MIN(rule.range.location, text.length);
+    NSRange line = ENRMTrimLineTerminators([text paragraphRangeForRange:NSMakeRange(start, 0)], text);
+    NSUInteger placeholder = [self rulePlaceholderInLine:line text:text];
+    if (placeholder != NSNotFound && line.length == 1) {
+      continue;
+    }
+    [_blockStore removeBlock:rule];
+    changed = YES;
+    if (placeholder == NSNotFound) {
+      continue;
+    }
+    if (placeholder + 1 < NSMaxRange(line)) {
+      [self insertLineBreakForRuleAt:placeholder + 1];
+    }
+    if (placeholder > line.location) {
+      [self insertLineBreakForRuleAt:placeholder];
+      placeholder++;
+    }
+    [_blockStore setBlockType:ENRMInputBlockTypeHorizontalRule
+                        level:0
+            forParagraphRange:NSMakeRange(placeholder, 0)
+                       inText:ENRMGetPlainText(_textView)];
+  }
+  return changed;
+}
+
+- (NSUInteger)rulePlaceholderInLine:(NSRange)line text:(NSString *)text
+{
+  NSMutableIndexSet *images = [NSMutableIndexSet indexSet];
+  for (ENRMFormattingRange *image in [_formattingStore rangesOfType:ENRMInputStyleTypeImage]) {
+    if ([image isImageOnPlaceholderInText:text]) {
+      [images addIndex:image.range.location];
+    }
+  }
+  for (NSUInteger i = line.location; i < NSMaxRange(line); i++) {
+    if ([text characterAtIndex:i] == kENRMHorizontalRulePlaceholder && ![images containsIndex:i]) {
+      return i;
+    }
+  }
+  return NSNotFound;
+}
+
+- (void)insertLineBreakForRuleAt:(NSUInteger)location
+{
+  NSRange selection = _textView.selectedRange;
+  ENRMEditPhase phase = _editSession.phase;
+  [_editSession enterPhase:ENRMEditPhaseFormatting];
+  ENRMReplaceTextInRange(_textView, @"\n", NSMakeRange(location, 0));
+  NSUInteger start = selection.location > location ? selection.location + 1 : selection.location;
+  NSUInteger end = NSMaxRange(selection) > location ? NSMaxRange(selection) + 1 : NSMaxRange(selection);
+  _textView.selectedRange = NSMakeRange(start, end - start);
+  [_editSession enterPhase:phase];
+  [self adjustStoresForEditAtLocation:location deletedLength:0 insertedLength:1];
 }
 
 - (BOOL)leaveBlockOnEmptyLineAt:(NSUInteger)caret
@@ -1782,6 +1954,51 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   ENRMFormattingRange *image = [ENRMFormattingRange imageRangeAtLocation:0 url:url alt:alt];
   [self replaceSelectedTextWith:[NSString stringWithCharacters:&kENRMImagePlaceholder length:1]
                formattingRanges:@[ image ]];
+}
+
+- (void)insertHorizontalRule
+{
+  if ([self selectionStartsOnCodeLine]) {
+    return;
+  }
+  NSString *text = ENRMGetPlainText(_textView);
+  NSRange selection = _textView.selectedRange;
+  NSUInteger location = selection.location;
+  NSUInteger lineStart = [text paragraphRangeForRange:NSMakeRange(location, 0)].location;
+  NSUInteger lineEnd = NSMaxRange(selection);
+  while (lineEnd < text.length && [text characterAtIndex:lineEnd] != '\n') {
+    lineEnd++;
+  }
+  BOOL hasBefore = location > lineStart;
+  BOOL hasAfter = lineEnd > NSMaxRange(selection);
+  ENRMBlockRange *lineBlock = [self blockForParagraphAtPosition:location];
+
+  unichar placeholder = kENRMHorizontalRulePlaceholder;
+  NSString *rule = [NSString stringWithCharacters:&placeholder length:1];
+  NSString *inserted;
+  NSUInteger ruleOffset = hasBefore ? 1 : 0;
+  if (!hasBefore && !hasAfter) {
+    inserted = lineEnd == text.length ? [rule stringByAppendingString:@"\n"] : rule;
+  } else if (!hasBefore) {
+    inserted = [rule stringByAppendingString:@"\n"];
+  } else {
+    inserted = [NSString stringWithFormat:@"\n%@\n", rule];
+  }
+  NSUInteger caretOffset = hasBefore ? 3 : 2;
+
+  NSMutableArray<ENRMBlockRange *> *blocks = [NSMutableArray
+      arrayWithObject:[ENRMBlockRange rangeWithType:ENRMInputBlockTypeHorizontalRule range:NSMakeRange(ruleOffset, 0)]];
+  if (hasAfter && lineBlock != nil) {
+    ENRMBlockRange *afterBlock = [lineBlock copy];
+    afterBlock.range = NSMakeRange(inserted.length, 0);
+    afterBlock.checked = !hasBefore && lineBlock.checked;
+    [blocks addObject:afterBlock];
+  }
+
+  [self replaceTextInRange:selection withText:inserted formattingRanges:@[] blockRanges:blocks];
+  [self moveCaretTo:location + caretOffset];
+  [_typingController syncWithCursorBlock];
+  [self updateEmptyBulletMarker];
 }
 
 - (void)insertText:(NSString *)text
@@ -2214,13 +2431,17 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   _preEditBlockLevel = 0;
   _preEditReplacedNewline = NO;
 
+  BOOL repairedRules = [self repairRuleLines];
+  if (repairedRules) {
+    newLength = ENRMGetPlainText(_textView).length;
+  }
   _lastTextLength = newLength;
 
   // A typed markdown prefix turns the paragraph into a block; the replace path
   // reformats and emits on its own, so the rest of this pass is redundant.
-  if ([self applyMarkdownShortcutForEditAtLocation:editLocation
-                                     deletedLength:deletedLength
-                                    insertedLength:insertedLength]) {
+  if (!repairedRules && [self applyMarkdownShortcutForEditAtLocation:editLocation
+                                                       deletedLength:deletedLength
+                                                      insertedLength:insertedLength]) {
     return;
   }
 
@@ -2234,7 +2455,9 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   }
 #endif
 
-  if (touchedNewline) {
+  if (repairedRules) {
+    [self applyFormatting];
+  } else if (touchedNewline) {
     [self applyFormattingScopedFromParagraphAtLocation:editLocation];
   } else {
     [self applyFormattingScopedToEditAtLocation:editLocation insertedLength:insertedLength];

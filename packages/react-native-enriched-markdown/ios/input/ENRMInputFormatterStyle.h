@@ -74,6 +74,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, assign) CGFloat inlineImageSize;
 
+@property (nonatomic, strong, nullable) RCTUIColor *thematicBreakColor;
+@property (nonatomic, assign) CGFloat thematicBreakHeight;
+@property (nonatomic, assign) CGFloat thematicBreakMarginTop;
+@property (nonatomic, assign) CGFloat thematicBreakMarginBottom;
+
 /// Per-level heading config, indexed by level 1-6. A nil/0 entry means the level
 /// uses a built-in default derived from the base font. Configured from the
 /// `markdownStyle.h1..h6` props.
