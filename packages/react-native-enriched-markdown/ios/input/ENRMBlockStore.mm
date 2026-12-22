@@ -211,6 +211,11 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
 
 - (void)normalizeToLineBoundsInText:(NSString *)text
 {
+  [self normalizeToLineBoundsInText:text recomputingListMetadata:YES];
+}
+
+- (void)normalizeToLineBoundsInText:(NSString *)text recomputingListMetadata:(BOOL)recomputesListMetadata
+{
   if (_ranges.count == 0) {
     return;
   }
@@ -241,7 +246,9 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
   }
 
   ENRMRemoveIndexesInReverse(_ranges, indexesToRemove);
-  [self recomputeListMetadata];
+  if (recomputesListMetadata) {
+    [self recomputeListMetadata];
+  }
 }
 
 /// Clamps list depths to valid ancestry (an item nests at most one level under
