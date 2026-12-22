@@ -174,6 +174,13 @@ const GROUPS: Button[][] = [
       active: () => false,
       run: (i) => i.insertImage(SAMPLE_IMAGE_URL, 'icon'),
     },
+    {
+      key: 'horizontal-rule',
+      title: 'Horizontal rule',
+      icon: 'horizontal-rule',
+      active: () => false,
+      run: (i) => i.insertHorizontalRule(),
+    },
   ],
 ];
 

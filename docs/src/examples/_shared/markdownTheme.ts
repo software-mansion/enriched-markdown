@@ -142,6 +142,7 @@ function buildInputMarkdownStyle(isDark: boolean): MarkdownTextInputStyle {
       checkedStrikethrough: true,
       borderColor: muted,
     },
+    thematicBreak: { color: isDark ? '#3a4360' : '#d7dbe8' },
   };
 }
 
