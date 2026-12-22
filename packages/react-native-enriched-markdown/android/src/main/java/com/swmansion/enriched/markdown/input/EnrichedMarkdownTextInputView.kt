@@ -1174,7 +1174,7 @@ class EnrichedMarkdownTextInputView(
         blockCoordinator.toggleBlock(editable, type, level, selStart, selEnd)
       }
     if (type == BlockType.CODE_BLOCK && !turnedOff) clearPendingStyles()
-    if (type in BlockType.LINE_ANCHORED) syncEmptyListAnchor(restamp = false)
+    syncEmptyListAnchor(restamp = false)
     // Resize the caret first: on an empty heading line the measured height comes
     // from the paint's text size.
     syncCursorSizeWithBlock()
