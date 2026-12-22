@@ -16,6 +16,8 @@ class OnStartMentionEvent(
       putString("indicator", indicator)
     }
 
+  override fun canCoalesce(): Boolean = false
+
   companion object {
     const val EVENT_NAME = "onStartMention"
   }

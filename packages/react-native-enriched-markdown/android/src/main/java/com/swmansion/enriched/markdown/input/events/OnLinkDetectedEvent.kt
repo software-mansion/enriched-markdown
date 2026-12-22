@@ -22,6 +22,8 @@ class OnLinkDetectedEvent(
       putInt("end", end)
     }
 
+  override fun canCoalesce(): Boolean = false
+
   companion object {
     const val EVENT_NAME = "onLinkDetected"
   }
