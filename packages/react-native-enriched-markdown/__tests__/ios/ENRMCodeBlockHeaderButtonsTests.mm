@@ -7,8 +7,9 @@
 // default style. Each takes touches in a square of at least 44 pt (Android's side is #1248).
 
 static const CGFloat kENRMHeaderButtonsTestWidth = 390;
+static const CGFloat kENRMHeaderButtonsTestPadding = 16;
 
-static ENRMCodeBlockContainerView *ENRMHeaderButtonsBlock(CGFloat width, BOOL showsWrapButton)
+static ENRMCodeBlockContainerView *ENRMHeaderButtonsBlock(CGFloat width, CGFloat padding, BOOL showsWrapButton)
 {
   MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:@"```ts\nconst ready = true;\n```"
                                                                     flags:[ENRMMd4cFlags defaultFlags]
@@ -16,7 +17,7 @@ static ENRMCodeBlockContainerView *ENRMHeaderButtonsBlock(CGFloat width, BOOL sh
   // The default markdownStyle's code block, which JS fills in.
   StyleConfig *config = [[StyleConfig alloc] init];
   [config setCodeBlockFontSize:14];
-  [config setCodeBlockPadding:16];
+  [config setCodeBlockPadding:padding];
   [config setCodeBlockBorderWidth:1];
   ENRMCodeBlockContainerView *block = [[ENRMCodeBlockContainerView alloc] initWithConfig:config];
   block.showsWrapButton = showsWrapButton;
@@ -62,7 +63,8 @@ static CGRect ENRMHeaderButtonReach(UIView *block, UIButton *button)
 
 - (void)testEachHeaderButtonTakesTouchesInA44ptSquare
 {
-  ENRMCodeBlockContainerView *block = ENRMHeaderButtonsBlock(kENRMHeaderButtonsTestWidth, YES);
+  ENRMCodeBlockContainerView *block =
+      ENRMHeaderButtonsBlock(kENRMHeaderButtonsTestWidth, kENRMHeaderButtonsTestPadding, YES);
   NSArray<UIButton *> *buttons = ENRMHeaderButtons(block);
   XCTAssertEqual(buttons.count, 2u);
   for (UIButton *button in buttons) {
@@ -74,7 +76,8 @@ static CGRect ENRMHeaderButtonReach(UIView *block, UIButton *button)
 
 - (void)testTheCopyIconEndsAtTheContentInset
 {
-  ENRMCodeBlockContainerView *block = ENRMHeaderButtonsBlock(kENRMHeaderButtonsTestWidth, YES);
+  ENRMCodeBlockContainerView *block =
+      ENRMHeaderButtonsBlock(kENRMHeaderButtonsTestWidth, kENRMHeaderButtonsTestPadding, YES);
   UIButton *copy = ENRMHeaderButtons(block).lastObject;
   [copy layoutIfNeeded];
   CGRect icon = [copy convertRect:copy.imageView.frame toView:block];
@@ -82,11 +85,32 @@ static CGRect ENRMHeaderButtonReach(UIView *block, UIButton *button)
   XCTAssertEqualWithAccuracy(CGRectGetMaxX(icon), kENRMHeaderButtonsTestWidth - inset, 1);
 }
 
+- (void)testHeaderButtonsLeaveTheCodeItsTouchesAtASmallPadding
+{
+  for (NSNumber *padding in @[ @0, @4, @8 ]) {
+    ENRMCodeBlockContainerView *block = ENRMHeaderButtonsBlock(kENRMHeaderButtonsTestWidth, padding.doubleValue, YES);
+    UIView *codePane = nil;
+    for (UIView *subview in block.subviews) {
+      if ([subview isKindOfClass:[UIScrollView class]]) {
+        codePane = subview;
+      }
+    }
+    XCTAssertNotNil(codePane);
+    CGFloat codeTop =
+        CGRectGetMinY(codePane.frame) + [block.config codeBlockPadding] + [block.config codeBlockBorderWidth];
+    for (UIButton *button in ENRMHeaderButtons(block)) {
+      CGRect reach = ENRMHeaderButtonReach(block, button);
+      XCTAssertFalse(CGRectIsNull(reach), @"padding %@", padding);
+      XCTAssertLessThanOrEqual(CGRectGetMaxY(reach), ceil(codeTop), @"padding %@", padding);
+    }
+  }
+}
+
 // Too narrow for two 44 pt squares: the buttons share the room, so neither covers the other.
 - (void)testANarrowBlockSharesTheRoomBetweenItsButtons
 {
   for (NSNumber *width in @[ @80, @60, @40 ]) {
-    ENRMCodeBlockContainerView *block = ENRMHeaderButtonsBlock(width.doubleValue, YES);
+    ENRMCodeBlockContainerView *block = ENRMHeaderButtonsBlock(width.doubleValue, kENRMHeaderButtonsTestPadding, YES);
     NSArray<UIButton *> *buttons = ENRMHeaderButtons(block);
     CGRect wrap = ENRMHeaderButtonReach(block, buttons.firstObject);
     CGRect copy = ENRMHeaderButtonReach(block, buttons.lastObject);

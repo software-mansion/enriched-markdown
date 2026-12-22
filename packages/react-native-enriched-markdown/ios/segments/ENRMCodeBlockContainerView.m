@@ -825,15 +825,16 @@ static const CGFloat kENRMCodeOverdraw = 64;
 // The square that takes a header button's touches, counted leftwards from Copy
 // (0). It is at least 44pt, centered on the header and on the copy icon, and
 // stays inside the block; it may reach below the header, over the code's top
-// padding. A block too narrow for every square at full width shares the room,
-// so the squares never overlap.
+// padding, but ends where the code starts. A block too narrow for every square
+// at full width shares the room, so the squares never overlap.
 - (CGRect)headerButtonTouchArea:(NSInteger)index
 {
   CGFloat size = MAX([self headerHeight], kENRMHeaderButtonMinTouchSize);
   CGFloat copyRight = MAX(MIN(self.bounds.size.width, [self copyIconCenterX] + size / 2), 0);
   CGFloat width = MIN(size, copyRight / (_showsWrapButton ? 2 : 1));
   CGFloat top = MAX([self headerCenterY] - size / 2, 0);
-  return CGRectMake(copyRight - width * (index + 1), top, width, size);
+  CGFloat bottom = MIN(top + size, [self headerHeight] + [self contentInset]);
+  return CGRectMake(copyRight - width * (index + 1), top, width, bottom - top);
 }
 #endif
 
