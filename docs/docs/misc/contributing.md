@@ -265,7 +265,8 @@ CI first works out which checks your diff can affect, and runs only those. Every
 | `common/**`, `package.json` and the codegen specs (files named `Native*` or `*NativeComponent*` anywhere under `src/`) in that package, and `package.json`, `react-native.config.js` and `rnrepo.config.json` of `apps/react-native-example/` | the four React Native checks of both platforms above |
 | `packages/enriched-markdown-android/**`, `apps/android-example/**` | `android-build`, `android-unit-tests`, `android-kotlin-lint` |
 | `packages/enriched-markdown-ios/**`, `apps/ios-example/**` | `ios-build-and-tests`, `ios-swift-lint` |
-| `packages/core/cpp/**` | `core-parser`, `core-tests`, `rn-build-library` and every native check above |
+| `packages/core/cpp/**` | `core-parser`, `core-tests`, `web-parser`, `rn-build-library` and every native check above |
+| `src/web/wasm/**` in the React Native package | `web-parser` |
 | `highlight/**` and `wasm/**` in `packages/core/cpp`, the grammar files in `vendor/`, and `web-highlight/**`, `src/web/codeHighlightGrammars.ts` and `package.json` in the React Native package | `web-highlight` |
 | any `.js`, `.ts` or `.tsx` file under `packages/`, `apps/` or `scripts/`, the `package.json` of every workspace, and the two web example apps | `rn-lint` |
 | `vendor/**` | `rn-build-library`, `rn-ios-build-and-tests` and `rn-ios-spm-build-and-tests`, plus `core-tests` and every native check for the grammar files, or the checks of the iOS package for the RaTeX files |
@@ -282,6 +283,7 @@ The exact lists live in the `changes` job of [`ci.yml`](https://github.com/softw
 | Core | `core-parser` | Checks the vendored parser and the committed WASM bundle against the recorded AST, and the formatting of the parser sources. |
 | Core | `core-tests` | Checks the formatting of the core's `input/`, `latex/`, `repair/` and `tests/` sources, then builds and runs the C++ core tests in three configurations, one of them with sanitizers. |
 | Core | `web-highlight` | Rebuilds the web highlighter with Emscripten 7.0.1 and fails when the result differs from the committed `web-highlight/` and `src/web/codeHighlightGrammars.ts` of the React Native package. |
+| Core | `web-parser` | Rebuilds the web parser with Emscripten 7.0.1 and fails when the result differs from the committed `src/web/wasm/` of the React Native package. |
 | React Native | `rn-lint` | `yarn lint`, `yarn typecheck`, `yarn test`, `node scripts/check-ci-filters.mjs` |
 | React Native | `rn-build-library` | `yarn prepare` |
 | React Native | `rn-build-android` | Builds the React Native example app for Android. |
