@@ -430,6 +430,15 @@ describe('BlockStore', () => {
     ]);
   });
 
+  it('adjustForEdit drops a block whose deletion started on an earlier line', () => {
+    store.setRanges([block('h1', 2, 3)]);
+
+    // "a\nh": both lines deleted; the surviving line is "a"'s, not the heading's.
+    store.edit('', (w) => w.adjustForEdit(0, 3, 0));
+
+    expect(store.allRanges).toEqual([]);
+  });
+
   it('adjustForEdit keeps, shifts or drops anchors around the edit', () => {
     store.setRanges([
       block('h1', 0, 0),
