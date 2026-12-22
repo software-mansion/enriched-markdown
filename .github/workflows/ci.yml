@@ -35,6 +35,7 @@ jobs:
       core-parser: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.core-parser == 'true' }}
       core-tests: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.core-tests == 'true' }}
       web-highlight: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.web-highlight == 'true' }}
+      web-parser: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.web-parser == 'true' }}
       rn-lint: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.rn-lint == 'true' }}
       rn-library: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.rn-library == 'true' }}
       rn-android: ${{ !contains(fromJSON('["pull_request", "push"]'), github.event_name) || steps.filter.outputs.rn-android == 'true' }}
@@ -108,6 +109,10 @@ jobs:
               - 'packages/react-native-enriched-markdown/package.json'
               - 'packages/react-native-enriched-markdown/web-highlight/**'
               - 'packages/react-native-enriched-markdown/src/web/codeHighlightGrammars.ts'
+            web-parser:
+              - *toolchain
+              - *core-cpp
+              - 'packages/react-native-enriched-markdown/src/web/wasm/**'
             rn-lint:
               - *toolchain
               - '.editorconfig'
@@ -282,6 +287,33 @@ jobs:
           git add --intent-to-add -- $OUTPUTS
           if ! git diff HEAD --exit-code --stat -- $OUTPUTS; then
             echo "::error::The committed web highlighter differs from a fresh build. Run node packages/core/cpp/wasm/build-highlight.mjs and commit the result."
+            exit 1
+          fi
+
+  web-parser:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.web-parser == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Setup Emscripten
+        uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+        with:
+          version: 7.0.1
+          no-cache: true
+
+      - name: Build the web parser
+        run: bash packages/core/cpp/wasm/build.sh
+
+      - name: Check that the committed build matches
+        env:
+          OUTPUTS: packages/react-native-enriched-markdown/src/web/wasm
+        run: |
+          git add --intent-to-add -- $OUTPUTS
+          if ! git diff HEAD --exit-code --stat -- $OUTPUTS; then
+            echo "::error::The committed web parser differs from a fresh build. Run bash packages/core/cpp/wasm/build.sh with Emscripten 7.0.1 and commit the result."
             exit 1
           fi
 
@@ -1083,6 +1115,7 @@ jobs:
       - core-parser
       - core-tests
       - web-highlight
+      - web-parser
       - rn-lint
       - rn-build-library
       - rn-build-android
