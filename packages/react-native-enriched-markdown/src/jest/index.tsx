@@ -137,6 +137,7 @@ export const EnrichedMarkdownTextInput = ({
       insertLink: spy((_text: string, _url: string) => {}),
       insertText: spy((_text: string) => {}),
       insertImage: spy((_url: string, _alt?: string) => {}),
+      insertHorizontalRule: spy(() => {}),
       insertMention: spy((_displayText: string, _url: string) => {}),
       startMention: spy((_indicator: string) => {}),
       removeLink: spy(() => {}),

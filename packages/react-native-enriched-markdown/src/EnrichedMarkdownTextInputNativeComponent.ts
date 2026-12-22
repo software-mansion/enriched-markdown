@@ -62,6 +62,12 @@ interface MarkdownTextInputStyleInternal {
   inlineImage: {
     size: CodegenTypes.Float;
   };
+  thematicBreak: {
+    color: ColorValue;
+    height: CodegenTypes.Float;
+    marginTop: CodegenTypes.Float;
+    marginBottom: CodegenTypes.Float;
+  };
   codeBlock: {
     color: ColorValue;
     backgroundColor: ColorValue;
@@ -413,6 +419,7 @@ interface NativeCommands {
     url: string,
     alt: string
   ) => void;
+  insertHorizontalRule: (viewRef: React.ElementRef<ComponentType>) => void;
   insertMention: (
     viewRef: React.ElementRef<ComponentType>,
     displayText: string,
@@ -460,6 +467,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'insertLink',
     'insertText',
     'insertImage',
+    'insertHorizontalRule',
     'insertMention',
     'startMention',
     'removeLink',

@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../inputStyles';
+import { inputStyleVariables } from '../inputStyleVariables';
 
 function rulesFor(selector: string): CSSStyleRule[] {
   return [...document.styleSheets]
@@ -165,6 +166,27 @@ describe('input stylesheet', () => {
     );
   });
 
+  it('draws a rule across its line with its own margins', () => {
+    const line = `.${ENRM_INPUT_CLASS} > [data-block="horizontal-rule"]`;
+    const [spacing] = rulesFor(line);
+    expect(spacing!.style.getPropertyValue('margin-top')).toBe(
+      'var(--enrm-rule-margin-top, 8px)'
+    );
+    expect(spacing!.style.getPropertyValue('margin-bottom')).toBe(
+      'var(--enrm-rule-margin-bottom, 8px)'
+    );
+    const [drawn] = rulesFor(`${line}::before`);
+    expect(drawn!.style.getPropertyValue('inset-inline')).toBe('0');
+    expect(drawn!.style.getPropertyValue('height')).toBe(
+      'var(--enrm-rule-height, 1px)'
+    );
+    expect(drawn!.style.getPropertyValue('background')).toContain(
+      '--enrm-rule-color'
+    );
+    const [mark] = rulesFor(`.${ENRM_INPUT_CLASS} .enrm-rule-mark`);
+    expect(mark!.style.getPropertyValue('display')).toBe('inline');
+  });
+
   it('indents and marks list lines with logical properties for RTL', () => {
     const [indent] = rulesFor(`.${ENRM_INPUT_CLASS} [data-depth="0"]`);
     expect(indent!.style.getPropertyValue('padding-inline-start')).not.toBe('');
@@ -174,5 +196,25 @@ describe('input stylesheet', () => {
     );
     expect(bullet!.style.getPropertyValue('inset-inline-start')).not.toBe('');
     expect(bullet!.style.getPropertyValue('left')).toBe('');
+  });
+});
+
+describe('input style variables', () => {
+  it('passes markdownStyle.thematicBreak to the rule', () => {
+    expect(
+      inputStyleVariables({
+        thematicBreak: {
+          color: '#f00',
+          height: 2,
+          marginTop: 4,
+          marginBottom: 12,
+        },
+      })
+    ).toEqual({
+      '--enrm-rule-color': '#f00',
+      '--enrm-rule-height': '2px',
+      '--enrm-rule-margin-top': '4px',
+      '--enrm-rule-margin-bottom': '12px',
+    });
   });
 });

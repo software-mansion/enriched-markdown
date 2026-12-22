@@ -33,6 +33,10 @@ export const inputStyleVar = {
   codeBlockFontFamily: '--enrm-code-block-font-family',
   codeBlockFontSize: '--enrm-code-block-font-size',
   inlineImageSize: '--enrm-inline-image-size',
+  thematicBreakColor: '--enrm-rule-color',
+  thematicBreakHeight: '--enrm-rule-height',
+  thematicBreakMarginTop: '--enrm-rule-margin-top',
+  thematicBreakMarginBottom: '--enrm-rule-margin-bottom',
   taskListCheckedColor: '--enrm-task-checked-color',
   taskListBorderColor: '--enrm-task-border-color',
   taskListCheckmarkColor: '--enrm-task-checkmark-color',
@@ -107,6 +111,28 @@ function taskListVariables(
   }
   if (taskList.checkedStrikethrough === true) {
     out[inputStyleVar.taskListCheckedDecoration] = 'line-through';
+  }
+}
+
+function thematicBreakVariables(
+  thematicBreak: MarkdownTextInputStyle['thematicBreak'],
+  out: Record<string, string>
+): void {
+  if (thematicBreak === undefined) {
+    return;
+  }
+  if (thematicBreak.color !== undefined) {
+    out[inputStyleVar.thematicBreakColor] = thematicBreak.color;
+  }
+  if (thematicBreak.height !== undefined) {
+    out[inputStyleVar.thematicBreakHeight] = `${thematicBreak.height}px`;
+  }
+  if (thematicBreak.marginTop !== undefined) {
+    out[inputStyleVar.thematicBreakMarginTop] = `${thematicBreak.marginTop}px`;
+  }
+  if (thematicBreak.marginBottom !== undefined) {
+    out[inputStyleVar.thematicBreakMarginBottom] =
+      `${thematicBreak.marginBottom}px`;
   }
 }
 
@@ -186,6 +212,7 @@ export function inputStyleVariables(
   }
   codeBlockVariables(style.codeBlock, out);
   taskListVariables(style.taskList, out);
+  thematicBreakVariables(style.thematicBreak, out);
   for (const level of HEADING_BLOCK_TYPES) {
     headingVariables(level, style[level], out);
   }

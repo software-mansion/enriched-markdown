@@ -273,22 +273,29 @@ export class BlockStore {
     }
 
     let previousEnd = -1;
-    this.ranges = this.ranges.filter((range) => {
+    const kept: BlockRange[] = [];
+    for (const range of this.ranges) {
       const line = lineAtPosition(range.start, text);
       const isEmptyLine = line.end === line.start;
-      if (
-        (isEmptyLine && !ANCHORED_BLOCK_TYPES.has(range.type)) ||
-        line.start <= previousEnd
-      ) {
+      if (isEmptyLine && !ANCHORED_BLOCK_TYPES.has(range.type)) {
+        continue;
+      }
+      if (line.start <= previousEnd) {
         // Deliberately silent: a heading anchor and the block it merges into
-        // can briefly share a start after a line-join.
-        return false;
+        // can briefly share a start after a line-join. A rule joined onto a
+        // line takes it, as in the core, so the host can split its
+        // placeholder back out.
+        if (range.type !== 'horizontal-rule') {
+          continue;
+        }
+        kept.pop();
       }
       range.start = line.start;
       range.end = line.end;
       previousEnd = line.end;
-      return true;
-    });
+      kept.push(range);
+    }
+    this.ranges = kept;
 
     this.recomputeListMetadata();
   }
