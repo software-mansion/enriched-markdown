@@ -18,8 +18,8 @@ reviews:
     - '!**/yarn.lock'
     - '!**/Podfile.lock'
     - '!**/Gemfile.lock'
-    # Screenshot baselines for the Maestro E2E tests
-    - '!.maestro/**/screenshots/**'
+    # Screenshot baselines for the Argent e2e tests
+    - '!.argent/e2e/**/__baselines__/**'
     # Generated WASM build of the core (CI checks it against packages/core/cpp)
     - '!packages/react-native-enriched-markdown/src/web/wasm/*.js'
     # Generated or committed tooling files
@@ -79,11 +79,11 @@ reviews:
       instructions: >-
         Example apps, not shipped to users. Hold them to a lower bar than the libraries,
         but they must use only the public API of the package they demo (no imports of
-        internal files). The Maestro E2E flows in `.maestro/` find elements by `testID`
+        internal files). The Argent e2e tests in `.argent/e2e/` find elements by `testID`
         (`react-native-example`), `accessibilityIdentifier` (`ios-example`) and `testTag`
         (`android-example`), and compare against screenshot baselines. CI does not run
-        Maestro, so flag renamed or removed IDs, and changes to sample content or layout
-        on screens the flows visit, that come without matching updates in `.maestro/`.
+        them, so flag renamed or removed IDs, and changes to sample content or layout
+        on screens the tests visit, that come without matching updates in `.argent/e2e/`.
     - path: 'apps/react-native-macos-example/**'
       instructions: >-
         No CI check builds or typechecks this app, so check that the change still matches
