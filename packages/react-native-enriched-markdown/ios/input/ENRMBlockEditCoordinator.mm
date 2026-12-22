@@ -23,6 +23,14 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
                         }];
 }
 
+static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (^visit)(NSRange line))
+{
+  ENRMEnumerateLines(selection, text, visit);
+  if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
+    visit(NSMakeRange(text.length, 0));
+  }
+}
+
 @implementation ENRMBlockEditCoordinator {
   ENRMBlockStore *_blockStore;
 }
@@ -178,7 +186,7 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
       [_blockStore removeBlockInParagraphRange:NSMakeRange(text.length, 0) inText:text];
     }
   } else {
-    ENRMEnumerateLines(selection, text, ^(NSRange line) {
+    ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
       NSInteger lineLevel = level;
       if (ENRMBlockTypeIsListItem(type)) {
         ENRMBlockRange *existing = [self listBlockAtPosition:line.location inText:text];
@@ -212,7 +220,7 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
   ENRMBlockRange *cursorBlock = [self listBlockAtPosition:cursorPos inText:text];
   BOOL turningOff = cursorBlock != nil && cursorBlock.type == type;
 
-  ENRMEnumerateLines(selection, text, ^(NSRange line) {
+  ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
     if (turningOff) {
       [self->_blockStore removeBlockInParagraphRange:line inText:text];
     } else {
@@ -234,10 +242,7 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
       [items addObject:block];
     }
   };
-  ENRMEnumerateLines(selection, text, collectTaskItem);
-  if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
-    collectTaskItem(NSMakeRange(text.length, 0));
-  }
+  ENRMEnumerateSelectedLines(selection, text, collectTaskItem);
   BOOL checked = !items.firstObject.checked;
   for (ENRMBlockRange *item in items) {
     item.checked = checked;
@@ -267,7 +272,7 @@ static void ENRMEnumerateLines(NSRange selection, NSString *text, void (^visit)(
     return ENRMDepthChangeResultExitedList;
   }
 
-  ENRMEnumerateLines(selection, text, ^(NSRange line) {
+  ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
     ENRMBlockRange *block = [self listBlockAtPosition:line.location inText:text];
     block.level = MIN(MAX(block.level + delta, (NSInteger)0), kENRMMaxListDepth);
   });
