@@ -106,4 +106,4 @@ test('reads a programmatic value back', async () => {
 
 The mock does not parse or render Markdown formatting. It mostly stores and echoes raw text; the two exceptions are the display callbacks above - with `onLinkPress`/`onLinkLongPress` set it rewrites `[text](url)` into a pressable element (stripping `*` and `_`), and with `onTaskListItemPress` set it rewrites `- [ ] item` into a checkbox glyph plus text. Everything else arrives verbatim.
 
-It is meant for testing your components' wiring (event handlers, ref calls, conditional rendering), not the library's rendering or parsing behavior. That is covered by the library's own Maestro end-to-end suite - see [Contributing](/misc/contributing).
+It is meant for testing your components' wiring (event handlers, ref calls, conditional rendering), not the library's rendering or parsing behavior. That is covered by the library's own end-to-end tests - see [Contributing](/misc/contributing).
