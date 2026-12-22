@@ -11,7 +11,7 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.71d4a56f.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.8c728aa2.js" defer="defer"></script>
 <script src="/enriched-markdown/assets/js/main.22d6705e.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
@@ -267,7 +267,7 @@
 <div class="container_e_iJ">Loading…</div>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="togglecodeblock"><code>toggleCodeBlock()</code><a href="#togglecodeblock" class="hash-link" aria-label="Direct link to togglecodeblock" title="Direct link to togglecodeblock" translate="no">​</a></h3>
 <p>Turns every paragraph the selection touches into code lines, or back into regular paragraphs. A heading, list item or quote line on those lines becomes a code line. Code lines next to each other are saved as one fenced code block.</p>
-<p>Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved. On iOS and Android the keyboard does not capitalize or autocorrect code lines.</p>
+<p>Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved, up to 256 bytes. A longer one is dropped. On iOS and Android the keyboard does not capitalize or autocorrect code lines.</p>
 <div class="container_e_iJ">Loading…</div>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="toggletasklist"><code>toggleTaskList()</code><a href="#toggletasklist" class="hash-link" aria-label="Direct link to toggletasklist" title="Direct link to toggletasklist" translate="no">​</a></h3>
 <p>Turns every paragraph the selection touches into task items, or back into regular paragraphs. A bullet or numbered item becomes a task item at the same depth, and a heading, quote or code line becomes one at depth 0. New items are unticked.</p>
