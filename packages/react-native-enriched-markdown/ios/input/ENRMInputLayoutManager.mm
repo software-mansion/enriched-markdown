@@ -3,6 +3,7 @@
 #import "ENRMInputBlockquoteDrawer.h"
 #import "ENRMInputCodeBlockDrawer.h"
 #import "ENRMInputListMarkerDrawer.h"
+#import "ENRMInputRuleDrawer.h"
 
 @implementation ENRMInputLayoutManager {
   NSRange _insetsParagraph;
@@ -14,7 +15,8 @@
     _listMarkerDrawer = [[ENRMInputListMarkerDrawer alloc] init];
     _blockquoteDrawer = [[ENRMInputBlockquoteDrawer alloc] init];
     _codeBlockDrawer = [[ENRMInputCodeBlockDrawer alloc] init];
-    _decorationDrawers = @[ _blockquoteDrawer, _listMarkerDrawer ];
+    _ruleDrawer = [[ENRMInputRuleDrawer alloc] init];
+    _decorationDrawers = @[ _blockquoteDrawer, _listMarkerDrawer, _ruleDrawer ];
     self.delegate = self;
   }
   return self;

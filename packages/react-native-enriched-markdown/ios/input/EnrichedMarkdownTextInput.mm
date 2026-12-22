@@ -18,6 +18,7 @@
 #import "ENRMInputLinkPrompt.h"
 #import "ENRMInputListMarkerDrawer.h"
 #import "ENRMInputParser.h"
+#import "ENRMInputRuleDrawer.h"
 #import "ENRMInputTextView.h"
 #import "ENRMInputTypingAttributesController.h"
 #import "ENRMLinkCoordinator.h"
@@ -232,6 +233,7 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     _layoutManager.blockquoteDrawer.style = _formatterStyle;
     _layoutManager.codeBlockDrawer.style = _formatterStyle;
     _layoutManager.listMarkerDrawer.style = _formatterStyle;
+    _layoutManager.ruleDrawer.style = _formatterStyle;
     _editSession = [[ENRMEditSession alloc] initWithTextView:_textView];
     _typingController = [[ENRMInputTypingAttributesController alloc] initWithTextView:_textView
                                                                        formatterStyle:_formatterStyle
