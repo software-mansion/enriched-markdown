@@ -826,9 +826,13 @@ const MarkdownASTNode *findNode(const MarkdownASTNode &node, NodeType type) {
 }
 
 // How many cells md4c reads in a header, where a pipe can also belong to a
-// spoiler, code or a link: the header is parsed on its own with `endMark`, a
-// character it doesn't hold, behind it.
-size_t headerCellCount(std::u16string_view header, char16_t endMark) {
+// spoiler, code or a link: the header is parsed on its own with a character it
+// doesn't hold behind it.
+size_t headerCellCount(std::u16string_view header) {
+  char16_t endMark = u'\uE000';
+  while (header.find(endMark) != std::u16string_view::npos) {
+    endMark++;
+  }
   const size_t pipes = static_cast<size_t>(std::count(header.begin(), header.end(), u'|'));
   std::u16string table = u"|";
   table.append(header.empty() || header.front() != u'|' ? header : header.substr(1));
@@ -1056,14 +1060,13 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
       if (columns > 0) {
         table.quoteDepth = line.quoteDepth;
         table.itemIndent = line.isListItem() ? indentUpTo(text, line, line.textStart).columns : items.parserIndent();
-        table.open = !line.task && (line.isListItem() ? line.indent() : column - items.indent()) < kCodeIndent &&
-                     (standIns.guard == 0 ||
-                      headerCellCount(std::u16string_view(text).substr(line.textStart, lineEnd - line.textStart),
-                                      standIns.guard) == columns) &&
-                     table.holds(text, below, nextEnd);
+        table.open =
+            !line.task && (line.isListItem() ? line.indent() : column - items.indent()) < kCodeIndent &&
+            headerCellCount(std::u16string_view(text).substr(line.textStart, lineEnd - line.textStart)) == columns &&
+            table.holds(text, below, nextEnd);
         if (table.open && !line.isListItem()) {
           dropCodeIndent();
-        } else if (!table.open && standIns.guard != 0) {
+        } else if (!table.open) {
           edits.push_back({below.textStart, below.textStart});
         }
       }
@@ -1098,7 +1101,8 @@ std::u16string protectLeadingWhitespace(std::u16string_view markdown, Whitespace
   for (const Edit &edit : edits) {
     edited.append(text, written, edit.from - written);
     if (edit.from == edit.to) {
-      edited.push_back(standIns.guard);
+      // Without a guard a backslash breaks the row: it only holds escapable punctuation.
+      edited.push_back(standIns.guard != 0 ? standIns.guard : u'\\');
     }
     written = edit.to;
   }

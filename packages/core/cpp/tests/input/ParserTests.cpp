@@ -575,6 +575,19 @@ TEST_CASE("parse: a header and a delimiter row with different cell counts are te
   CHECK(textOf("a | b\n:-:|-\nc | d") == "a\tb\nc\td");
 }
 
+TEST_CASE("parse: with no guard free, different cell counts are still text") {
+  const std::string taken = "\n\n\xE1\x9A\x80\xE2\x80\x80\xE2\x80\x81\xE3\x80\x80";
+  for (const std::string markdown : {"| a | b |\n|-|", "a\n|-|-|\nb", "> | a | b |\n> :-|"}) {
+    INFO(markdown);
+    const ParseResult result = parseUtf8(markdown + taken);
+    CHECK(result.plainText.find(u'\t') == std::u16string::npos);
+    CHECK(result.blockRanges.empty() == (markdown[0] != '>'));
+    CHECK(result.plainText.find(u'\\') == std::u16string::npos);
+  }
+  CHECK(utf8(parseUtf8("| a | b |\n|-|" + taken).plainText).rfind("| a | b |\n|-|", 0) == 0);
+  CHECK(utf8(parseUtf8("| a | b |\n|-|-|" + taken).plainText).rfind("a\tb", 0) == 0);
+}
+
 TEST_CASE("parse: a table ends where another block starts") {
   CHECK(textOf("| a |\n|-|\n> q\n   x") == "a\nq\n   x");
   CHECK(textOf("| a |\n|-|\n---\n   x") == "a\n\n   x");
