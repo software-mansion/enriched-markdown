@@ -547,7 +547,10 @@ object MeasurementStore {
       input.config.textBreakStrategy?.let { breakStrategies[id] = it }
     }
 
-    val size = getMeasureByIdInternal(context, id, width, input, splitTableSegments, blockSlotIds)
+    // A content-sized parent lays the view out at the width we return. An exact
+    // width keeps the assigned width, so the height measured there already fits.
+    val hugContent = widthMode !== YogaMeasureMode.EXACTLY
+    val size = getMeasureByIdInternal(context, id, width, input, splitTableSegments, blockSlotIds, hugContent)
 
     // Honor the Yoga width contract. When the parent assigns an exact width
     // (flex child, alignItems: stretch, explicit width / width: "100%"), fill it
@@ -626,6 +629,7 @@ object MeasurementStore {
     input: MeasureInput,
     splitTableSegments: Boolean,
     blockSlotIds: List<String>,
+    hugContent: Boolean,
   ): Long {
     val (allowFontScaling, maxFontSizeMultiplier) = resolveFontScalingSettings(id, input.config)
 
@@ -658,7 +662,18 @@ object MeasurementStore {
       recordedFrames.set(frames)
       val full =
         try {
-          measureInFull(context, id, width, input, splitTableSegments, blockSlotIds, allowFontScaling, fontScale, maxFontSizeMultiplier)
+          measureInFull(
+            context,
+            id,
+            width,
+            input,
+            splitTableSegments,
+            blockSlotIds,
+            allowFontScaling,
+            fontScale,
+            maxFontSizeMultiplier,
+            hugContent,
+          )
         } finally {
           recordedFrames.set(outerFrames)
         }
@@ -683,8 +698,18 @@ object MeasurementStore {
       context.resources.displayMetrics.density,
       context.resources.isLayoutRTL(),
     )?.let { return it }
-    return measureInFull(context, id, width, input, splitTableSegments, blockSlotIds, allowFontScaling, fontScale, maxFontSizeMultiplier)
-      .also { recordMeasured(id, width, it) }
+    return measureInFull(
+      context,
+      id,
+      width,
+      input,
+      splitTableSegments,
+      blockSlotIds,
+      allowFontScaling,
+      fontScale,
+      maxFontSizeMultiplier,
+      hugContent,
+    ).also { recordMeasured(id, width, it) }
   }
 
   // With smooth pacing the view shows only a start of the markdown, the slots' blocks arriving with
@@ -724,10 +749,21 @@ object MeasurementStore {
     allowFontScaling: Boolean,
     fontScale: Float,
     maxFontSizeMultiplier: Float,
+    hugContent: Boolean,
   ): Long {
     // Split measurement always goes through the full measure path (no spannable caching)
     if (splitTableSegments) {
-      return measureAndCacheSplit(context, id, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier, blockSlotIds)
+      return measureAndCacheSplit(
+        context,
+        id,
+        width,
+        input,
+        allowFontScaling,
+        fontScale,
+        maxFontSizeMultiplier,
+        blockSlotIds,
+        hugContent,
+      )
     }
 
     val safeId = id ?: return measureAndCache(context, null, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier)
@@ -1103,6 +1139,7 @@ object MeasurementStore {
     fontScale: Float,
     maxFontSizeMultiplier: Float,
     blockSlotIds: List<String>,
+    hugContent: Boolean,
   ): Long {
     val config = input.config
     val isStreaming = input.streaming
@@ -1219,6 +1256,7 @@ object MeasurementStore {
             wrapCursor = CodeBlockWrapCursor(wrapped),
             slotMeasurer = slotMeasurer,
             tableCells = documentCells,
+            hugContent = hugContent,
           )
         } finally {
           documentCells?.finishDocument()
