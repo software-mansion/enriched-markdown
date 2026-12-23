@@ -394,7 +394,10 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 
 - (void)setMarkedText:(id)string selectedRange:(NSRange)selectedRange replacementRange:(NSRange)replacementRange
 {
-  [self.markdownTextInput clearSelectedCellsForComposition];
+  NSRange selection = self.selectedRange;
+  if ([self.markdownTextInput clearSelectedCellsForComposition] && NSEqualRanges(replacementRange, selection)) {
+    replacementRange = self.selectedRange;
+  }
   [super setMarkedText:string selectedRange:selectedRange replacementRange:replacementRange];
 }
 

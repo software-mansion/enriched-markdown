@@ -236,10 +236,11 @@
     paragraphStyle = [storage attribute:NSParagraphStyleAttributeName atIndex:lineStart effectiveRange:NULL];
   }
   if (layout == nil || paragraphStyle == nil) {
-    ENRMInputTableRowLayout *rowAbove = lineStart == 0 ? nil
-                                                       : [storage attribute:ENRMTableRowLayoutAttributeName
-                                                                    atIndex:lineStart - 1
-                                                             effectiveRange:NULL];
+    ENRMInputTableRowLayout *rowAbove = nil;
+    if (lineStart > 0) {
+      NSUInteger lineAbove = [storage.string paragraphRangeForRange:NSMakeRange(lineStart - 1, 0)].location;
+      rowAbove = [storage attribute:ENRMTableRowLayoutAttributeName atIndex:lineAbove effectiveRange:NULL];
+    }
     layout = [ENRMInputTableLayout layoutForEmptyLastRowBelow:rowAbove style:_formatterStyle];
     paragraphStyle = [ENRMInputTableLayout paragraphStyleForEmptyRow:layout style:_formatterStyle];
   }

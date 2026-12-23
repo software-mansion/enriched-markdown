@@ -868,6 +868,69 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqual([self rowBlockCount], 2u);
 }
 
+- (void)pasteDashesAt:(NSUInteger)caret
+{
+  UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 320, 300)];
+  for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+    if ([scene isKindOfClass:[UIWindowScene class]]) {
+      window.windowScene = (UIWindowScene *)scene;
+      break;
+    }
+  }
+  [window makeKeyAndVisible];
+  [window addSubview:_input];
+  [_textView becomeFirstResponder];
+  [self addTeardownBlock:^{
+    [self->_textView resignFirstResponder];
+    [self->_input removeFromSuperview];
+    window.hidden = YES;
+  }];
+  [self caret:caret];
+  [_input pasteMarkdown:@"--"];
+  [self finishEdit];
+}
+
+- (void)testPastedDashesLandAsTheyAre
+{
+  [self pasteDashesAt:0];
+
+  XCTAssertEqualObjects(_textView.text, @"--");
+  XCTAssertEqualObjects([_input currentMarkdown], @"\\--");
+}
+
+- (void)testPastedDashesAboveATableKeepTheTable
+{
+  [_input setValue:[@"Aaaa\n\n" stringByAppendingString:kENRMTableTestMarkdown]];
+  XCTAssertEqualObjects(_textView.text, @"Aaaa\na\tb\nc\td");
+
+  [self pasteDashesAt:4];
+
+  XCTAssertEqualObjects(_textView.text, @"Aaaa--\na\tb\nc\td");
+  XCTAssertEqual([self rowBlockCount], 2u);
+  XCTAssertEqualObjects([_input currentMarkdown], [@"Aaaa--\n\n" stringByAppendingString:kENRMTableTestMarkdown]);
+}
+
+- (void)testPastedDashesInAHeaderCellKeepTheRowsBelow
+{
+  [_input setValue:@"|  |  |\n| --- | --- |\n|  |  |\n|  |  |"];
+
+  [self pasteDashesAt:0];
+
+  XCTAssertEqualObjects(_textView.text, @"--\t\n\t\n\t");
+  XCTAssertEqual([self rowBlockCount], 3u);
+  XCTAssertEqualObjects([_input currentMarkdown], @"| \\-- |  |\n| --- | --- |\n|  |  |\n|  |  |");
+}
+
+- (void)testPastedDashesInABodyCellKeepTheTable
+{
+  [_input setValue:@"|  |  |\n| --- | --- |\n|  |  |\n|  |  |"];
+
+  [self pasteDashesAt:2];
+
+  XCTAssertEqualObjects(_textView.text, @"\t\n--\t\n\t");
+  XCTAssertEqual([self rowBlockCount], 3u);
+}
+
 - (void)testPastedTextKeepsItsStylesAndDropsItsBlocks
 {
   [_input setValue:kENRMTableTestMarkdown];
@@ -1826,6 +1889,19 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqual(right.count, 1u);
   XCTAssertEqualWithAccuracy(right.firstObject[1].doubleValue, [_input measureSize:320].height, 1);
   XCTAssertEqualWithAccuracy(CGRectGetMaxX([self caretRectAtIndex:2]), 320 - 13, 2);
+}
+
+- (void)testTypingOnTheEmptyLastRowOfARightToLeftTableKeepsItsDirection
+{
+  ENRMInputFormatterStyle *style = [_input valueForKey:@"formatterStyle"];
+  [_input setValue:@"| א |\n| --- |"];
+  style.layoutDirection = NSWritingDirectionLeftToRight;
+  [self caret:1];
+  [self pressReturn];
+
+  ENRMInputTableRowLayout *layout = _textView.typingAttributes[ENRMTableRowLayoutAttributeName];
+  XCTAssertNotNil(layout);
+  XCTAssertTrue(layout.rightToLeft);
 }
 
 #pragma mark - Taps

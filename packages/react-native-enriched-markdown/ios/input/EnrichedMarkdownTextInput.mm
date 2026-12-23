@@ -2097,12 +2097,14 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   return YES;
 }
 
-- (void)clearSelectedCellsForComposition
+- (BOOL)clearSelectedCellsForComposition
 {
   NSRange selection = _textView.selectedRange;
-  if (selection.length > 0 && [self replaceKeepingRowsInRange:selection withText:@" "]) {
-    _textView.selectedRange = NSMakeRange(_textView.selectedRange.location - 1, 1);
+  if (selection.length == 0 || ![self replaceKeepingRowsInRange:selection withText:@" "]) {
+    return NO;
   }
+  _textView.selectedRange = NSMakeRange(_textView.selectedRange.location - 1, 1);
+  return YES;
 }
 
 - (void)insertTable:(NSInteger)rows columns:(NSInteger)columns
@@ -2625,6 +2627,10 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
 
 - (BOOL)textView:(UITextView *)textView shouldChangeTextInRange:(NSRange)range replacementText:(NSString *)text
 {
+  // UIKit's smart dashes and quotes rewrite a programmatic insert here; the stores count it as given.
+  if (_editSession.shouldSuppressFormatting) {
+    return NO;
+  }
   [_inputEventEmitter emitOnKeyPress:text];
   if ([self handlesEditInRange:range replacementText:text]) {
     return NO;
