@@ -831,6 +831,24 @@ describe('table commands', () => {
   });
 });
 
+describe('a separator the browser deletes', () => {
+  it('puts it back in the page', async () => {
+    const mounted = await mountWith(TABLE);
+    caret(mounted, 1);
+
+    mounted.root.dispatchEvent(
+      new Event('compositionstart', { bubbles: true })
+    );
+    mounted.root.querySelector('.enrm-cell-separator')!.textContent = '';
+    mounted.root.dispatchEvent(new Event('compositionend', { bubbles: true }));
+
+    expect(mounted.host.value).toBe('a\tb\nc\td');
+    expect(
+      mounted.root.querySelector('.enrm-cell-separator')!.textContent
+    ).toBe('\t');
+  });
+});
+
 describe('copying from a table', () => {
   it('copies part of a row as its text', async () => {
     const mounted = await mountWith('| ab | cd |\n| --- | --- |');
@@ -878,6 +896,21 @@ describe('copying from a table', () => {
     await pasteText(mounted.root, TABLE, 'text/markdown');
 
     expect(mounted.host.value).toBe('a\tb\nc\td');
+    expect(mounted.host.getMarkdown()).toBe(TABLE);
+  });
+
+  it('pastes the same text with other styles and alignments over a table', async () => {
+    const mounted = await mountWith(TABLE);
+    const pasted = '| **a** | b |\n| :-: | --- |\n| c | d |';
+
+    select(mounted, 0, 7);
+    await pasteText(mounted.root, pasted, 'text/markdown');
+
+    expect(mounted.host.value).toBe('a\tb\nc\td');
+    expect(mounted.host.getMarkdown()).toBe(pasted);
+    expect(caretOffset(mounted)).toBe(7);
+
+    mounted.host.undo();
     expect(mounted.host.getMarkdown()).toBe(TABLE);
   });
 });

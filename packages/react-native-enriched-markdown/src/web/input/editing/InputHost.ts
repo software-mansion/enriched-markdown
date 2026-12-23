@@ -1908,11 +1908,17 @@ export class InputHost {
       this.exitEmptyBlockAt(this.selection.start);
       return;
     }
+    const before = this.text;
     this.applyEdit(edit, {
       caret: caret === null ? undefined : caret,
       render,
       kind,
     });
+    // A table can refuse the edit, and then the page still shows it.
+    if (render && this.text === before) {
+      this.renderer.invalidate();
+      this.render();
+    }
   }
 
   private insertNewline(): void {
@@ -2593,17 +2599,31 @@ export class InputHost {
         : null;
     const contentStart = start + (breakBefore ? 1 : 0);
     const atLineStart = breakBefore || start === line.start;
-    const changed = this.applyKeepingRows(
-      {
-        editStart: start,
-        deletedText: this.text.slice(start, end),
-        insertedText:
-          (breakBefore ? '\n' : '') + plainText + (breakAfter ? '\n' : ''),
-      },
-      'other',
-      false
-    );
-    if (!changed) {
+    const insertedText =
+      (breakBefore ? '\n' : '') + plainText + (breakAfter ? '\n' : '');
+    const restyles =
+      start !== end && this.text.slice(start, end) === insertedText;
+    const before = restyles ? this.stylesAndBlocks() : '';
+    if (restyles) {
+      this.recordFormatting();
+      this.session.scoped('processing', () => {
+        for (const type of new Set(
+          this.formattingStore.allRanges.map((range) => range.type)
+        )) {
+          this.formattingStore.removeType(type, start, end);
+        }
+      });
+    } else if (
+      !this.applyKeepingRows(
+        {
+          editStart: start,
+          deletedText: this.text.slice(start, end),
+          insertedText,
+        },
+        'other',
+        false
+      )
+    ) {
       return;
     }
     if (breakAfter) {
@@ -2652,8 +2672,24 @@ export class InputHost {
         lineAtPosition(contentStart + plainText.length, this.text).end
       );
     });
+    if (restyles && this.stylesAndBlocks() === before) {
+      this.history.discardFormatting();
+      this.moveCaretTo(end);
+      return;
+    }
+    if (restyles) {
+      this.selection = { start: end, end };
+      this.selectionBackward = false;
+    }
     this.projector.invalidate();
     this.renderEdit();
+  }
+
+  private stylesAndBlocks(): string {
+    return JSON.stringify([
+      this.formattingStore.allRanges,
+      this.blockStore.allRanges,
+    ]);
   }
 
   private replaceSelection(insertedText: string): void {
