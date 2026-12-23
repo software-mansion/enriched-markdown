@@ -113,22 +113,31 @@ NSString *ENRMImageCacheKey(NSString *url, NSDictionary<NSString *, NSString *> 
     return;
   }
 
-  if (isLocal) {
-    RCTUIImage *local = ENRMLoadLocalImage(url);
-    if (local) {
-      [[ENRMImageAttachment originalImageCache] setObject:local forKey:cacheKey cost:ENRMImageByteCost(local)];
-    }
-    completion(local);
-    return;
-  }
-
   @synchronized(_inFlightRequests) {
     NSMutableArray *existing = _inFlightRequests[cacheKey];
     if (existing) {
       [existing addObject:completion];
       return;
     }
-    _inFlightRequests[cacheKey] = [NSMutableArray arrayWithObject:completion];
+    cached = [[ENRMImageAttachment originalImageCache] objectForKey:cacheKey];
+    if (!cached) {
+      _inFlightRequests[cacheKey] = [NSMutableArray arrayWithObject:completion];
+    }
+  }
+  if (cached) {
+    completion(cached);
+    return;
+  }
+
+  if (isLocal) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      RCTUIImage *local = ENRMLoadLocalImage(url);
+      if (local) {
+        [[ENRMImageAttachment originalImageCache] setObject:local forKey:cacheKey cost:ENRMImageByteCost(local)];
+      }
+      [self dispatchCallbacksForKey:cacheKey image:local];
+    });
+    return;
   }
 
   NSURL *nsURL = [NSURL URLWithString:url];

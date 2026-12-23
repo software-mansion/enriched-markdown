@@ -1,5 +1,6 @@
 #import "ENRMMarkdownParser.h"
 #import "ENRMLinkRegexConfig.h"
+#import "ENRMUTF8.h"
 #import "MarkdownASTNode.h"
 
 extern MarkdownASTNode *parseMarkdownWithCppParser(NSString *markdown, ENRMMd4cFlags *flags, BOOL isGFM);
@@ -50,6 +51,23 @@ extern MarkdownASTNode *parseMarkdownWithCppParser(NSString *markdown, ENRMMd4cF
 @end
 
 @implementation ENRMMarkdownParser
+
+- (NSUInteger)taskMarkerOffsetInMarkdown:(NSString *)markdown
+                                   index:(NSInteger)index
+                                   flags:(ENRMMd4cFlags *)flags
+                                   isGFM:(BOOL)isGFM
+{
+  if (index < 0)
+    return NSNotFound;
+  std::string source = ENRMUTF8String(markdown);
+  std::vector<size_t> offsets;
+  Markdown::MD4CParser parser;
+  parser.parse(source, ENRMCoreMd4cFlags(flags), isGFM, &offsets);
+  if ((NSUInteger)index >= offsets.size() || offsets[index] >= source.size())
+    return NSNotFound;
+  NSString *prefix = [[NSString alloc] initWithBytes:source.data() length:offsets[index] encoding:NSUTF8StringEncoding];
+  return prefix ? prefix.length : NSNotFound;
+}
 
 - (MarkdownASTNode *)parseMarkdown:(NSString *)markdown
 {

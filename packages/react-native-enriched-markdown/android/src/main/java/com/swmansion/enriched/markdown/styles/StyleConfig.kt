@@ -23,10 +23,10 @@ class StyleConfig(
   internal val assetManager: AssetManager = context.assets
   private val assets: AssetManager get() = assetManager
 
-  private var paragraphStyleOverride: ParagraphStyle? = null
+  private val paragraphStyleOverride = ThreadLocal<ParagraphStyle>()
 
   val paragraphStyle: ParagraphStyle
-    get() = paragraphStyleOverride ?: paragraphStyleDefault
+    get() = paragraphStyleOverride.get() ?: paragraphStyleDefault
 
   private val paragraphStyleDefault: ParagraphStyle by lazy {
     val map =
@@ -36,16 +36,17 @@ class StyleConfig(
     ParagraphStyle.fromReadableMap(map, styleParser)
   }
 
-  /** Runs block with a temporary paragraph style override for table cell rendering. */
+  // UI list/table rendering shares this config with the document render worker.
   fun <T> withParagraphOverride(
     override: ParagraphStyle,
     block: () -> T,
   ): T {
-    paragraphStyleOverride = override
+    val previous = paragraphStyleOverride.get()
+    paragraphStyleOverride.set(override)
     try {
       return block()
     } finally {
-      paragraphStyleOverride = null
+      if (previous == null) paragraphStyleOverride.remove() else paragraphStyleOverride.set(previous)
     }
   }
 
