@@ -385,6 +385,169 @@ describe('InputHost history', () => {
       jest.useRealTimers();
     });
 
+    // A history `input` with no `beforeinput` before it: the browser has
+    // already changed the DOM from its own stack. `rewrite` plays that change.
+    function browserHistory(
+      root: HTMLElement,
+      inputType: 'historyUndo' | 'historyRedo',
+      rewrite?: (text: Text) => void
+    ): void {
+      if (rewrite !== undefined) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          rewrite(node as Text);
+        }
+      }
+      root.dispatchEvent(new InputEvent('input', { inputType, bubbles: true }));
+    }
+
+    function typeTwoSteps(root: HTMLElement): void {
+      typeText(root, 'ab');
+      sendInput(root, 'insertParagraph');
+      typeText(root, 'cd');
+    }
+
+    // Seen in Electron: Cmd+Z after typing "plain line", Cmd+B and "X" also
+    // ran Chromium's undo, which took back the typed "lain line" in the DOM.
+    it('ignores the browser undo that echoes a keyboard undo', () => {
+      const { root, host, texts } = mountFocused();
+      typeText(root, 'plain line');
+      host.toggleBold();
+      typeText(root, 'X');
+
+      pressKey(root, 'z', { ctrlKey: true });
+      expect(host.value).toBe('plain line');
+      const reported = texts.length;
+      browserHistory(root, 'historyUndo', (text) => {
+        text.data = text.data.replace('plain line', 'p');
+      });
+
+      expect(host.value).toBe('plain line');
+      expect(root.textContent).toBe('plain line');
+      expect(texts).toHaveLength(reported);
+      // Reading the DOM back would have recorded an edit and dropped redo.
+      host.redo();
+      expect(host.value).toBe('plain lineX');
+    });
+
+    it('ignores a beforeinput undo that echoes a keyboard undo', () => {
+      const { root, host } = mountFocused();
+      typeTwoSteps(root);
+
+      pressKey(root, 'z', { ctrlKey: true });
+      sendInput(root, 'historyUndo');
+      expect(host.value).toBe('ab\n');
+    });
+
+    it('ignores the browser redo that echoes a keyboard redo', () => {
+      const { root, host } = mountFocused();
+      typeTwoSteps(root);
+      pressKey(root, 'z', { ctrlKey: true });
+      pressKey(root, 'z', { ctrlKey: true });
+
+      pressKey(root, 'y', { ctrlKey: true });
+      browserHistory(root, 'historyRedo');
+      expect(host.value).toBe('ab\n');
+    });
+
+    it('spends the echo once', () => {
+      jest.useFakeTimers();
+      const { root, host } = mountFocused();
+      typeTwoSteps(root);
+
+      pressKey(root, 'z', { ctrlKey: true });
+      browserHistory(root, 'historyUndo');
+      expect(host.value).toBe('ab\n');
+      jest.runAllTimers();
+      browserHistory(root, 'historyUndo');
+      expect(host.value).toBe('ab');
+      jest.useRealTimers();
+    });
+
+    // A non-cancelable `beforeinput` is followed by its `input`: one command,
+    // already taken by the keypress.
+    it('ignores both events of an echo that reports twice', () => {
+      const { root, host } = mountFocused();
+      typeTwoSteps(root);
+
+      pressKey(root, 'z', { ctrlKey: true });
+      root.dispatchEvent(
+        new InputEvent('beforeinput', {
+          inputType: 'historyUndo',
+          bubbles: true,
+        })
+      );
+      browserHistory(root, 'historyUndo');
+      expect(host.value).toBe('ab\n');
+    });
+
+    it('takes a browser undo once the echo has expired', () => {
+      jest.useFakeTimers();
+      const { root, host } = mountFocused();
+      typeTwoSteps(root);
+
+      pressKey(root, 'z', { ctrlKey: true });
+      jest.advanceTimersByTime(1000);
+      browserHistory(root, 'historyUndo');
+      expect(host.value).toBe('ab');
+      jest.useRealTimers();
+    });
+
+    it('takes a browser redo right after a keyboard undo', () => {
+      const { root, host } = mountFocused();
+      typeTwoSteps(root);
+
+      pressKey(root, 'z', { ctrlKey: true });
+      browserHistory(root, 'historyRedo');
+      expect(host.value).toBe('ab\ncd');
+    });
+
+    it('takes an Edit menu undo and redo that have no beforeinput', () => {
+      jest.useFakeTimers();
+      const { root, host } = mountFocused();
+      typeText(root, 'ab');
+
+      browserHistory(root, 'historyUndo', (text) => {
+        text.data = text.data.replace('ab', 'a');
+      });
+      expect(host.value).toBe('');
+      expect(root.textContent).toBe('');
+      jest.runAllTimers();
+      browserHistory(root, 'historyRedo');
+      expect(host.value).toBe('ab');
+      expect(root.textContent).toBe('ab');
+      jest.useRealTimers();
+    });
+
+    it('puts the DOM back without a step on a read-only editor', () => {
+      const { root, host } = mountFocused();
+      typeText(root, 'ab');
+      host.setEditable(false);
+
+      browserHistory(root, 'historyUndo', (text) => {
+        text.data = text.data.replace('ab', 'a');
+      });
+      expect(host.value).toBe('ab');
+      expect(root.textContent).toBe('ab');
+    });
+
+    it('follows a browser undo inside a composition as the IME result', () => {
+      const { root, host } = mountFocused();
+      typeText(root, 'ab');
+
+      root.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+      browserHistory(root, 'historyUndo', (text) => {
+        text.data = text.data.replace('ab', 'a');
+      });
+      // Live while the IME still composes, as for any composition update.
+      expect(host.value).toBe('a');
+      root.dispatchEvent(new Event('compositionend', { bubbles: true }));
+      expect(host.value).toBe('a');
+      // Recorded as the composition's own step, not taken from the model's.
+      host.undo();
+      expect(host.value).toBe('ab');
+    });
+
     it('takes Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y', () => {
       const { root, host } = mountFocused();
       typeText(root, 'ab');
