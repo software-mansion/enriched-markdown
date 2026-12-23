@@ -57,6 +57,7 @@ class InputConnectionWrapper(
     text: CharSequence,
     newCursorPosition: Int,
   ): Boolean {
+    collapsedSelection = null
     val previousSelectionStart = editText.selectionStart
     val previousSelectionEnd = editText.selectionEnd
 
@@ -91,6 +92,7 @@ class InputConnectionWrapper(
     text: CharSequence,
     newCursorPosition: Int,
   ): Boolean {
+    collapsedSelection = null
     val key = text.toString()
     if (key.length <= 2) {
       dispatchKeyPressOrEnqueue(key.ifEmpty { BACKSPACE_KEY_VALUE })

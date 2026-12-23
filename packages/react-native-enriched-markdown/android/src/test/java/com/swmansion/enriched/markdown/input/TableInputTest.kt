@@ -537,6 +537,19 @@ class TableInputTest {
   }
 
   @Test
+  fun forgetsACollapsedSelectionOnceTextIsCommitted() {
+    view.setValueFromJS("| ab | cd |\n| --- | --- |")
+    val connection = view.onCreateInputConnection(EditorInfo())!!
+
+    connection.setSelection(1, 4)
+    connection.setSelection(4, 4)
+    connection.commitText("", 1)
+    connection.deleteSurroundingText(3, 0)
+
+    assertEquals("ab\td", text())
+  }
+
+  @Test
   fun cutsADeleteAcrossCellsOffAtTheCellOfTheCaret() {
     view.setValueFromJS("| ab | cd | ef |\n| --- | --- | --- |")
 

@@ -154,6 +154,17 @@ class InputTableLayoutTest {
   }
 
   @Test
+  fun startsAgainAtTheTopForTheNextLayout() {
+    val text = table("א\tב\na\tb").insert(0, "a\tb\n\n")
+    val direction = direction(text)
+
+    staticLayout(text, WIDE, direction)
+    val again = staticLayout(text, WIDE, direction)
+
+    assertEquals(listOf(1, 1, -1, -1), (0 until again.lineCount).map { again.getParagraphDirection(it) })
+  }
+
+  @Test
   fun looksUpTheTablesOfALongTextOnce() {
     val lines = List(500) { "line $it" }.joinToString("\n")
     val text = table("א\tב\na\tb").insert(0, "$lines\n").append("\n$lines")

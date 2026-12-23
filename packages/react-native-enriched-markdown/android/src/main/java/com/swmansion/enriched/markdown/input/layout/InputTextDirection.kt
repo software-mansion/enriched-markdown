@@ -6,7 +6,7 @@ import android.text.TextUtils
 import com.swmansion.enriched.markdown.input.spans.InputTableSpan
 
 // A layout passes the text of a line but not its place. It passes them in order,
-// so a line is first looked for behind the last one.
+// so a line is first looked for behind the last one, or at the start after the end.
 class InputTextDirection(
   val own: TextDirectionHeuristic,
   private val text: () -> Spanned?,
@@ -29,7 +29,7 @@ class InputTextDirection(
     val line = String(array, start, count).removeSuffix("\n")
     if ('\n' in line) return ownIsRtl
     val place =
-      nextLine.takeIf { text.hasLineAt(it, line) }
+      nextLine.let { if (it > text.length) 0 else it }.takeIf { text.hasLineAt(it, line) }
         ?: findRow(text, line, !ownIsRtl)
         ?: findLine(text, line, 0, text.length)
         ?: return ownIsRtl
