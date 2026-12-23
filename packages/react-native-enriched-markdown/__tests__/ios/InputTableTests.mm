@@ -1639,6 +1639,27 @@ static void ENRMTableTestApplyStyle(ENRMInputFormatterStyle *style)
   XCTAssertEqualObjects([_input currentMarkdown], kENRMTableTestMarkdown);
 }
 
+- (void)testABlockCommandFromATableRowTurnsOffAgain
+{
+  NSString *markdown = [kENRMTableTestMarkdown stringByAppendingString:@"\n\nx"];
+  [_input setValue:markdown];
+  NSRange all = NSMakeRange(0, _textView.text.length);
+
+  [self select:all];
+  [_input toggleUnorderedList];
+  XCTAssertNotEqualObjects([_input currentMarkdown], markdown);
+  [self select:all];
+  [_input toggleUnorderedList];
+  XCTAssertEqualObjects([_input currentMarkdown], markdown);
+
+  [self select:all];
+  [_input toggleBlockquote];
+  XCTAssertNotEqualObjects([_input currentMarkdown], markdown);
+  [self select:all];
+  [_input toggleBlockquote];
+  XCTAssertEqualObjects([_input currentMarkdown], markdown);
+}
+
 - (void)testABlockCommandOverATableAndTextChangesOnlyTheText
 {
   [_input setValue:[NSString stringWithFormat:@"x\n\n%@\n\ny", kENRMTableTestMarkdown]];

@@ -41,6 +41,18 @@ static void ENRMEnumerateSelectedLinesOutsideTables(NSRange selection, NSString 
   });
 }
 
+static NSUInteger ENRMFirstLineOutsideTables(NSRange selection, NSString *text, ENRMBlockStore *blockStore,
+                                             NSUInteger fallback)
+{
+  __block NSUInteger first = NSNotFound;
+  ENRMEnumerateSelectedLinesOutsideTables(selection, text, blockStore, ^(NSRange line) {
+    if (first == NSNotFound) {
+      first = line.location;
+    }
+  });
+  return first == NSNotFound ? fallback : first;
+}
+
 @implementation ENRMBlockEditCoordinator {
   ENRMBlockStore *_blockStore;
 }
@@ -187,7 +199,8 @@ static void ENRMEnumerateSelectedLinesOutsideTables(NSRange selection, NSString 
 {
   NSRange paragraphRange = [text paragraphRangeForRange:selection];
 
-  ENRMBlockRange *current = [_blockStore blockStartingAtLocation:paragraphRange.location];
+  ENRMBlockRange *current = [_blockStore
+      blockStartingAtLocation:ENRMFirstLineOutsideTables(selection, text, _blockStore, paragraphRange.location)];
   BOOL alreadyActive = current != nil && current.type == type;
 
   if (alreadyActive) {
@@ -226,6 +239,9 @@ static void ENRMEnumerateSelectedLinesOutsideTables(NSRange selection, NSString 
         selectionRange:(NSRange)selection
                 inText:(NSString *)text
 {
+  if ([_blockStore isTableRowStartingAtLocation:[text paragraphRangeForRange:NSMakeRange(cursorPos, 0)].location]) {
+    cursorPos = ENRMFirstLineOutsideTables(selection, text, _blockStore, cursorPos);
+  }
   ENRMBlockRange *cursorBlock = [self listBlockAtPosition:cursorPos inText:text];
   BOOL turningOff = cursorBlock != nil && cursorBlock.type == type;
 
