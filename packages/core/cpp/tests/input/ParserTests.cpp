@@ -588,6 +588,15 @@ TEST_CASE("parse: with no guard free, different cell counts are still text") {
   CHECK(utf8(parseUtf8("| a | b |\n|-|-|" + taken).plainText).rfind("a\tb", 0) == 0);
 }
 
+TEST_CASE("parse: a reference in the header doesn't change its cell count") {
+  for (const char *reference : {"&#57344;", "&#xE000;", "&#xe000;"}) {
+    INFO(reference);
+    const std::string header = std::string("| a") + reference + " | b |";
+    CHECK(utf8(parseUtf8(header + "\n|-|").plainText).find('\t') == std::string::npos);
+    CHECK(utf8(parseUtf8(header + "\n|-|-|").plainText) == "a\xEE\x80\x80\tb");
+  }
+}
+
 TEST_CASE("parse: a table ends where another block starts") {
   CHECK(textOf("| a |\n|-|\n> q\n   x") == "a\nq\n   x");
   CHECK(textOf("| a |\n|-|\n---\n   x") == "a\n\n   x");

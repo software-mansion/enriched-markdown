@@ -825,12 +825,21 @@ const MarkdownASTNode *findNode(const MarkdownASTNode &node, NodeType type) {
   return nullptr;
 }
 
+bool holdsCharacter(std::u16string_view text, char16_t c) {
+  for (size_t i = 0; i < text.size(); i++) {
+    if (text[i] == c || (text[i] == u'&' && numericReferenceAt(text, i) == c)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // How many cells md4c reads in a header, where a pipe can also belong to a
 // spoiler, code or a link: the header is parsed on its own with a character it
-// doesn't hold behind it.
+// doesn't hold, as is or as a reference, behind it.
 size_t headerCellCount(std::u16string_view header) {
   char16_t endMark = u'\uE000';
-  while (header.find(endMark) != std::u16string_view::npos) {
+  while (holdsCharacter(header, endMark)) {
     endMark++;
   }
   const size_t pipes = static_cast<size_t>(std::count(header.begin(), header.end(), u'|'));
