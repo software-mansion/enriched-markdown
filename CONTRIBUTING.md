@@ -105,7 +105,7 @@ The test script names follow the pattern `test:e2e[:<suite>]:<platform>[:update-
 - **`<suite>`** — optional. Omitting it runs all tests. Named suites:
   - `smoke` — quick sanity check covering all basic elements.
   - `advanced` — extended tests for advanced functionality.
-- **`update-screenshots`** — instead of asserting, refreshes the stored screenshot baselines.
+- **`update-screenshots`** — instead of asserting, refreshes the stored screenshot baselines. There is no script for a suite; pass the flag instead: `yarn test:e2e:smoke:ios --update-screenshots`.
 
 Examples:
 
@@ -122,7 +122,7 @@ yarn test:e2e:ios:update-screenshots
 yarn test:e2e:android:update-screenshots
 ```
 
-> Install the Argent CLI with `npm install -g @swmansion/argent` (0.39.0 or newer). The scripts create and boot the simulator or emulator for you. Pass `-- --rebuild` to force a fresh build of the example app. See [.argent/e2e/README.md](.argent/e2e/README.md) for how the tests are organized.
+> Install the Argent CLI with `npm install -g @swmansion/argent` (0.39.0 or newer). The scripts create and boot the simulator or emulator for you. Pass `--rebuild` to force a fresh build of the example app. See [.argent/e2e/README.md](.argent/e2e/README.md) for how the tests are organized.
 
 ### Storybook
 
