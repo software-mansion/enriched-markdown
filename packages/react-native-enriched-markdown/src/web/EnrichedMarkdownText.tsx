@@ -41,6 +41,8 @@ import { trailingCodeBlock } from './codeHighlight';
 import { useCodeBlockWrap } from './codeBlockWrap';
 
 const EMPTY: CollectedBlocks = { blocks: [], images: [], links: [] };
+const UNCLAMPED_STYLE: CSSProperties = { display: 'contents' };
+const CLAMPED_BLOCK_STYLE: CSSProperties = { display: 'block' };
 
 // `ast` is null when the parse threw; `error` is what it threw.
 interface ParseResult {
@@ -75,6 +77,9 @@ export const EnrichedMarkdownText = ({
   accessibilityLabels,
   allowTrailingMargin = false,
   containerStyle,
+  numberOfLines = 0,
+  // CSS line clamping always truncates at the tail.
+  ellipsizeMode: _ellipsizeMode,
   selectable = true,
   dir,
   selectionColor,
@@ -321,29 +326,47 @@ export const EnrichedMarkdownText = ({
     [containerStyle, selectable, selectionColor]
   );
 
+  const clampedLines =
+    numberOfLines > 0 && Number.isInteger(numberOfLines) ? numberOfLines : null;
+  const clampStyle = useMemo<CSSProperties>(
+    () =>
+      clampedLines != null
+        ? {
+            display: '-webkit-box',
+            WebkitBoxOrient: 'vertical',
+            WebkitLineClamp: clampedLines,
+            overflow: 'hidden',
+          }
+        : UNCLAMPED_STYLE,
+    [clampedLines]
+  );
+  const blockStyle =
+    clampedLines != null ? CLAMPED_BLOCK_STYLE : UNCLAMPED_STYLE;
+
   const domProps = filterNativeOnlyProps(rest);
   const rootClassName = className
     ? `${ENRM_TEXT_CLASS} ${className}`
     : ENRM_TEXT_CLASS;
 
-  if (parsed ? !parsed.ast : loadFailed) {
-    return (
-      <div
-        className={rootClassName}
-        style={wrapperStyle}
-        dir={dir}
-        data-testid={testID}
-        {...domProps}
-      >
-        <pre style={parseErrorFallbackStyle}>{markdown}</pre>
-      </div>
-    );
+  let content: ReactNode;
+  if (ast) {
+    const children = ast.children ?? [];
+    const lastIdx = children.length - 1;
+    content = children.map((child, index) => (
+      <RenderNode
+        key={child.attributes?.blockSlotId ?? `${child.type}-${index}`}
+        node={child}
+        style={index === lastIdx ? lastChildStyle : normalizedStyle}
+        styles={index === lastIdx ? lastChildStyles : styles}
+        callbacks={callbacks}
+        capabilities={capabilities}
+      />
+    ));
+  } else if (parsed || loadFailed) {
+    content = <pre style={parseErrorFallbackStyle}>{markdown}</pre>;
+  } else {
+    return null;
   }
-
-  if (!ast) return null;
-
-  const children = ast.children ?? [];
-  const lastIdx = children.length - 1;
 
   return (
     <div
@@ -353,16 +376,14 @@ export const EnrichedMarkdownText = ({
       data-testid={testID}
       {...domProps}
     >
-      {children.map((child, index) => (
-        <RenderNode
-          key={child.attributes?.blockSlotId ?? `${child.type}-${index}`}
-          node={child}
-          style={index === lastIdx ? lastChildStyle : normalizedStyle}
-          styles={index === lastIdx ? lastChildStyles : styles}
-          callbacks={callbacks}
-          capabilities={capabilities}
-        />
-      ))}
+      {/* Keep padding outside the clamp and both wrappers stable across
+          numberOfLines toggles so the document subtree never remounts. WebKit
+          counts lines per direct child, so all blocks share one block inside
+          the clamp; display: contents preserves the wrapper's flex layout when
+          unclamped. */}
+      <div style={clampStyle}>
+        <div style={blockStyle}>{content}</div>
+      </div>
     </div>
   );
 };
