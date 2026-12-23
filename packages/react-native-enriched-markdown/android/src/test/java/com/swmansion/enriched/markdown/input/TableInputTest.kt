@@ -961,6 +961,22 @@ class TableInputTest {
   }
 
   @Test
+  fun turnsABlockOffAgainFromASelectionStartingInATable() {
+    view.setValueFromJS("$TABLE\n\nx")
+
+    view.setSelection(0, view.text!!.length)
+    view.toggleUnorderedList()
+    assertEquals("$TABLE\n\n- x", markdown())
+    view.toggleUnorderedList()
+    assertEquals("$TABLE\n\nx", markdown())
+
+    view.toggleBlockquote()
+    assertEquals("$TABLE\n\n> x", markdown())
+    view.toggleBlockquote()
+    assertEquals("$TABLE\n\nx", markdown())
+  }
+
+  @Test
   fun stylesTextAcrossCellsOneCellAtATime() {
     view.setValueFromJS(TABLE)
 

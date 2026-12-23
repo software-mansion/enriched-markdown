@@ -69,7 +69,7 @@ class BlockEditCoordinator(
     selStart: Int,
     selEnd: Int,
   ): Boolean {
-    val existing = blockAtPosition(text, selStart)
+    val existing = blockAtPosition(text, firstLineOutsideTables(text, selStart, selEnd) ?: selStart)
     val wasActive = existing != null && existing.type == type && existing.level == level
 
     forEachLineOutsideTables(text, selStart, selEnd) { ls, le ->
@@ -138,7 +138,8 @@ class BlockEditCoordinator(
     selStart: Int,
     selEnd: Int,
   ): Boolean {
-    val turningOff = listBlockAtPosition(text, cursorPos)?.type == type
+    val statePos = if (isTableRowAt(lineStartOf(text, cursorPos))) firstLineOutsideTables(text, selStart, selEnd) else null
+    val turningOff = listBlockAtPosition(text, statePos ?: cursorPos)?.type == type
     if (turningOff) {
       forEachLineOutsideTables(text, selStart, selEnd) { ls, le ->
         blockStore.removeBlock(ls, le, text)
@@ -255,6 +256,15 @@ class BlockEditCoordinator(
       if (le >= selEnd) break
       cursor = le + 1
     }
+  }
+
+  private fun firstLineOutsideTables(
+    text: CharSequence,
+    selStart: Int,
+    selEnd: Int,
+  ): Int? {
+    forEachLineOutsideTables(text, selStart, selEnd) { ls, _ -> return ls }
+    return null
   }
 
   private inline fun forEachLineOutsideTables(
