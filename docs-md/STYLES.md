@@ -480,6 +480,7 @@ Table styles only apply when `flavor="github"` is set. Tables inherit the base b
 | `borderColor` | `string` | Color of the table grid lines |
 | `borderWidth` | `number` | Width of the table grid lines |
 | `borderRadius` | `number` | Corner radius of the table container |
+| `outerBorder` | `boolean` | Whether the border around the table is drawn. When `false`, only the lines between cells are drawn. Default: `true` |
 | `cellPaddingHorizontal` | `number` | Horizontal padding inside cells |
 | `cellPaddingVertical` | `number` | Vertical padding inside cells |
 | `horizontalOverflow` | `number` | When set, scrollable tables extend beyond the markdown container by this amount on each side (edge-to-edge / "bleed" layout). Set to the parent's horizontal padding to make wide tables reach the screen edges. Has no effect on tables that fit within the container width. On web, keep it at or below the space around the text, or the page scrolls sideways. Default: `0` |

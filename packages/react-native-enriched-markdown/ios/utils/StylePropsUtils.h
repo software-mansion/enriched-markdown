@@ -1139,6 +1139,14 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  {
+    BOOL newOuterBorder = newStyle.table.outerBorder ? YES : NO;
+    if (newStyle.table.outerBorder != oldStyle.table.outerBorder || [config tableOuterBorder] != newOuterBorder) {
+      [config setTableOuterBorder:newOuterBorder];
+      changed = YES;
+    }
+  }
+
   if (newStyle.table.align != oldStyle.table.align) {
     [config setTableAlign:@(newStyle.table.align.c_str())];
     changed = YES;
