@@ -1,5 +1,6 @@
 package com.swmansion.enriched.markdown.utils.text.view
 
+import android.content.Context
 import android.graphics.BlendMode
 import android.graphics.BlendModeColorFilter
 import android.graphics.drawable.Drawable
@@ -7,24 +8,21 @@ import android.os.Build
 import android.util.Log
 import android.widget.TextView
 import androidx.annotation.ColorInt
+import androidx.core.content.res.use
 
 private const val TAG = "TextSelectionColors"
 
 private typealias HandleGetter = (TextView) -> Drawable?
 private typealias HandleSetter = (TextView, Drawable) -> Unit
 
-/**
- * Applies selection highlight and (where supported) handle coloring to a [TextView].
- *
- * Handle drawables are only colored on API 29+ where the framework exposes getters;
- * on older versions the handle theme defaults remain unchanged.
- */
-fun TextView.applySelectionColors(
-  selectionColor: Int?,
-  selectionHandleColor: Int?,
+private fun Context.themeHighlightColor(): Int =
+  theme.obtainStyledAttributes(intArrayOf(android.R.attr.textColorHighlight)).use { it.getColor(0, 0) }
+
+/** Colors the selection highlight with [color]. A null [color] brings back the theme's highlight color. */
+fun TextView.applySelectionColor(
+  @ColorInt color: Int?,
 ) {
-  selectionColor?.let { highlightColor = it }
-  selectionHandleColor?.let { applySelectionHandleColor(it) }
+  highlightColor = color ?: context.themeHighlightColor()
 }
 
 /**

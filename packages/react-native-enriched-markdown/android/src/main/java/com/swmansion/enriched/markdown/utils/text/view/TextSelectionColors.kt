@@ -7,24 +7,18 @@ import android.os.Build
 import android.util.Log
 import android.widget.TextView
 import androidx.annotation.ColorInt
+import com.facebook.react.views.text.DefaultStyleValuesUtil
 
 private const val TAG = "TextSelectionColors"
 
 private typealias HandleGetter = (TextView) -> Drawable?
 private typealias HandleSetter = (TextView, Drawable) -> Unit
 
-/**
- * Applies selection highlight and (where supported) handle coloring to a [TextView].
- *
- * Handle drawables are only colored on API 29+ where the framework exposes getters;
- * on older versions the handle theme defaults remain unchanged.
- */
-fun TextView.applySelectionColors(
-  selectionColor: Int?,
-  selectionHandleColor: Int?,
+/** Colors the selection highlight with [color]. A null [color] brings back the theme's highlight color. */
+fun TextView.applySelectionColor(
+  @ColorInt color: Int?,
 ) {
-  selectionColor?.let { highlightColor = it }
-  selectionHandleColor?.let { applySelectionHandleColor(it) }
+  highlightColor = color ?: DefaultStyleValuesUtil.getDefaultTextColorHighlight(context)
 }
 
 /**

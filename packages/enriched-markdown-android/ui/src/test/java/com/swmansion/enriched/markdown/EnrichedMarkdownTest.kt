@@ -3,6 +3,8 @@
 package com.swmansion.enriched.markdown
 
 import android.content.Context
+import android.graphics.BlendModeColorFilter
+import android.graphics.Color
 import android.text.Spannable
 import android.text.SpannableString
 import android.util.TypedValue
@@ -36,6 +38,7 @@ import com.swmansion.enriched.markdown.test.TestAstFactory.tableRow
 import com.swmansion.enriched.markdown.test.TestAstFactory.text
 import com.swmansion.enriched.markdown.test.TestAstFactory.unorderedList
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -192,6 +195,25 @@ class EnrichedMarkdownTest {
     val fresh = containerWithAppliedSegments(mixedBlocks)
     layOut(fresh)
     assertEquals(fresh.measuredHeight, reusedHeight)
+  }
+
+  @Test
+  @Config(sdk = [35])
+  fun removingTheSelectionColorsRestoresTheDefaults() {
+    val container = EnrichedMarkdown(context)
+    container.setSelectionColor(Color.RED)
+    container.setSelectionHandleColor(Color.GREEN)
+    container.applyRenderedSegments(renderSegmentsOf(mixedBlocks))
+    val child = container.getChildAt(0) as EnrichedMarkdownInternalText
+    val handles = { listOf(child.textSelectHandleLeft, child.textSelectHandle, child.textSelectHandleRight) }
+    assertEquals(Color.RED, child.highlightColor)
+    handles().forEach { assertEquals(Color.GREEN, (it!!.colorFilter as BlendModeColorFilter).color) }
+
+    container.setSelectionColor(null)
+    container.setSelectionHandleColor(null)
+
+    assertEquals(EnrichedMarkdownInternalText(context).highlightColor, child.highlightColor)
+    handles().forEach { assertNull(it!!.colorFilter) }
   }
 
   @Test
