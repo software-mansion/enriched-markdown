@@ -216,9 +216,8 @@ static void ENRMTableComputeLayout(NSArray<NSArray<TableCellData *> *> *rows, NS
                                    NSMutableArray<NSNumber *> *_Nullable *_Nullable outRowHeights,
                                    CGFloat *_Nullable outTotalWidth, CGFloat *_Nullable outTotalHeight)
 {
-  // TODO: Consider making minColumnWidth / maxColumnWidth configurable via style props
-  const CGFloat minimumColumnWidth = 60.0;
-  const CGFloat maximumColumnWidth = 300.0;
+  const CGFloat minimumColumnWidth = config.tableMinColumnWidth;
+  const CGFloat maximumColumnWidth = config.tableMaxColumnWidth;
   const CGFloat horizontalPadding = config.tableCellPaddingHorizontal * 2;
   const CGFloat verticalPadding = config.tableCellPaddingVertical * 2;
 

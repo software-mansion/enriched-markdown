@@ -443,6 +443,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setTableCellPaddingVertical:(CGFloat)newValue;
 - (CGFloat)tableHorizontalOverflow;
 - (void)setTableHorizontalOverflow:(CGFloat)newValue;
+- (CGFloat)tableMinColumnWidth;
+- (void)setTableMinColumnWidth:(CGFloat)newValue;
+- (CGFloat)tableMaxColumnWidth;
+- (void)setTableMaxColumnWidth:(CGFloat)newValue;
 - (NSString *)tableAlign;
 - (void)setTableAlign:(NSString *)newValue;
 // Task list checkbox properties
