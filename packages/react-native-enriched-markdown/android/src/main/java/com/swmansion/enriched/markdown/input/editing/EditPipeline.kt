@@ -162,7 +162,8 @@ class EditPipeline(
     while (prevLineStart > 0 && editable[prevLineStart - 1] != '\n') prevLineStart--
 
     val prevBlock = blockStore.blockStartingAt(prevLineStart) ?: return null
-    if (context.deletedLength != 0 && prevBlock.type != BlockType.CODE_BLOCK) return null
+    val replacedWithALineBreak = context.insertedLength == 1
+    if (context.deletedLength != 0 && prevBlock.type != BlockType.CODE_BLOCK && !replacedWithALineBreak) return null
     val handler = formatter.handlerForBlock(prevBlock.type) ?: return null
     if (!handler.continuesOnNewline) return null
     // An Enter at or before the item's content grew the item over the inserted
