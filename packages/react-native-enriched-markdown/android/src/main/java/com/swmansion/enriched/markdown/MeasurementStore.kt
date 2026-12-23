@@ -540,6 +540,10 @@ object MeasurementStore {
   // Content-box width (px) the measure pass last wrapped at; the display view insets to match (#805).
   fun contentBoxWidthPx(id: Int): Float? = lastMeasured[id]?.widthPx ?: data[id]?.cachedWidth
 
+  // Hug mode of that measurement. Null after [invalidate], which drops [lastMeasured]; the view
+  // reads it while publishing, before the height update calls [invalidate].
+  internal fun lastMeasuredHugsContent(id: Int): Boolean? = lastMeasured[id]?.hugContent
+
   // Spans that keep the state of the layout they were last laid out in, which the view draws from.
   private fun drawsFromLayoutState(text: CharSequence?): Boolean {
     val spanned = text as? Spanned ?: return false
@@ -753,13 +757,7 @@ object MeasurementStore {
   // With smooth pacing the view shows only a start of the markdown, the slots' blocks arriving with
   // the words: the height it laid that start out at. The whole document still places every slot, so a
   // block's space is reserved as soon as it is revealed (the shadow node hides the slots below).
-  private fun revealedSize(
-    id: Int?,
-    width: Float,
-    input: MeasureInput,
-    full: Long,
-  ): Long? = revealedSize(id, width, input, full, id?.let { laidOutSizes[it]?.takeIf { size -> !size.hugContent } })
-
+  // The caller passes the size published for this measure's mode (#1366).
   private fun revealedSize(
     id: Int?,
     width: Float,

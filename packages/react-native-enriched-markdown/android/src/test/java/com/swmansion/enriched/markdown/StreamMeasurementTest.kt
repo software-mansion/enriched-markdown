@@ -2,15 +2,21 @@ package com.swmansion.enriched.markdown
 
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.yoga.YogaMeasureOutput
+import com.swmansion.enriched.markdown.segments.BlockSlotKind
+import com.swmansion.enriched.markdown.segments.RenderedSegment
+import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -70,6 +76,11 @@ class StreamMeasurementTest {
     width: Float = widthPx,
   ): Long? {
     val props: ReadableMap = JavaOnlyMap.of("markdown", markdown, "streamingConfig", JavaOnlyMap.of("smooth", smooth))
+    val publishedType = MeasurementStore::class.java.declaredClasses.first { it.simpleName == "LaidOutSize" }
+    val sizes = MeasurementStore::class.java.getDeclaredField("laidOutSizes").apply { isAccessible = true }
+
+    @Suppress("UNCHECKED_CAST")
+    val published = (sizes.get(MeasurementStore) as Map<Int, Any?>)[viewId]
     val check =
       MeasurementStore::class.java.getDeclaredMethod(
         "revealedSize",
@@ -77,9 +88,10 @@ class StreamMeasurementTest {
         Float::class.javaPrimitiveType,
         MeasureInput::class.java,
         Long::class.javaPrimitiveType,
+        publishedType,
       )
     check.isAccessible = true
-    return check.invoke(MeasurementStore, viewId, width, measureInputOf(props), full) as Long?
+    return check.invoke(MeasurementStore, viewId, width, measureInputOf(props), full, published) as Long?
   }
 
   @Test
@@ -428,15 +440,46 @@ class StreamMeasurementTest {
   }
 
   // Measured with an upper limit of 320 px, the view hugs its widest line and lays out at 304.
+  // A content-sized parent measures AT_MOST, so the shortcut is that hug, not an exact width.
   @Test
   fun aViewHuggingItsContentTakesTheShortcut() {
     var markdown = "Hi"
-    streamUpdate(markdown, width = 320f)
-    MeasurementStore.storeLaidOutSize(viewId, 304f, laidOut, markdown, fitsWiderWidths = true)
+    streamUpdate(markdown, width = 320f, hugContent = true)
+    MeasurementStore.storeLaidOutSize(viewId, 304f, laidOut, markdown, fitsWiderWidths = true, hugContent = true)
     repeat(10) {
       markdown += " there"
-      assertEquals(laidOut, streamUpdate(markdown, width = 320f))
-      MeasurementStore.storeLaidOutSize(viewId, 304f, laidOut, markdown, fitsWiderWidths = true)
+      assertEquals(laidOut, streamUpdate(markdown, width = 320f, hugContent = true))
+      MeasurementStore.storeLaidOutSize(viewId, 304f, laidOut, markdown, fitsWiderWidths = true, hugContent = true)
+    }
+  }
+
+  // The GitHub view publishes the size itself. The height update then drops the measurement
+  // (invalidate), and the layout that asks for runs again: the hug mode still has to be on it.
+  @Test
+  fun theGithubViewPublishesTheModeOfItsLastMeasure() {
+    val context = RuntimeEnvironment.getApplication()
+    DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(context)
+    val view = EnrichedMarkdown(context)
+    view.id = viewId
+    view.setMarkdownStyle(MarkdownRenderTestSupport.styleMap())
+    try {
+      assertNull(streamUpdate("Hi", width = 320f, hugContent = true))
+      MeasurementStore.recordMeasured(viewId, 320f, YogaMeasureOutput.make(320f, 40f), hugContent = true)
+      view.layout(0, 0, 320, 800)
+      view.applyRenderedSegments(
+        listOf(RenderedSegment.BlockSlot("code:a", BlockSlotKind.CODE, signature = 1L)),
+        false,
+        emptySet(),
+        "Hi",
+      )
+      view.layout(0, 0, 320, 800)
+
+      val hugged = streamUpdate("Hi there", width = 320f, hugContent = true)
+      assertNotNull(hugged)
+      assertEquals(hugged, streamUpdate("Hi there now", width = 320f, hugContent = true))
+      assertNull(streamUpdate("Hi there now please", width = 320f, hugContent = false))
+    } finally {
+      view.cleanup()
     }
   }
 
