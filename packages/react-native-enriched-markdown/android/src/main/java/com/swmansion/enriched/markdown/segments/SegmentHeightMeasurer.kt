@@ -17,6 +17,8 @@ import kotlin.math.ceil
 data class StackMeasurement(
   val heightPx: Float,
   val maxContentWidthPx: Float,
+  /** A text segment soft-wrapped, so a narrower content width can re-break it. */
+  val textWrapped: Boolean = false,
 )
 
 /**
@@ -47,23 +49,52 @@ object SegmentHeightMeasurer {
     slotMeasurer: BlockSlotMeasurer? = null,
     // The view's table cells from its earlier measures (see TableContainerView.MeasuredCells).
     tableCells: TableContainerView.MeasuredCells? = null,
-  ): StackMeasurement =
-    measure(
-      segments,
-      style,
-      context,
-      contentWidthPx,
-      fontSizePx,
-      breakStrategy,
-      allowTrailingMargin,
-      mathHeightForIndex,
-      wrapCursor,
-      slotMeasurer,
-      originXPx = 0f,
-      originYPx = 0f,
-      nested = false,
-      tableCells = tableCells,
-    )
+    // When the parent sizes the view to the returned content width, a soft-wrapped
+    // paragraph can re-break there into more lines than the height measured at the
+    // available width. An exact width keeps that width, so it must not remeasure.
+    hugContent: Boolean = false,
+  ): StackMeasurement {
+    fun at(widthPx: Float): StackMeasurement =
+      measure(
+        segments,
+        style,
+        context,
+        widthPx,
+        fontSizePx,
+        breakStrategy,
+        allowTrailingMargin,
+        mathHeightForIndex,
+        wrapCursor,
+        slotMeasurer,
+        originXPx = 0f,
+        originYPx = 0f,
+        nested = false,
+        tableCells = tableCells,
+      )
+
+    var widthPx = contentWidthPx
+    var stack = at(widthPx)
+    if (!hugContent) return stack
+    // highQuality (and balanced) choose breaks for the width they are given. The
+    // widest line of that layout can be narrower, and laying the same text out
+    // again at that line no longer fits in the height measured above (#1366).
+    repeat(3) {
+      if (!stack.textWrapped) return stack
+      val narrow = ceil(stack.maxContentWidthPx).toInt().coerceAtLeast(1)
+      val laidOut = ceil(widthPx).toInt().coerceAtLeast(1)
+      if (narrow >= laidOut) return stack
+      widthPx = narrow.toFloat()
+      stack = at(widthPx)
+    }
+    if (stack.textWrapped) {
+      val narrow = ceil(stack.maxContentWidthPx).toInt().coerceAtLeast(1)
+      val laidOut = ceil(widthPx).toInt().coerceAtLeast(1)
+      // Still narrower: report the width this height was measured at, so the
+      // view is not laid out in a width the height does not cover.
+      if (narrow < laidOut) return stack.copy(maxContentWidthPx = laidOut.toFloat())
+    }
+    return stack
+  }
 
   /** A stack nested inside a quote: no quote margins (the parent's padding separates them). */
   fun measureSegmentsHeight(
@@ -123,6 +154,7 @@ object SegmentHeightMeasurer {
     val lastIndex = segments.lastIndex
     var totalHeightPx = 0f
     var maxContentWidthPx = 0f
+    var textWrapped = false
 
     for ((index, segment) in segments.withIndex()) {
       val isLastSegment = index == lastIndex
@@ -135,6 +167,7 @@ object SegmentHeightMeasurer {
           styledText.replaceMathSpansWithPlaceholders(context)
           val layout = createStaticLayout(styledText, fontSizePx, widthPx, breakStrategy)
           totalHeightPx += layout.height
+          if (layout.lineCount > 1) textWrapped = true
           val widestLine = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: 0f
           maxContentWidthPx = maxOf(maxContentWidthPx, ceil(widestLine))
           if (includeBottomMargin) {
@@ -217,7 +250,7 @@ object SegmentHeightMeasurer {
         }
       }
     }
-    return StackMeasurement(totalHeightPx, maxContentWidthPx)
+    return StackMeasurement(totalHeightPx, maxContentWidthPx, textWrapped)
   }
 
   fun createStaticLayout(

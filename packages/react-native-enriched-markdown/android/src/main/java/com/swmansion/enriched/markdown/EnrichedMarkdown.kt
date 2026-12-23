@@ -1209,6 +1209,10 @@ class EnrichedMarkdown(
   // The markdown the segments show, behind the prop while a render is in flight.
   private var laidOutMarkdown = ""
 
+  // Mode of the measurement this layout follows. invalidate() drops lastMeasured before the
+  // layout that height update asks for, so a later pass of the same measurement keeps it (#1366).
+  private var measuredHugsContent = false
+
   override fun layoutSegments() {
     super.layoutSegments()
     publishLaidOutSize()
@@ -1216,12 +1220,14 @@ class EnrichedMarkdown(
 
   // What the shadow node takes for a stream's next update instead of measuring the
   // whole document again (MeasurementStore.storeLaidOutSize). Published by every
-  // layout of the segments, ahead of the height update it may ask for.
+  // layout of the segments, ahead of the height update it may ask for, in the mode
+  // of the measurement it follows.
   private fun publishLaidOutSize() {
     if (width <= 0 || segmentViews.isEmpty()) {
       MeasurementStore.clearLaidOutSize(id)
       return
     }
+    MeasurementStore.lastMeasuredHugsContent(id)?.let { measuredHugsContent = it }
     val contentWidth = (width - paddingLeft - paddingRight).toFloat()
     val (contentHeightPx, slots) = reservedSlotLayout()
     val contentHeight = contentHeightPx.toFloat()
@@ -1233,6 +1239,7 @@ class EnrichedMarkdown(
       laidOutMarkdown,
       slots,
       fitsWiderWidths = hugged != null,
+      hugContent = measuredHugsContent,
     )
   }
 
