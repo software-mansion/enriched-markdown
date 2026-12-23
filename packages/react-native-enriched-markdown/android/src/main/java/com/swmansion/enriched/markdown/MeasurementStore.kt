@@ -79,6 +79,8 @@ object MeasurementStore {
     val spannable: CharSequence?,
     val paintParams: PaintParams,
     val markdownHash: Int,
+    // The height at one width is taller when the parent hugs that width (#1366).
+    val hugContent: Boolean = false,
   )
 
   internal val data = ConcurrentHashMap<Int, MeasurementParams>()
@@ -164,6 +166,8 @@ object MeasurementStore {
     val size: Long? = null,
     // Whether that was the size the view laid out, which may be behind the markdown.
     val fromLaidOut: Boolean = false,
+    // AT_MOST and EXACTLY at one width do not share a height (#1366).
+    val hugContent: Boolean = false,
   )
 
   // What a stream ended with: later measures take its size only for the same markdown and layout.
@@ -697,6 +701,7 @@ object MeasurementStore {
       maxFontSizeMultiplier,
       context.resources.displayMetrics.density,
       context.resources.isLayoutRTL(),
+      hugContent = hugContent,
     )?.let { return it }
     return measureInFull(
       context,
@@ -766,19 +771,57 @@ object MeasurementStore {
       )
     }
 
-    val safeId = id ?: return measureAndCache(context, null, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier)
-    val cached = data[safeId] ?: return measureAndCache(context, safeId, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier)
+    val safeId =
+      id ?: return measureAndCache(
+        context,
+        null,
+        width,
+        input,
+        allowFontScaling,
+        fontScale,
+        maxFontSizeMultiplier,
+        hugContent,
+      )
+    val cached =
+      data[safeId] ?: return measureAndCache(
+        context,
+        safeId,
+        width,
+        input,
+        allowFontScaling,
+        fontScale,
+        maxFontSizeMultiplier,
+        hugContent,
+      )
 
     val currentHash = computePropsHash(input, allowFontScaling, fontScale, maxFontSizeMultiplier)
 
     if (cached.markdownHash != currentHash) {
-      return measureAndCache(context, safeId, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier)
+      return measureAndCache(
+        context,
+        safeId,
+        width,
+        input,
+        allowFontScaling,
+        fontScale,
+        maxFontSizeMultiplier,
+        hugContent,
+      )
     }
 
-    // Width changed - re-measure with cached spannable
-    if (cached.cachedWidth != width) {
-      return measureKeptText(safeId, width, cached)
-        ?: measureAndCache(context, safeId, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier)
+    // Width or hug mode changed. A height cached while hugging does not fit an exact width (#1366).
+    if (cached.cachedWidth != width || cached.hugContent != hugContent) {
+      return measureKeptText(safeId, width, cached, hugContent)
+        ?: measureAndCache(
+          context,
+          safeId,
+          width,
+          input,
+          allowFontScaling,
+          fontScale,
+          maxFontSizeMultiplier,
+          hugContent,
+        )
     }
 
     return cached.cachedSize
@@ -788,7 +831,8 @@ object MeasurementStore {
   internal fun measureKeptTextAtWidth(
     id: Int,
     width: Float,
-  ): Long? = data[id]?.let { measureKeptText(id, width, it) }
+    hugContent: Boolean = false,
+  ): Long? = data[id]?.let { measureKeptText(id, width, it, hugContent) }
 
   // From the [cached] entry the caller checked, not the map again: a store() on the main thread
   // may have replaced it since with another render's text.
@@ -796,10 +840,11 @@ object MeasurementStore {
     id: Int,
     width: Float,
     cached: MeasurementParams,
+    hugContent: Boolean,
   ): Long? {
     val spannable = cached.spannable ?: return null
-    val newSize = measure(width, spannable, cached.paintParams, id)
-    data[id] = cached.copy(cachedWidth = width, cachedSize = newSize)
+    val newSize = measure(width, spannable, cached.paintParams, id, hugContent)
+    data[id] = cached.copy(cachedWidth = width, cachedSize = newSize, hugContent = hugContent)
     return newSize
   }
 
@@ -817,6 +862,7 @@ object MeasurementStore {
     maxFontSizeMultiplier: Float,
     density: Float,
     rtl: Boolean,
+    hugContent: Boolean = false,
     withheldAtEnd: (MeasureInput) -> Boolean = ::streamingWithholds,
   ): Long? {
     val streaming = input.streaming
@@ -828,7 +874,7 @@ object MeasurementStore {
     // The end is one more update, as the whole document takes longest to measure there; what follows
     // it measures in full, as does an end that streaming held back part of: the view's size lacks it.
     val withheld = !streaming && kept?.ended == null && withheldAtEnd(input)
-    val current = MeasuredInputs(markdown, layoutKey, width)
+    val current = MeasuredInputs(markdown, layoutKey, width, hugContent = hugContent)
     var before: List<MeasuredInputs>? = null
     var endsNow = false
     streamMeasures.compute(id) { _, old ->
@@ -850,7 +896,10 @@ object MeasurementStore {
       )
     }
     val measured = before ?: return null
-    val previous = measured.firstOrNull { it.widthPx == width } ?: measured.firstOrNull() ?: return null
+    val previous =
+      measured.firstOrNull { it.widthPx == width && it.hugContent == hugContent }
+        ?: measured.firstOrNull()
+        ?: return null
     // The view's size counts for an earlier state of this stream, not a document it replaced.
     val laidOut = laidOutSizes[id]?.takeIf { it.isFor(width) && markdownExtends(it.markdown, markdown) }
     val source =
@@ -864,8 +913,13 @@ object MeasurementStore {
           laidOut != null &&
             (laidOut.markdown == markdown || ((input.config.smooth || previous.fromLaidOut) && laidOut.size != previous.size)),
         hasLaidOutSize = laidOut != null,
-        // An answer the view's size gave stands only while that size does.
-        samePreviousWidth = previous.size != null && previous.widthPx == width && (laidOut != null || !previous.fromLaidOut),
+        // An answer the view's size gave stands only while that size does, and only in the
+        // mode that measured it: hugging and an exact width at the same px are different heights.
+        samePreviousWidth =
+          previous.size != null &&
+            previous.widthPx == width &&
+            previous.hugContent == hugContent &&
+            (laidOut != null || !previous.fromLaidOut),
       )
     // The end has only the view's size to check the stream's last answer against: a view with no
     // size for this width (narrower than it was measured at) may have changed since, as an image
@@ -1069,6 +1123,18 @@ object MeasurementStore {
     return currentFontScale
   }
 
+  // Null unless this view's split measure was cached for this width, props and hug mode.
+  private fun streamingSplitCachedSize(
+    id: Int,
+    width: Float,
+    propsHash: Int,
+    hugContent: Boolean,
+  ): Long? {
+    val cached = data[id] ?: return null
+    if (cached.cachedWidth != width || cached.markdownHash != propsHash || cached.hugContent != hugContent) return null
+    return cached.cachedSize
+  }
+
   private fun measureAndCache(
     context: Context,
     id: Int?,
@@ -1077,6 +1143,7 @@ object MeasurementStore {
     allowFontScaling: Boolean,
     fontScale: Float,
     maxFontSizeMultiplier: Float,
+    hugContent: Boolean = false,
   ): Long {
     // 1. Extract Props & Setup
     val config = input.config
@@ -1107,7 +1174,7 @@ object MeasurementStore {
       )
     spannable?.replaceMathSpansWithPlaceholders(context)
     val textToMeasure = spannable ?: markdown
-    val (size, _) = measureWithLayout(width, textToMeasure, measurePaint, id)
+    val (size, _) = measureWithLayout(width, textToMeasure, measurePaint, id, hugContent)
 
     // 3. Calculate Margin
     val allowTrailingMargin = config.allowTrailingMargin
@@ -1124,7 +1191,7 @@ object MeasurementStore {
     val adjustedSize = YogaMeasureOutput.make(currentWidth, currentHeight + marginBottom)
 
     if (id != null) {
-      data[id] = MeasurementParams(width, adjustedSize, textToMeasure, PaintParams(Typeface.DEFAULT, fontSize), propsHash)
+      data[id] = MeasurementParams(width, adjustedSize, textToMeasure, PaintParams(Typeface.DEFAULT, fontSize), propsHash, hugContent)
     }
 
     return adjustedSize
@@ -1164,16 +1231,13 @@ object MeasurementStore {
         ) + density.hashCode()
       ) + blockSlotIds.hashCode()
 
-    // Streaming shortcut: reuse cached size when the prepared content and
-    // width are unchanged. When it changes (e.g. a table becomes complete),
-    // the hash differs and we fall through to full measure.
-    // Slot children need their frames recorded on every measure, so they never
-    // take it.
+    // Streaming shortcut: reuse cached size when the prepared content, width and
+    // hug mode are unchanged. Hugging is taller than an exact width (#1366). When
+    // the content changes (e.g. a table becomes complete), the hash differs and we
+    // fall through to full measure. Slot children need their frames recorded on
+    // every measure, so they never take it.
     if (isStreaming && id != null && blockSlotIds.isEmpty()) {
-      val cached = data[id]
-      if (cached != null && cached.cachedWidth == width && cached.markdownHash == propsHash) {
-        return cached.cachedSize
-      }
+      streamingSplitCachedSize(id, width, propsHash, hugContent)?.let { return it }
     }
     val styleMap =
       config.markdownStyle
@@ -1269,14 +1333,14 @@ object MeasurementStore {
       val result = YogaMeasureOutput.make(measuredWidthDip, totalHeightDip)
 
       if (id != null) {
-        data[id] = MeasurementParams(width, result, null, PaintParams(Typeface.DEFAULT, fontSize), propsHash)
+        data[id] = MeasurementParams(width, result, null, PaintParams(Typeface.DEFAULT, fontSize), propsHash, hugContent)
       }
       result
     } catch (e: Exception) {
       // The fallback measures without slots, so every block renders natively.
       slotMeasurer.discard()
       Log.w(TAG, "Split measurement failed, falling back without block renderers", e)
-      measureAndCache(context, id, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier)
+      measureAndCache(context, id, width, input, allowFontScaling, fontScale, maxFontSizeMultiplier, hugContent)
     }
   }
 
@@ -1359,12 +1423,13 @@ object MeasurementStore {
     text: CharSequence?,
     paintParams: PaintParams,
     viewId: Int?,
+    hugContent: Boolean = false,
   ): Long {
     measurePaint.reset()
     measurePaint.isAntiAlias = true
     measurePaint.typeface = paintParams.typeface
     measurePaint.textSize = paintParams.fontSize
-    return measure(maxWidth, text, measurePaint, viewId)
+    return measure(maxWidth, text, measurePaint, viewId, hugContent)
   }
 
   private fun measure(
@@ -1372,23 +1437,8 @@ object MeasurementStore {
     text: CharSequence?,
     paint: TextPaint,
     viewId: Int?,
-  ): Long {
-    val content = text ?: ""
-    val safeWidth = ceil(maxWidth).toInt().coerceAtLeast(1)
-    prepareWidthAwareSpans(content, safeWidth)
-
-    val layout = buildMeasureLayout(content, paint, safeWidth, viewId)
-    val visibleLineCount = visibleLineCount(layout, viewId)
-    val measuredHeight = truncatedHeight(layout, visibleLineCount, content)
-
-    // Calculate actual content width (widest visible line)
-    val measuredWidth = (0 until visibleLineCount).maxOfOrNull { layout.getLineWidth(it) } ?: 0f
-
-    return YogaMeasureOutput.make(
-      PixelUtil.toDIPFromPixel(ceil(measuredWidth)),
-      PixelUtil.toDIPFromPixel(measuredHeight),
-    )
-  }
+    hugContent: Boolean = false,
+  ): Long = measureWithLayout(maxWidth, text, paint, viewId, hugContent).first
 
   private fun buildMeasureLayout(
     content: CharSequence,
@@ -1481,34 +1531,67 @@ object MeasurementStore {
 
   /**
    * Measures text and returns both the size and the layout for calculating last line descent.
+   * With [hugContent], repeats the layout at the widest visible line so the height covers the
+   * width that is returned. Lines past numberOfLines stay out of both.
    */
   private fun measureWithLayout(
     maxWidth: Float,
     text: CharSequence?,
     paint: TextPaint,
     viewId: Int?,
+    hugContent: Boolean = false,
   ): Pair<Long, StaticLayout> {
     val content = text ?: ""
-    val widthPx = ceil(maxWidth).toInt().coerceAtLeast(1)
+    var widthPx = ceil(maxWidth).toInt().coerceAtLeast(1)
     prepareWidthAwareSpans(content, widthPx)
+    var layout = buildMeasureLayout(content, paint, widthPx, viewId)
+    var size = sizeOfLayout(layout, content, viewId)
+    if (!hugContent) return size to layout
 
-    val layout = buildMeasureLayout(content, paint, widthPx, viewId)
-
-    val visibleLineCount = visibleLineCount(layout, viewId)
-
-    // Find the widest visible line to get the actual content width
-    val maxLineWidth =
-      (0 until visibleLineCount)
-        .maxOfOrNull { layout.getLineWidth(it) } ?: 0f
-
-    val size =
-      YogaMeasureOutput.make(
-        PixelUtil.toDIPFromPixel(ceil(maxLineWidth)),
-        PixelUtil.toDIPFromPixel(truncatedHeight(layout, visibleLineCount, content)),
-      )
-
+    // highQuality chooses breaks for the width it is given. The widest visible line of
+    // that layout can be narrower, and laying the text out again there no longer fits
+    // the height measured above (#1366). Same bound as SegmentHeightMeasurer.
+    repeat(3) {
+      val lines = visibleLineCount(layout, viewId)
+      if (lines <= 1) return size to layout
+      val narrow = ceil(widestVisibleLine(layout, lines)).toInt().coerceAtLeast(1)
+      if (narrow >= widthPx) return size to layout
+      widthPx = narrow
+      prepareWidthAwareSpans(content, widthPx)
+      layout = buildMeasureLayout(content, paint, widthPx, viewId)
+      size = sizeOfLayout(layout, content, viewId)
+    }
+    val lines = visibleLineCount(layout, viewId)
+    if (lines > 1) {
+      val narrow = ceil(widestVisibleLine(layout, lines)).toInt().coerceAtLeast(1)
+      // Still narrower: report the width this height was measured at.
+      if (narrow < widthPx) {
+        size =
+          YogaMeasureOutput.make(
+            PixelUtil.toDIPFromPixel(widthPx.toFloat()),
+            YogaMeasureOutput.getHeight(size),
+          )
+      }
+    }
     return size to layout
   }
+
+  private fun sizeOfLayout(
+    layout: StaticLayout,
+    content: CharSequence,
+    viewId: Int?,
+  ): Long {
+    val lines = visibleLineCount(layout, viewId)
+    return YogaMeasureOutput.make(
+      PixelUtil.toDIPFromPixel(ceil(widestVisibleLine(layout, lines))),
+      PixelUtil.toDIPFromPixel(truncatedHeight(layout, lines, content)),
+    )
+  }
+
+  private fun widestVisibleLine(
+    layout: StaticLayout,
+    lines: Int,
+  ): Float = (0 until lines).maxOfOrNull { layout.getLineWidth(it) } ?: 0f
 
   private fun measureMathOnMainThread(
     context: Context,

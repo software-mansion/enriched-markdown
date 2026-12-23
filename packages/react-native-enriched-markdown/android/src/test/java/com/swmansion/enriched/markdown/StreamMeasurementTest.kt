@@ -35,12 +35,24 @@ class StreamMeasurementTest {
     rtl: Boolean = false,
     streaming: Boolean = true,
     withheld: Boolean = false,
+    hugContent: Boolean = false,
     onFilter: () -> Unit = {},
   ): Long? {
     val props =
       JavaOnlyMap.of("markdown", markdown, "markdownStyle", JavaOnlyMap(), "allowTrailingMargin", trailingMargin, "streaming", streaming)
     props.putMap("streamingConfig", streamingConfig ?: JavaOnlyMap.of("smooth", smooth))
-    return MeasurementStore.laidOutSizeForStreamUpdate(viewId, width, measureInputOf(props), true, true, 1f, 0f, density, rtl) {
+    return MeasurementStore.laidOutSizeForStreamUpdate(
+      viewId,
+      width,
+      measureInputOf(props),
+      true,
+      true,
+      1f,
+      0f,
+      density,
+      rtl,
+      hugContent = hugContent,
+    ) {
       onFilter()
       withheld
     }
@@ -101,6 +113,17 @@ class StreamMeasurementTest {
     assertNull(streamUpdate("Streaming **markdown**", density = 2f))
     assertNull(streamUpdate("Streaming **markdown** text", density = 2f, rtl = true))
     assertEquals(laidOut, streamUpdate("Streaming **markdown** text and", density = 2f, rtl = true))
+  }
+
+  // A hug measurement and an exact one at the same width are different heights (#1366).
+  @Test
+  fun aHugAndAnExactWidthAtTheSameWidthDoNotShareAStreamSize() {
+    val markdown = "Streaming **markdown**"
+    assertNull(streamUpdate(markdown, hugContent = true))
+    val hugged = YogaMeasureOutput.make(360f, 99f)
+    recordMeasured(hugged)
+    assertEquals(hugged, streamUpdate(markdown, hugContent = true))
+    assertNull(streamUpdate(markdown, hugContent = false))
   }
 
   // Yoga measures twice a pass: right after new content measured in full, the view
