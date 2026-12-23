@@ -119,7 +119,7 @@ class BlockStore {
     // one collapsed block.
     val collapsed =
       ranges.firstOrNull {
-        it.type in BlockType.ANCHORED && it.start >= editLocation && it.end == deleteEnd
+        it.type in BlockType.ANCHORED && it.start == editLocation && it.end == deleteEnd
       }
 
     RangeEditAdjustment.adjustForEdit(

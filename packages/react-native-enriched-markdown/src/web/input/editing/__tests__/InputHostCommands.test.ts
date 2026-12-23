@@ -886,6 +886,17 @@ describe('the clipboard', () => {
     expect(host.value).toBe('a  c');
   });
 
+  it('cuts everything without keeping the block of the last line', async () => {
+    const { host, root } = mount();
+    await host.setValue('a\n# h');
+    selectRangeFocused(root, 0, 3);
+    const { event } = clipboardEvent('cut');
+
+    root.dispatchEvent(event);
+
+    expect(host.getMarkdown()).toBe('');
+  });
+
   it('pastes the markdown flavor formatted', async () => {
     const { host, root } = mount();
     await host.setValue('ab');

@@ -182,8 +182,9 @@ static NSRange paragraphBoundsForRange(NSRange range, NSString *text)
     if (adjusted.shouldRemove) {
       // A persisting block deleted exactly to its end collapses to a zero-length
       // anchor (the line's newline survived, so the line stays the block); a
-      // deletion running past its end removed the line, so drop the block with it.
-      if (persists && NSMaxRange(blockRange.range) == deleteEnd && blockRange.range.location >= editLocation) {
+      // deletion starting before it or running past its end removed the line, so
+      // drop the block with it.
+      if (persists && NSMaxRange(blockRange.range) == deleteEnd && blockRange.range.location == editLocation) {
         blockRange.range = NSMakeRange(editLocation, 0);
       } else {
         [indexesToRemove addIndex:idx];

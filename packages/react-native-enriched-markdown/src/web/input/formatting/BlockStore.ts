@@ -399,7 +399,7 @@ export class BlockStore {
       ranges.find(
         (b) =>
           ANCHORED_BLOCK_TYPES.has(b.type) &&
-          b.start >= editLocation &&
+          b.start === editLocation &&
           b.end === deleteEnd
       ) ?? null;
 
