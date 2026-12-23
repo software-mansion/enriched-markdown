@@ -27,7 +27,7 @@ Install the CLI once with `npm install -g @swmansion/argent` (0.39.0 or newer). 
 | `yarn test:e2e:ios-native`, `yarn test:e2e:android-native` | The native example apps (add `:smoke` for `basic/` only). |
 | `...:update-screenshots` | Write new baselines instead of comparing. |
 
-The scripts create and boot a pinned device (iPhone 17 on iOS 27.3, Pixel 9 on API 36), set it to US English with autocorrect off, and build the app when it is not installed. Pass `-- --rebuild` to force a build.
+The scripts create and boot a pinned device (iPhone 17 on iOS 27.3, Pixel 9 on API 36), set it to US English with autocorrect off, and build the app when it is not installed. Pass `--rebuild` to force a build.
 
 To run one test or folder, pass its path:
 
@@ -35,7 +35,7 @@ To run one test or folder, pass its path:
 scripts/e2e/run-tests.sh --platform ios .argent/e2e/react-native/text/basic/block_elements/table.yaml
 ```
 
-When a test fails, its screenshots (baseline, current and diff) are in `.argent/e2e-output/`.
+When a test fails, its screenshots (baseline, current and diff) are in `.argent/e2e-output/<platform>-<app>/`, for example `.argent/e2e-output/ios-rn/`. Each run clears only its own folder.
 
 ## Writing a test
 

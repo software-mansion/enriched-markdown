@@ -65,12 +65,10 @@ fi
 
 if pgrep -f "emulator.*${AVD_NAME}" > /dev/null 2>&1; then
   echo "Emulator already running: $AVD_NAME ($SERIAL)"
-  echo "DEVICE_ID=$SERIAL"
-  exit 0
+else
+  echo "Starting emulator '$AVD_NAME'..."
+  emulator "@${AVD_NAME}" -port "$PORT" > /dev/null 2>&1 &
 fi
-
-echo "Starting emulator '$AVD_NAME'..."
-emulator "@${AVD_NAME}" -port "$PORT" > /dev/null 2>&1 &
 
 echo "Waiting for emulator ($SERIAL) to connect to ADB..."
 if ! timeout 120 adb -s "$SERIAL" wait-for-device; then

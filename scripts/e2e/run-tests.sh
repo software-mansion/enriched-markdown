@@ -45,7 +45,6 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 E2E_ROOT=".argent/e2e"
-OUTPUT_DIR="$REPO_ROOT/.argent/e2e-output"
 APP="rn"
 
 PLATFORM=""
@@ -61,6 +60,7 @@ while [ $# -gt 0 ]; do
     --suite)              SUITE="$2"; shift 2 ;;
     --update-screenshots) UPDATE_SCREENSHOTS="true"; shift ;;
     --rebuild)            REBUILD="true"; shift ;;
+    --)                   shift ;;
     *)                    TESTS+=("$1"); shift ;;
   esac
 done
@@ -173,6 +173,7 @@ fi
 # The setup can reboot the device, which leaves Argent's services for it stale.
 argent run stop-all-simulator-servers --devices "$DEVICE_ID" >/dev/null 2>&1 || true
 
+OUTPUT_DIR="$REPO_ROOT/.argent/e2e-output/$PLATFORM-$APP"
 RUN_FLAGS=(--platform "$PLATFORM" --device "$DEVICE_ID" --output "$OUTPUT_DIR")
 [ -n "$UPDATE_SCREENSHOTS" ] && RUN_FLAGS+=(--update-baselines)
 

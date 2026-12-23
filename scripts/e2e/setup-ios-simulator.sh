@@ -50,18 +50,29 @@ fi
 # turn off autocorrect, capitalization, spell-check and predictions, for the
 # hardware keyboard too. They apply at boot, so the first setup reboots once.
 sim_defaults() { xcrun simctl spawn "$UDID" defaults "$@"; }
-if [ "$(sim_defaults read -g AppleLocale 2>/dev/null || true)" != "en_US" ] \
-  || [ "$(sim_defaults read com.apple.keyboard.preferences HWKeyboardAutocorrection 2>/dev/null || true)" != "0" ]; then
+KEYBOARD_KEYS=(KeyboardAutocapitalization KeyboardAutocorrection KeyboardCheckSpelling KeyboardPeriodShortcut
+  SmartTyping HWKeyboardAutocapitalization HWKeyboardAutocorrection HWKeyboardPeriodShortcut)
+PREDICTIVE_KEYS=(KeyboardPrediction KeyboardInlineCompletion)
+keyboard_is_pinned() {
+  [ "$(sim_defaults read -g AppleLocale 2>/dev/null || true)" = "en_US" ] || return 1
+  for KEY in "${KEYBOARD_KEYS[@]}"; do
+    [ "$(sim_defaults read com.apple.keyboard.preferences "$KEY" 2>/dev/null || true)" = "0" ] || return 1
+  done
+  for KEY in "${PREDICTIVE_KEYS[@]}"; do
+    [ "$(sim_defaults read com.apple.keyboard.predictive "$KEY" 2>/dev/null || true)" = "0" ] || return 1
+  done
+}
+if ! keyboard_is_pinned; then
   echo "Setting the simulator to US English with autocorrect off..."
   sim_defaults write -g AppleLanguages -array en-US
   sim_defaults write -g AppleLocale en_US
   sim_defaults write -g AppleKeyboards -array "en_US@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
-  for KEY in KeyboardAutocapitalization KeyboardAutocorrection KeyboardCheckSpelling KeyboardPeriodShortcut \
-    SmartTyping HWKeyboardAutocapitalization HWKeyboardAutocorrection HWKeyboardPeriodShortcut; do
+  for KEY in "${KEYBOARD_KEYS[@]}"; do
     sim_defaults write com.apple.keyboard.preferences "$KEY" -bool false
   done
-  sim_defaults write com.apple.keyboard.predictive KeyboardPrediction -bool false
-  sim_defaults write com.apple.keyboard.predictive KeyboardInlineCompletion -bool false
+  for KEY in "${PREDICTIVE_KEYS[@]}"; do
+    sim_defaults write com.apple.keyboard.predictive "$KEY" -bool false
+  done
   xcrun simctl shutdown "$UDID"
   boot_simulator
 fi
