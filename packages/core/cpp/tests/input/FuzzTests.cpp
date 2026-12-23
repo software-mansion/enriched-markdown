@@ -452,6 +452,75 @@ Model withTaskItems(Model model, uint32_t seed) {
   return model;
 }
 
+// Rule lines put between the lines of a model, and some after its last line.
+// None goes inside a list, which would renumber it, or under an empty item (see
+// known-limitations.json).
+Model withRules(const Model &model, uint32_t seed) {
+  Rng rng(seed ^ 0x2E7A11C3u);
+  const std::vector<size_t> lineStarts = lineStartsOf(model.text);
+  std::vector<const BlockRange *> lineBlocks(lineStarts.size(), nullptr);
+  for (const BlockRange &block : model.blocks) {
+    const size_t line = static_cast<size_t>(std::upper_bound(lineStarts.begin(), lineStarts.end(), block.start) -
+                                            lineStarts.begin() - 1);
+    lineBlocks[line] = &block;
+  }
+  const auto isItem = [&](size_t line) {
+    const BlockRange *block = lineBlocks[line];
+    return block != nullptr && (block->type == BlockType::UnorderedListItem ||
+                                block->type == BlockType::OrderedListItem || block->type == BlockType::TaskListItem);
+  };
+  const auto isEmptyItem = [&](size_t line) {
+    return isItem(line) && lineBlocks[line]->start == lineBlocks[line]->end;
+  };
+  Model out;
+  std::vector<size_t> shifts(lineStarts.size());
+  const auto addRule = [&]() {
+    BlockRange rule;
+    rule.type = BlockType::HorizontalRule;
+    rule.start = static_cast<uint32_t>(out.text.size());
+    out.text.push_back(kHorizontalRulePlaceholder);
+    rule.end = static_cast<uint32_t>(out.text.size());
+    out.blocks.push_back(rule);
+  };
+  for (size_t line = 0; line < lineStarts.size(); line++) {
+    if (rng.chance(0.25) && !isItem(line) && (line == 0 || !isEmptyItem(line - 1))) {
+      addRule();
+      out.text.push_back(u'\n');
+    }
+    shifts[line] = out.text.size() - lineStarts[line];
+    const size_t end = lineEndOf(model.text, lineStarts, line);
+    out.text.append(model.text, lineStarts[line], end - lineStarts[line]);
+    for (const FormattingRange &range : model.ranges) {
+      FormattingRange piece = range;
+      piece.start = static_cast<uint32_t>(std::max<size_t>(range.start, lineStarts[line]) + shifts[line]);
+      piece.end = static_cast<uint32_t>(std::min<size_t>(range.end, end) + shifts[line]);
+      if (piece.start < piece.end) {
+        out.ranges.push_back(std::move(piece));
+      }
+    }
+    if (line + 1 < lineStarts.size()) {
+      out.text.push_back(u'\n');
+    }
+  }
+  if (rng.chance(0.25) && !isEmptyItem(lineStarts.size() - 1)) {
+    out.text.push_back(u'\n');
+    addRule();
+  }
+  for (BlockRange block : model.blocks) {
+    const size_t line = static_cast<size_t>(std::upper_bound(lineStarts.begin(), lineStarts.end(), block.start) -
+                                            lineStarts.begin() - 1);
+    block.start = static_cast<uint32_t>(block.start + shifts[line]);
+    block.end = static_cast<uint32_t>(block.end + shifts[line]);
+    out.blocks.push_back(block);
+  }
+  std::stable_sort(out.blocks.begin(), out.blocks.end(),
+                   [](const BlockRange &a, const BlockRange &b) { return a.start < b.start; });
+  std::stable_sort(out.ranges.begin(), out.ranges.end(),
+                   [](const FormattingRange &a, const FormattingRange &b) { return a.start < b.start; });
+  normalizeListMetadata(out.blocks);
+  return out;
+}
+
 constexpr uint32_t kModelSeeds = 3000;
 constexpr uint32_t kMarkdownSeeds = 4000;
 
@@ -578,6 +647,37 @@ TEST_CASE("fuzz: task items survive styles anywhere, which never change the text
   uint32_t skipped = 0;
   for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
     const Model model = withTaskItems(makeModel(seed, true), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    if (markdown.find(u"****") != std::u16string::npos) {
+      skipped++;
+      continue;
+    }
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(addsNoStyle(model.text, model.ranges, parsed.formattingRanges));
+  }
+  CHECK(skipped < kModelSeeds / 10);
+}
+
+TEST_CASE("fuzz: rules in a model come back, with its text, blocks and styles on whole words") {
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withRules(withCodeBlocks(withTaskItems(makeModel(seed, false), seed), seed), seed);
+    const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
+    const ParseResult parsed = parse(markdown);
+    INFO("seed " << seed << ", markdown " << show(markdown));
+    REQUIRE(show(parsed.plainText) == show(model.text));
+    REQUIRE(describe(parsed.blockRanges) == describe(model.blocks));
+    REQUIRE(stylesPerCharacter(parsed.plainText, parsed.formattingRanges) ==
+            stylesPerCharacter(model.text, model.ranges));
+  }
+}
+
+TEST_CASE("fuzz: rules survive styles anywhere, which never change the text or blocks and never add a style") {
+  uint32_t skipped = 0;
+  for (uint32_t seed = 1; seed <= kModelSeeds; seed++) {
+    const Model model = withRules(withTaskItems(makeModel(seed, true), seed), seed);
     const std::u16string markdown = serialize(model.text, model.ranges, model.blocks);
     if (markdown.find(u"****") != std::u16string::npos) {
       skipped++;

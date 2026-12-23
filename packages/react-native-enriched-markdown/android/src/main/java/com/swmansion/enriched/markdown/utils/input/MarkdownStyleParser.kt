@@ -15,6 +15,9 @@ import com.swmansion.enriched.markdown.utils.common.getStringOrDefault
 
 object MarkdownStyleParser {
   private const val DEFAULT_INLINE_IMAGE_SIZE = 20f
+  private const val DEFAULT_THEMATIC_BREAK_COLOR = 0xFFD1D5DB.toInt()
+  private const val DEFAULT_THEMATIC_BREAK_HEIGHT = 1f
+  private const val DEFAULT_THEMATIC_BREAK_MARGIN = 8f
 
   fun parse(
     map: ReadableMap,
@@ -28,6 +31,7 @@ object MarkdownStyleParser {
     val blockquoteMap = map.getMap("blockquote")
     val codeBlockMap = map.getMap("codeBlock")
     val taskListMap = map.getMap("taskList")
+    val thematicBreakMap = map.getMap("thematicBreak")
 
     return InputFormatterStyle(
       boldColor = if (strongMap?.hasKey("color") == true) strongMap.getInt("color") else null,
@@ -66,6 +70,10 @@ object MarkdownStyleParser {
         if (taskListMap?.hasKey("checkedTextColor") == true) taskListMap.getInt("checkedTextColor") else null,
       taskListCheckedStrikethrough = taskListMap.getBooleanOrDefault("checkedStrikethrough", false),
       inlineImageSize = map.getMap("inlineImage").getFloatOrDefault("size", DEFAULT_INLINE_IMAGE_SIZE),
+      thematicBreakColor = thematicBreakMap.getIntOrDefault("color", DEFAULT_THEMATIC_BREAK_COLOR),
+      thematicBreakHeight = thematicBreakMap.getFloatOrDefault("height", DEFAULT_THEMATIC_BREAK_HEIGHT),
+      thematicBreakMarginTop = thematicBreakMap.getFloatOrDefault("marginTop", DEFAULT_THEMATIC_BREAK_MARGIN),
+      thematicBreakMarginBottom = thematicBreakMap.getFloatOrDefault("marginBottom", DEFAULT_THEMATIC_BREAK_MARGIN),
     )
   }
 

@@ -26,6 +26,9 @@ import {
   DEFAULT_TASK_LIST_CHECKED_COLOR,
   DEFAULT_TASK_LIST_CHECKED_COLOR_ANDROID,
   DEFAULT_TASK_LIST_CHECKMARK_COLOR,
+  DEFAULT_THEMATIC_BREAK_COLOR,
+  DEFAULT_THEMATIC_BREAK_HEIGHT,
+  DEFAULT_THEMATIC_BREAK_MARGIN,
 } from './inputStyleDefaults';
 import { normalizeLinkVariantEntries } from './linkVariantUtils';
 import { normalizeColor } from './normalizeColor';
@@ -82,6 +85,12 @@ interface MarkdownTextInputStyleInternal {
   };
   inlineImage: {
     size: number;
+  };
+  thematicBreak: {
+    color: ColorValue;
+    height: number;
+    marginTop: number;
+    marginBottom: number;
   };
   codeBlock: {
     color: ColorValue;
@@ -149,6 +158,12 @@ const defaultInternal: MarkdownTextInputStyleInternal = Object.freeze({
   },
   inlineImage: {
     size: DEFAULT_INLINE_IMAGE_SIZE,
+  },
+  thematicBreak: {
+    color: processColor(DEFAULT_THEMATIC_BREAK_COLOR)!,
+    height: DEFAULT_THEMATIC_BREAK_HEIGHT,
+    marginTop: DEFAULT_THEMATIC_BREAK_MARGIN,
+    marginBottom: DEFAULT_THEMATIC_BREAK_MARGIN,
   },
   codeBlock: {
     color: processColor(DEFAULT_CODE_BLOCK_COLOR)!,
@@ -262,6 +277,19 @@ export const normalizeMarkdownTextInputStyle = (
     },
     inlineImage: {
       size: style.inlineImage?.size ?? defaultInternal.inlineImage.size,
+    },
+    thematicBreak: {
+      color:
+        normalizeColor(style.thematicBreak?.color) ??
+        defaultInternal.thematicBreak.color,
+      height:
+        style.thematicBreak?.height ?? defaultInternal.thematicBreak.height,
+      marginTop:
+        style.thematicBreak?.marginTop ??
+        defaultInternal.thematicBreak.marginTop,
+      marginBottom:
+        style.thematicBreak?.marginBottom ??
+        defaultInternal.thematicBreak.marginBottom,
     },
     codeBlock: {
       color:

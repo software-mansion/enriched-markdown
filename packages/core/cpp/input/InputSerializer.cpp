@@ -181,7 +181,8 @@ size_t lineAt(const std::vector<size_t> &lineStarts, size_t position) {
 // Inline runs can't cross lines ("- **a\n- b**" is not one bold run), so each
 // range is split into one segment per line. Sorted by start.
 std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<FormattingRange> &ranges,
-                                  const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines) {
+                                  const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines,
+                                  const std::vector<char> &ruleLines) {
   const auto lineEnd = [&](size_t line) { return lineEndOf(text, lineStarts, line); };
   std::vector<Segment> segments;
   bool sorted = true;
@@ -205,7 +206,8 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
     }
     for (size_t line = cursor; start < rangeEnd; line++) {
       const size_t end = std::min(lineEnd(line), rangeEnd);
-      if (line < codeLines.size() && codeLines[line] && range.type != StyleType::Image) {
+      if ((line < codeLines.size() && codeLines[line] && range.type != StyleType::Image) ||
+          (line < ruleLines.size() && ruleLines[line])) {
         start = end + 1;
         continue;
       }
@@ -369,8 +371,8 @@ std::vector<char> unflankedSegments(std::u16string_view text, const std::vector<
 // a style beats leaving literal delimiters in the text.
 std::vector<Event> inlineEvents(std::u16string_view text, const std::vector<FormattingRange> &ranges,
                                 const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines,
-                                std::vector<Segment> &segments) {
-  segments = lineSegments(text, ranges, lineStarts, codeLines);
+                                const std::vector<char> &ruleLines, std::vector<Segment> &segments) {
+  segments = lineSegments(text, ranges, lineStarts, codeLines, ruleLines);
   while (true) {
     std::vector<Event> events = nestedEvents(text, segments);
     bool any = false;
@@ -436,11 +438,12 @@ std::vector<uint32_t> withoutEscapesOnCodeLines(const std::vector<uint32_t> &esc
   return kept;
 }
 
-// `linePrefixes` and `codeLines` are indexed like `lineStarts`. A marker goes
-// before its line's first character, ahead of any delimiter opening there.
+// `linePrefixes`, `codeLines` and `ruleLines` are indexed like `lineStarts`. A
+// marker goes before its line's first character, ahead of any delimiter opening
+// there. A rule's prefix replaces its line's text.
 std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> &events,
                              const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes,
-                             const std::vector<char> &codeLines) {
+                             const std::vector<char> &codeLines, const std::vector<char> &ruleLines) {
   std::u16string markdown;
   markdown.reserve(text.size() + text.size() / 8 + 16);
   size_t written = 0;
@@ -468,6 +471,12 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
         copyText(lineStarts[nextLine]);
         markdown.append(linePrefixes[nextLine]);
       }
+      if (nextLine < ruleLines.size() && ruleLines[nextLine]) {
+        written = lineEndOf(text, lineStarts, nextLine);
+        while (nextEscape < escapes.size() && escapes[nextEscape] < written) {
+          nextEscape++;
+        }
+      }
     }
     copyText(position);
   };
@@ -494,11 +503,11 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
 
 std::u16string serializeEvents(std::u16string_view text, const std::vector<FormattingRange> &ranges,
                                const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes,
-                               const std::vector<char> &codeLines) {
+                               const std::vector<char> &codeLines, const std::vector<char> &ruleLines) {
   std::vector<Segment> segments;
   const std::vector<Event> events =
-      ranges.empty() ? std::vector<Event>() : inlineEvents(text, ranges, lineStarts, codeLines, segments);
-  return writeMarkdown(text, events, lineStarts, linePrefixes, codeLines);
+      ranges.empty() ? std::vector<Event>() : inlineEvents(text, ranges, lineStarts, codeLines, ruleLines, segments);
+  return writeMarkdown(text, events, lineStarts, linePrefixes, codeLines, ruleLines);
 }
 
 std::u16string codeFence(std::u16string_view text, const std::vector<size_t> &lineStarts, size_t firstLine,
@@ -582,12 +591,14 @@ std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColu
       return u"> ";
     case BlockType::CodeBlock:
       return {};
+    case BlockType::HorizontalRule:
+      return u"---";
   }
   return {};
 }
 
 std::u16string serializeInline(std::u16string_view text, const std::vector<FormattingRange> &ranges) {
-  return serializeEvents(text, ranges, ranges.empty() ? std::vector<size_t>() : lineStartsOf(text), {}, {});
+  return serializeEvents(text, ranges, ranges.empty() ? std::vector<size_t>() : lineStartsOf(text), {}, {}, {});
 }
 
 // Markers and delimiters are written in one sweep, which relies on no delimiter
@@ -610,6 +621,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     std::vector<char> quoteLines(lineCount, 0);
     std::vector<char> itemLines(lineCount, 0);
     std::vector<char> codeLines(lineCount, 0);
+    std::vector<char> ruleLines(lineCount, 0);
     std::vector<const std::u16string *> codeLanguages(lineCount, nullptr);
     // A marker-only line is an empty item unless it continues paragraph text
     // above it ("a\n-" is a setext underline).
@@ -628,6 +640,7 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       const bool task = block.type == BlockType::TaskListItem;
       const bool quote = block.type == BlockType::Blockquote;
       const bool code = block.type == BlockType::CodeBlock;
+      const bool rule = block.type == BlockType::HorizontalRule;
       const int depth = item ? std::min<int>(block.level, kMaxListDepth) : 0;
       const std::u16string prefix = markdownLinePrefix(block, depth == 0 ? 0 : listContentColumns[depth - 1]);
       if (item) {
@@ -660,6 +673,19 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
         const bool overlaps = isZeroLength ? lineStart == block.start : lineStart < block.end;
         if (!overlaps) {
           break;
+        }
+        if (ruleLines[line]) {
+          continue;
+        }
+        if (rule) {
+          if (!codeLines[line] && lineEnd(line) == lineStart + 1 && text[lineStart] == kHorizontalRulePlaceholder) {
+            ruleLines[line] = 1;
+            lineDepths[line] = INT_MAX;
+            quoteLines[line] = 0;
+            itemLines[line] = 0;
+            linePrefixes[line] = prefix;
+          }
+          continue;
         }
         lineDepths[line] = item ? depth : INT_MAX;
         if (code) {
@@ -730,7 +756,21 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
       }
     }
 
-    return serializeEvents(text, formattingRanges, lineStarts, linePrefixes, codeLines) + closingFence;
+    // "a\n---" is a heading: a rule under paragraph text gets an empty line.
+    for (size_t line = 0; line < lineCount; line++) {
+      if (!ruleLines[line]) {
+        continue;
+      }
+      size_t above = line;
+      while (above > 0 && lineDepths[above - 1] == -1 && isBlankLine(above - 1)) {
+        above--;
+      }
+      if (above > 0 && lineDepths[above - 1] == -1) {
+        linePrefixes[line] = u"\n" + linePrefixes[line];
+      }
+    }
+
+    return serializeEvents(text, formattingRanges, lineStarts, linePrefixes, codeLines, ruleLines) + closingFence;
   } catch (...) {
     return std::u16string(plainText);
   }

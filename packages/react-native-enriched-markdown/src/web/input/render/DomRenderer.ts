@@ -1,4 +1,7 @@
-import { LIST_ITEM_BLOCK_TYPES } from '../model/blocks';
+import {
+  HORIZONTAL_RULE_PLACEHOLDER,
+  LIST_ITEM_BLOCK_TYPES,
+} from '../model/blocks';
 import { hasStrongChar } from '../../utils';
 import {
   sameRunStyle,
@@ -297,6 +300,17 @@ function patchParagraph(
 ): void {
   patchBlockAttributes(element, paragraph);
 
+  if (
+    paragraph.blockType === 'horizontal-rule' &&
+    paragraph.text === HORIZONTAL_RULE_PLACEHOLDER
+  ) {
+    const mark = element.firstChild;
+    if (element.childNodes.length !== 1 || mark === null || !isRuleMark(mark)) {
+      element.replaceChildren(createRuleMark(document));
+    }
+    return;
+  }
+
   if (paragraph.runs.length === 0) {
     // The <br> gives an empty paragraph height and a caret spot.
     if (
@@ -330,6 +344,26 @@ function patchParagraph(
       patchRun(existing as HTMLElement, paragraph.text, run);
     }
   });
+}
+
+const RULE_MARK_CLASS = 'enrm-rule-mark';
+
+// A rule's placeholder: an image with no source, which the mapper counts as
+// one character like any image. The line itself draws the rule.
+function createRuleMark(document: Document): HTMLImageElement {
+  const mark = document.createElement('img');
+  mark.className = RULE_MARK_CLASS;
+  mark.alt = '';
+  mark.draggable = false;
+  return mark;
+}
+
+function isRuleMark(node: Node): boolean {
+  return (
+    isImageRun(node) &&
+    node.className === RULE_MARK_CLASS &&
+    !node.hasAttribute('src')
+  );
 }
 
 const IMAGE_RUN_ATTRIBUTES: ReadonlySet<string> = new Set([

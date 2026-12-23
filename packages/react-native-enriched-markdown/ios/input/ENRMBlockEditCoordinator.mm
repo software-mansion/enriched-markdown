@@ -135,6 +135,41 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
   return count;
 }
 
+- (NSUInteger)ruleCount
+{
+  NSUInteger count = 0;
+  for (ENRMBlockRange *block in _blockStore.allRanges) {
+    if (block.type == ENRMInputBlockTypeHorizontalRule) {
+      count++;
+    }
+  }
+  return count;
+}
+
+- (BOOL)isRuleLineAtPosition:(NSUInteger)position inText:(NSString *)text
+{
+  return [self blockAtPosition:position inText:text].type == ENRMInputBlockTypeHorizontalRule;
+}
+
+- (NSArray<ENRMBlockRange *> *)rulesInParagraphRange:(NSRange)paragraphRange
+{
+  NSMutableArray<ENRMBlockRange *> *rules = [NSMutableArray array];
+  for (ENRMBlockRange *block in _blockStore.allRanges) {
+    if (block.type == ENRMInputBlockTypeHorizontalRule &&
+        (NSLocationInRange(block.range.location, paragraphRange) || block.range.location == paragraphRange.location)) {
+      [rules addObject:block];
+    }
+  }
+  return rules;
+}
+
+- (void)restoreRules:(NSArray<ENRMBlockRange *> *)rules inText:(NSString *)text
+{
+  for (ENRMBlockRange *rule in rules) {
+    [_blockStore setBlockType:ENRMInputBlockTypeHorizontalRule level:0 forParagraphRange:rule.range inText:text];
+  }
+}
+
 - (BOOL)isEveryLineCodeInRange:(NSRange)range inText:(NSString *)text
 {
   if (NSMaxRange(range) > text.length) {
@@ -181,12 +216,17 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
   BOOL alreadyActive = current != nil && current.type == type;
 
   if (alreadyActive) {
+    NSArray<ENRMBlockRange *> *rules = [self rulesInParagraphRange:paragraphRange];
     [_blockStore removeBlockInParagraphRange:paragraphRange inText:text];
     if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
       [_blockStore removeBlockInParagraphRange:NSMakeRange(text.length, 0) inText:text];
     }
+    [self restoreRules:rules inText:text];
   } else {
     ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
+      if ([self isRuleLineAtPosition:line.location inText:text]) {
+        return;
+      }
       NSInteger lineLevel = level;
       if (ENRMBlockTypeIsListItem(type)) {
         ENRMBlockRange *existing = [self listBlockAtPosition:line.location inText:text];
@@ -221,6 +261,9 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
   BOOL turningOff = cursorBlock != nil && cursorBlock.type == type;
 
   ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
+    if ([self isRuleLineAtPosition:line.location inText:text]) {
+      return;
+    }
     if (turningOff) {
       [self->_blockStore removeBlockInParagraphRange:line inText:text];
     } else {

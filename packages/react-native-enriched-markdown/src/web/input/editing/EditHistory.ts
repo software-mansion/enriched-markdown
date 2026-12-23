@@ -215,6 +215,24 @@ export class EditHistory {
     this.open = kind !== 'other';
   }
 
+  // An edit that completes the newest entry's last one - a rule's line split
+  // after typing beside it - and is undone with it, whatever its kind.
+  amend(
+    edit: TextEdit,
+    captureBefore: () => ModelSnapshot,
+    caret = edit.editStart + edit.insertedText.length
+  ): void {
+    const top = this.undoStack[this.undoStack.length - 1];
+    if (top === undefined) {
+      this.record(edit, 'other', captureBefore, caret);
+      return;
+    }
+    this.discardable = null;
+    this.redoStack = [];
+    top.edits.push({ ...edit });
+    top.caret = caret;
+  }
+
   // A change to the ranges alone. Always an entry of its own.
   recordFormatting(captureBefore: () => ModelSnapshot): void {
     const entry: HistoryEntry = {

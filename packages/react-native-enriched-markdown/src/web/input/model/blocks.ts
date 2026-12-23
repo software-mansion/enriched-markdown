@@ -15,6 +15,7 @@ export const BLOCK_TYPES = [
   'blockquote',
   'code-block',
   'task-list-item',
+  'horizontal-rule',
 ] as const;
 
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -57,6 +58,14 @@ export function isBlockquote(block: BlockRange | null): block is BlockRange {
 
 export function isCodeBlock(block: BlockRange | null): block is BlockRange {
   return block !== null && block.type === 'code-block';
+}
+
+// A rule's line holds this one character and nothing else; images use the
+// same one.
+export const HORIZONTAL_RULE_PLACEHOLDER = '\uFFFC';
+
+export function isHorizontalRule(block: BlockRange | null): boolean {
+  return block?.type === 'horizontal-rule';
 }
 
 // Enter carries these onto the new line; on an empty line it ends them.

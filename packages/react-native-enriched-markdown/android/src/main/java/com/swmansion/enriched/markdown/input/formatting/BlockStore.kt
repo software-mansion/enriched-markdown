@@ -2,6 +2,7 @@ package com.swmansion.enriched.markdown.input.formatting
 
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
+import com.swmansion.enriched.markdown.input.model.HORIZONTAL_RULE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.MAX_LIST_DEPTH
 import java.util.Collections
 
@@ -96,6 +97,17 @@ class BlockStore {
   }
 
   /**
+   * Adds a rule on the placeholder at [position] without touching the line's other
+   * block, which the rule split in [HorizontalRuleCoordinator][com.swmansion.enriched.markdown.input.editing.HorizontalRuleCoordinator]
+   * moves to the text it splits off.
+   */
+  fun addHorizontalRule(position: Int): BlockRange {
+    val rule = BlockRange(BlockType.HORIZONTAL_RULE, position, position + 1)
+    ranges.add(sortedInsertionIndex(ranges, position), rule)
+    return rule
+  }
+
+  /**
    * Shifts/clips block ranges to follow a text edit (see [RangeEditAdjustment]),
    * with anchored-block (heading / list item) persistence layered on top: a block
    * deleted exactly to its end collapses to a zero-length anchor at the edit
@@ -122,13 +134,15 @@ class BlockStore {
         it.type in BlockType.ANCHORED && it.start == editLocation && it.end == deleteEnd
       }
 
+    // A rule covers only its placeholder and never takes in text typed next to it,
+    // so it stays on the placeholder until the placeholder itself is deleted.
     RangeEditAdjustment.adjustForEdit(
       ranges,
       editLocation,
       deletedLength,
       insertedLength,
-      inheritsReplacementAtStart = { true },
-      growsAtStartOnInsert = { true },
+      inheritsReplacementAtStart = { it.type != BlockType.HORIZONTAL_RULE },
+      growsAtStartOnInsert = { it.type != BlockType.HORIZONTAL_RULE },
     )
 
     for (anchor in anchors) {
@@ -182,9 +196,14 @@ class BlockStore {
     val iterator = ranges.listIterator()
     while (iterator.hasNext()) {
       val range = iterator.next()
+      if (range.type == BlockType.HORIZONTAL_RULE) {
+        val onPlaceholder = range.length == 1 && range.end <= text.length && text[range.start] == HORIZONTAL_RULE_PLACEHOLDER
+        if (!onPlaceholder) iterator.remove()
+        continue
+      }
       val (lineStart, lineEnd) = paragraphBounds(range.start, range.start, text)
       val isEmptyLine = lineEnd == lineStart
-      if ((isEmptyLine && range.type !in BlockType.ANCHORED) || lineStart <= previousEnd) {
+      if ((isEmptyLine && range.type !in BlockType.ANCHORED) || lineStart <= previousEnd || isRuleLine(lineStart, lineEnd, text)) {
         // Dedup: drop a range that resolves to an already-claimed paragraph. This is
         // a legitimate self-heal path (a heading anchor and the block it merges into
         // can briefly share a start after a line-join), so it is deliberately silent.
@@ -241,13 +260,26 @@ class BlockStore {
    * Drops any stored block overlapping `[start, end)`. Blocks never partially
    * overlap, so a touched block is removed wholesale; a zero-length anchor is
    * dropped when it sits within the bounds (so toggle-off clears an empty line).
+   * Rules stay: only deleting the placeholder removes one.
    */
   private fun removeBlocksOverlapping(
     start: Int,
     end: Int,
   ) {
-    ranges.removeAll { (it.end > start && it.start < end) || (it.length == 0 && it.start in start..end) }
+    ranges.removeAll {
+      it.type != BlockType.HORIZONTAL_RULE &&
+        ((it.end > start && it.start < end) || (it.length == 0 && it.start in start..end))
+    }
   }
+
+  private fun isRuleLine(
+    lineStart: Int,
+    lineEnd: Int,
+    text: CharSequence,
+  ): Boolean =
+    lineEnd == lineStart + 1 &&
+      text[lineStart] == HORIZONTAL_RULE_PLACEHOLDER &&
+      ranges.any { it.type == BlockType.HORIZONTAL_RULE && it.start == lineStart }
 
   /** Expands a selection to cover whole lines (line-scoped block boundaries). */
   private fun paragraphBounds(

@@ -16,6 +16,7 @@ import com.swmansion.enriched.markdown.input.styles.BlockquoteBlockHandler
 import com.swmansion.enriched.markdown.input.styles.BoldStyleHandler
 import com.swmansion.enriched.markdown.input.styles.CodeBlockHandler
 import com.swmansion.enriched.markdown.input.styles.HeadingBlockHandler
+import com.swmansion.enriched.markdown.input.styles.HorizontalRuleBlockHandler
 import com.swmansion.enriched.markdown.input.styles.ImageStyleHandler
 import com.swmansion.enriched.markdown.input.styles.ItalicStyleHandler
 import com.swmansion.enriched.markdown.input.styles.LinkStyleHandler
@@ -71,6 +72,7 @@ class InputFormatter(
       put(BlockType.BLOCKQUOTE, BlockquoteBlockHandler(displayDensity))
       put(BlockType.CODE_BLOCK, CodeBlockHandler(displayDensity))
       put(BlockType.TASK_LIST_ITEM, TaskListBlockHandler(displayDensity))
+      put(BlockType.HORIZONTAL_RULE, HorizontalRuleBlockHandler(displayDensity))
     }
 
   fun handlerForBlock(type: BlockType): BlockHandler? = blockHandlers[type]

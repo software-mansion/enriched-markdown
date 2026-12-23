@@ -4,8 +4,10 @@
 #import "ENRMBoldStyleHandler.h"
 #import "ENRMCodeBlockBlockHandler.h"
 #import "ENRMHeadingBlockHandler.h"
+#import "ENRMHorizontalRuleBlockHandler.h"
 #import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
+#import "ENRMInputRuleAttachment.h"
 #import "ENRMItalicStyleHandler.h"
 #import "ENRMLinkStyleHandler.h"
 #import "ENRMOrderedListBlockHandler.h"
@@ -98,6 +100,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     blockMap[@(ENRMInputBlockTypeBlockquote)] = [[ENRMBlockquoteBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeCodeBlock)] = [[ENRMCodeBlockBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeTaskListItem)] = [[ENRMTaskListBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeHorizontalRule)] = [[ENRMHorizontalRuleBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;
@@ -238,7 +241,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
                           inRange:scopeRange
                           options:0
                        usingBlock:^(id attachment, NSRange range, BOOL *stop) {
-                         if (attachment != nil) {
+                         if (attachment != nil && ![attachment isKindOfClass:[ENRMInputRuleAttachment class]]) {
                            [staleIndexes addIndexesInRange:range];
                          }
                        }];
@@ -307,6 +310,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
                            [previouslyClaimedRanges addObject:[NSValue valueWithRange:range]];
                          }
                        }];
+  [self removeRuleAttachmentsOffRules:blockRanges inTextStorage:textStorage range:scopeRange];
   for (NSValue *rangeValue in previouslyClaimedRanges) {
     NSRange range = rangeValue.rangeValue;
     [textStorage removeAttribute:ENRMBlockTypeAttributeName range:range];
@@ -406,6 +410,35 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   [textStorage endEditing];
 
   ENRMSetNeedsDisplay(textView);
+}
+
+- (void)removeRuleAttachmentsOffRules:(NSArray<ENRMBlockRange *> *)blockRanges
+                        inTextStorage:(NSTextStorage *)textStorage
+                                range:(NSRange)scopeRange
+{
+  NSMutableIndexSet *staleIndexes = [NSMutableIndexSet indexSet];
+  [textStorage enumerateAttribute:NSAttachmentAttributeName
+                          inRange:scopeRange
+                          options:0
+                       usingBlock:^(id attachment, NSRange range, BOOL *stop) {
+                         if ([attachment isKindOfClass:[ENRMInputRuleAttachment class]]) {
+                           [staleIndexes addIndexesInRange:range];
+                         }
+                       }];
+  if (staleIndexes.count == 0) {
+    return;
+  }
+  NSString *text = textStorage.string;
+  for (ENRMBlockRange *blockRange in blockRanges) {
+    NSUInteger location = blockRange.range.location;
+    if (blockRange.type == ENRMInputBlockTypeHorizontalRule && blockRange.range.length == 1 && location < text.length &&
+        [text characterAtIndex:location] == kENRMHorizontalRulePlaceholder) {
+      [staleIndexes removeIndex:location];
+    }
+  }
+  [staleIndexes enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
+    [textStorage removeAttribute:NSAttachmentAttributeName range:range];
+  }];
 }
 
 /// Body line height on every paragraph that is not a heading. Lists share this

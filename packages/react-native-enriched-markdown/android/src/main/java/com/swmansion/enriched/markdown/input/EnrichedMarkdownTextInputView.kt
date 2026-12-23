@@ -37,6 +37,7 @@ import com.swmansion.enriched.markdown.input.editing.EditPhase
 import com.swmansion.enriched.markdown.input.editing.EditPipeline
 import com.swmansion.enriched.markdown.input.editing.EditPipelineHost
 import com.swmansion.enriched.markdown.input.editing.EditSession
+import com.swmansion.enriched.markdown.input.editing.HorizontalRuleCoordinator
 import com.swmansion.enriched.markdown.input.editing.InputConnectionWrapper
 import com.swmansion.enriched.markdown.input.editing.LinkCoordinator
 import com.swmansion.enriched.markdown.input.editing.MarkdownEditableFactory
@@ -56,6 +57,7 @@ import com.swmansion.enriched.markdown.input.layout.InputMeasurementStore
 import com.swmansion.enriched.markdown.input.model.BlockRange
 import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
+import com.swmansion.enriched.markdown.input.model.HORIZONTAL_RULE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
@@ -90,6 +92,7 @@ class EnrichedMarkdownTextInputView(
 
   val editSession = EditSession()
   val blockCoordinator = BlockEditCoordinator(blockStore)
+  private val ruleCoordinator = HorizontalRuleCoordinator(formattingStore, blockStore)
 
   private var lastProcessedText: String = ""
   private var preEditSelectionStart = 0
@@ -133,6 +136,8 @@ class EnrichedMarkdownTextInputView(
       override fun forceScrollToSelection() = this@EnrichedMarkdownTextInputView.forceScrollToSelection()
 
       override fun syncCursorSizeWithBlock() = this@EnrichedMarkdownTextInputView.syncCursorSizeWithBlock()
+
+      override fun splitRuleLines() = this@EnrichedMarkdownTextInputView.splitRuleLines()
 
       override fun updateActiveMention() = this@EnrichedMarkdownTextInputView.dispatchMentionUpdate()
 
@@ -281,6 +286,10 @@ class EnrichedMarkdownTextInputView(
     if (keyCode == KeyEvent.KEYCODE_DEL && deleteLinkBeforeCursor()) {
       return true
     }
+    val isDelete = keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_FORWARD_DEL
+    if (isDelete && deleteNextToRule(forward = keyCode == KeyEvent.KEYCODE_FORWARD_DEL)) {
+      return true
+    }
     if (handleBlockKey(keyCode, event)) {
       return true
     }
@@ -289,6 +298,40 @@ class EnrichedMarkdownTextInputView(
 
   /** Backspace from a keyboard that deletes through the input connection instead of a key event. */
   fun handleBlockBackspace(): Boolean = handleBlockKey(KeyEvent.KEYCODE_DEL, null)
+
+  /**
+   * Backspace at the start of the line below a rule, or forward delete at the end
+   * of the line above one, removes the rule's line; the caret's line keeps its
+   * text and block. Backspace at the start of a rule's line only moves the caret
+   * to the end of the line above, and forward delete at its end does nothing.
+   * Returns true when handled.
+   */
+  fun deleteNextToRule(forward: Boolean): Boolean {
+    val editable = text ?: return false
+    if (selectionStart != selectionEnd) return false
+    val caret = selectionStart
+    if (ruleCoordinator.isAtOuterEdgeOfRule(editable, caret, forward)) {
+      if (!forward && caret > 0) setSelection(caret - 1)
+      return true
+    }
+    val ruleLine = ruleCoordinator.ruleLineNextTo(editable, caret, forward) ?: return false
+    val removedLength = ruleLine.last + 1 - ruleLine.first
+    replaceTextInRange(ruleLine.first, ruleLine.last + 1, "") {
+      setSelection(if (forward) caret else caret - removedLength)
+    }
+    syncEmptyListAnchor()
+    return true
+  }
+
+  private fun splitRuleLines(insertedRules: Collection<BlockRange> = emptyList()): Boolean {
+    val editable = text ?: return false
+    return ruleCoordinator.splitRuleLines(
+      editable,
+      ::runAsATransaction,
+      setSelection = { start, end -> setSelection(start, end) },
+      insertedRules = insertedRules,
+    )
+  }
 
   /**
    * Hardware-keyboard block editing: Tab indents a list item, Shift+Tab outdents it,
@@ -671,6 +714,7 @@ class EnrichedMarkdownTextInputView(
       editable.replace(start, end, newText)
       adjustStoresForEdit(start, end - start, newText.length)
       postAdjust(editable)
+      if (splitRuleLines()) blockStore.normalizeToLineBounds(editable)
       lastProcessedText = editable.toString()
       applyFormattingAndEmit()
       eventEmitter.emitChangeText()
@@ -1015,7 +1059,7 @@ class EnrichedMarkdownTextInputView(
     if (content.isNullOrEmpty()) return
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     val markdown = clipboardCoordinator.serializeFullDocument(content.toString(), content)
-    val plainText = clipboardCoordinator.plainTextWithImageAlts(content, 0, content.length)
+    val plainText = clipboardCoordinator.plainTextForClipboard(content, 0, content.length)
     clipboard.setPrimaryClip(MarkdownClipboard.newMarkdownClip(markdown, plainText))
   }
 
@@ -1043,7 +1087,7 @@ class EnrichedMarkdownTextInputView(
       val selStart = selectionStart
       val selEnd = selectionEnd
       val plainText =
-        if (selStart < selEnd) text?.let { clipboardCoordinator.plainTextWithImageAlts(it, selStart, selEnd) } else null
+        if (selStart < selEnd) text?.let { clipboardCoordinator.plainTextForClipboard(it, selStart, selEnd) } else null
       val markdown = markdownForSelectedRange()
       val handled = super.onTextContextMenuItem(id)
       if (handled && markdown != null && plainText != null) {
@@ -1097,10 +1141,15 @@ class EnrichedMarkdownTextInputView(
     val startsLine = prefix.isNotEmpty() || (lineStart until selStart).all { editable[it] == ZWSP }
 
     replaceTextInRange(selStart, selEnd, plainText) { editable ->
+      val pastedRules = mutableListOf<BlockRange>()
       for (range in parsed.formattingRanges) {
         formattingStore.addRange(range.withBounds(range.start + contentStart, range.end + contentStart))
       }
       for (block in parsed.blockRanges) {
+        if (block.type == BlockType.HORIZONTAL_RULE) {
+          pastedRules += blockStore.addHorizontalRule(block.start + contentStart)
+          continue
+        }
         if (block.start == 0 && !startsLine) continue
         blockStore.setBlock(
           block.type,
@@ -1116,6 +1165,7 @@ class EnrichedMarkdownTextInputView(
       zwspAnchorCount += parsed.plainText.count { it == ZWSP }
       setSelection(selStart + plainText.length)
       detectorPipeline.processTextChange(editable, editable.toString(), selStart, plainText.length)
+      if (splitRuleLines(pastedRules)) blockStore.normalizeToLineBounds(editable)
     }
     // An empty item pasted into a line with text brings an anchor that line must not
     // keep. The paste ran with the text watcher and the anchor pass suppressed, so
@@ -1278,6 +1328,48 @@ class EnrichedMarkdownTextInputView(
     replaceTextInRange(selStart, selEnd, IMAGE_PLACEHOLDER.toString()) {
       formattingStore.addRange(FormattingRange(StyleType.IMAGE, selStart, imageEnd, url, alt))
       setSelection(imageEnd)
+    }
+    syncEmptyListAnchor()
+  }
+
+  /**
+   * Replaces the selection with a rule on a line of its own. On an empty line the
+   * line becomes the rule. Text after the caret moves below the rule and keeps the
+   * line's block the way Return does. Does nothing on a code line.
+   */
+  fun insertHorizontalRule() {
+    val editable = text ?: return
+    val selStart = minOf(selectionStart, selectionEnd).coerceIn(0, editable.length)
+    val selEnd = maxOf(selectionStart, selectionEnd).coerceIn(selStart, editable.length)
+    if (blockOnParagraphAt(selStart)?.type == BlockType.CODE_BLOCK) return
+
+    val lineStart = blockCoordinator.lineStartOf(editable, selStart)
+    val lineEnd = blockCoordinator.lineEndOf(editable, selEnd)
+    val lineBlock = blockStore.blockStartingAt(lineStart)?.copy()
+    val hasTextBefore = (lineStart until selStart).any { editable[it] != ZWSP }
+    val hasTextAfter = (selEnd until lineEnd).any { editable[it] != ZWSP }
+    val rule = HORIZONTAL_RULE_PLACEHOLDER.toString()
+    val replacement =
+      when {
+        hasTextBefore -> "\n$rule\n"
+        hasTextAfter || lineEnd == editable.length -> "$rule\n"
+        else -> rule
+      }
+    val start = if (hasTextBefore) selStart else lineStart
+    val end = if (hasTextAfter) selEnd else lineEnd
+    val ruleStart = if (hasTextBefore) start + 1 else start
+    val nextLineStart = ruleStart + 2
+
+    replaceTextInRange(start, end, replacement) { edited ->
+      blockStore.removeBlock(ruleStart, ruleStart, edited)
+      blockStore.addHorizontalRule(ruleStart)
+      formattingStore.removeTextStyles(ruleStart, ruleStart + 1)
+      if (hasTextAfter && lineBlock != null && lineBlock.type != BlockType.HORIZONTAL_RULE) {
+        // As on Return: the text keeps its tick only when it is the whole item.
+        val checked = !hasTextBefore && lineBlock.checked
+        blockStore.setBlock(lineBlock.type, lineBlock.level, nextLineStart, nextLineStart, edited, lineBlock.language, checked)
+      }
+      setSelection(nextLineStart.coerceAtMost(edited.length))
     }
     syncEmptyListAnchor()
   }

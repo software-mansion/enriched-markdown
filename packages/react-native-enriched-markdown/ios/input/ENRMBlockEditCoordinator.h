@@ -43,6 +43,7 @@ typedef NS_ENUM(NSInteger, ENRMDepthChangeResult) {
 - (BOOL)isEveryLineCodeInRange:(NSRange)range inText:(NSString *)text;
 - (NSArray<NSValue *> *)rangesOutsideCodeLinesInRange:(NSRange)range inText:(NSString *)text;
 - (NSUInteger)codeRunCount;
+- (NSUInteger)ruleCount;
 
 /// Whether the paragraph at `position` is a list item of `type`, and its depth.
 - (BOOL)listStateOfType:(ENRMInputBlockType)type

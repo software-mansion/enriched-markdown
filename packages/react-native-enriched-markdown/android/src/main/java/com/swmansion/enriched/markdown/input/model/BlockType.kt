@@ -23,6 +23,7 @@ enum class BlockType {
   BLOCKQUOTE,
   CODE_BLOCK,
   TASK_LIST_ITEM,
+  HORIZONTAL_RULE,
   ;
 
   companion object {
@@ -49,6 +50,9 @@ enum class BlockType {
     fun forHeadingLevel(level: Int): BlockType? = HEADINGS.getOrNull(level - 1)
   }
 }
+
+/** The only text a [BlockType.HORIZONTAL_RULE] line holds; the same character images use. */
+internal const val HORIZONTAL_RULE_PLACEHOLDER = IMAGE_PLACEHOLDER
 
 /** Maximum bullet-list nesting depth (0-based), so indent can't run away unbounded. */
 const val MAX_LIST_DEPTH = 5
