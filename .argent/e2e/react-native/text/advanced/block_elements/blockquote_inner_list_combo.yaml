@@ -1,0 +1,33 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks a bold intro line followed by a list nested inside a blockquote:
+  # list markers/text must stay indented from the border bar (blockquote indent + list indent),
+  # not collapse onto the bar
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        > **Tips**
+        > - First item stays indented from the border bar
+        > - Second item marker sits at blockquote indent plus list indent
+        > - Third item
+
+        > Steps:
+        > 1. Prep
+        > 2. Cook
+        > 3. Serve
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: blockquote_inner_list_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

@@ -1,0 +1,23 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks highlight combined with strikethrough (nested both ways)
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        ==~~Strikethrough inside highlight~~== and ~~==highlight inside strikethrough==~~.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: highlight_strikethrough_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

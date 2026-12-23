@@ -1,0 +1,33 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # Regression: multiple in-paragraph display math blocks interleaved with text
+  # lines (no blank lines). Each isolated block is promoted out of the paragraph,
+  # leaving the surrounding text lines as their own paragraphs above/below.
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        First equation
+        $$
+        a = 1
+        $$
+        second equation
+        $$
+        b = 2
+        $$
+        and a closing line.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: in_paragraph_display_math_multiple_display, cropOn: { id: preview-container }, maxMismatch: 0 }

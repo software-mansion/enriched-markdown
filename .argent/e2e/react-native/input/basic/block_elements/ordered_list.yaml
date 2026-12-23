@@ -1,0 +1,37 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  # Start a numbered list and type three items separated by Return. Return on a
+  # non-empty item must continue the list (next ordinal at the same depth). The
+  # second item is indented (its ordinal restarts at 1 on the deeper level, and
+  # the third item must renumber to 2 at depth 0) and then outdented back, which
+  # must restore 1./2./3. numbering.
+  - tap: { id: focus-button }
+  # The list buttons sit past H1-H6 in the horizontally scrolling toolbar and are
+  # offscreen on phone-width viewports; swipe the toolbar left to its end to reveal
+  # them. A swipe from a button near the left edge is too short and taps it.
+  - scroll-to: { target: { id: toolbar-image }, within: { id: formatting-toolbar }, direction: right }
+  - await: { idle: true }
+  - tap: { id: toolbar-ordered-list }
+  - tool: keyboard
+    args: { text: "First item" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Second item" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Third item" }
+  # Indent the third item one level (ordinal restarts at 1 on the deeper level),
+  # then outdent it back so the run renumbers to 1./2./3.
+  - tap: { id: toolbar-indent }
+  - tap: { id: toolbar-outdent }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: ordered_list_input, cropOn: { id: editor-container }, maxMismatch: 0 }

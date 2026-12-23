@@ -1,0 +1,28 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks a checked task item containing a fenced code block — the checked
+  # text decorations (strikethrough / color) must not bleed into the code block.
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        - [x] setup complete
+          ```
+          npm i
+          ```
+        - [ ] still pending
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: task_list_code_block_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

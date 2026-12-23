@@ -1,0 +1,32 @@
+version: 3
+requires:
+  platform: ios
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  # Regression test: typing over a selected bold run at the start of a list item
+  # must keep the bold style for the whole typed word AND keep the bullet marker
+  # drawing. The serialized markdown alone can stay correct while the visual
+  # application regresses, so this test asserts a screenshot of the editor.
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - tool: keyboard
+    args: { text: "- **boldword** rest" }
+  - tap: { id: set-markdown-confirm }
+  - tap: { id: focus-button }
+  # Double-tap the leading bold word to select it, then type over the selection.
+  # Point coordinates target the first word of the editor's first line, which
+  # sits at a slightly different screen position per platform.
+  - when: { platform: ios }
+    steps:
+      - tap: { on: { x: 0.2, y: 0.28 }, times: 2 }
+  - when: { platform: android }
+    steps:
+      - tap: { on: { x: 0.23, y: 0.23 }, times: 2 }
+  - tool: keyboard
+    args: { text: "typed" }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: list_bold_replace_selection_input, cropOn: { id: editor-container }, maxMismatch: 0 }

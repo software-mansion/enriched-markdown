@@ -1,0 +1,103 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - await: { visible: { id: playground-screen } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        1. First short item
+        2. Second short item
+        3. Third short item
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - when: { platform: android }
+    steps:
+      - scroll-to: { target: { id: blur-button }, direction: up }
+      - await: { idle: true }
+      - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: ordered_list_wide_markers_short_control_display, cropOn: { id: preview-container }, maxMismatch: 0 }
+  - scroll-to: { target: { id: set-markdown-button }, direction: up }
+  - await: { idle: true }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        98. Before the boundary
+        99. Two-digit marker
+        100. Three-digit marker
+        101. After the boundary
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - when: { platform: android }
+    steps:
+      - scroll-to: { target: { id: blur-button }, direction: up }
+      - await: { idle: true }
+      - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: ordered_list_wide_markers_hundreds_display, cropOn: { id: preview-container }, maxMismatch: 0 }
+  - scroll-to: { target: { id: set-markdown-button }, direction: up }
+  - await: { idle: true }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        998. Before the boundary
+        999. Three-digit marker
+        1000. Four-digit marker
+        1001. After the boundary
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - when: { platform: android }
+    steps:
+      - scroll-to: { target: { id: blur-button }, direction: up }
+      - await: { idle: true }
+      - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: ordered_list_wide_markers_thousands_display, cropOn: { id: preview-container }, maxMismatch: 0 }
+  - scroll-to: { target: { id: set-markdown-button }, direction: up }
+  - await: { idle: true }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        1000. Wide parent
+              1. Nested first item
+                 1. Deeper nested item
+              2. Nested second item
+        1001. Next wide parent
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - when: { platform: android }
+    steps:
+      - scroll-to: { target: { id: blur-button }, direction: up }
+      - await: { idle: true }
+      - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: ordered_list_wide_markers_nested_display, cropOn: { id: preview-container }, maxMismatch: 0 }

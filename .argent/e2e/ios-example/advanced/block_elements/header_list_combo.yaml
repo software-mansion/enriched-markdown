@@ -1,0 +1,33 @@
+version: 3
+requires:
+  platform: ios
+steps:
+  # checks the combination of headers and lists (section headers followed by list items)
+  - launch: swmansion.enriched.markdown.ios.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        ## Ingredients
+
+        - Flour
+        - Eggs
+        - Butter
+
+        ## Steps
+
+        1. Mix dry ingredients
+        2. Add wet ingredients
+        3. Bake at 180C
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: header_list_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

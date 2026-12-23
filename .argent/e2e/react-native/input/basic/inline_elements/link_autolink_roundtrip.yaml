@@ -1,0 +1,23 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # Regression for #516: typing a markdown link must NOT get auto-linked and
+  # double-wrapped into a corrupted destination like
+  # "[[Testing](http://example.com)](https://[Testing](http://example.com))".
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: focus-button }
+  - tool: keyboard
+    args: { text: "[Testing](http://example.com)" }
+  - tap: { id: get-markdown-button }
+  # The serialized markdown is shown in the "Markdown" alert. The typed text is
+  # not a link, so its brackets are saved escaped.
+  - await: { visible: { text: { matches: "^\\\\\\[Testing\\\\\\]\\(http://example\\.com\\)$" } } }
+  # The over-capture bug prepended "https://" to the whole token, producing a
+  # destination like "https://[Testing](http://example.com)". The correct output
+  # uses the original "http://" scheme and never introduces "https://", so its
+  # absence proves the token was left untouched by the auto-link detector.
+  - assert: { hidden: { text: "https://" } }

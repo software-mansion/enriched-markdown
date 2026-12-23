@@ -1,0 +1,16 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: toolbar-bold }
+  - tap: { id: toolbar-italic }
+  - tap: { id: focus-button }
+  - tool: keyboard
+    args: { text: "Bold and italic text" }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: bold_italic_input, cropOn: { id: editor-container }, maxMismatch: 0 }
