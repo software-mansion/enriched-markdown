@@ -109,31 +109,28 @@ static char kDrawingTimeKey;
 
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
 {
-  // 1. UIKit standard background drawing
-  [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
-
   NSTextStorage *storage = self.textStorage;
-  if (!storage || storage.length == 0)
-    return;
-
-  // 2. Safely get the container and config
-  NSTextContainer *textContainer = [self textContainerForGlyphAtIndex:glyphsToShow.location effectiveRange:NULL];
-  if (!textContainer)
-    return;
-
+  NSTextContainer *textContainer =
+      storage.length > 0 ? [self textContainerForGlyphAtIndex:glyphsToShow.location effectiveRange:NULL] : nil;
+  // Fetched into locals so they don't disappear mid-method if setConfig: is called on another thread.
   StyleConfig *config = self.config;
-  if (!config)
+  if (!textContainer || !config) {
+    [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
     return;
-
-  // 3. Draw specialized layers
-  // We fetch the objects into local variables FIRST to ensure they don't
-  // disappear mid-method if setConfig: is called on another thread.
+  }
 
   CodeBackground *codeBg = [self getCodeBackgroundWithConfig:config];
-  [codeBg drawBackgroundsForGlyphRange:glyphsToShow layoutManager:self textContainer:textContainer atPoint:origin];
-
   CodeBlockBackground *codeBlockBg = [self getCodeBlockBackgroundWithConfig:config];
+#if TARGET_OS_OSX
+  // AppKit draws the selection in super's pass, so the code boxes go first to stay under it.
+  [codeBg drawBackgroundsForGlyphRange:glyphsToShow layoutManager:self textContainer:textContainer atPoint:origin];
   [codeBlockBg drawBackgroundsForGlyphRange:glyphsToShow layoutManager:self textContainer:textContainer atPoint:origin];
+  [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
+#else
+  [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
+  [codeBg drawBackgroundsForGlyphRange:glyphsToShow layoutManager:self textContainer:textContainer atPoint:origin];
+  [codeBlockBg drawBackgroundsForGlyphRange:glyphsToShow layoutManager:self textContainer:textContainer atPoint:origin];
+#endif
 
   BlockquoteBorder *quoteBorder = [self getBlockquoteBorderWithConfig:config];
   [quoteBorder drawBordersForGlyphRange:glyphsToShow layoutManager:self textContainer:textContainer atPoint:origin];
