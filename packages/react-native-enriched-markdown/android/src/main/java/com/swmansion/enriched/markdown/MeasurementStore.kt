@@ -113,6 +113,8 @@ object MeasurementStore {
     val slots: List<SlotLayoutReuse.ShownSlot> = emptyList(),
     // Laid out as at any wider width (laysOutAtAnyWiderWidth): a view hugging its content.
     val fitsWiderWidths: Boolean = false,
+    // AT_MOST and EXACTLY at one width do not share a height (#1366).
+    val hugContent: Boolean = false,
   ) {
     fun isFor(width: Float) = abs(widthPx - width) < 1f || (fitsWiderWidths && width > widthPx)
   }
@@ -196,11 +198,13 @@ object MeasurementStore {
 
   private val streamMeasures = ConcurrentHashMap<Int, StreamMeasures>()
 
-  // Each view's last measurement, a shortcut's too: the width the view lays out at, and the size
-  // its own layout is compared with.
+  // Each view's last measurement, a shortcut's too: the width the view lays out at, the size
+  // its own layout is compared with, and the mode that produced it. store() measures again
+  // in that mode (#1366).
   private data class Measured(
     val widthPx: Float,
     val size: Long,
+    val hugContent: Boolean = false,
   )
 
   private val lastMeasured = ConcurrentHashMap<Int, Measured>()
@@ -347,7 +351,10 @@ object MeasurementStore {
     // sized for its width, and pills' limits and reserved widths as they were.
     val foreignWidth = viewWidthPx > 0 && width > 0f && ceil(width).toInt() != viewWidthPx
     val pills = if (foreignWidth) LinkPillSpan.saveUiStates(spannable) else null
-    var newSize = measure(width, spannable, paint, id)
+    // The view calls this after laying out a hug measurement. Measuring without that mode
+    // writes the short height over the cache, and the next stream chunk takes it (#1366).
+    val hugContent = last?.hugContent ?: cached?.hugContent ?: false
+    var newSize = measure(width, spannable, paint, id, hugContent)
     if (foreignWidth) {
       prepareWidthAwareSpans(spannable, viewWidthPx)
       pills?.restore()
@@ -364,13 +371,17 @@ object MeasurementStore {
           YogaMeasureOutput.getHeight(newSize) + PixelUtil.toDIPFromPixel(trailingMarginBottomPx),
         )
     }
-    data[id] = MeasurementParams(width, newSize, keptText, paintParams, existingHash)
+    data[id] = MeasurementParams(width, newSize, keptText, paintParams, existingHash, hugContent)
     // Only if no measurement at another width landed meanwhile.
-    if (last != null) lastMeasured.replace(id, last, Measured(width, newSize))
+    if (last != null) lastMeasured.replace(id, last, Measured(width, newSize, hugContent))
     laidOutLines.remove(id)
     // Without the width the last measurement offered, the size isn't laid out for
     // it: the next measurement goes the full way and brings the width back.
-    if (width > 0f) laidOutSizes[id] = LaidOutSize(width, newSize, renderedMarkdown) else laidOutSizes.remove(id)
+    if (width > 0f) {
+      laidOutSizes[id] = LaidOutSize(width, newSize, renderedMarkdown, hugContent = hugContent)
+    } else {
+      laidOutSizes.remove(id)
+    }
     return oldSize != newSize
   }
 
@@ -393,6 +404,13 @@ object MeasurementStore {
     val width = last?.widthPx ?: cached.cachedWidth
     if (width <= 0f || resolveMaxLines(id) > 0) return null
     val measuredLayoutWidth = ceil(width).toInt().coerceAtLeast(1)
+    // cached.copy would keep a hug flag while this layout is still the constraint width,
+    // whose height is the one without the re-break (#1366).
+    val hugContent = last?.hugContent ?: cached.hugContent
+    if (hugContent && last != null) {
+      val contentPx = ceil(PixelUtil.toPixelFromDIP(YogaMeasureOutput.getWidth(last.size))).toInt().coerceAtLeast(1)
+      if (contentPx < measuredLayoutWidth && layout.width != contentPx) return null
+    }
     val hugs = layout.width < measuredLayoutWidth && laysOutAtAnyWiderWidth(layout)
     if (layout.width != measuredLayoutWidth && !hugs) return null
 
@@ -423,16 +441,22 @@ object MeasurementStore {
       if (keepsText) {
         val keptText = layout.text.takeUnless { isAdoptedText(it) || drawsFromLayoutState(it) }
         val paintParams = PaintParams(layout.paint.typeface ?: Typeface.DEFAULT, layout.paint.textSize)
-        cached.copy(cachedWidth = width, cachedSize = newSize, spannable = keptText, paintParams = paintParams)
+        cached.copy(
+          cachedWidth = width,
+          cachedSize = newSize,
+          spannable = keptText,
+          paintParams = paintParams,
+          hugContent = hugContent,
+        )
       } else {
-        cached.copy(cachedWidth = width, cachedSize = newSize, spannable = null)
+        cached.copy(cachedWidth = width, cachedSize = newSize, spannable = null, hugContent = hugContent)
       }
-    if (last != null) lastMeasured.replace(id, last, Measured(width, newSize))
+    if (last != null) lastMeasured.replace(id, last, Measured(width, newSize, hugContent))
     laidOutSizes[id] =
       if (hugs) {
-        LaidOutSize(layout.width.toFloat(), newSize, renderedMarkdown, fitsWiderWidths = true)
+        LaidOutSize(layout.width.toFloat(), newSize, renderedMarkdown, fitsWiderWidths = true, hugContent = hugContent)
       } else {
-        LaidOutSize(width, newSize, renderedMarkdown)
+        LaidOutSize(width, newSize, renderedMarkdown, hugContent = hugContent)
       }
     return (last?.size ?: cached.cachedSize) != newSize
   }
@@ -458,8 +482,9 @@ object MeasurementStore {
     markdown: String,
     slots: List<SlotLayoutReuse.ShownSlot> = emptyList(),
     fitsWiderWidths: Boolean = false,
+    hugContent: Boolean = false,
   ) {
-    laidOutSizes[id] = LaidOutSize(widthPx, size, markdown, slots, fitsWiderWidths)
+    laidOutSizes[id] = LaidOutSize(widthPx, size, markdown, slots, fitsWiderWidths, hugContent)
   }
 
   fun clearLaidOutSize(id: Int) {
@@ -504,7 +529,10 @@ object MeasurementStore {
     // in bursts ahead of the next measure (every span of a failed image reports).
     val laidOut = laidOutSizes[id]
     streamMeasures.computeIfPresent(id) { _, measures ->
-      measures.takeIf { laidOut?.isFor(it.inputs.first().widthPx) == true }
+      val first = measures.inputs.first()
+      measures.takeIf {
+        laidOut != null && laidOut.isFor(first.widthPx) && laidOut.hugContent == first.hugContent
+      }
     }
     invalidate(id)
   }
@@ -658,7 +686,9 @@ object MeasurementStore {
           )
         }
       if (id != null && layoutKey != null) {
-        slotStreamUpdate(id, width, input, layoutKey, blockSlotIds)?.let { return it.also { size -> recordMeasured(id, width, size) } }
+        slotStreamUpdate(id, width, input, layoutKey, blockSlotIds, hugContent)?.let { size ->
+          return size.also { recordMeasured(id, width, it, hugContent = hugContent) }
+        }
       }
       val frames = mutableListOf<SlotFrame>()
       // A slot child can hold a document with slots of its own, measured within this walk.
@@ -688,7 +718,10 @@ object MeasurementStore {
       } else if (id != null) {
         slotMeasurements.remove(id)
       }
-      return (revealedSize(id, width, input, full) ?: full).also { if (id != null) recordMeasured(id, width, it) }
+      val published = id?.let { viewId -> laidOutSizes[viewId]?.takeIf { it.hugContent == hugContent } }
+      return (revealedSize(id, width, input, full, published) ?: full).also {
+        if (id != null) recordMeasured(id, width, it, hugContent = hugContent)
+      }
     }
     slotMeasurements.remove(id)
     laidOutSizeForStreamUpdate(
@@ -714,7 +747,7 @@ object MeasurementStore {
       fontScale,
       maxFontSizeMultiplier,
       hugContent,
-    ).also { recordMeasured(id, width, it) }
+    ).also { recordMeasured(id, width, it, hugContent = hugContent) }
   }
 
   // With smooth pacing the view shows only a start of the markdown, the slots' blocks arriving with
@@ -725,7 +758,7 @@ object MeasurementStore {
     width: Float,
     input: MeasureInput,
     full: Long,
-  ): Long? = revealedSize(id, width, input, full, id?.let { laidOutSizes[it] })
+  ): Long? = revealedSize(id, width, input, full, id?.let { laidOutSizes[it]?.takeIf { size -> !size.hugContent } })
 
   private fun revealedSize(
     id: Int?,
@@ -901,7 +934,11 @@ object MeasurementStore {
         ?: measured.firstOrNull()
         ?: return null
     // The view's size counts for an earlier state of this stream, not a document it replaced.
-    val laidOut = laidOutSizes[id]?.takeIf { it.isFor(width) && markdownExtends(it.markdown, markdown) }
+    // A hug height and an exact one at this width are not interchangeable (#1366).
+    val laidOut =
+      laidOutSizes[id]?.takeIf {
+        it.isFor(width) && it.hugContent == hugContent && markdownExtends(it.markdown, markdown)
+      }
     val source =
       chooseMeasurement(
         streamUpdate = previous.layoutKey == layoutKey && markdownExtends(previous.markdown, markdown),
@@ -933,7 +970,7 @@ object MeasurementStore {
         MeasurementSource.FULL -> null
       } ?: return null
     val fromLaidOut = source == MeasurementSource.LAID_OUT || (source == MeasurementSource.PREVIOUS && previous.fromLaidOut)
-    recordMeasured(id, width, size, fromLaidOut)
+    recordMeasured(id, width, size, fromLaidOut, hugContent)
     return size
   }
 
@@ -968,6 +1005,7 @@ object MeasurementStore {
     input: MeasureInput,
     layoutKey: StreamLayoutKey,
     slotIds: List<String>,
+    hugContent: Boolean = false,
   ): Long? {
     if (!input.streaming) return null
     val previous = slotMeasurements[id] ?: return null
@@ -979,7 +1017,10 @@ object MeasurementStore {
     }
     // Every slot was placed by the last walk.
     if (previous.frames.size != slotIds.size) return null
-    val laidOut = laidOutSizes[id]?.takeIf { it.isFor(width) && markdownExtends(it.markdown, markdown) } ?: return null
+    val laidOut =
+      laidOutSizes[id]?.takeIf {
+        it.isFor(width) && it.hugContent == hugContent && markdownExtends(it.markdown, markdown)
+      } ?: return null
     // A shown slot takes the view's position (SlotLayoutReuse). Measuring a child again records its
     // frame there for the shadow node.
     val shownY = previous.frames.map { frame -> laidOut.slots.firstOrNull { it.id == frame.id }?.y ?: frame.y }
@@ -1034,8 +1075,9 @@ object MeasurementStore {
     width: Float,
     size: Long,
     fromLaidOut: Boolean = false,
+    hugContent: Boolean = false,
   ) {
-    lastMeasured[id] = Measured(width, size)
+    lastMeasured[id] = Measured(width, size, hugContent)
     streamMeasures.computeIfPresent(id) { _, measures ->
       StreamMeasures(
         listOf(measures.inputs.first().copy(size = size, fromLaidOut = fromLaidOut)) + measures.inputs.drop(1),

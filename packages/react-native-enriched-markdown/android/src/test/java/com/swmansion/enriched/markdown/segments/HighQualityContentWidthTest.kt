@@ -18,6 +18,7 @@ import com.swmansion.enriched.markdown.measureInputOf
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,6 +44,8 @@ class HighQualityContentWidthTest {
   private val modeViewId = 13662
   private val clampViewId = 13663
   private val splitCacheViewId = 13664
+  private val storeViewId = 13665
+  private val streamViewId = 13666
 
   @Before
   fun setUp() = DisplayMetricsHolder.initDisplayMetricsIfNotInitialized(context)
@@ -53,6 +56,8 @@ class HighQualityContentWidthTest {
     MeasurementStore.release(modeViewId)
     MeasurementStore.release(clampViewId)
     MeasurementStore.release(splitCacheViewId)
+    MeasurementStore.release(storeViewId)
+    MeasurementStore.release(streamViewId)
   }
 
   @Test
@@ -204,6 +209,113 @@ class HighQualityContentWidthTest {
     MeasurementStore.data[splitCacheViewId] = MeasurementStore.MeasurementParams(width, exact, null, paint, hash, hugContent = false)
     assertEquals(exact, streamingSplitCachedSize(splitCacheViewId, width, hash, hugContent = false))
     assertNull(streamingSplitCachedSize(splitCacheViewId, width, hash, hugContent = true))
+  }
+
+  // The view calls store() after laying the hugged text out. That pass has to measure in the
+  // same mode, or it writes the short height back and asks for another layout (#1366).
+  @Test
+  fun aViewStoreOfTheHuggedTextKeepsThatSize() {
+    val sentence = rebreakSentence
+    val available = widthWhereHighQualityRebreaks(sentence, 28f)
+    val hug = huggedCommonMark(storeViewId, sentence, available)
+    val changed =
+      MeasurementStore.store(
+        storeViewId,
+        sentence,
+        paint28(),
+        renderedMarkdown = sentence,
+        viewWidthPx = widthPx(hug),
+      )
+    val kept = MeasurementStore.data.getValue(storeViewId).cachedSize
+    assertFalse(
+      "changed=$changed hug=${widthPx(hug)}x${heightPx(hug)} stored=${widthPx(kept)}x${heightPx(kept)}",
+      changed,
+    )
+    assertEquals(heightPx(hug), heightPx(kept), 0.5f)
+
+    // The size store() published is the hug one. An exact measure at that width must not take it.
+    val width = available.toFloat()
+    streamAt(storeViewId, sentence, width, streaming = true)
+    MeasurementStore.recordMeasured(storeViewId, width, hug, hugContent = true)
+    val again = streamAt(storeViewId, sentence, width, streaming = true)
+    assertNotNull(again)
+    assertEquals(heightPx(hug), heightPx(again!!), 0.5f)
+    val exact = streamAt(storeViewId, sentence, width, streaming = true, hugContent = false)
+    assertNull(
+      "exact width reused the hug laid-out size ${exact?.let { "${widthPx(it)}x${heightPx(it)}" }}",
+      exact,
+    )
+  }
+
+  // The next chunk, and the end of the stream, take the size the view stored.
+  @Test
+  fun aStreamEndAfterTheViewStoredFitsTheDrawnLines() {
+    val sentence = rebreakSentence
+    val available = widthWhereHighQualityRebreaks(sentence, 28f)
+    val hug = huggedCommonMark(streamViewId, sentence, available)
+    val width = available.toFloat()
+    streamAt(streamViewId, sentence, width, streaming = true)
+    MeasurementStore.recordMeasured(streamViewId, width, hug, hugContent = true)
+    MeasurementStore.store(streamViewId, sentence, paint28(), renderedMarkdown = sentence, viewWidthPx = widthPx(hug))
+    val end = streamAt(streamViewId, sentence, width, streaming = false)
+    assertNotNull("measured in full", end)
+    val drawn =
+      SegmentHeightMeasurer.createStaticLayout(
+        sentence,
+        28f,
+        widthPx(end!!),
+        Layout.BREAK_STRATEGY_HIGH_QUALITY,
+      )
+    assertTrue(
+      "stream end ${widthPx(end)}x${heightPx(end)}, drawn ${drawn.height} (${drawn.lineCount} lines)",
+      heightPx(end) + 0.5f >= drawn.height,
+    )
+  }
+
+  private val rebreakSentence = "Take a look at https://example.com/docs/overview and tell me what you think."
+
+  private fun paint28() = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f }
+
+  private fun heightPx(size: Long) = PixelUtil.toPixelFromDIP(YogaMeasureOutput.getHeight(size))
+
+  private fun widthPx(size: Long) = ceil(PixelUtil.toPixelFromDIP(YogaMeasureOutput.getWidth(size))).toInt()
+
+  // recordMeasured is what the shadow node does with the hug result, before the view calls store().
+  private fun huggedCommonMark(
+    id: Int,
+    sentence: String,
+    available: Int,
+  ): Long {
+    MeasurementStore.updateBreakStrategy(id, "highQuality")
+    MeasurementStore.recordMeasured(id, available.toFloat(), YogaMeasureOutput.make(available.toFloat(), 1f))
+    MeasurementStore.store(id, sentence, paint28())
+    val size = MeasurementStore.measureKeptTextAtWidth(id, available.toFloat(), hugContent = true)
+    assertNotNull(size)
+    MeasurementStore.recordMeasured(id, available.toFloat(), size!!, hugContent = true)
+    return size
+  }
+
+  private fun streamAt(
+    id: Int,
+    markdown: String,
+    width: Float,
+    streaming: Boolean,
+    hugContent: Boolean = true,
+  ): Long? {
+    val props =
+      JavaOnlyMap.of("markdown", markdown, "markdownStyle", JavaOnlyMap(), "allowTrailingMargin", false, "streaming", streaming)
+    return MeasurementStore.laidOutSizeForStreamUpdate(
+      id,
+      width,
+      measureInputOf(props),
+      false,
+      true,
+      1f,
+      0f,
+      1f,
+      false,
+      hugContent = hugContent,
+    ) { false }
   }
 
   // The reported case is 622px at 16sp on a 280dpi screen (28px). Another font may
