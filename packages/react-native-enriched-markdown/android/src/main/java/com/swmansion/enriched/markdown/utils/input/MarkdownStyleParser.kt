@@ -28,6 +28,7 @@ object MarkdownStyleParser {
     val blockquoteMap = map.getMap("blockquote")
     val codeBlockMap = map.getMap("codeBlock")
     val taskListMap = map.getMap("taskList")
+    val tableMap = map.getMap("table")
 
     return InputFormatterStyle(
       boldColor = if (strongMap?.hasKey("color") == true) strongMap.getInt("color") else null,
@@ -65,6 +66,12 @@ object MarkdownStyleParser {
       taskListCheckedTextColor =
         if (taskListMap?.hasKey("checkedTextColor") == true) taskListMap.getInt("checkedTextColor") else null,
       taskListCheckedStrikethrough = taskListMap.getBooleanOrDefault("checkedStrikethrough", false),
+      tableBorderColor = tableMap.getIntOrDefault("borderColor", 0),
+      tableBorderWidth = tableMap.getFloatOrDefault("borderWidth", 0f),
+      tableHeaderBackgroundColor = tableMap.getIntOrDefault("headerBackgroundColor", 0),
+      tableHeaderTextColor = if (tableMap?.hasKey("headerTextColor") == true) tableMap.getInt("headerTextColor") else null,
+      tableCellPaddingHorizontal = tableMap.getFloatOrDefault("cellPaddingHorizontal", 0f),
+      tableCellPaddingVertical = tableMap.getFloatOrDefault("cellPaddingVertical", 0f),
       inlineImageSize = map.getMap("inlineImage").getFloatOrDefault("size", DEFAULT_INLINE_IMAGE_SIZE),
     )
   }

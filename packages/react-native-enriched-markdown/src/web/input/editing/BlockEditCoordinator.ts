@@ -6,8 +6,10 @@ import {
 import {
   blockTypeForHeadingLevel,
   isListItem,
+  isTableRow,
   isTaskListItem,
   MAX_LIST_DEPTH,
+  type BlockRange,
   type BlockType,
 } from '../model/blocks';
 import type { RangeBounds } from '../model/rangeBounds';
@@ -30,6 +32,13 @@ export class BlockEditCoordinator {
 
   constructor(blockStore: BlockStore) {
     this.blockStore = blockStore;
+  }
+
+  // A table row stays a table row: the block commands leave it alone.
+  touchesOnlyTableRows(selection: RangeBounds, text: string): boolean {
+    return linesTouching(selection, text).every((line) =>
+      isTableRow(this.blockStore.blockStartingAt(line.start))
+    );
   }
 
   // Returns whether the model actually changed. The depth is clamped here and
@@ -96,7 +105,7 @@ export class BlockEditCoordinator {
     selection: RangeBounds,
     text: string
   ): void {
-    const startBlock = this.blockStore.blockAt(selection.start, text);
+    const startBlock = this.blockDecidingToggle(selection, text);
     const turningOff =
       startBlock !== null &&
       startBlock.type === type &&
@@ -106,6 +115,9 @@ export class BlockEditCoordinator {
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
+        if (existing?.type === 'table-row') {
+          return existing;
+        }
         if (turningOff) {
           return null;
         }
@@ -117,13 +129,16 @@ export class BlockEditCoordinator {
   }
 
   toggleListType(type: BlockType, selection: RangeBounds, text: string): void {
-    const startBlock = this.blockStore.blockAt(selection.start, text);
+    const startBlock = this.blockDecidingToggle(selection, text);
     const turningOff = isListItem(startBlock) && startBlock.type === type;
 
     const lines = selectedLines(selection, text);
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
+        if (existing?.type === 'table-row') {
+          return existing;
+        }
         if (turningOff) {
           return null;
         }
@@ -133,6 +148,19 @@ export class BlockEditCoordinator {
         return { type, level: isListItem(existing) ? existing.level : 0 };
       })
     );
+  }
+
+  // The first selected line outside a table: a row never carries the block.
+  private blockDecidingToggle(
+    selection: RangeBounds,
+    text: string
+  ): BlockRange | null {
+    const line = selectedLines(selection, text).find(
+      (one) => !isTableRow(this.blockStore.blockStartingAt(one.start))
+    );
+    return line === undefined
+      ? this.blockStore.blockAt(selection.start, text)
+      : this.blockStore.blockStartingAt(line.start);
   }
 
   toggleTaskListItemChecked(selection: RangeBounds, text: string): boolean {

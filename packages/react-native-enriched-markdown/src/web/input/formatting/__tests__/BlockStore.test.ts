@@ -282,6 +282,58 @@ describe('BlockStore', () => {
     expect(store.allRanges).toEqual([ticked(0, 1)]);
   });
 
+  it('numbers the rows of each table and shares its alignments', () => {
+    const row = (start: number, end: number, alignments?: string) =>
+      block('table-row', start, end, 0, alignments);
+    // "a\tb\nc\td\n\ne\nf"
+    store.setRanges([row(0, 3), row(4, 7, 'lr'), row(9, 10, 'c'), row(11, 12)]);
+
+    expect(
+      store.allRanges.map(({ ordinal, alignments }) => [ordinal, alignments])
+    ).toEqual([
+      [1, 'lr'],
+      [2, 'lr'],
+      [1, 'c'],
+      [2, 'c'],
+    ]);
+  });
+
+  it('keeps alignments on table rows only', () => {
+    expect(block('table-row', 0, 1, 0, 'lc')).toEqual({
+      type: 'table-row',
+      start: 0,
+      end: 1,
+      level: 0,
+      ordinal: 1,
+      alignments: 'lc',
+    });
+    expect(block('code-block', 0, 1, 0, 'js')).not.toHaveProperty('alignments');
+  });
+
+  it('keeps an emptied one-cell row as a row', () => {
+    store.setRanges([block('table-row', 0, 1, 0, 'c')]);
+
+    store.edit('', (w) => w.adjustForEdit(0, 1, 0));
+
+    expect(store.allRanges).toEqual([block('table-row', 0, 0, 0, 'c')]);
+  });
+
+  it('merges two tables into one when the line between them goes', () => {
+    store.setRanges([
+      block('table-row', 0, 1, 0, 'l'),
+      block('table-row', 3, 4, 0, 'r'),
+    ]);
+
+    store.edit('a\nb', (w) => w.adjustForEdit(1, 1, 0));
+
+    expect(
+      store.allRanges.map(({ ordinal, alignments }) => [ordinal, alignments])
+    ).toEqual([
+      [1, 'l'],
+      [2, 'l'],
+    ]);
+  });
+
   it('ticks only task items', () => {
     expect(block('task-list-item', 0, 1, 0, undefined, true).checked).toBe(
       true

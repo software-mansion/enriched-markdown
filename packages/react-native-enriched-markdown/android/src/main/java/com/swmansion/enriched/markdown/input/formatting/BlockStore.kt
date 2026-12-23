@@ -48,6 +48,7 @@ class BlockStore {
     ranges.clear()
     ranges.addAll(newRanges.sortedBy { it.start })
     recomputeListMetadata()
+    recomputeTableMetadata()
   }
 
   fun clearAll() {
@@ -67,6 +68,7 @@ class BlockStore {
     text: CharSequence,
     language: String = "",
     checked: Boolean = false,
+    alignments: String = "",
   ) {
     val (start, end) = paragraphBounds(paragraphStart, paragraphEnd, text)
     removeBlocksOverlapping(start, end)
@@ -74,9 +76,16 @@ class BlockStore {
     // anchor (see adjustForEdit); other blocks need real content.
     if (end < start || (end == start && type !in BlockType.ANCHORED)) return
 
-    val block = BlockRange(type, start, end, level, language = language, checked = checked)
+    val block = BlockRange(type, start, end, level, language = language, checked = checked, alignments = alignments)
     ranges.add(sortedInsertionIndex(ranges, start), block)
   }
+
+  fun setBlock(
+    block: BlockRange,
+    paragraphStart: Int,
+    paragraphEnd: Int,
+    text: CharSequence,
+  ) = setBlock(block.type, block.level, paragraphStart, paragraphEnd, text, block.language, block.checked, block.alignments)
 
   /**
    * Clears any block on the paragraphs the given range touches (reverting them to
@@ -94,6 +103,10 @@ class BlockStore {
   fun removeRange(range: BlockRange) {
     ranges.remove(range)
   }
+
+  val hasTableRows: Boolean get() = ranges.any { it.type == BlockType.TABLE_ROW }
+
+  fun emptyTableRowStarts(): List<Int> = ranges.filter { it.type == BlockType.TABLE_ROW && it.length == 0 }.map { it.start }
 
   /**
    * Shifts/clips block ranges to follow a text edit (see [RangeEditAdjustment]),
@@ -197,6 +210,30 @@ class BlockStore {
     }
 
     recomputeListMetadata()
+    recomputeTableMetadata()
+  }
+
+  private fun recomputeTableMetadata() {
+    var index = 0
+    while (index < ranges.size) {
+      if (ranges[index].type != BlockType.TABLE_ROW) {
+        index++
+        continue
+      }
+      val first = index
+      var alignments = ""
+      while (index < ranges.size &&
+        ranges[index].type == BlockType.TABLE_ROW &&
+        (index == first || ranges[index].start == ranges[index - 1].end + 1)
+      ) {
+        if (alignments.isEmpty()) alignments = ranges[index].alignments
+        index++
+      }
+      for (row in first until index) {
+        ranges[row].ordinal = row - first + 1
+        ranges[row].alignments = alignments
+      }
+    }
   }
 
   /**

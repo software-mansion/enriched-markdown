@@ -460,6 +460,45 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('- [x] task');
   });
 
+  it('forwards the table commands to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertTable();
+      handle.insertText('a');
+      handle.insertTableColumn();
+      handle.setTableColumnAlignment('right');
+      handle.insertTableRow();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe(
+      '| a |  |  |\n| --- | --: | --- |\n|  |  |  |\n|  |  |  |'
+    );
+
+    await act(async () => {
+      handle.removeTableRow();
+      handle.removeTableColumn();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe(
+      '|  |  |\n| --: | --- |\n|  |  |'
+    );
+  });
+
+  it('inserts a table of the size asked for', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertTable(1, 3);
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe(
+      '|  |  |  |\n| --- | --- | --- |'
+    );
+  });
+
   it('forwards insertImage to the host, with an empty alt by default', async () => {
     const { editor, ref } = mount();
     const handle = ref.current!;
@@ -539,6 +578,23 @@ describe('onChangeState', () => {
 
     expect(onChangeState).toHaveBeenLastCalledWith(
       expect.objectContaining({ heading: { isActive: true, level: 3 } })
+    );
+  });
+
+  it('reports the table cell at the caret', async () => {
+    const onChangeState = jest.fn();
+    const { ref } = mount({ onChangeState });
+
+    await act(async () => {
+      ref.current!.insertTable(2, 2);
+      ref.current!.insertTableColumn();
+      ref.current!.setTableColumnAlignment('center');
+    });
+
+    expect(onChangeState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        table: { isActive: true, row: 0, column: 1, alignment: 'center' },
+      })
     );
   });
 
@@ -894,6 +950,14 @@ describe('markdownStyle', () => {
           checkedTextColor: 'rgb(13, 13, 13)',
           checkedStrikethrough: true,
         },
+        table: {
+          borderColor: 'rgb(14, 14, 14)',
+          borderWidth: 2,
+          headerBackgroundColor: 'rgb(15, 15, 15)',
+          headerTextColor: 'rgb(16, 16, 16)',
+          cellPaddingHorizontal: 6,
+          cellPaddingVertical: 4,
+        },
       },
     });
 
@@ -924,6 +988,12 @@ describe('markdownStyle', () => {
     expect(read('--enrm-task-checkmark-color')).toBe('rgb(12, 12, 12)');
     expect(read('--enrm-task-checkbox-size')).toBe('18px');
     expect(read('--enrm-task-checkbox-border-radius')).toBe('4px');
+    expect(read('--enrm-table-border-color')).toBe('rgb(14, 14, 14)');
+    expect(read('--enrm-table-border-width')).toBe('2px');
+    expect(read('--enrm-table-header-bg')).toBe('rgb(15, 15, 15)');
+    expect(read('--enrm-table-header-color')).toBe('rgb(16, 16, 16)');
+    expect(read('--enrm-table-cell-padding-x')).toBe('6px');
+    expect(read('--enrm-table-cell-padding-y')).toBe('4px');
     expect(read('--enrm-task-checked-text-color')).toBe('rgb(13, 13, 13)');
     expect(read('--enrm-task-checked-decoration')).toBe('line-through');
     expect(editor.hasAttribute('markdownstyle')).toBe(false);

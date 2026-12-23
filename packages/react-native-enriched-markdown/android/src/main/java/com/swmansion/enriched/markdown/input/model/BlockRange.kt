@@ -14,9 +14,11 @@ package com.swmansion.enriched.markdown.input.model
  * @property level generic integer payload, 0 by default. Headings use it for the
  *   H-level (1-6); list items use it for nesting depth.
  * @property ordinal 1-based position of an ordered list item among its adjacent
- *   siblings at the same depth; recomputed by the store's list-metadata pass.
+ *   siblings at the same depth, or of a table row in its table; recomputed by the
+ *   store's metadata passes.
  * @property language the word after a code block's opening fence, empty when there is none.
  * @property checked whether a task list item is ticked.
+ * @property alignments one character per column of a table row's table: l, c, r or -.
  */
 class BlockRange(
   val type: BlockType,
@@ -26,6 +28,7 @@ class BlockRange(
   var ordinal: Int = 1,
   val language: String = "",
   var checked: Boolean = false,
+  var alignments: String = "",
 ) : MutableRangeBounds {
   val length: Int get() = end - start
 
@@ -34,5 +37,5 @@ class BlockRange(
   fun withBounds(
     start: Int,
     end: Int,
-  ): BlockRange = BlockRange(type, start, end, level, ordinal, language, checked)
+  ): BlockRange = BlockRange(type, start, end, level, ordinal, language, checked, alignments)
 }

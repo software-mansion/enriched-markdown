@@ -142,7 +142,8 @@ static inline StyleConfig *ENRMStyleConfigFromProps(const PropsT &typedProps, CG
 static inline CGSize ENRMMeasureAttributedTextViewFree(NSAttributedString *text, CGFloat maxWidth, StyleConfig *config,
                                                        BOOL allowTrailingMargin, CGFloat lastElementMarginBottom,
                                                        CGFloat pointScaleFactor, NSInteger numberOfLines,
-                                                       NSLineBreakMode lineBreakMode, BOOL subtractExtraLineFragment)
+                                                       NSLineBreakMode lineBreakMode, BOOL subtractExtraLineFragment,
+                                                       id<NSLayoutManagerDelegate> layoutManagerDelegate = nil)
 {
   if (text.length == 0) {
     return CGSizeZero;
@@ -157,6 +158,7 @@ static inline CGSize ENRMMeasureAttributedTextViewFree(NSAttributedString *text,
   NSLayoutManager *layoutManager = [[NSLayoutManager alloc] init];
   layoutManager.allowsNonContiguousLayout = NO;
   layoutManager.usesFontLeading = ENRMLayoutManagerUsesFontLeading;
+  layoutManager.delegate = layoutManagerDelegate;
   [layoutManager addTextContainer:textContainer];
   NSTextStorage *textStorage = [[NSTextStorage alloc] initWithAttributedString:text];
   [textStorage addLayoutManager:layoutManager];

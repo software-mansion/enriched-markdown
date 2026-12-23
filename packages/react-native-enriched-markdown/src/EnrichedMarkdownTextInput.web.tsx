@@ -8,6 +8,12 @@ import {
   type HTMLAttributes,
 } from 'react';
 import { toHeadingLevel } from './headingLevel';
+import {
+  DEFAULT_TABLE_COLUMNS,
+  DEFAULT_TABLE_ROWS,
+  toTableColumnAlignment,
+  toTableSize,
+} from './tableAlignment';
 import type {
   CaretRect,
   HeadingLevel,
@@ -17,6 +23,7 @@ import type {
   MeasureInWindowCallback,
   MeasureLayoutCallback,
   StyleState,
+  TableColumnAlignment,
 } from './types/MarkdownTextInputInstance';
 import type { MarkdownTextInputStyle } from './types/MarkdownTextInputStyle';
 import { ImportQueue } from './web/input/editing/ImportQueue';
@@ -48,6 +55,7 @@ export type {
   MeasureInWindowCallback,
   MeasureLayoutCallback,
   StyleState,
+  TableColumnAlignment,
 };
 export type EnrichedMarkdownTextInputInstance =
   MarkdownTextInputInstance<Element>;
@@ -313,6 +321,21 @@ export const EnrichedMarkdownTextInput = forwardRef<
       setLink: notImplemented('setLink'),
       insertLink: notImplemented('insertLink'),
       insertImage: (url, alt = '') => run(() => live()?.insertImage(url, alt)),
+      insertTable: (rows, columns) =>
+        run(() =>
+          live()?.insertTable(
+            toTableSize(rows, DEFAULT_TABLE_ROWS),
+            toTableSize(columns, DEFAULT_TABLE_COLUMNS)
+          )
+        ),
+      insertTableRow: () => run(() => live()?.insertTableRow()),
+      insertTableColumn: () => run(() => live()?.insertTableColumn()),
+      removeTableRow: () => run(() => live()?.removeTableRow()),
+      removeTableColumn: () => run(() => live()?.removeTableColumn()),
+      setTableColumnAlignment: (alignment) =>
+        run(() =>
+          live()?.setTableColumnAlignment(toTableColumnAlignment(alignment))
+        ),
       removeLink: notImplemented('removeLink'),
       insertMention: notImplemented('insertMention'),
       startMention: notImplemented('startMention'),

@@ -37,7 +37,7 @@ object InputParser {
    * Array<String?> alts, Array<String?> languages }`, where `formatting` is
    * `(type, start, end)` per range, `blocks` is `(type, start, end, level, ordinal, checked)` per
    * range, `urls` and `alts` run parallel to `formatting` and `languages` runs parallel to
-   * `blocks`; null on any failure.
+   * `blocks` (a table row has its column alignments there); null on any failure.
    */
   private external fun nativeParse(markdown: String): Array<Any?>?
 
@@ -87,6 +87,8 @@ object InputParser {
     for (i in 0 until blocks.size / BLOCK_STRIDE) {
       val base = i * BLOCK_STRIDE
       val type = blockTypes.getOrNull(blocks[base]) ?: continue
+      val word = languages.getOrNull(i).orEmpty()
+      val isTableRow = type == BlockType.TABLE_ROW
       blockRanges.add(
         BlockRange(
           type,
@@ -94,8 +96,9 @@ object InputParser {
           blocks[base + 2],
           blocks[base + 3],
           blocks[base + 4],
-          languages.getOrNull(i).orEmpty(),
+          if (isTableRow) "" else word,
           blocks[base + 5] != 0,
+          if (isTableRow) word else "",
         ),
       )
     }
