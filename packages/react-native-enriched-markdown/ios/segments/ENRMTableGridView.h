@@ -27,13 +27,14 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) ENRMSpoilerOverlay spoilerOverlay;
 
 - (void)updateWithRows:(NSArray<ENRMMacOSTableRowData *> *)rows
-             columnWidths:(NSArray<NSNumber *> *)columnWidths
-               rowHeights:(NSArray<NSNumber *> *)rowHeights
-              borderColor:(NSColor *)borderColor
-              borderWidth:(CGFloat)borderWidth
-    horizontalCellPadding:(CGFloat)horizontalCellPadding
-      verticalCellPadding:(CGFloat)verticalCellPadding
-             cornerRadius:(CGFloat)cornerRadius;
+           columnWidths:(NSArray<NSNumber *> *)columnWidths
+             rowHeights:(NSArray<NSNumber *> *)rowHeights
+            borderColor:(NSColor *)borderColor
+            borderWidth:(CGFloat)borderWidth
+        leftCellPadding:(CGFloat)leftCellPadding
+       rightCellPadding:(CGFloat)rightCellPadding
+    verticalCellPadding:(CGFloat)verticalCellPadding
+           cornerRadius:(CGFloat)cornerRadius;
 
 @end
 
