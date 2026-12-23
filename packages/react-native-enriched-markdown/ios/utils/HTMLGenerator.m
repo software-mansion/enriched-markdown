@@ -237,7 +237,12 @@ static NSString *fontWeightToCSS(NSString *fontWeight)
   if (!fontWeight || fontWeight.length == 0)
     return @"normal";
 
-  if ([fontWeight integerValue] > 0)
+  // The result goes into a style attribute, so only a value made of digits passes through unchanged.
+  static NSCharacterSet *nonDigits = nil;
+  static dispatch_once_t nonDigitsOnceToken;
+  dispatch_once(&nonDigitsOnceToken,
+                ^{ nonDigits = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789"] invertedSet]; });
+  if ([fontWeight rangeOfCharacterFromSet:nonDigits].location == NSNotFound && [fontWeight integerValue] > 0)
     return fontWeight;
 
   static NSDictionary *weightMap = nil;
@@ -952,7 +957,8 @@ static NSString *styleForCell(BOOL isHeader, NSUInteger rowIndex, StyleConfig *s
                         "font-weight: %@;",
                        styleConfig.tableCellPaddingVertical, styleConfig.tableCellPaddingHorizontal,
                        alignmentToCSS(alignment), backgroundColor, textColor, styleConfig.tableBorderWidth,
-                       colorToCSS(styleConfig.tableBorderColor), isHeader ? @"bold" : @"normal"];
+                       colorToCSS(styleConfig.tableBorderColor),
+                       isHeader ? fontWeightToCSS(styleConfig.tableHeaderFontWeight) : @"normal"];
 }
 
 static NSString *tableDirAttrFromRows(NSArray<NSArray<NSDictionary *> *> *rows)

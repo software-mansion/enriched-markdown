@@ -87,7 +87,7 @@ static StyleConfig *ENRMTableCellConfig(StyleConfig *config, BOOL isHeader)
   NSString *headerFamily =
       config.tableHeaderFontFamily.length > 0 ? config.tableHeaderFontFamily : config.tableFontFamily;
   [cellConfig setParagraphFontFamily:isHeader ? headerFamily : config.tableFontFamily];
-  [cellConfig setParagraphFontWeight:isHeader ? @"bold" : config.tableFontWeight];
+  [cellConfig setParagraphFontWeight:isHeader ? config.tableHeaderFontWeight : config.tableFontWeight];
   [cellConfig setParagraphColor:isHeader ? config.tableHeaderTextColor : config.tableColor];
   [cellConfig setParagraphLineHeight:config.tableLineHeight];
 
