@@ -9,6 +9,7 @@ import {
   isTableRow,
   isTaskListItem,
   MAX_LIST_DEPTH,
+  type BlockRange,
   type BlockType,
 } from '../model/blocks';
 import type { RangeBounds } from '../model/rangeBounds';
@@ -104,7 +105,7 @@ export class BlockEditCoordinator {
     selection: RangeBounds,
     text: string
   ): void {
-    const startBlock = this.blockStore.blockAt(selection.start, text);
+    const startBlock = this.blockDecidingToggle(selection, text);
     const turningOff =
       startBlock !== null &&
       startBlock.type === type &&
@@ -128,7 +129,7 @@ export class BlockEditCoordinator {
   }
 
   toggleListType(type: BlockType, selection: RangeBounds, text: string): void {
-    const startBlock = this.blockStore.blockAt(selection.start, text);
+    const startBlock = this.blockDecidingToggle(selection, text);
     const turningOff = isListItem(startBlock) && startBlock.type === type;
 
     const lines = selectedLines(selection, text);
@@ -147,6 +148,19 @@ export class BlockEditCoordinator {
         return { type, level: isListItem(existing) ? existing.level : 0 };
       })
     );
+  }
+
+  // The first selected line outside a table: a row never carries the block.
+  private blockDecidingToggle(
+    selection: RangeBounds,
+    text: string
+  ): BlockRange | null {
+    const line = selectedLines(selection, text).find(
+      (one) => !isTableRow(this.blockStore.blockStartingAt(one.start))
+    );
+    return line === undefined
+      ? this.blockStore.blockAt(selection.start, text)
+      : this.blockStore.blockStartingAt(line.start);
   }
 
   toggleTaskListItemChecked(selection: RangeBounds, text: string): boolean {

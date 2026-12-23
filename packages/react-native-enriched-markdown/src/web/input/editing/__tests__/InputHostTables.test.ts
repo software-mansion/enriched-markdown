@@ -819,6 +819,26 @@ describe('table commands', () => {
     expect(mounted.host.getMarkdown()).toBe(TABLE);
   });
 
+  it('turns a block off again from a selection that starts in a table', async () => {
+    const markdown = `${TABLE}\n\nx`;
+    const mounted = await mountWith(markdown);
+    const all = mounted.host.value.length;
+
+    select(mounted, 0, all);
+    mounted.host.toggleUnorderedList();
+    expect(mounted.host.getMarkdown()).toBe(`${TABLE}\n\n- x`);
+    select(mounted, 0, all);
+    mounted.host.toggleUnorderedList();
+    expect(mounted.host.getMarkdown()).toBe(markdown);
+
+    select(mounted, 0, all);
+    mounted.host.toggleBlockquote();
+    expect(mounted.host.getMarkdown()).toBe(`${TABLE}\n\n> x`);
+    select(mounted, 0, all);
+    mounted.host.toggleBlockquote();
+    expect(mounted.host.getMarkdown()).toBe(markdown);
+  });
+
   it('styles text across cells one cell at a time', async () => {
     const mounted = await mountWith(TABLE);
 
@@ -912,5 +932,22 @@ describe('copying from a table', () => {
 
     mounted.host.undo();
     expect(mounted.host.getMarkdown()).toBe(TABLE);
+    mounted.host.redo();
+    expect(mounted.host.getMarkdown()).toBe(pasted);
+    expect(caretOffset(mounted)).toBe(7);
+  });
+
+  it('drops the styles of the replaced text after a paste over the same text', async () => {
+    const mounted = await mountWith(
+      '| **a** | **b** |\n| --- | --- |\n| **c** | **d** |'
+    );
+
+    select(mounted, 0, 7);
+    await pasteText(mounted.root, TABLE, 'text/markdown');
+    typeText(mounted.root, 'x');
+
+    expect(mounted.host.getMarkdown()).toBe(
+      '| a | b |\n| --- | --- |\n| c | dx |'
+    );
   });
 });

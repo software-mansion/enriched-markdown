@@ -2680,6 +2680,8 @@ export class InputHost {
     if (restyles) {
       this.selection = { start: end, end };
       this.selectionBackward = false;
+      this.history.moveCaret(end);
+      this.typing.resetForSelectionChange(this.selection);
     }
     this.projector.invalidate();
     this.renderEdit();
