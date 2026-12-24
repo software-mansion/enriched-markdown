@@ -1,6 +1,7 @@
 #import "../../ios/input/ENRMBlockRange.h"
 #import "../../ios/input/ENRMBlockStore.h"
 #import "../../ios/input/ENRMFormattingRange.h"
+#import "../../ios/input/ENRMFormattingStore.h"
 #import "../../ios/input/ENRMInputParser.h"
 #import "../../ios/input/ENRMMarkdownSerializer.h"
 #import <XCTest/XCTest.h>
@@ -66,6 +67,27 @@ static NSString *ENRMInputFixturePath(NSString *name)
                                         blockRanges:store.allRanges];
 }
 
+- (NSString *)roundTripThroughStores:(NSString *)markdown afterAnEditElsewhere:(BOOL)edits
+{
+  ENRMParseResult *parsed = [self parse:markdown];
+  ENRMFormattingStore *formattingStore = [[ENRMFormattingStore alloc] init];
+  [formattingStore setRanges:parsed.formattingRanges];
+  ENRMBlockStore *blockStore = [[ENRMBlockStore alloc] init];
+  [blockStore setRanges:parsed.blockRanges];
+  [blockStore normalizeToLineBoundsInText:parsed.plainText];
+
+  if (edits) {
+    NSUInteger end = parsed.plainText.length;
+    [formattingStore adjustForEditAtLocation:end deletedLength:0 insertedLength:1];
+    [formattingStore adjustForEditAtLocation:end deletedLength:1 insertedLength:0];
+    [formattingStore removeImageRangesOffPlaceholdersInText:parsed.plainText];
+  }
+
+  return [ENRMMarkdownSerializer serializePlainText:parsed.plainText
+                                             ranges:formattingStore.allRanges
+                                        blockRanges:blockStore.allRanges];
+}
+
 #pragma mark - Shared fixtures
 
 - (void)testCanonicalFixturesRoundTripByteForByte
@@ -99,6 +121,29 @@ static NSString *ENRMInputFixturePath(NSString *name)
     XCTAssertEqualObjects(parsed.plainText, text);
     XCTAssertEqual(parsed.formattingRanges.count, 0u, @"text: %@", text);
     XCTAssertEqual(parsed.blockRanges.count, 0u, @"text: %@", text);
+  }
+}
+
+- (void)testImageFixturesSettleInOneRoundTripThroughTheStores
+{
+  for (id fixture in [self fixtureCases:@"images.json"]) {
+    NSString *markdown = [fixture isKindOfClass:[NSArray class]] ? fixture[0] : fixture;
+    NSString *expected = [fixture isKindOfClass:[NSArray class]] ? fixture[1] : fixture;
+
+    XCTAssertEqualObjects([self roundTripThroughStores:markdown afterAnEditElsewhere:NO], expected, @"markdown: %@",
+                          markdown);
+    XCTAssertEqualObjects([self roundTripThroughStores:expected afterAnEditElsewhere:NO], expected, @"settled: %@",
+                          expected);
+  }
+}
+
+- (void)testImageFixturesSurviveAnEditElsewhere
+{
+  for (id fixture in [self fixtureCases:@"images.json"]) {
+    NSString *expected = [fixture isKindOfClass:[NSArray class]] ? fixture[1] : fixture;
+
+    XCTAssertEqualObjects([self roundTripThroughStores:expected afterAnEditElsewhere:YES], expected, @"markdown: %@",
+                          expected);
   }
 }
 

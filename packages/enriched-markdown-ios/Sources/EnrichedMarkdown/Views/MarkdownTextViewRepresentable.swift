@@ -42,7 +42,7 @@ struct MarkdownTextViewRepresentable: UIViewRepresentable {
         textView.isSelectionEnabled = isSelectionEnabled
         textView.tintColor = selectionColor.map { UIColor($0) }
         textView.onTaskListItemTap = onTaskListItemTap
-        textView.spoilerOverlays.provider = spoilerOverlay
+        textView.spoilerOverlayProvider = spoilerOverlay
         textView.onSpoilerTap = onSpoilerTap
         textView.onCodeBlockCopy = onCodeBlockCopy
         textView.accessibilityLabels = accessibilityLabels

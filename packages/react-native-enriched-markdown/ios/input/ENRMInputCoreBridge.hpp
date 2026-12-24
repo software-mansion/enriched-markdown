@@ -28,7 +28,7 @@ inline std::vector<Markdown::Input::FormattingRange> toCore(NSArray<ENRMFormatti
   std::vector<Markdown::Input::FormattingRange> result;
   result.reserve(ranges.count);
   for (ENRMFormattingRange *range in ranges) {
-    if (range.type < ENRMInputStyleTypeStrong || range.type > ENRMInputStyleTypeSpoiler) {
+    if (range.type < ENRMInputStyleTypeStrong || range.type > ENRMInputStyleTypeImage) {
       continue;
     }
     Markdown::Input::FormattingRange converted;
@@ -37,6 +37,9 @@ inline std::vector<Markdown::Input::FormattingRange> toCore(NSArray<ENRMFormatti
     converted.end = static_cast<uint32_t>(NSMaxRange(range.range));
     if (range.url != nil) {
       converted.url = toU16(range.url);
+    }
+    if (range.alt != nil) {
+      converted.alt = toU16(range.alt);
     }
     result.push_back(std::move(converted));
   }
@@ -47,7 +50,7 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
   std::vector<Markdown::Input::BlockRange> result;
   result.reserve(blocks.count);
   for (ENRMBlockRange *block in blocks) {
-    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeOrderedListItem) {
+    if (block.type < ENRMInputBlockTypeParagraph || block.type > ENRMInputBlockTypeTaskListItem) {
       continue;
     }
     Markdown::Input::BlockRange converted;
@@ -56,7 +59,11 @@ inline std::vector<Markdown::Input::BlockRange> toCore(NSArray<ENRMBlockRange *>
     converted.end = static_cast<uint32_t>(NSMaxRange(block.range));
     converted.level = static_cast<uint8_t>(MAX(0, MIN(block.level, 255)));
     converted.ordinal = static_cast<uint32_t>(MAX(0, block.ordinal));
-    result.push_back(converted);
+    if (block.language != nil) {
+      converted.language = toU16(block.language);
+    }
+    converted.checked = block.checked;
+    result.push_back(std::move(converted));
   }
   return result;
 }

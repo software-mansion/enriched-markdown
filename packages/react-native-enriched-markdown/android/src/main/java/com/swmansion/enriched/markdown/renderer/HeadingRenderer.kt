@@ -73,7 +73,7 @@ class HeadingRenderer(
         )
       }
 
-      applyMarginTop(builder, start, headingStyle.marginTop)
+      if (applyMarginTop(builder, start, headingStyle.marginTop)) factory.shiftDeferredSpans(start, 1)
       applyMarginBottom(builder, headingStyle.marginBottom)
     }
   }

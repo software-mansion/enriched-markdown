@@ -2,6 +2,7 @@ import {
   useState,
   useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
@@ -16,6 +17,7 @@ import {
   buildStyles,
 } from './styles';
 import {
+  endsInsideOpenCodeFence,
   isParserReady,
   loadParser,
   parseMarkdownSync,
@@ -30,10 +32,13 @@ import { useResolvedImageSources } from '../imageSources';
 import { useLinksChange } from '../linkOccurrences';
 import { hasRenderers, useRenderedBlocks } from '../blockRenderers';
 import type { MarkdownImageOccurrence } from '../types/markdownBlocks';
+import type { LatexErrorEvent } from '../types/events';
 import { loadKaTeX, subscribeKaTeX } from './katex';
 import { ENRM_TEXT_CLASS, ENRM_SELECTION_BG_VAR } from './globalStyles';
 import { filterNativeOnlyProps } from './nativeProps';
 import { isDev } from '../utils/isDev';
+import { trailingCodeBlock } from './codeHighlight';
+import { useCodeBlockWrap } from './codeBlockWrap';
 
 const EMPTY: CollectedBlocks = { blocks: [], images: [], links: [] };
 
@@ -60,15 +65,20 @@ export const EnrichedMarkdownText = ({
   onImagePress,
   onTaskListItemPress,
   onCodeBlockPress,
+  onLatexError,
+  onCopyPress,
   renderers,
   resolveImageSource,
   onLinksChange,
   enableTaskListItemToggle = true,
+  enableCodeBlockWrapToggle = true,
+  accessibilityLabels,
   allowTrailingMargin = false,
   containerStyle,
   selectable = true,
   dir,
   selectionColor,
+  spoilerOverlay = 'particles',
   testID,
   className,
   ...rest
@@ -185,6 +195,19 @@ export const EnrichedMarkdownText = ({
     () => null
   );
 
+  // Each failing expression is reported once per instance, and
+  // the record outlives `markdown` changes so a stream does not repeat it.
+  const reportedLatexErrors = useRef(new Set<string>());
+  const reportLatexError = useMemo(() => {
+    if (!onLatexError) return undefined;
+    return (event: LatexErrorEvent) => {
+      const key = `${event.displayMode ? '$$' : '$'}${event.source}`;
+      if (reportedLatexErrors.current.has(key)) return;
+      reportedLatexErrors.current.add(key);
+      onLatexError(event);
+    };
+  }, [onLatexError]);
+
   const callbacks = useMemo<RendererCallbacks>(
     () => ({
       onLinkPress,
@@ -192,6 +215,8 @@ export const EnrichedMarkdownText = ({
       onImagePress,
       onTaskListItemPress,
       onCodeBlockPress,
+      onLatexError: reportLatexError,
+      onCopyPress,
     }),
     [
       onLinkPress,
@@ -199,6 +224,8 @@ export const EnrichedMarkdownText = ({
       onImagePress,
       onTaskListItemPress,
       onCodeBlockPress,
+      reportLatexError,
+      onCopyPress,
     ]
   );
 
@@ -216,6 +243,25 @@ export const EnrichedMarkdownText = ({
   // Nothing is known before the first parse.
   useLinksChange(collected.links, onLinksChange, collected !== EMPTY);
 
+  const streaming = streamSnapshot != null && !streamSnapshot.ended;
+  const openCodeBlock = useMemo(() => {
+    if (!ast || !streaming) return undefined;
+    try {
+      return endsInsideOpenCodeFence(markdown, latexMath)
+        ? trailingCodeBlock(ast)
+        : undefined;
+    } catch {
+      return trailingCodeBlock(ast);
+    }
+  }, [ast, streaming, markdown, latexMath]);
+
+  const codeBlockWrap = useCodeBlockWrap(
+    ast,
+    markdown,
+    enableCodeBlockWrapToggle,
+    accessibilityLabels
+  );
+
   const blockDir = dir === 'ltr' || dir === 'rtl' ? undefined : 'auto';
   const capabilities = useMemo<RenderCapabilities>(
     () => ({
@@ -226,6 +272,9 @@ export const EnrichedMarkdownText = ({
       blockDir,
       linkPillContent,
       admonitionTitles: resolvedAdmonitionTitles,
+      spoilerOverlay,
+      openCodeBlock,
+      codeBlockWrap,
     }),
     [
       katex,
@@ -235,6 +284,9 @@ export const EnrichedMarkdownText = ({
       blockDir,
       linkPillContent,
       resolvedAdmonitionTitles,
+      spoilerOverlay,
+      openCodeBlock,
+      codeBlockWrap,
     ]
   );
 

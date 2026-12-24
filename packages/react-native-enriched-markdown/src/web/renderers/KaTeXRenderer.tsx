@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type CSSProperties } from 'react';
 import type { KaTeXInstance } from '../katex';
+import type { LatexErrorEvent } from '../../types/events';
 import { isDev } from '../../utils/isDev';
 
 let warnedMissingKaTeX = false;
@@ -9,6 +10,56 @@ interface KaTeXRendererProps {
   katex: KaTeXInstance | null;
   displayMode: boolean;
   style: CSSProperties;
+  onError?: (event: LatexErrorEvent) => void;
+}
+
+interface Rendered {
+  html: string | null;
+  failure: { message: string | undefined } | null;
+}
+
+function errorMessage(error: unknown): string | undefined {
+  const { message, rawMessage } = (error ?? {}) as {
+    message?: unknown;
+    rawMessage?: unknown;
+  };
+  return [rawMessage, message].find(
+    (text): text is string => typeof text === 'string' && text !== ''
+  );
+}
+
+function renderMath(
+  katex: KaTeXInstance,
+  content: string,
+  displayMode: boolean
+): Rendered {
+  // KaTeX draws a refused command instead of throwing; `trust` is where it shows.
+  const refused: string[] = [];
+  const options = {
+    output: 'mathml',
+    displayMode,
+    trust: ({ command }: { command: string }) => {
+      refused.push(command);
+      return false;
+    },
+  } as const;
+  try {
+    const html = katex.renderToString(content, {
+      ...options,
+      throwOnError: true,
+    });
+    const failure =
+      refused.length > 0
+        ? { message: `Untrusted command: ${refused[0]}` }
+        : null;
+    return { html, failure };
+  } catch (error) {
+    let html: string | null = null;
+    try {
+      html = katex.renderToString(content, { ...options, throwOnError: false });
+    } catch {}
+    return { html, failure: { message: errorMessage(error) } };
+  }
 }
 
 export function KaTeXRenderer({
@@ -16,18 +67,21 @@ export function KaTeXRenderer({
   katex,
   displayMode,
   style,
+  onError,
 }: KaTeXRendererProps) {
   const delimiter = displayMode ? '$$' : '$';
 
-  const html = useMemo(() => {
-    if (!katex) return null;
-    return katex.renderToString(content, {
-      output: 'mathml',
-      displayMode,
-      throwOnError: false,
-      trust: false,
-    });
-  }, [katex, content, displayMode]);
+  const rendered = useMemo(
+    () => (katex ? renderMath(katex, content, displayMode) : null),
+    [katex, content, displayMode]
+  );
+  const html = rendered?.html ?? null;
+  const failure = rendered?.failure ?? null;
+
+  useEffect(() => {
+    if (!failure || !onError) return;
+    onError({ source: content, message: failure.message, displayMode });
+  }, [failure, onError, content, displayMode]);
 
   useEffect(() => {
     if (katex || !isDev || warnedMissingKaTeX) return;

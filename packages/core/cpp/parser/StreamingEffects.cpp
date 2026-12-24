@@ -9,6 +9,7 @@ namespace {
 
 // The gradient settles to the characters' own colors this long after the stream ends.
 constexpr double kSettleDuration = 0.2;
+constexpr double kGradientObjectFade = 0.2;
 // The gradient reaches new text by the time more usually arrives: the usual gap between growths,
 // kept between these, so it neither jumps nor stops between words.
 constexpr double kMinGlide = 0.05;
@@ -79,7 +80,7 @@ void StreamingEffects::noteArrival(size_t start, size_t end, double time, std::u
     return;
   }
   finishedAt_.reset();
-  if (config_.type != StreamingEffectType::Fade) {
+  if (config_.type == StreamingEffectType::None) {
     return;
   }
   prune(time);
@@ -106,7 +107,9 @@ void StreamingEffects::noteArrival(size_t start, size_t end, double time, std::u
   }
   while (i < text.size()) {
     size_t next = wordEnd(text, i);
-    units_.push_back({start + i, start + next, time});
+    if (config_.type == StreamingEffectType::Fade || text[i] == kObjectCharacter) {
+      units_.push_back({start + i, start + next, time});
+    }
     i = next;
   }
 }
@@ -136,9 +139,18 @@ bool StreamingEffects::settling(double time) const {
   return settledAt_ && time - *settledAt_ < kSettleDuration;
 }
 
+double StreamingEffects::arrivalFade() const {
+  return config_.type == StreamingEffectType::Fade ? config_.duration : kGradientObjectFade;
+}
+
+float StreamingEffects::arrivalOpacity(size_t index, double time) const {
+  const Unit *unit = unitAt(index);
+  return unit ? easeOut((time - unit->time) / arrivalFade()) : 1;
+}
+
 void StreamingEffects::prune(double time) {
   auto settled =
-      std::find_if(units_.begin(), units_.end(), [&](const Unit &unit) { return time - unit.time < config_.duration; });
+      std::find_if(units_.begin(), units_.end(), [&](const Unit &unit) { return time - unit.time < arrivalFade(); });
   units_.erase(units_.begin(), settled);
 }
 
@@ -177,12 +189,25 @@ double StreamingEffects::gradientEnd(double time) const {
   return std::min(end, glideFrom_ + glideSpeed_ * std::max(0.0, time - glideStart_));
 }
 
+size_t StreamingEffects::gradientStart(double time) const {
+  auto end = static_cast<size_t>(gradientEnd(time));
+  size_t start = std::max(end > config_.length ? end - config_.length : 0, settledEnd_);
+  // What settled before the new text still finishes settling, from where its gradient ended.
+  if (settling(time)) {
+    auto settledFrom = static_cast<size_t>(settledGradientEnd_);
+    start = std::min(start, std::max(settledFloor_, settledFrom > config_.length ? settledFrom - config_.length : 0));
+  }
+  return start;
+}
+
 bool StreamingEffects::changesOverTime(double time) {
   if (config_.type == StreamingEffectType::Gradient) {
     if (finishedAt_) {
       return time - *finishedAt_ < kSettleDuration;
     }
-    return settling(time) || (textLength_ > 0 && gradientEnd(time) < static_cast<double>(textLength_));
+    prune(time);
+    return settling(time) || !units_.empty() ||
+           (textLength_ > 0 && gradientEnd(time) < static_cast<double>(textLength_));
   }
   return animatedRange(time).has_value();
 }
@@ -196,13 +221,10 @@ std::optional<CharacterRange> StreamingEffects::animatedRange(double time) {
       if (finishedAt_ && time - *finishedAt_ >= kSettleDuration) {
         return std::nullopt;
       }
-      auto end = static_cast<size_t>(gradientEnd(time));
-      size_t start = std::max(end > config_.length ? end - config_.length : 0, settledEnd_);
-      // What settled before the new text still finishes settling, from where its gradient ended.
-      if (settling(time)) {
-        auto settledFrom = static_cast<size_t>(settledGradientEnd_);
-        start =
-            std::min(start, std::max(settledFloor_, settledFrom > config_.length ? settledFrom - config_.length : 0));
+      prune(time);
+      size_t start = gradientStart(time);
+      if (!units_.empty()) {
+        start = std::min(start, units_.front().start);
       }
       if (start >= textLength_) {
         return std::nullopt;
@@ -226,12 +248,14 @@ std::optional<CharacterRange> StreamingEffects::animatedRange(double time) {
 CharacterLook StreamingEffects::lookAt(size_t index, double time) const {
   CharacterLook look;
   if (config_.type == StreamingEffectType::Fade) {
-    if (const Unit *unit = unitAt(index)) {
-      look.opacity = easeOut((time - unit->time) / config_.duration);
-    }
+    look.opacity = look.objectOpacity = arrivalOpacity(index, time);
     return look;
   }
   if (config_.type != StreamingEffectType::Gradient) {
+    return look;
+  }
+  look.objectOpacity = arrivalOpacity(index, time);
+  if (index < gradientStart(time)) {
     return look;
   }
   // Text that settled before new text arrived finishes settling where its gradient ended.

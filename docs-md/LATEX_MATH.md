@@ -50,7 +50,7 @@ When the engine cannot draw a formula (an unsupported command, a syntax error) i
 />
 ```
 
-The whole expression is the unit of failure: the engine either renders an expression in full or rejects it, so `source` is the entire failing inline span or block (no `$`/`$$` delimiters) rather than a single command. `displayMode` is `false` for inline `$...$` and `true` for block `$$...$$`. This is native-only (iOS and Android); on web, unsupported LaTeX falls back to the raw source without a callback.
+The whole expression is the unit of failure: the engine either renders an expression in full or rejects it, so `source` is the entire failing inline span or block (no `$`/`$$` delimiters) rather than a single command. `displayMode` is `false` for inline `$...$` and `true` for block `$$...$$`. On web the engine is KaTeX: the expression shows KaTeX's error output, or its delimited source when KaTeX has none, and `message` is KaTeX's error text. A command KaTeX refuses without trust (`\href`, `\url`, `\includegraphics`, `\htmlClass` and the other `\html...` commands) is reported too, with `message` set to `Untrusted command: \href`.
 
 ### De-duplication and re-mounts
 

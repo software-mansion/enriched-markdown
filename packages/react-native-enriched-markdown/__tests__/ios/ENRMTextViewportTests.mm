@@ -1,8 +1,11 @@
 #import "../../ios/parser/ENRMMarkdownParser.h"
+#import "../../ios/segments/ENRMBlockquoteContainerView.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMCapture.h"
 #import "../../ios/utils/ENRMSpoilerOverlayView.h"
 #import "../../ios/utils/ENRMSpoilerTapUtils.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
+#import "../../ios/utils/ENRMVisibleArea.h"
 #import "../../ios/views/ENRMMarkdownTextView.h"
 #import "../../ios/views/EnrichedMarkdownInternalText.h"
 #import <XCTest/XCTest.h>
@@ -173,6 +176,158 @@ static NSString *ENRMParagraphs(NSUInteger count)
   XCTAssertNil(weakScrollView);
 }
 
+// Texts in one scroll view share one observation of it: each follows the scroll, and one leaving the
+// window leaves the others following.
+- (void)testTextsInOneScrollViewEachFollowItsScroll
+{
+  void *observedBefore = _scrollView.layer.observationInfo;
+  EnrichedMarkdownInternalText *top = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  EnrichedMarkdownInternalText *below = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  CGFloat height = top.bounds.size.height;
+  below.frame = CGRectOffset(below.frame, 0, height);
+  _scrollView.contentSize = CGSizeMake(kWidth, height * 2);
+  [_scrollView addSubview:top];
+  [top layoutIfNeeded];
+  // The second text joins the first one's observation of the scroll view rather than adding its own.
+  void *observedByOne = _scrollView.layer.observationInfo;
+  XCTAssertTrue(observedByOne != observedBefore);
+  [_scrollView addSubview:below];
+  [below layoutIfNeeded];
+  XCTAssertTrue(_scrollView.layer.observationInfo == observedByOne);
+  XCTAssertFalse(CGRectIsEmpty(ENRMDrawnRect(top.textView)));
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(below.textView)));
+
+  // Into the middle of the lower text: it draws there, and the upper one draws nothing.
+  CGFloat middle = round(height / 2);
+  _scrollView.contentOffset = CGPointMake(0, height + middle);
+  CGRect drawn = ENRMDrawnRect(below.textView);
+  XCTAssertLessThanOrEqual(CGRectGetMinY(drawn), middle);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(drawn), middle + kWindowHeight);
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(top.textView)));
+
+  // The upper text leaves: the lower one still follows the scroll.
+  [top removeFromSuperview];
+  _scrollView.contentOffset = CGPointMake(0, height);
+  XCTAssertEqual(CGRectGetMinY(ENRMDrawnRect(below.textView)), 0);
+
+  // The last one leaves: nothing observes the scroll view any more.
+  [below removeFromSuperview];
+  XCTAssertTrue(_scrollView.layer.observationInfo == observedBefore);
+}
+
+// A text going away (deallocated, not only out of the window) leaves the others following.
+- (void)testATextDeallocatedLeavesTheOthersFollowingTheScroll
+{
+  EnrichedMarkdownInternalText *below = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  CGFloat height = below.bounds.size.height;
+  __weak EnrichedMarkdownInternalText *weakTop;
+  @autoreleasepool {
+    EnrichedMarkdownInternalText *top = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+    weakTop = top;
+    below.frame = CGRectOffset(below.frame, 0, height);
+    _scrollView.contentSize = CGSizeMake(kWidth, height * 2);
+    [_scrollView addSubview:top];
+    [_scrollView addSubview:below];
+    [top layoutIfNeeded];
+    [below layoutIfNeeded];
+    [top removeFromSuperview];
+  }
+  XCTAssertNil(weakTop);
+
+  CGFloat middle = round(height / 2);
+  _scrollView.contentOffset = CGPointMake(0, height + middle);
+  CGRect drawn = ENRMDrawnRect(below.textView);
+  XCTAssertLessThanOrEqual(CGRectGetMinY(drawn), middle);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(drawn), middle + kWindowHeight);
+}
+
+// An area released while its view stays in the scroll view leaves the shared observation in its
+// dealloc: the others still get the scroll, and releasing the last one stops observing it.
+- (void)testAnAreaReleasedWhileItsViewIsMountedLeavesTheSharedObservation
+{
+  void *observedBefore = _scrollView.layer.observationInfo;
+  UIView *firstView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kWidth, 100)];
+  UIView *secondView = [[UIView alloc] initWithFrame:CGRectMake(0, 200, kWidth, 100)];
+  _scrollView.contentSize = CGSizeMake(kWidth, kWindowHeight * 3);
+  [_scrollView addSubview:firstView];
+  [_scrollView addSubview:secondView];
+
+  __block NSInteger firstChanges = 0;
+  __block NSInteger secondChanges = 0;
+  ENRMVisibleArea *second = [[ENRMVisibleArea alloc] initWithView:secondView onChange:^{ secondChanges++; }];
+  __weak ENRMVisibleArea *weakFirst;
+  @autoreleasepool {
+    ENRMVisibleArea *first = [[ENRMVisibleArea alloc] initWithView:firstView onChange:^{ firstChanges++; }];
+    weakFirst = first;
+    // Reading the rect starts observing, the view being in a window.
+    XCTAssertFalse(CGRectIsNull([first visibleRect]));
+    XCTAssertFalse(CGRectIsNull([second visibleRect]));
+    _scrollView.contentOffset = CGPointMake(0, 10);
+    XCTAssertEqual(firstChanges, 1);
+    XCTAssertEqual(secondChanges, 1);
+  }
+  XCTAssertNil(weakFirst);
+  XCTAssertNotNil(firstView.superview);
+
+  // A dangling entry for the released area would be messaged here.
+  _scrollView.contentOffset = CGPointMake(0, 20);
+  XCTAssertEqual(firstChanges, 1);
+  XCTAssertEqual(secondChanges, 2);
+
+  second = nil;
+  XCTAssertTrue(_scrollView.layer.observationInfo == observedBefore);
+}
+
+// In a scroll view inside another, a text follows both of them.
+- (void)testATextInNestedScrollViewsFollowsBoth
+{
+  UIScrollView *inner = [[UIScrollView alloc] initWithFrame:_scrollView.bounds];
+  [_scrollView addSubview:inner];
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  EnrichedMarkdownInternalText *other = [self segmentWithMarkdown:ENRMParagraphs(20) onScreen:NO];
+  CGFloat height = segment.bounds.size.height;
+  inner.contentSize = segment.bounds.size;
+  [inner addSubview:segment];
+  [inner addSubview:other];
+  [segment layoutIfNeeded];
+  [other layoutIfNeeded];
+
+  CGFloat offset = round(height / 3);
+  inner.contentOffset = CGPointMake(0, offset);
+  XCTAssertLessThanOrEqual(CGRectGetMinY(ENRMDrawnRect(segment.textView)), offset);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(ENRMDrawnRect(segment.textView)), offset + kWindowHeight);
+
+  // The outer one moves the inner one half off the top: less of the text above shows, and the drawn
+  // part starts further down.
+  CGFloat drawnTop = CGRectGetMinY(ENRMDrawnRect(segment.textView));
+  _scrollView.contentSize = CGSizeMake(kWidth, kWindowHeight * 4);
+  _scrollView.contentOffset = CGPointMake(0, kWindowHeight / 2);
+  XCTAssertGreaterThan(CGRectGetMinY(ENRMDrawnRect(segment.textView)), drawnTop);
+  XCTAssertGreaterThanOrEqual(CGRectGetMaxY(ENRMDrawnRect(segment.textView)), offset + kWindowHeight);
+}
+
+// Texts under one view that Animated's native driver moves each follow its transform.
+- (void)testTextsUnderOneMovingViewEachFollowItsTransform
+{
+  UIView *moving = [[UIView alloc] initWithFrame:_scrollView.bounds];
+  [_scrollView addSubview:moving];
+  EnrichedMarkdownInternalText *first = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  EnrichedMarkdownInternalText *second = [self segmentWithMarkdown:ENRMParagraphs(200) onScreen:NO];
+  // A gap wider than the margin drawn beyond the screen between them.
+  CGFloat secondTop = first.bounds.size.height + ENRMVisibleAreaMargin * 3;
+  second.frame = CGRectOffset(second.frame, 0, secondTop);
+  _scrollView.contentSize = CGSizeMake(kWidth, secondTop + second.bounds.size.height);
+  [moving addSubview:first];
+  [moving addSubview:second];
+  [first layoutIfNeeded];
+  [second layoutIfNeeded];
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(second.textView)));
+
+  moving.layer.transform = CATransform3DMakeTranslation(0, -secondTop, 0);
+  XCTAssertTrue(CGRectIsEmpty(ENRMDrawnRect(first.textView)));
+  XCTAssertEqual(CGRectGetMinY(ENRMDrawnRect(second.textView)), 0);
+}
+
 // Animated's native driver moves a view by its transform, with no scroll and no layout.
 - (void)testAnAncestorsTransformMovesTheDrawnPart
 {
@@ -254,6 +409,68 @@ static NSString *ENRMParagraphs(NSUInteger count)
   [textView layoutIfNeeded];
   XCTAssertTrue(tiles.lastObject.layer.needsDisplay);
   XCTAssertFalse(tiles.firstObject.layer.needsDisplay);
+}
+
+static CGFloat ENRMStrongestAlpha(UIView *view)
+{
+  size_t width = view.bounds.size.width;
+  size_t height = ceil(view.bounds.size.height);
+  NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
+  CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+  CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, colorSpace,
+                                               kCGImageAlphaPremultipliedLast);
+  [view.layer renderInContext:context];
+  CGContextRelease(context);
+  CGColorSpaceRelease(colorSpace);
+  const uint8_t *bytes = (const uint8_t *)pixels.bytes;
+  uint8_t strongest = 0;
+  for (size_t i = 3; i < pixels.length; i += 4) {
+    strongest = MAX(strongest, bytes[i]);
+  }
+  return strongest / 255.0;
+}
+
+- (void)testAStreamingEffectFadesAnAttachment
+{
+  [_config setThematicBreakColor:UIColor.redColor];
+  [_config setThematicBreakHeight:8];
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:@"---" onScreen:YES];
+  ENRMMarkdownTextView *textView = (ENRMMarkdownTextView *)segment.textView;
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 1, 0.01);
+
+  const CFTimeInterval duration = 1000;
+  [textView.streamingEffects configureType:ENRMStreamingEffectFade
+                                  duration:duration
+                                    length:20
+                                startColor:nil
+                                  endColor:nil];
+  [textView.streamingEffects noteArrivalIn:textView.textStorage.string
+                                      from:0
+                                        to:textView.textStorage.length
+                                        at:CACurrentMediaTime() - duration * (1 - sqrt(0.5))];
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 0.5, 0.02);
+}
+
+- (void)testAGradientKeepsTheMarkerOfAnItemStartingWithAnAttachment
+{
+  [_config setListStyleBulletColor:UIColor.redColor];
+  [_config setListStyleBulletSize:12];
+  [_config setListStyleMarginLeft:24];
+  [_config setImageHeight:40];
+  [_config setInlineImageSize:40];
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:@"- ![a](http://localhost/a.png)" onScreen:YES];
+  ENRMMarkdownTextView *textView = (ENRMMarkdownTextView *)segment.textView;
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 1, 0.01);
+  [textView.streamingEffects configureType:ENRMStreamingEffectGradient
+                                  duration:0.2
+                                    length:20
+                                startColor:nil
+                                  endColor:nil];
+  [textView.streamingEffects noteArrivalIn:textView.textStorage.string
+                                      from:0
+                                        to:textView.textStorage.length
+                                        at:CACurrentMediaTime() - 10];
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 1, 0.01);
 }
 
 - (void)testMeasurementAndAccessibilityCoverTheWholeText
@@ -517,6 +734,337 @@ static NSString *ENRMParagraphs(NSUInteger count)
   CGRect drawn = ENRMDrawnRect(segment.textView);
   XCTAssertEqual(CGRectGetMinY(drawn), 0);
   XCTAssertLessThan(CGRectGetMaxY(drawn), kWindowHeight * 2.5);
+}
+
+/// The spoiler overlays of `segment`'s text view, top to bottom.
+static NSArray<ENRMSpoilerOverlayView *> *ENRMSpoilerOverlays(EnrichedMarkdownInternalText *segment)
+{
+  NSMutableArray<ENRMSpoilerOverlayView *> *found = [NSMutableArray array];
+  for (UIView *subview in segment.textView.subviews) {
+    if ([subview isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+      [found addObject:(ENRMSpoilerOverlayView *)subview];
+    }
+  }
+  [found sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+    return a.frame.origin.y < b.frame.origin.y ? NSOrderedAscending : NSOrderedDescending;
+  }];
+  return found;
+}
+
+static CAEmitterLayer *ENRMEmitterLayer(UIView *overlay)
+{
+  for (CALayer *layer in overlay.layer.sublayers) {
+    if ([layer isKindOfClass:[CAEmitterLayer class]]) {
+      return (CAEmitterLayer *)layer;
+    }
+  }
+  return nil;
+}
+
+/// Whether the overlay shows particles: a paused overlay hides its emitter.
+static BOOL ENRMHasEmitter(UIView *overlay)
+{
+  CAEmitterLayer *emitter = ENRMEmitterLayer(overlay);
+  return emitter != nil && !emitter.hidden;
+}
+
+/// A long text segment in the scroll view with a spoiler in its first and in its hundredth paragraph.
+- (EnrichedMarkdownInternalText *)segmentWithSpoilersAtTheTopAndFarBelow
+{
+  EnrichedMarkdownInternalText *segment = [[EnrichedMarkdownInternalText alloc] initWithConfig:_config];
+  NSMutableAttributedString *text = ENRMRenderMarkdown(ENRMParagraphs(200), _config);
+  for (NSString *paragraph in @[ @"Paragraph 0 runs", @"Paragraph 100 runs" ]) {
+    [text addAttribute:SpoilerAttributeName value:@YES range:[text.string rangeOfString:paragraph]];
+  }
+  [segment applyAttributedText:text context:nil];
+  CGFloat height = [segment measureHeight:kWidth];
+  segment.frame = CGRectMake(0, 0, kWidth, height);
+  _scrollView.contentSize = CGSizeMake(kWidth, height);
+  [_scrollView addSubview:segment];
+  [segment layoutIfNeeded];
+  return segment;
+}
+
+- (void)testASpoilerFarFromTheScreenStopsItsParticlesAndKeepsCoveringItsText
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
+  NSArray<ENRMSpoilerOverlayView *> *overlays = ENRMSpoilerOverlays(segment);
+  XCTAssertEqual(overlays.count, 2u);
+  ENRMSpoilerOverlayView *top = overlays.firstObject;
+  ENRMSpoilerOverlayView *below = overlays.lastObject;
+
+  XCTAssertFalse(top.paused);
+  XCTAssertTrue(ENRMHasEmitter(top));
+  XCTAssertTrue(below.paused);
+  XCTAssertFalse(ENRMHasEmitter(below));
+  // Still there, over its text.
+  XCTAssertEqual(below.superview, segment.textView);
+  XCTAssertTrue(below.layer.backgroundColor != NULL);
+}
+
+- (void)testScrollingToASpoilerStartsItsParticlesAndScrollingAwayStopsThem
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
+  ENRMSpoilerOverlayView *top = ENRMSpoilerOverlays(segment).firstObject;
+  ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).lastObject;
+
+  _scrollView.contentOffset = CGPointMake(0, CGRectGetMinY(below.frame) - 300);
+  XCTAssertFalse(below.paused);
+  XCTAssertTrue(ENRMHasEmitter(below));
+  XCTAssertTrue(top.paused);
+  XCTAssertFalse(ENRMHasEmitter(top));
+
+  _scrollView.contentOffset = CGPointZero;
+  XCTAssertTrue(below.paused);
+  XCTAssertFalse(ENRMHasEmitter(below));
+  XCTAssertFalse(top.paused);
+  XCTAssertTrue(ENRMHasEmitter(top));
+  // The same overlays throughout.
+  XCTAssertEqualObjects(ENRMSpoilerOverlays(segment), (@[ top, below ]));
+}
+
+- (void)testASpoilerInATextOutOfTheWindowStopsItsParticles
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
+  ENRMSpoilerOverlayView *top = ENRMSpoilerOverlays(segment).firstObject;
+
+  [segment removeFromSuperview];
+  XCTAssertTrue(top.paused);
+  XCTAssertFalse(ENRMHasEmitter(top));
+
+  [_scrollView addSubview:segment];
+  [segment layoutIfNeeded];
+  XCTAssertFalse(top.paused);
+  XCTAssertTrue(ENRMHasEmitter(top));
+}
+
+- (void)testASpoilerInATextViewWithoutAViewportKeepsItsParticles
+{
+  ENRMMarkdownTextView *textView = [[ENRMMarkdownTextView alloc] initWithFrame:CGRectMake(0, 0, kWidth, 200)];
+  ENRMSpoilerOverlayView *overlay = [ENRMSpoilerOverlayView overlayWithMode:ENRMSpoilerOverlayParticles
+                                                                     config:_config
+                                                                  charRange:NSMakeRange(0, 4)];
+  overlay.frame = CGRectMake(0, 150, 80, 20);
+  [textView addSubview:overlay];
+
+  XCTAssertFalse(overlay.paused);
+  XCTAssertTrue(ENRMHasEmitter(overlay));
+}
+
+- (void)testASolidSpoilerFarFromTheScreenStillCoversItsText
+{
+  EnrichedMarkdownInternalText *segment = [[EnrichedMarkdownInternalText alloc] initWithConfig:_config];
+  segment.spoilerOverlay = ENRMSpoilerOverlaySolid;
+  NSMutableAttributedString *text = ENRMRenderMarkdown(ENRMParagraphs(200), _config);
+  [text addAttribute:SpoilerAttributeName value:@YES range:[text.string rangeOfString:@"Paragraph 100 runs"]];
+  [segment applyAttributedText:text context:nil];
+  CGFloat height = [segment measureHeight:kWidth];
+  segment.frame = CGRectMake(0, 0, kWidth, height);
+  _scrollView.contentSize = CGSizeMake(kWidth, height);
+  [_scrollView addSubview:segment];
+  [segment layoutIfNeeded];
+
+  ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).firstObject;
+  XCTAssertNotNil(below);
+  XCTAssertTrue(below.paused);
+  XCTAssertEqual(below.superview, segment.textView);
+  XCTAssertFalse(below.hidden);
+  XCTAssertEqual(below.alpha, 1);
+}
+
+/// A text segment whose very first line is a spoiler, at `y` in the scroll view.
+- (EnrichedMarkdownInternalText *)segmentStartingWithASpoilerAtY:(CGFloat)y
+{
+  EnrichedMarkdownInternalText *segment = [[EnrichedMarkdownInternalText alloc] initWithConfig:_config];
+  NSMutableAttributedString *text = ENRMRenderMarkdown(@"Hidden words open this text, and then it goes on.", _config);
+  [text addAttribute:SpoilerAttributeName value:@YES range:[text.string rangeOfString:@"Hidden words"]];
+  [segment applyAttributedText:text context:nil];
+  CGFloat height = [segment measureHeight:kWidth];
+  segment.frame = CGRectMake(0, y, kWidth, height);
+  _scrollView.contentSize = CGSizeMake(kWidth, y + height + kWindowHeight);
+  [_scrollView addSubview:segment];
+  [segment layoutIfNeeded];
+  return segment;
+}
+
+- (void)testASpoilerOnTheFirstLineOfATextFarBelowTheScreenStopsItsParticles
+{
+  EnrichedMarkdownInternalText *segment = [self segmentStartingWithASpoilerAtY:10000];
+  ENRMSpoilerOverlayView *overlay = ENRMSpoilerOverlays(segment).firstObject;
+  XCTAssertNotNil(overlay);
+  XCTAssertEqual(CGRectGetMinY(overlay.frame), 0);
+  XCTAssertTrue(overlay.paused);
+  XCTAssertFalse(ENRMHasEmitter(overlay));
+
+  _scrollView.contentOffset = CGPointMake(0, 10000 - 300);
+  XCTAssertFalse(overlay.paused);
+  XCTAssertTrue(ENRMHasEmitter(overlay));
+}
+
+- (void)testASpoilerOnTheFirstLineOfATextOutOfTheWindowStopsItsParticles
+{
+  EnrichedMarkdownInternalText *segment = [self segmentStartingWithASpoilerAtY:0];
+  ENRMSpoilerOverlayView *overlay = ENRMSpoilerOverlays(segment).firstObject;
+  XCTAssertFalse(overlay.paused);
+
+  [segment removeFromSuperview];
+  XCTAssertTrue(overlay.paused);
+  XCTAssertFalse(ENRMHasEmitter(overlay));
+}
+
+- (void)testACaptureOfTheTextStartsTheParticlesOfTheSpoilersItShowsUntilItEnds
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
+  ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).lastObject;
+  XCTAssertTrue(below.paused);
+  // The paused overlay keeps its emitter, hidden: shown again, it is full of particles at once.
+  CAEmitterLayer *emitter = ENRMEmitterLayer(below);
+  XCTAssertNotNil(emitter);
+  // As ENRMCapture calls the text's tiles around a capture of the scroll view.
+  id<ENRMCaptureParticipant> tiles = [segment.textView valueForKey:@"_tiles"];
+
+  // Particles started for the capture: it commits them.
+  XCTAssertEqual([tiles beginCaptureOfView:segment], ENRMCaptureCoverageAdded);
+  XCTAssertFalse(below.paused);
+  XCTAssertTrue(ENRMHasEmitter(below));
+  XCTAssertEqual(ENRMEmitterLayer(below), emitter);
+
+  [tiles endCapture];
+  XCTAssertTrue(below.paused);
+  XCTAssertFalse(ENRMHasEmitter(below));
+  XCTAssertEqual(ENRMEmitterLayer(below), emitter);
+}
+
+- (void)testASpoilerInATextWithoutTilesKeepsItsParticles
+{
+  // As when the tiles are turned off (EnrichedMarkdownDisableTextTiles) or UIKit has no canvas to
+  // find: the text view draws all of its text, and a capture could not start a paused spoiler.
+  EnrichedMarkdownInternalText *segment = [[EnrichedMarkdownInternalText alloc] initWithConfig:_config];
+  for (UIView *subview in [segment.textView.subviews copy]) {
+    if ([NSStringFromClass([subview class]) isEqualToString:@"_UITextContainerView"]) {
+      [subview removeFromSuperview];
+    }
+  }
+  NSMutableAttributedString *text = ENRMRenderMarkdown(ENRMParagraphs(200), _config);
+  [text addAttribute:SpoilerAttributeName value:@YES range:[text.string rangeOfString:@"Paragraph 100 runs"]];
+  [segment applyAttributedText:text context:nil];
+  CGFloat height = [segment measureHeight:kWidth];
+  segment.frame = CGRectMake(0, 0, kWidth, height);
+  _scrollView.contentSize = CGSizeMake(kWidth, height);
+  [_scrollView addSubview:segment];
+  [segment layoutIfNeeded];
+
+  ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).firstObject;
+  XCTAssertNotNil(below);
+  // No tiles: ENRMTextTiles found no canvas.
+  XCTAssertNil([[segment.textView valueForKey:@"_tiles"] valueForKey:@"_tiles"]);
+  XCTAssertFalse(below.paused);
+  XCTAssertTrue(ENRMHasEmitter(below));
+}
+
+- (void)testASpoilerRevealedWhilePausedShowsItsRevealWhenScrolledTo
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
+  ENRMSpoilerOverlayView *below = ENRMSpoilerOverlays(segment).lastObject;
+  XCTAssertTrue(below.paused);
+  CAEmitterLayer *emitter = ENRMEmitterLayer(below);
+
+  [below animateRevealWithCompletion:nil];
+  XCTAssertTrue(below.revealing);
+  // Scrolling to it mid-reveal leaves the reveal alone, through its next layout and attach too.
+  _scrollView.contentOffset = CGPointMake(0, CGRectGetMinY(below.frame) - 300);
+  XCTAssertFalse(below.paused);
+  [below setNeedsLayout];
+  [below layoutIfNeeded];
+  UIView *host = below.superview;
+  [below removeFromSuperview];
+  [host addSubview:below];
+  // Its own emitter, scattering for the reveal (no new one, which would not).
+  XCTAssertEqual(ENRMEmitterLayer(below), emitter);
+  XCTAssertTrue(ENRMHasEmitter(below));
+  XCTAssertEqual(emitter.birthRate, 0.0f);
+}
+
+- (void)testASpoilerPausedWhileItRevealsKeepsItsParticlesForTheReveal
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithSpoilersAtTheTopAndFarBelow];
+  ENRMSpoilerOverlayView *top = ENRMSpoilerOverlays(segment).firstObject;
+  XCTAssertTrue(ENRMHasEmitter(top));
+
+  CAEmitterLayer *emitter = ENRMEmitterLayer(top);
+  [top animateRevealWithCompletion:nil];
+  _scrollView.contentOffset = CGPointMake(0, 20000);
+  XCTAssertTrue(top.paused);
+  XCTAssertEqual(ENRMEmitterLayer(top), emitter);
+
+  _scrollView.contentOffset = CGPointZero;
+  XCTAssertTrue(ENRMHasEmitter(top));
+  XCTAssertEqual(ENRMEmitterLayer(top), emitter);
+}
+
+- (void)testANewWidthLaysTheTextOutOnlyAtThatWidth
+{
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:ENRMParagraphs(20) onScreen:YES];
+  UITextView *textView = segment.textView;
+  XCTAssertEqual(textView.textContainer.size.width, kWidth);
+
+  // As the document does on a width change: measure at the new width, frame the segment there, and
+  // move what it draws before the segment's own layout pass.
+  CGFloat narrow = 300;
+  CGFloat height = [segment measureHeight:narrow];
+  segment.frame = CGRectMake(0, 0, narrow, height);
+  [segment updateViewport];
+
+  XCTAssertEqual(textView.textContainer.size.width, narrow);
+  XCTAssertEqual(textView.frame.size.width, narrow);
+  [segment layoutIfNeeded];
+  XCTAssertEqual(textView.textContainer.size.width, narrow);
+}
+
+- (void)testATextInAQuoteFramedAtANewWidthIsLaidOutOnlyAtThatWidth
+{
+  NSMutableArray<NSString *> *lines = [NSMutableArray array];
+  for (int i = 0; i < 12; i++) {
+    [lines addObject:[NSString stringWithFormat:@"> Line %d of a quote that runs over a few lines of the view.", i]];
+  }
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init]
+      parseMarkdown:[[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n>\n> > A nested quote.\n"]
+              flags:[ENRMMd4cFlags defaultFlags]
+              isGFM:YES];
+  ENRMBlockquoteContainerView *quote = [[ENRMBlockquoteContainerView alloc] initWithConfig:_config];
+  [quote applyBlockquoteNode:ast.children.firstObject taskIndexOffset:0];
+  quote.frame = CGRectMake(0, 0, kWidth, [quote measureHeight:kWidth]);
+  _scrollView.contentSize = CGSizeMake(kWidth, quote.frame.size.height);
+  [_scrollView addSubview:quote];
+  [quote layoutIfNeeded];
+
+  NSMutableArray<EnrichedMarkdownInternalText *> *texts = [NSMutableArray array];
+  __block void (^collect)(UIView *) = ^(UIView *view) {
+    for (UIView *subview in view.subviews) {
+      if ([subview isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+        [texts addObject:(EnrichedMarkdownInternalText *)subview];
+      } else if ([subview isKindOfClass:[ENRMContainerNodeView class]]) {
+        collect(subview);
+      }
+    }
+  };
+  collect(quote);
+  collect = nil;
+  XCTAssertGreaterThanOrEqual(texts.count, 2u);
+
+  // As the document does on a width change: measure at the new width, frame there, frame the
+  // quote's children, and move what the texts draw before the quote's own layout pass.
+  CGFloat narrow = 300;
+  quote.frame = CGRectMake(0, 0, narrow, [quote measureHeight:narrow]);
+  [quote frameChildren];
+  for (EnrichedMarkdownInternalText *text in texts) {
+    CGFloat measured = text.textView.textContainer.size.width;
+    [text updateViewport];
+    XCTAssertLessThanOrEqual(text.textView.textContainer.size.width, narrow);
+    XCTAssertLessThan(text.textView.textContainer.size.width, kWidth);
+    XCTAssertEqual(text.textView.textContainer.size.width, measured);
+    XCTAssertEqual(text.bounds.size.width, measured);
+  }
 }
 
 @end

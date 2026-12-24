@@ -248,7 +248,7 @@ final class TableThemingTests: XCTestCase {
 
     func testLinkURLResolvesInsideLinkedCell() {
         guard let table = attachment(for: tableMarkdown) else { return XCTFail("no table") }
-        let gridView = TableGridView(model: table.model, layout: table.layout, style: table.style)
+        let gridView = TableGridView(attachment: table)
         gridView.frame = CGRect(x: 0, y: 0, width: table.layout.totalWidth, height: table.layout.totalHeight)
 
         // The link sits in row 1 (first body row), column 2.
@@ -275,7 +275,7 @@ final class TableThemingTests: XCTestCase {
             cornerRadius: 4
         ))]
         let table = try XCTUnwrap(attachment(for: "| Who |\n|---|\n| [alice](user://alice) |", config: config))
-        let gridView = TableGridView(model: table.model, layout: table.layout, style: table.style)
+        let gridView = TableGridView(attachment: table)
         gridView.frame = CGRect(x: 0, y: 0, width: table.layout.totalWidth, height: table.layout.totalHeight)
 
         let rows = try renderedRows(size: gridView.bounds.size) { _ in gridView.draw(gridView.bounds) }
@@ -334,7 +334,7 @@ final class TableThemingTests: XCTestCase {
         let raise = MarkdownAttributeValue.baselineOffset(in: cell.attributedText.attributes(at: 0, effectiveRange: nil))
         XCTAssertGreaterThan(raise, 0, "the thick border raised the cell's line")
 
-        let gridView = TableGridView(model: table.model, layout: table.layout, style: table.style)
+        let gridView = TableGridView(attachment: table)
         gridView.frame = CGRect(x: 0, y: 0, width: table.layout.totalWidth, height: table.layout.totalHeight)
         let rows = try renderedRows(size: gridView.bounds.size) { _ in gridView.draw(gridView.bounds) }
         let textX: CGFloat = table.style.cellPaddingHorizontal

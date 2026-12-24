@@ -17,6 +17,9 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
   return @"400";
 }
 
+static const CGFloat kENRMDefaultInlineImageSize = 20.0;
+static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
+
 @implementation ENRMInputLinkVariantStyle
 @end
 
@@ -27,6 +30,7 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
   NSString *_headingFontWeights[7];
   RCTUIColor *_headingColors[7];
   UIFont *_headingFontCache[7];
+  UIFont *_codeBlockFontCache;
 }
 
 - (instancetype)init
@@ -35,6 +39,7 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
     _baseFont = [UIFont systemFontOfSize:16.0];
     _baseTextColor = [RCTUIColor labelColor];
     _linkVariants = @[];
+    _inlineImageSize = kENRMDefaultInlineImageSize;
     _fontCache = [NSMutableDictionary dictionary];
     for (NSInteger level = 0; level <= 6; level++) {
       _headingFontSizes[level] = 0.0;
@@ -60,6 +65,26 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
   copy.spoilerColor = _spoilerColor;
   copy.spoilerBackgroundColor = _spoilerBackgroundColor;
   copy.listItemSpacing = _listItemSpacing;
+  copy.blockquoteBorderColor = _blockquoteBorderColor;
+  copy.blockquoteBorderWidth = _blockquoteBorderWidth;
+  copy.blockquoteGapWidth = _blockquoteGapWidth;
+  copy.blockquoteColor = _blockquoteColor;
+  copy.codeBlockColor = _codeBlockColor;
+  copy.codeBlockBackgroundColor = _codeBlockBackgroundColor;
+  copy.codeBlockBorderColor = _codeBlockBorderColor;
+  copy.codeBlockBorderWidth = _codeBlockBorderWidth;
+  copy.codeBlockBorderRadius = _codeBlockBorderRadius;
+  copy.codeBlockPadding = _codeBlockPadding;
+  copy.codeBlockFontFamily = _codeBlockFontFamily;
+  copy.codeBlockFontSize = _codeBlockFontSize;
+  copy.taskListCheckedColor = _taskListCheckedColor;
+  copy.taskListBorderColor = _taskListBorderColor;
+  copy.taskListCheckmarkColor = _taskListCheckmarkColor;
+  copy.taskListCheckboxSize = _taskListCheckboxSize;
+  copy.taskListCheckboxBorderRadius = _taskListCheckboxBorderRadius;
+  copy.taskListCheckedTextColor = _taskListCheckedTextColor;
+  copy.taskListCheckedStrikethrough = _taskListCheckedStrikethrough;
+  copy.inlineImageSize = _inlineImageSize;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];
     [copy setHeadingFontWeight:_headingFontWeights[level] forLevel:level];
@@ -144,8 +169,52 @@ static NSString *ENRMNumericFontWeight(NSString *weightString)
   return headingFontSize + (_baseLineHeight - _baseFont.pointSize);
 }
 
+- (void)setCodeBlockFontFamily:(NSString *)codeBlockFontFamily
+{
+  _codeBlockFontFamily = [codeBlockFontFamily copy];
+  _codeBlockFontCache = nil;
+}
+
+- (void)setCodeBlockFontSize:(CGFloat)codeBlockFontSize
+{
+  _codeBlockFontSize = codeBlockFontSize;
+  _codeBlockFontCache = nil;
+}
+
+- (UIFont *)codeBlockFont
+{
+  [self invalidateCacheIfNeeded];
+  if (_codeBlockFontCache == nil) {
+    CGFloat size = _codeBlockFontSize > 0 ? _codeBlockFontSize : _baseFont.pointSize;
+    UIFont *font = _codeBlockFontFamily.length > 0 ? [UIFont fontWithName:_codeBlockFontFamily size:size] : nil;
+    _codeBlockFontCache = font ?: [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
+  }
+  return _codeBlockFontCache;
+}
+
+- (CGFloat)codeBlockInset
+{
+  return MAX(_codeBlockPadding, 0) + MAX(_codeBlockBorderWidth, 0);
+}
+
+- (CGFloat)effectiveTaskListCheckboxSize
+{
+  return _taskListCheckboxSize > 0 ? _taskListCheckboxSize
+                                   : round(kENRMTaskListCheckboxFontSizeRatio * _baseFont.pointSize);
+}
+
+- (CGFloat)listIndentForType:(ENRMInputBlockType)type depth:(NSInteger)depth
+{
+  CGFloat markerWidth = kENRMListIndentPerDepth;
+  if (type == ENRMInputBlockTypeTaskListItem) {
+    markerWidth = MAX(markerWidth, self.effectiveTaskListCheckboxSize + kENRMListCheckboxGap);
+  }
+  return depth * kENRMListIndentPerDepth + markerWidth;
+}
+
 - (void)clearHeadingFontCache
 {
+  _codeBlockFontCache = nil;
   for (NSInteger level = 0; level <= 6; level++) {
     _headingFontCache[level] = nil;
   }

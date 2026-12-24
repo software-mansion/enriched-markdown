@@ -29,6 +29,7 @@ export default function App() {
       em: {},
       link: { color: isDark ? '#f0abfc' : '#c026d3', underline: true },
       code: {
+        color: isDark ? '#ff7aa2' : '#e01e5a',
         backgroundColor: isDark ? '#25322d' : '#e6f4ee',
         borderColor: isDark ? '#315049' : '#bfe3db',
       },

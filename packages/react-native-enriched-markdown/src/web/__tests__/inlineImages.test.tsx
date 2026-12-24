@@ -66,3 +66,21 @@ it('draws an image-only spoiler next to text inline', () => {
     'inline-block'
   );
 });
+
+it.each([
+  '| ![tree](https://example.com/x.png) |\n| --- |\n| b |',
+  '| a |\n| --- |\n| ![tree](https://example.com/x.png) |',
+  '| a |\n| --- |\n| text ![tree](https://example.com/x.png) |',
+])('fires onImagePress for an image in a table cell: %s', (markdown) => {
+  const onImagePress = jest.fn();
+  act(() =>
+    root.render(
+      <EnrichedMarkdownText markdown={markdown} onImagePress={onImagePress} />
+    )
+  );
+  act(() => container.querySelector('img')!.click());
+  expect(onImagePress).toHaveBeenCalledWith({
+    url: 'https://example.com/x.png',
+    altText: 'tree',
+  });
+});

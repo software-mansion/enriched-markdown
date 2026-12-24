@@ -280,7 +280,7 @@ Controls the long-press context menu on block views - fenced code blocks, tables
 
 ### `enableCodeBlockWrapToggle`
 
-Shows a line wrap toggle next to the copy button in each fenced code block header; set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally; tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the Markdown is replaced rather than appended to. Needs [`flavor="github"`](#flavor); the toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). iOS and Android only; macOS accepts the prop but shows no toggle.
+Shows a line wrap toggle next to the copy button in each fenced code block header. Set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally. Tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the Markdown is replaced rather than appended to. The toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). On iOS and Android it needs [`flavor="github"`](#flavor). On web every fenced code block has the toggle. macOS accepts the prop but shows no toggle.
 
 <PropInfo type="boolean" default="true" />
 
@@ -387,8 +387,8 @@ type StreamingAnimation =
   - `'progressive'` **(default)** shows a trailing image paragraph, link paragraph or `<video>` block as soon as its syntax is complete (the closing `)` or `>`); until then the partial line is withheld instead of rendering as text. A bare URL on its own line can always grow, so it is withheld until the next line arrives.
   - `'hidden'` withholds the block until a blank line or another block follows it, like `tableMode: 'hidden'`, so it never appears before the content after it. Applies to native images and to blocks drawn by [`renderers`](#renderers) alike.
 - `animation` - how new content appears. Reduce Motion turns it off. See [Animations](/rich-text-formatting/markdown-streaming#animations).
-  - `'fade'` **(default)** fades each new word in over its own 200 ms (`duration` in milliseconds), and fades in new blocks and table rows and grows a block drawn by [`renderers`](#renderers) into place. `duration` applies to text only: blocks and table rows keep a 200 ms fade.
-  - `'gradient'` runs the last 20 characters (`length`) from their own color to transparent, following the end of the text. `startColor` replaces their own color, and `endColor` (transparent by default) is the newest character's color. Blocks fade in as with `'fade'`.
+  - `'fade'` **(default)** fades each new word in over its own 200 ms (`duration` in milliseconds), and fades in new blocks and table rows and grows a block drawn by [`renderers`](#renderers) into place. `duration` applies to text and the objects in it (images, inline math, `---` rules, link icons and pills): blocks and table rows keep a 200 ms fade.
+  - `'gradient'` runs the last 20 characters (`length`) from their own color to transparent, following the end of the text. `startColor` replaces their own color, and `endColor` (transparent by default) is the newest character's color. Blocks, images, inline math, `---` rules, link icons and pills fade in as with `'fade'`, over 200 ms.
   - `'none'` shows new content at once, as does a `duration` or `length` of 0.
 - `smooth` - reveals new text word by word at a steady pace instead of in the bursts it arrives in. The view shows the text revealed so far, so its layout, list items and blocks grow with the words. Each chunk spreads over the time until the next one, at most a second behind, and what is left shows within 200 ms when the stream ends. Works with every `animation`; with `'none'` words appear without fading. Reduce Motion keeps the pacing. Defaults to `false`. See [Smooth pacing](/rich-text-formatting/markdown-streaming#smooth-pacing).
 
@@ -400,11 +400,9 @@ Controls how spoiler text (`||hidden text||`) is displayed before being revealed
 
 <PropInfo type="'particles' | 'solid'" default="'particles'" />
 
-On web the prop is ignored: every spoiler is concealed by the solid cover, styled by [`markdownStyle.spoiler`](/react-native/api-reference/style-properties#spoiler-specific).
+<LivePreview src={SpoilerOverlaySrc} />
 
-<LivePreview src={SpoilerOverlaySrc} unavailable unavailableReason={<>iOS and Android only - the web build always draws the solid cover.</>} />
-
-- **`'particles'`**: animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android).
+- **`'particles'`**: animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android, a `<canvas>` on web, which uses the solid cover instead while the reader prefers reduced motion or the browser can't draw on a canvas).
 - **`'solid'`**: opaque rectangle covering the text (Discord-style).
 
 ### `imageRequestHeaders`
@@ -658,7 +656,7 @@ With `flavor="github"`, `selection.start` / `selection.end` in menu callbacks ar
 
 ### `accessibilityLabels`
 
-Translations for every string spoken by VoiceOver (iOS) and TalkBack (Android): list items, table rows, math, and the iOS rotor. All fields are optional; omitted fields fall back to the English defaults. Placeholders (`{n}`, `{content}`, `{speech}`, `{latex}`) are substituted natively at speak time and must be preserved in translations; `{speech}` is the formula read in English. See the [Accessibility guide](/user-experience/accessibility) for the full defaults table.
+Translations for every string spoken by VoiceOver (iOS) and TalkBack (Android): list items, table rows, math, and the iOS rotor. All fields are optional. Omitted fields fall back to the English defaults. Placeholders (`{n}`, `{content}`, `{speech}`, `{latex}`) are substituted natively at speak time and must be preserved in translations. `{speech}` is the formula read in English. On web only the `codeBlock` group applies, where it labels the [line wrap toggle](#enablecodeblockwraptoggle). See the [Accessibility guide](/user-experience/accessibility) for the full defaults table.
 
 <PropInfo type="AccessibilityLabels" />
 
@@ -681,7 +679,7 @@ interface AccessibilityLabels {
     equation?: string; // {speech} reads the formula in English, {latex} is its source
   };
   codeBlock?: {
-    // the enableCodeBlockWrapToggle header button
+    // the enableCodeBlockWrapToggle header button, also on web
     wrap?: string;
     unwrap?: string;
   };
@@ -696,7 +694,7 @@ interface AccessibilityLabels {
 
 The package also exports the defaults themselves: `DEFAULT_ACCESSIBILITY_LABELS` (the full English object, the natural thing to seed a translation table from) and `resolveAccessibilityLabels(labels)`, which merges a partial override onto them and returns a `ResolvedAccessibilityLabels`.
 
-<LivePreview src={AccessibilityLabelsSrc} unavailable unavailableReason={<>iOS and Android only - it translates VoiceOver / TalkBack announcements.</>} />
+<LivePreview src={AccessibilityLabelsSrc} unavailable unavailableReason={<>iOS and Android only - it translates VoiceOver / TalkBack announcements. On web it only labels the code-block wrap toggle.</>} />
 
 ### `numberOfLines`
 
@@ -820,7 +818,7 @@ interface LinkLongPressEvent {
 
 Callback fired when a rendered image is tapped or clicked. Read the image URL from `event.url` and its Markdown alt text from `event.altText` (`""` when the image has no alt text) - use it to open a lightbox or full-screen viewer.
 
-Fires for block and inline images, including images inside headings, lists, blockquotes, and GFM table cells. An image that is also a link (`[![alt](img)](dest)`) keeps link behavior and fires [`onLinkPress`](#onlinkpress) instead, so a single tap never fires both.
+Fires for block and inline images, including images inside headings, lists, blockquotes, and GFM table cells (except on macOS). An image that is also a link (`[![alt](img)](dest)`) keeps link behavior and fires [`onLinkPress`](#onlinkpress) instead, so a single tap never fires both.
 
 Setting this callback makes images interactive; leaving it unset keeps the default tap, text-selection, and long-press behavior unchanged. On web the image becomes focusable, exposes a button role for screen readers, and can be activated with Enter/Space, while the browser's right-click menu is preserved.
 
@@ -870,7 +868,9 @@ interface TaskListItemPressEvent {
 
 ### `onCopyPress`
 
-Callback fired when code is copied from a fenced code block - via the header copy button, the long-press **Copy** action, or the VoiceOver copy action. Does not fire for **Copy as Markdown**. Only fires when `flavor="github"`.
+Callback fired when code is copied from a fenced code block - via the header copy button, the long-press **Copy** action, or the VoiceOver copy action. Does not fire for **Copy as Markdown**. On iOS, Android and macOS it only fires when `flavor="github"`.
+
+On web every code block has the header copy button, and that button is the only thing that fires the callback. It copies through `navigator.clipboard`, which needs a secure context (HTTPS or `localhost`). The callback fires either way, so you can copy the `code` yourself where the browser refuses.
 
 <PropInfo type="(event: CopyPressEvent) => void" />
 
@@ -881,7 +881,7 @@ interface CopyPressEvent {
 }
 ```
 
-<LivePreview src={OnCopyPressSrc} unavailable unavailableReason={<>iOS, Android, and macOS only - copying from a code block is a native interaction, and the web build renders code blocks without a copy affordance.</>} />
+<LivePreview src={OnCopyPressSrc} />
 
 ### `copyLinksAs`
 
@@ -927,7 +927,7 @@ interface CodeBlockPressEvent {
 
 ### `onLatexError`
 
-Callback fired when a math expression cannot be parsed or rendered by the LaTeX engine. The expression still renders - it falls back to showing its raw source rather than crashing - so this is a reporting hook, not a recovery one. Requires [`md4cFlags.latexMath`](#latexmath) (on by default).
+Callback fired when a math expression cannot be parsed or rendered by the LaTeX engine. The expression still renders - it falls back to showing its raw source rather than crashing - so this is a reporting hook, not a recovery one. Requires [`md4cFlags.latexMath`](#latexmath) (on by default). On web the engine is KaTeX: the expression shows KaTeX's error output, or its delimited source when KaTeX has none, and `message` is KaTeX's error text. A command KaTeX refuses without trust (`\href`, `\url`, `\includegraphics`, `\htmlClass` and the other `\html...` commands) is reported too, with `message` set to `Untrusted command: \href`.
 
 Fires **at most once per distinct failing expression** per component instance. The de-duplication is keyed by `displayMode` + `source` and its cache survives `markdown` changes, so streaming content reports each failure once instead of on every update.
 
@@ -945,7 +945,7 @@ interface LatexErrorEvent {
 }
 ```
 
-<LivePreview src={OnLatexErrorSrc} unavailable unavailableReason={<>iOS and Android only - the web build renders math with KaTeX and does not report failures through this callback.</>} />
+<LivePreview src={OnLatexErrorSrc} />
 
 ### `onStreamingEnd`
 

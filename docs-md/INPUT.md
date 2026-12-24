@@ -104,11 +104,70 @@ Behavior notes:
 - **Backspace at the start of an item** outdents it; at depth 0 it removes the bullet.
 - An emptied list line stays a list item (its bullet keeps showing) until you toggle it off or Backspace out of it, so text you type next continues in the list.
 - The bullet marker exists only in the serialized Markdown and the rendered glyph — it is never part of the editor's text, so it won't collide with `-`-prefixed text such as mentions.
-- **List items are single-line.** Each item is exactly one paragraph. Importing or pasting Markdown with *loose* list items (an item containing multiple paragraphs) keeps only the item's first line as a list item — continuation paragraphs become regular paragraphs, not list-styled blocks.
+- **List items are single-line.** Each item is exactly one paragraph. Importing or pasting Markdown with *loose* list items (an item containing multiple paragraphs) keeps only the item's first line as a list item — continuation paragraphs become regular paragraphs, not list-styled blocks. An indented line below an item is saved as part of that item.
 
 Whether the cursor's paragraph is a list item, and its nesting depth, are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `unorderedList` / `orderedList` (`{ isActive, depth }`), so you can highlight the list buttons in your toolbar.
 
-Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle) to add vertical spacing between list items (bullet and numbered alike) so they read as separate rows.
+Use [`markdownStyle.list.itemSpacing`](API_REFERENCE.md#markdownstyle-1) to add vertical spacing between list items (bullet, numbered and task items alike) so they read as separate rows.
+
+## Task Lists
+
+Task items are saved as `- [ ] ` and `- [x] ` lines and drawn with a checkbox in place of the bullet. A task item is a list item: it nests with bullet and numbered items, and Tab, Return and Backspace work as they do for bullets. Manage them through the component ref:
+
+- [`toggleTaskList()`](API_REFERENCE.md#toggletasklist) — turns the cursor's paragraph(s) into task items, or back into regular paragraphs if they already are. A bullet or numbered item becomes a task item at the same depth.
+- [`toggleTaskListItemChecked()`](API_REFERENCE.md#toggletasklistitemchecked) — ticks or unticks the task items the selection touches. If the first one is not ticked, all of them are ticked; otherwise all are unticked.
+
+Tapping a checkbox (clicking it on macOS and web) ticks or unticks its item. The caret does not move and the keyboard does not open. A tap on the item's text places the caret as usual. Checkboxes do nothing while `editable` is `false`.
+
+Behavior notes:
+
+- Return adds a new, unticked item. The item you were in keeps its tick.
+- A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`. Numbered items below it start again from 1.
+- A tick is reported through [`onChangeMarkdown`](API_REFERENCE.md#onchangemarkdown). `onChangeText` does not fire, because the text stays the same, and `onChangeState` fires only for the item the cursor is in.
+- Plain text, such as `onChangeText` and text pasted into other apps, has no checkbox, the same way it has no bullet.
+
+Whether the cursor's paragraph is a task item, its depth and whether it is ticked are reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `taskList` (`{ isActive, depth, checked }`).
+
+Use [`markdownStyle.taskList`](API_REFERENCE.md#markdownstyle-1) to change the checkbox and how ticked items look.
+
+## Quotes
+
+Quote lines are saved as `> ` lines and drawn with a bar at their start. Like list items, a quote applies to whole paragraphs. Toggle it through the component ref:
+
+- [`toggleBlockquote()`](API_REFERENCE.md#toggleblockquote) — turns the cursor's paragraph(s) into quote lines, or back into regular paragraphs if they already are. A heading or list item on those lines becomes a quote line.
+
+Behavior notes:
+
+- **Return continues the quote.** Pressing Return on an empty quote line ends the quote.
+- **Backspace at the start of a quote line** ends the quote on that line.
+- An emptied quote line stays in the quote (its bar keeps showing), so text you type next continues it.
+- Quotes are one level deep. A nested quote loads as one quote, and a heading or list item inside a quote keeps its heading or list and loses the quote. An alert (`> [!NOTE]`) loads as a plain quote.
+
+Whether the cursor's paragraph is a quote line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `blockquote` (`{ isActive }`).
+
+Use [`markdownStyle.blockquote`](API_REFERENCE.md#markdownstyle-1) to change the bar, the gap before the text and the text color.
+
+## Code Blocks
+
+Code blocks are saved as fenced blocks (```` ``` ````) and drawn in a box with a monospaced font. Like a quote, a code block applies to whole paragraphs, and code lines next to each other form one block. Toggle it through the component ref:
+
+- [`toggleCodeBlock()`](API_REFERENCE.md#togglecodeblock) — turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. A heading, list item or quote line on those lines becomes a code line.
+
+Behavior notes:
+
+- **Return continues the code block.** Pressing Return on an empty last line ends the block.
+- **Backspace at the start of the first line** turns that line back into a regular paragraph.
+- Code is plain text. Bold, italic, links and the other inline styles are removed from lines that become code, and the style commands do nothing there. Characters such as `*` and `#` are saved as typed.
+- **Pasting into a code block** inserts the text as it is. It is not read as markdown.
+- On iOS and Android the keyboard does not capitalize or autocorrect code lines. On iOS it also keeps quotes and dashes as typed.
+- The language after the opening fence (```` ```swift ````) is kept when markdown is loaded and saved. Any text after the language is dropped, and so is a language longer than 256 bytes. There is no command to set it.
+- A code block inside a quote or list item loads as a code block and loses the quote or list.
+- Two code blocks in a row load with an empty line between them, so they stay two blocks.
+- An image in a code line is saved as its markdown text.
+
+Whether the cursor's paragraph is a code line is reported through the [`onChangeState`](API_REFERENCE.md#onchangestate) payload as `codeBlock` (`{ isActive }`).
+
+Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle-1) to change the colors, the border, the padding and the font.
 
 ## Links
 
@@ -121,6 +180,20 @@ Links are a piece of text with a URL attributed to it. They can be managed by ca
 The built-in native format bar also includes a link option that presents a URL prompt when text is selected.
 
 A complete example of a setup that supports both setting links on the selected text, as well as inserting them at the cursor position can be found in the example app code.
+
+## Images
+
+An image is one character in the input. It is drawn inline at a fixed size and saved as `![alt](url)`.
+
+- [`insertImage(url, alt?)`](API_REFERENCE.md#insertimageurl-string-alt-string) — inserts an image at the cursor position, replacing the selection if there is one.
+
+Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. The cursor moves over an image in one step, and Backspace removes it.
+
+Each image fits inside a square box. Use [`markdownStyle.inlineImage.size`](API_REFERENCE.md#markdownstyle-1) to change the size of the box.
+
+In the text from `onChangeText`, an image is the object replacement character (`U+FFFC`). Copying as plain text writes the alt text in its place.
+
+An image title is not kept: `![alt](url "title")` is saved as `![alt](url)`.
 
 ## Auto-Link Detection
 
@@ -168,13 +241,16 @@ When a manual link is applied (via `setLink` or `insertLink`) over an auto-detec
 
 ## Markdown Shortcuts
 
-With `markdownShortcuts` enabled, typing a markdown block prefix at the start of a paragraph and following it with a space converts the paragraph into that block and removes the prefix — the convention Notion, Bear, Obsidian and Apple Notes users expect:
+On iOS, macOS and Android, with `markdownShortcuts` enabled, typing a markdown block prefix at the start of a paragraph and following it with a space converts the paragraph into that block and removes the prefix — the convention Notion, Bear, Obsidian and Apple Notes users expect:
 
 | Typed | Becomes |
 |---|---|
 | `# ` … `###### ` | Heading 1 … 6 |
 | `- `, `* `, `+ ` | Bullet list item |
 | `1. `, `1) ` (any number) | Numbered list item |
+| `> ` | Quote |
+| ```` ``` ```` + space | Code block |
+| `[ ] `, `[] `, `[x] `, `[X] `, alone or after `- `, `* ` or `+ ` | Task list item, ticked for `[x]` and `[X]` |
 
 ```tsx
 <EnrichedMarkdownTextInput markdownShortcuts />
@@ -188,7 +264,7 @@ It is **off by default**: an app that treats `#` or `-` as literal text (tags, c
 
 Behavior notes:
 
-- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone.
+- The shortcut only fires on a **plain paragraph**. Typing `# ` inside an existing heading or list item leaves the text alone. The one exception is a task prefix (`[ ] `, `[] `, `[x] ` or `[X] `) at the start of a bullet or numbered item, which turns it into a task item at the same depth.
 - It is a **typing** affordance: it converts only text that was inserted, so pasting `# Title`, typing over a selection or committing an autocorrection never reformats a line. Markdown that is loaded into the input is parsed as markdown already.
 - The conversion goes through the same block pipeline as [`toggleHeading`](#headings) and the [list commands](#lists), so `onChangeState`, serialization and Return-continues-the-list behave exactly as if the block had been toggled from a toolbar.
 - Backspace at the start of a freshly converted **list item** removes the marker again (the existing list Backspace rule). A converted heading is turned off with `toggleHeading` or by deleting the line.
@@ -303,7 +379,7 @@ No setup is required. Both platforms autodetect direction per paragraph out of t
 
 - **Placeholder** follows the host view's layout direction, not the prop. If you need an RTL placeholder, wrap the input in `<View style={{ direction: 'rtl' }}>` or set `I18nManager.forceRTL(true)`.
 - **Mixed paragraphs while typing** — newly inserted characters in an empty paragraph briefly inherit the previous paragraph's direction; the first-strong pass corrects this on the next input event.
-- **Code blocks, tables, blockquotes** are not supported in the input. Headings and bullet and numbered lists are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
+- **Tables** are not supported in the input. Headings, bullet, numbered and task lists, quotes and code blocks are; other block elements require [`EnrichedMarkdownText`](TEXT.md).
 
 See [RTL Support](RTL.md) for the full per-element behavior on the rendered output side.
 
@@ -333,4 +409,18 @@ Available style properties:
 - `spoiler.color` — text color for spoiler text (defaults to `#374151`).
 - `spoiler.backgroundColor` — background color for spoiler text (defaults to `#E5E7EB`).
 - `h1`–`h6` — per-level heading styling, each accepting `fontSize`, `fontWeight`, and `color`. Defaults match the read-only `EnrichedMarkdownText` renderer (sizes `30/24/20/18/16/14`, bold) so headings look the same in the editor and a rendered preview. Omitted levels (or fields) fall back to those defaults.
-- `list.itemSpacing` — vertical spacing (points) added above each list item, bullet and numbered alike (defaults to `0`).
+- `list.itemSpacing` — vertical spacing (points) added above each bullet, numbered and task item (defaults to `0`).
+- `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines (defaults to `#D1D5DB` and `3`).
+- `blockquote.gapWidth` — space between the bar and the text (defaults to `16`).
+- `blockquote.color` — text color in quotes (defaults to `#4B5563`). Text that has its own color, like a link, keeps it.
+- `inlineImage.size` — width and height of the box an image is drawn in (defaults to `20`).
+- `codeBlock.color`, `codeBlock.backgroundColor` — text and background color of code blocks (defaults to `#F3F4F6` and `#1F2937`).
+- `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box (defaults to `#374151`, `1` and `8`).
+- `codeBlock.padding` — space between the box and the code (defaults to `16`).
+- `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code (defaults to the platform's monospaced font and `14`).
+- `taskList.checkedColor` — fill of a ticked checkbox (defaults to `#2196F3` on Android and `#007AFF` elsewhere).
+- `taskList.borderColor` — border of an unticked checkbox (defaults to `#9E9E9E`).
+- `taskList.checkmarkColor` — color of the checkmark (defaults to `#FFFFFF`).
+- `taskList.checkboxSize`, `taskList.checkboxBorderRadius` — size and corner radius of the checkbox (defaults to 90% of the font size and `3`).
+- `taskList.checkedTextColor` — text color of ticked items (defaults to the input's text color). Text that has its own color, like a link, keeps it.
+- `taskList.checkedStrikethrough` — draws a line through the text of ticked items (defaults to `false`).

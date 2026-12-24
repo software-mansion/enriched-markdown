@@ -97,6 +97,23 @@ reviews:
       instructions: >-
         Flag workflows that run untrusted pull request code with secrets or write
         permissions, and permissions broader than needed.
+    - path: '.github/workflows/ci.yml'
+      instructions: >-
+        The `changes` job gives every job a list of paths, and a job starts only when a
+        changed file matches its list. A job that runs a turbo task also replays the
+        cached result unless a file in the `inputs` of that task in `turbo.json` changed.
+        When a step starts reading files from a new location, flag it unless the location
+        is on the path list of the job and, for a turbo task, in the `inputs` of the task.
+        `scripts/check-ci-gate.mjs` and `scripts/check-ci-filters.mjs` check that every
+        job is wired to its list and that the lists agree with the inputs, but not that
+        they cover what a job reads.
+    - path: 'turbo.json'
+      instructions: >-
+        The `inputs` of a task decide when CI replays a cached build, test or lint result
+        instead of running it. Flag an input that is removed or narrowed while the command
+        of the task still reads those files, and a new `!` exclusion that comes without a
+        reason. A file added to `inputs` also belongs on the matching path list in the
+        `changes` job of `.github/workflows/ci.yml`.
 
 knowledge_base:
   code_guidelines:

@@ -5,6 +5,8 @@
 #import "ENRMInputTypingAttributesController.h"
 #import "EnrichedMarkdownTextInput.h"
 
+@class ENRMBlockRange;
+
 NS_ASSUME_NONNULL_BEGIN
 
 // The owner must keep these strings alive for the duration of the call (the
@@ -45,6 +47,12 @@ typedef struct {
 - (void)toggleHeading:(NSInteger)level;
 - (void)toggleUnorderedList;
 - (void)toggleOrderedList;
+- (void)toggleBlockquote;
+- (void)toggleCodeBlock;
+- (void)toggleTaskList;
+- (void)toggleTaskListItemChecked;
+- (nullable ENRMBlockRange *)taskItemWithCheckboxAtPoint:(CGPoint)point;
+- (BOOL)toggleTaskItemCheckboxAtPoint:(CGPoint)point;
 - (void)indentList;
 - (void)outdentList;
 - (void)undo;

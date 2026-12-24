@@ -20,11 +20,95 @@ export const inputStyleVar = {
   spoilerColor: '--enrm-spoiler-color',
   spoilerBackground: '--enrm-spoiler-bg',
   listItemSpacing: '--enrm-list-item-spacing',
+  blockquoteBorderColor: '--enrm-blockquote-border-color',
+  blockquoteBorderWidth: '--enrm-blockquote-border-width',
+  blockquoteGapWidth: '--enrm-blockquote-gap-width',
+  blockquoteColor: '--enrm-blockquote-color',
+  codeBlockColor: '--enrm-code-block-color',
+  codeBlockBackground: '--enrm-code-block-bg',
+  codeBlockBorderColor: '--enrm-code-block-border-color',
+  codeBlockBorderWidth: '--enrm-code-block-border-width',
+  codeBlockBorderRadius: '--enrm-code-block-border-radius',
+  codeBlockPadding: '--enrm-code-block-padding',
+  codeBlockFontFamily: '--enrm-code-block-font-family',
+  codeBlockFontSize: '--enrm-code-block-font-size',
+  inlineImageSize: '--enrm-inline-image-size',
+  taskListCheckedColor: '--enrm-task-checked-color',
+  taskListBorderColor: '--enrm-task-border-color',
+  taskListCheckmarkColor: '--enrm-task-checkmark-color',
+  taskListCheckboxSize: '--enrm-task-checkbox-size',
+  taskListCheckboxBorderRadius: '--enrm-task-checkbox-border-radius',
+  taskListCheckedTextColor: '--enrm-task-checked-text-color',
+  taskListCheckedDecoration: '--enrm-task-checked-decoration',
   headingFontSize: (level: HeadingLevelKey) => `--enrm-${level}-font-size`,
   headingLineHeight: (level: HeadingLevelKey) => `--enrm-${level}-line-height`,
   headingFontWeight: (level: HeadingLevelKey) => `--enrm-${level}-font-weight`,
   headingColor: (level: HeadingLevelKey) => `--enrm-${level}-color`,
 } as const;
+
+function codeBlockVariables(
+  codeBlock: MarkdownTextInputStyle['codeBlock'],
+  out: Record<string, string>
+): void {
+  if (codeBlock === undefined) {
+    return;
+  }
+  if (codeBlock.color !== undefined) {
+    out[inputStyleVar.codeBlockColor] = codeBlock.color;
+  }
+  if (codeBlock.backgroundColor !== undefined) {
+    out[inputStyleVar.codeBlockBackground] = codeBlock.backgroundColor;
+  }
+  if (codeBlock.borderColor !== undefined) {
+    out[inputStyleVar.codeBlockBorderColor] = codeBlock.borderColor;
+  }
+  if (codeBlock.borderWidth !== undefined) {
+    out[inputStyleVar.codeBlockBorderWidth] = `${codeBlock.borderWidth}px`;
+  }
+  if (codeBlock.borderRadius !== undefined) {
+    out[inputStyleVar.codeBlockBorderRadius] = `${codeBlock.borderRadius}px`;
+  }
+  if (codeBlock.padding !== undefined) {
+    out[inputStyleVar.codeBlockPadding] = `${codeBlock.padding}px`;
+  }
+  if (codeBlock.fontFamily !== undefined) {
+    out[inputStyleVar.codeBlockFontFamily] = codeBlock.fontFamily;
+  }
+  if (codeBlock.fontSize !== undefined) {
+    out[inputStyleVar.codeBlockFontSize] = `${codeBlock.fontSize}px`;
+  }
+}
+
+function taskListVariables(
+  taskList: MarkdownTextInputStyle['taskList'],
+  out: Record<string, string>
+): void {
+  if (taskList === undefined) {
+    return;
+  }
+  if (taskList.checkedColor !== undefined) {
+    out[inputStyleVar.taskListCheckedColor] = taskList.checkedColor;
+  }
+  if (taskList.borderColor !== undefined) {
+    out[inputStyleVar.taskListBorderColor] = taskList.borderColor;
+  }
+  if (taskList.checkmarkColor !== undefined) {
+    out[inputStyleVar.taskListCheckmarkColor] = taskList.checkmarkColor;
+  }
+  if (taskList.checkboxSize !== undefined) {
+    out[inputStyleVar.taskListCheckboxSize] = `${taskList.checkboxSize}px`;
+  }
+  if (taskList.checkboxBorderRadius !== undefined) {
+    out[inputStyleVar.taskListCheckboxBorderRadius] =
+      `${taskList.checkboxBorderRadius}px`;
+  }
+  if (taskList.checkedTextColor !== undefined) {
+    out[inputStyleVar.taskListCheckedTextColor] = taskList.checkedTextColor;
+  }
+  if (taskList.checkedStrikethrough === true) {
+    out[inputStyleVar.taskListCheckedDecoration] = 'line-through';
+  }
+}
 
 function headingVariables(
   level: HeadingLevelKey,
@@ -84,6 +168,24 @@ export function inputStyleVariables(
   if (style.list?.itemSpacing !== undefined) {
     out[inputStyleVar.listItemSpacing] = `${style.list.itemSpacing}px`;
   }
+  if (style.blockquote?.borderColor !== undefined) {
+    out[inputStyleVar.blockquoteBorderColor] = style.blockquote.borderColor;
+  }
+  if (style.blockquote?.borderWidth !== undefined) {
+    out[inputStyleVar.blockquoteBorderWidth] =
+      `${style.blockquote.borderWidth}px`;
+  }
+  if (style.blockquote?.gapWidth !== undefined) {
+    out[inputStyleVar.blockquoteGapWidth] = `${style.blockquote.gapWidth}px`;
+  }
+  if (style.blockquote?.color !== undefined) {
+    out[inputStyleVar.blockquoteColor] = style.blockquote.color;
+  }
+  if (style.inlineImage?.size !== undefined) {
+    out[inputStyleVar.inlineImageSize] = `${style.inlineImage.size}px`;
+  }
+  codeBlockVariables(style.codeBlock, out);
+  taskListVariables(style.taskList, out);
   for (const level of HEADING_BLOCK_TYPES) {
     headingVariables(level, style[level], out);
   }

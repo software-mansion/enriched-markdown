@@ -13,6 +13,16 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 
 @implementation ENRMInputTextView {
   CGFloat _lastLayoutWidth;
+  CGSize _lastDrawnSize;
+  BOOL _keepsScrollPosition;
+}
+
+- (void)performKeepingScrollPosition:(NS_NOESCAPE void (^)(void))changes
+{
+  _keepsScrollPosition = YES;
+  changes();
+  [self layoutIfNeeded];
+  _keepsScrollPosition = NO;
 }
 
 - (void)copy:(id)sender
@@ -22,7 +32,7 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     return;
   }
 
-  NSString *plainText = [self.text substringWithRange:selection];
+  NSString *plainText = [self.markdownTextInput plainTextForSelectedRange] ?: [self.text substringWithRange:selection];
   NSString *markdown = [self.markdownTextInput markdownForSelectedRange];
   NSMutableDictionary *items = [NSMutableDictionary dictionary];
   items[kUTIPlainText] = plainText;
@@ -50,7 +60,8 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     markdown = [[NSString alloc] initWithData:markdownValue encoding:NSUTF8StringEncoding];
   }
 
-  if (markdown.length > 0 && self.markdownTextInput != nil) {
+  BOOL pastesIntoCode = [self.markdownTextInput selectionStartsOnCodeLine] && pasteboard.string.length > 0;
+  if (markdown.length > 0 && self.markdownTextInput != nil && !pastesIntoCode) {
     [self.markdownTextInput pasteMarkdown:markdown];
     return;
   }
@@ -81,12 +92,16 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 /// flickering as the text is bottom-aligned for a frame until the resize lands.
 - (void)setContentOffset:(CGPoint)contentOffset
 {
-  [super setContentOffset:[self pinnedContentOffset:contentOffset]];
+  if (!_keepsScrollPosition) {
+    [super setContentOffset:[self pinnedContentOffset:contentOffset]];
+  }
 }
 
 - (void)setContentOffset:(CGPoint)contentOffset animated:(BOOL)animated
 {
-  [super setContentOffset:[self pinnedContentOffset:contentOffset] animated:animated];
+  if (!_keepsScrollPosition) {
+    [super setContentOffset:[self pinnedContentOffset:contentOffset] animated:animated];
+  }
 }
 
 - (CGPoint)pinnedContentOffset:(CGPoint)contentOffset
@@ -106,18 +121,61 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 - (void)layoutSubviews
 {
   [super layoutSubviews];
-  CGFloat currentWidth = self.bounds.size.width;
+  CGSize size = self.bounds.size;
+  if (!CGSizeEqualToSize(size, _lastDrawnSize)) {
+    _lastDrawnSize = size;
+    [self setNeedsDisplay];
+  }
+  CGFloat currentWidth = size.width;
   if (self.markdownTextInput != nil && fabs(currentWidth - _lastLayoutWidth) > 0.5) {
     _lastLayoutWidth = currentWidth;
     [self.markdownTextInput scheduleRelayoutIfNeeded];
   }
 }
 
+- (CGRect)caretRectForPosition:(UITextPosition *)position
+{
+  CGRect rect = [super caretRectForPosition:position];
+  NSLayoutManager *layoutManager = self.layoutManager;
+  if (![layoutManager isKindOfClass:[ENRMInputLayoutManager class]]) {
+    return rect;
+  }
+  NSUInteger index = (NSUInteger)MAX([self offsetFromPosition:self.beginningOfDocument toPosition:position], 0);
+  if (index > 0 && index < self.textStorage.length) {
+    NSUInteger glyph = [layoutManager glyphIndexForCharacterAtIndex:index];
+    CGFloat lineTop = CGRectGetMinY([layoutManager lineFragmentRectForGlyphAtIndex:glyph effectiveRange:NULL]);
+    if (CGRectGetMidY(rect) < self.textContainerInset.top + lineTop) {
+      index--;
+    }
+  }
+  ENRMInputLayoutManager *inputLayoutManager = (ENRMInputLayoutManager *)layoutManager;
+  UIEdgeInsets insets = [inputLayoutManager codeBlockInsetsForLineAtCharacterIndex:index];
+  CGFloat padding = insets.top + insets.bottom;
+  if (padding <= 0) {
+    return rect;
+  }
+  if ([inputLayoutManager isEmptyLastLineAtCharacterIndex:index]) {
+    CGRect line = inputLayoutManager.extraLineFragmentRect;
+    CGFloat lineHeight = line.size.height - padding;
+    if (rect.size.height > lineHeight + padding / 2) {
+      rect.size.height -= padding;
+    }
+    rect.origin.y =
+        self.textContainerInset.top + CGRectGetMinY(line) + insets.top + (lineHeight - rect.size.height) / 2;
+    return rect;
+  }
+  if (rect.size.height > padding) {
+    rect.origin.y += insets.top;
+    rect.size.height -= padding;
+  }
+  return rect;
+}
+
 - (void)deleteBackward
 {
   // Backspace at the very start of the document doesn't fire the text-change
-  // delegate (nothing precedes the caret), so removing/outdenting the first
-  // line's list marker has to be handled here.
+  // delegate (nothing precedes the caret), so leaving the first line's list
+  // item or quote has to be handled here.
   if (self.markdownTextInput != nil && [self.markdownTextInput handleBackspaceAtDocumentStart]) {
     return;
   }
@@ -126,7 +184,7 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 
 /// Hardware-keyboard Tab / Shift+Tab indent and outdent the current list item.
 /// UIKeyCommand only fires for an attached keyboard; on-screen Tab/Backspace go
-/// through the text-change delegate (see handleListKeyForReplacementRange:).
+/// through the text-change delegate (see handleBlockKeyForReplacementRange:).
 - (NSArray<UIKeyCommand *> *)keyCommands
 {
   return @[
@@ -173,7 +231,8 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     return;
   }
 
-  NSString *plainText = [self.string substringWithRange:selection];
+  NSString *plainText =
+      [self.markdownTextInput plainTextForSelectedRange] ?: [self.string substringWithRange:selection];
   NSString *markdown = [self.markdownTextInput markdownForSelectedRange];
   NSMutableDictionary *items = [NSMutableDictionary dictionary];
   items[kUTIPlainText] = plainText;
@@ -194,7 +253,9 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
   NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
 
   NSString *markdown = [pasteboard stringForType:kENRMMarkdownPasteboardType];
-  if (markdown.length > 0 && self.markdownTextInput != nil) {
+  BOOL pastesIntoCode = [self.markdownTextInput selectionStartsOnCodeLine] &&
+                        [pasteboard stringForType:NSPasteboardTypeString].length > 0;
+  if (markdown.length > 0 && self.markdownTextInput != nil && !pastesIntoCode) {
     [self.markdownTextInput pasteMarkdown:markdown];
     return;
   }
@@ -221,11 +282,21 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
 
 - (BOOL)acceptsFirstResponder
 {
+  NSEvent *event = NSApp.currentEvent;
+  if (event.type == NSEventTypeLeftMouseDown && event.window == self.window) {
+    CGPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    if ([self.markdownTextInput taskItemWithCheckboxAtPoint:point] != nil) {
+      return NO;
+    }
+  }
   return self.isEditable;
 }
 
 - (void)mouseDown:(NSEvent *)event
 {
+  if ([self.markdownTextInput toggleTaskItemCheckboxAtPoint:[self convertPoint:event.locationInWindow fromView:nil]]) {
+    return;
+  }
   if (self.window != nil) {
     [self.window makeFirstResponder:self];
   }

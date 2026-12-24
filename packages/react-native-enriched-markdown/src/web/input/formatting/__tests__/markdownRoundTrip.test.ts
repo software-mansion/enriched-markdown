@@ -6,10 +6,12 @@ import { serialize } from '../MarkdownSerializer';
 import { createBlockRange, type BlockType } from '../../model/blocks';
 import {
   createFormattingRange,
+  createImageRange,
   type InputStyleType,
 } from '../../model/inlineStyles';
 import {
   canonical,
+  images,
   knownLimitations,
   normalization,
   plainText as plainTextCases,
@@ -80,6 +82,26 @@ describe('markdown round trip', () => {
     expect((await parseToPlainTextAndRanges(once)).plainText).toBe(
       (await parseToPlainTextAndRanges(markdown)).plainText
     );
+  });
+});
+
+describe('images', () => {
+  it.each(images())(
+    'round-trips %j to %j and keeps it',
+    async (before, after) => {
+      expect(await roundTrip(before)).toBe(after);
+      expect(await roundTrip(after)).toBe(after);
+    }
+  );
+
+  it('loads each image as one placeholder with its url and alt', async () => {
+    const parsed = await parseToPlainTextAndRanges('a ![cat](u) ![](v)');
+
+    expect(parsed.plainText).toBe('a \uFFFC \uFFFC');
+    expect(parsed.formattingRanges).toEqual([
+      createImageRange(2, 'u', 'cat'),
+      createImageRange(4, 'v', ''),
+    ]);
   });
 });
 

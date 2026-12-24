@@ -19,14 +19,15 @@ tags:
 - waitForAnimationToEnd
 
 # The list buttons sit past H1-H6 in the horizontally scrolling toolbar and are
-# offscreen on phone-width viewports; swipe the toolbar left to reveal them.
+# offscreen on phone-width viewports; swipe the toolbar left to its end to reveal
+# them. A swipe from a button near the left edge is too short and taps it.
 - swipe:
     from:
-      id: toolbar-bold
+      id: toolbar-h4
     direction: LEFT
 - swipe:
     from:
-      id: toolbar-h2
+      id: toolbar-indent
     direction: LEFT
 - waitForAnimationToEnd
 

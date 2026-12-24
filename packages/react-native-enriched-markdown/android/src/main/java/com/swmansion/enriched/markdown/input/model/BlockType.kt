@@ -20,6 +20,9 @@ enum class BlockType {
   HEADING_6,
   UNORDERED_LIST_ITEM,
   ORDERED_LIST_ITEM,
+  BLOCKQUOTE,
+  CODE_BLOCK,
+  TASK_LIST_ITEM,
   ;
 
   companion object {
@@ -28,13 +31,16 @@ enum class BlockType {
       listOf(HEADING_1, HEADING_2, HEADING_3, HEADING_4, HEADING_5, HEADING_6)
 
     /** List-item block types; nesting depth rides in the range's level payload. */
-    val LIST_ITEMS: Set<BlockType> = setOf(UNORDERED_LIST_ITEM, ORDERED_LIST_ITEM)
+    val LIST_ITEMS: Set<BlockType> = setOf(UNORDERED_LIST_ITEM, ORDERED_LIST_ITEM, TASK_LIST_ITEM)
 
     /**
      * Block types whose emptied line persists as a zero-length anchor (an emptied
      * heading stays a heading, an emptied list item keeps its marker) until toggled off.
      */
-    val ANCHORED: Set<BlockType> = HEADINGS.toSet() + LIST_ITEMS
+    val ANCHORED: Set<BlockType> = HEADINGS.toSet() + LIST_ITEMS + BLOCKQUOTE + CODE_BLOCK
+
+    /** Block types whose empty line holds a ZWSP anchor, so its marker or bar and indent show. */
+    val LINE_ANCHORED: Set<BlockType> = LIST_ITEMS + BLOCKQUOTE + CODE_BLOCK
 
     /**
      * Maps an H-level (1-6) to its [BlockType], or null when out of range. Used by

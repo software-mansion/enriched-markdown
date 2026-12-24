@@ -11,6 +11,21 @@
   snapshot->linkDestination = link.url.UTF8String ?: "";
 }
 
++ (void)setBlockStateOnSnapshot:(ENRMInputStyleSnapshot *)snapshot
+                     dataSource:(id<ENRMInputStyleStateDataSource>)dataSource
+{
+  ENRMBlockRange *block = [dataSource blockForCursorParagraph];
+  ENRMInputBlockType type = block != nil ? block.type : ENRMInputBlockTypeParagraph;
+  snapshot->headingLevel = ENRMHeadingLevelForBlockType(type);
+  snapshot->unorderedList = type == ENRMInputBlockTypeUnorderedListItem;
+  snapshot->orderedList = type == ENRMInputBlockTypeOrderedListItem;
+  snapshot->listDepth = ENRMBlockTypeIsListItem(type) ? block.level : 0;
+  snapshot->blockquote = type == ENRMInputBlockTypeBlockquote;
+  snapshot->codeBlock = type == ENRMInputBlockTypeCodeBlock;
+  snapshot->taskList = type == ENRMInputBlockTypeTaskListItem;
+  snapshot->taskListChecked = block.checked;
+}
+
 + (ENRMInputStyleSnapshot)snapshotAtCurrentCursor:(id<ENRMInputStyleStateDataSource>)dataSource
 {
   NSUInteger cursor = [dataSource selectedRange].location;
@@ -24,12 +39,7 @@
   snapshot.strikethrough = [dataSource isEffectiveStyleActive:ENRMInputStyleTypeStrikethrough atPosition:cursor];
   snapshot.spoiler = [dataSource isEffectiveStyleActive:ENRMInputStyleTypeSpoiler atPosition:cursor];
   [self setLinkStateOnSnapshot:&snapshot forSelection:[dataSource selectedRange] dataSource:dataSource];
-  snapshot.headingLevel = [dataSource headingLevelForCursorParagraph];
-
-  ENRMBlockRange *listBlock = [dataSource listBlockForCursorParagraph];
-  snapshot.unorderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeUnorderedListItem;
-  snapshot.orderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeOrderedListItem;
-  snapshot.listDepth = listBlock != nil ? listBlock.level : 0;
+  [self setBlockStateOnSnapshot:&snapshot dataSource:dataSource];
 
   return snapshot;
 }
@@ -55,12 +65,7 @@
     snapshot.spoiler = [dataSource isEffectiveStyleActive:ENRMInputStyleTypeSpoiler atPosition:range.location];
   }
   [self setLinkStateOnSnapshot:&snapshot forSelection:range dataSource:dataSource];
-  snapshot.headingLevel = [dataSource headingLevelForCursorParagraph];
-
-  ENRMBlockRange *listBlock = [dataSource listBlockForCursorParagraph];
-  snapshot.unorderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeUnorderedListItem;
-  snapshot.orderedList = listBlock != nil && listBlock.type == ENRMInputBlockTypeOrderedListItem;
-  snapshot.listDepth = listBlock != nil ? listBlock.level : 0;
+  [self setBlockStateOnSnapshot:&snapshot dataSource:dataSource];
 
   return snapshot;
 }

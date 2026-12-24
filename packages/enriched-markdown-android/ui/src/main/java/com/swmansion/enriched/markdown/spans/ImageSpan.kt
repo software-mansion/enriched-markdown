@@ -49,7 +49,11 @@ class ImageSpan(
   ),
   AndroidLineHeightSpan,
   TextViewAwareSpan {
-  private var loadedDrawable: Drawable? = null
+  // Written by the download callback while a render thread may be measuring a table cell.
+  @Volatile private var loadedDrawable: Drawable? = null
+
+  // Per span: getDrawable sizes it, and table cells are measured on render threads.
+  private val placeholderDrawable by lazy { Color.TRANSPARENT.toDrawable() }
   private val height: Int = if (isInline) styleConfig.inlineImageStyle.size.toInt() else styleConfig.imageStyle.height.toInt()
   private val borderRadiusPx: Int = styleConfig.imageStyle.borderRadius.toInt()
   private val requestKey: String = ImageCache.requestKey(imageUrl, requestHeaders)
@@ -174,7 +178,7 @@ class ImageSpan(
   }
 
   override fun getDrawable(): Drawable {
-    val drawable = loadedDrawable ?: transparentDrawable
+    val drawable = loadedDrawable ?: placeholderDrawable
     if (drawable !is ScaledImageDrawable) {
       val drawableWidth = if (isInline) height else cachedWidth.takeIf { it > 0 } ?: drawable.intrinsicWidth
       drawable.setBounds(0, 0, drawableWidth.coerceAtLeast(0), height.coerceAtLeast(0))
@@ -376,7 +380,6 @@ class ImageSpan(
   }
 
   companion object {
-    private val transparentDrawable by lazy { Color.TRANSPARENT.toDrawable() }
     private val cacheExecutor = Executors.newSingleThreadExecutor()
   }
 }

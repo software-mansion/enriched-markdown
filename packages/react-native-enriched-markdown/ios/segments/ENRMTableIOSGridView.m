@@ -116,6 +116,13 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
 
 #pragma mark - Spoilers
 
+// The document dropped this grid's bitmap far off screen (ENRMDroppableContent): its spoilers'
+// particles stop too, and start again when it draws.
+- (void)setContentDropped:(BOOL)dropped
+{
+  _spoilers.paused = dropped;
+}
+
 - (void)setSpoilerOverlay:(ENRMSpoilerOverlay)spoilerOverlay
 {
   _spoilerOverlay = spoilerOverlay;

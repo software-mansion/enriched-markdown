@@ -4,6 +4,7 @@
 
 #if !TARGET_OS_OSX
 @interface ENRMTableSpoilerClipView : UIView
+@property (nonatomic, assign) BOOL overlaysPaused;
 @end
 @implementation ENRMTableSpoilerClipView
 - (instancetype)initWithFrame:(CGRect)frame
@@ -14,9 +15,30 @@
   }
   return self;
 }
+
+- (void)setOverlaysPaused:(BOOL)overlaysPaused
+{
+  if (overlaysPaused == _overlaysPaused)
+    return;
+  _overlaysPaused = overlaysPaused;
+  for (UIView *subview in self.subviews) {
+    if ([subview isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+      ((ENRMSpoilerOverlayView *)subview).paused = overlaysPaused;
+    }
+  }
+}
+
+- (void)didAddSubview:(UIView *)subview
+{
+  [super didAddSubview:subview];
+  if ([subview isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+    ((ENRMSpoilerOverlayView *)subview).paused = _overlaysPaused;
+  }
+}
 @end
 #else
 @interface ENRMTableSpoilerClipView : NSView
+@property (nonatomic, assign) BOOL overlaysPaused;
 @end
 @implementation ENRMTableSpoilerClipView
 - (instancetype)initWithFrame:(NSRect)frame
@@ -245,6 +267,14 @@ NSArray<NSNumber *> *ENRMTableOffsets(NSArray<NSNumber *> *sizes)
   }
 }
 
+- (void)setPaused:(BOOL)paused
+{
+  _paused = paused;
+  for (ENRMTableSpoilerCell *cell in _cells.allValues) {
+    cell.clipView.overlaysPaused = paused;
+  }
+}
+
 - (void)syncWithTexts:(NSArray<NSArray<NSAttributedString *> *> *)texts backgrounds:(NSArray<RCTUIColor *> *)backgrounds
 {
   RCTUIView *host = _host;
@@ -262,6 +292,7 @@ NSArray<NSNumber *> *ENRMTableOffsets(NSArray<NSNumber *> *sizes)
         [cell adoptText:(NSMutableAttributedString *)text host:host];
       } else if (ENRMTextHasSpoiler(text)) {
         cell = [[ENRMTableSpoilerCell alloc] initWithText:(NSMutableAttributedString *)text host:host config:_config];
+        cell.clipView.overlaysPaused = _paused;
         cell.manager.spoilerOverlay = _spoilerOverlay;
       } else {
         continue;

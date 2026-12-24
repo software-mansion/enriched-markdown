@@ -22,6 +22,12 @@ export interface StyleRun {
   endInLine: number;
   styles: InputStyleType[];
   url?: string;
+  image?: RunImage;
+}
+
+export interface RunImage {
+  url: string;
+  alt: string;
 }
 
 // Element-wise comparison is valid because `INPUT_STYLE_TYPES` orders every
@@ -29,10 +35,13 @@ export interface StyleRun {
 export function sameRunStyle(
   run: StyleRun,
   styles: InputStyleType[],
-  url?: string
+  url?: string,
+  image?: RunImage
 ) {
   return (
     run.url === url &&
+    run.image?.url === image?.url &&
+    run.image?.alt === image?.alt &&
     run.styles.length === styles.length &&
     run.styles.every((style, i) => style === styles[i])
   );
@@ -47,10 +56,18 @@ export function computeStyleRuns(
   if (lineEnd <= lineStart) return [];
 
   const events: BoundaryEvent[] = [];
+  const images = new Map<number, RunImage>();
   for (const range of ranges) {
     const rangeStart = clamp(range.start, lineStart, lineEnd);
     const rangeEnd = clamp(range.end, lineStart, lineEnd);
     if (rangeStart >= rangeEnd) continue;
+    if (range.type === 'image') {
+      if (range.end - range.start !== 1) continue;
+      images.set(rangeStart - lineStart, {
+        url: range.url ?? '',
+        alt: range.alt ?? '',
+      });
+    }
 
     events.push({
       position: rangeStart - lineStart,
@@ -86,16 +103,28 @@ export function computeStyleRuns(
       (style) => (activeCounts.get(style) ?? 0) > 0
     );
     const url = activeLinkUrls[0];
+    const image = images.get(segmentStart);
 
     const previous = runs[runs.length - 1];
-    if (previous && sameRunStyle(previous, styles, url)) {
+    if (
+      previous &&
+      image === undefined &&
+      sameRunStyle(previous, styles, url)
+    ) {
       previous.endInLine = segmentEnd;
     } else {
-      runs.push(
-        url === undefined
-          ? { startInLine: segmentStart, endInLine: segmentEnd, styles }
-          : { startInLine: segmentStart, endInLine: segmentEnd, styles, url }
-      );
+      const run: StyleRun = {
+        startInLine: segmentStart,
+        endInLine: segmentEnd,
+        styles,
+      };
+      if (url !== undefined) {
+        run.url = url;
+      }
+      if (image !== undefined) {
+        run.image = image;
+      }
+      runs.push(run);
     }
     segmentStart = segmentEnd;
   };
@@ -127,6 +156,7 @@ export interface ParagraphProjection {
   readonly blockType: BlockType;
   readonly level: number;
   readonly ordinal: number;
+  readonly checked: boolean;
   readonly runs: readonly StyleRun[];
 }
 
@@ -202,6 +232,7 @@ export function projectParagraphs(
       blockType: block?.type ?? 'paragraph',
       level: block?.level ?? 0,
       ordinal: block?.ordinal ?? 1,
+      checked: block?.checked === true,
       runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
     });
     lineStart = lineEnd + 1;
@@ -334,15 +365,17 @@ export class ParagraphProjector {
       const blockType = block?.type ?? 'paragraph';
       const level = block?.level ?? 0;
       const ordinal = block?.ordinal ?? 1;
+      const checked = block?.checked === true;
 
       const kept = this.paragraphs[i];
       if (kept != null) {
         paragraphs[i] =
           kept.blockType === blockType &&
           kept.level === level &&
-          kept.ordinal === ordinal
+          kept.ordinal === ordinal &&
+          kept.checked === checked
             ? kept
-            : { ...kept, blockType, level, ordinal };
+            : { ...kept, blockType, level, ordinal, checked };
         continue;
       }
 
@@ -361,6 +394,7 @@ export class ParagraphProjector {
         blockType,
         level,
         ordinal,
+        checked,
         runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
       };
     }

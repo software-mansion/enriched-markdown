@@ -3,12 +3,15 @@ package com.swmansion.enriched.markdown.spoiler
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Build
 import android.provider.Settings
 import android.text.Layout
 import android.text.Spannable
 import android.text.Spanned
 import android.text.TextPaint
+import android.view.View
+import android.view.ViewTreeObserver
 import android.view.animation.AnimationUtils
 import android.widget.TextView
 import androidx.core.graphics.withTranslation
@@ -50,7 +53,23 @@ class SpoilerOverlayDrawer(
   private val reveals = LinkedHashMap<SpoilerSpan, Reveal>()
 
   private val activeKeys = HashSet<SliceKey>()
+
+  // The animated slices of the last draw, in the view's coordinates. Each animation frame costs a
+  // window frame, so the frame loop runs only while one of them is shown; meanwhile a pre-draw
+  // listener watches for one to come into view (a scroll, a layout change).
+  private val animatedRects = ArrayList<SliceRect>()
+  private val visibleRect = Rect()
+  private var resumeListener: ViewTreeObserver.OnPreDrawListener? = null
+  private var resumeObserver: ViewTreeObserver? = null
   private val placements = ArrayList<SlicePlacement>()
+
+  // On a hardware canvas (Android 10+) the animated slices go into their own RenderNode, so a frame
+  // that only animates them records that node again instead of the whole text view (its text and
+  // the slices' placement). The slices the last full draw put there, with their rects:
+  private val animatedLayer: SpoilerAnimatedLayer? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) SpoilerAnimatedLayer() else null
+  private val layeredSlices = ArrayList<LiveSlice>()
+  private val layeredRects = ArrayList<SliceRect>()
   private val metricsPaint = TextPaint()
   private val fontMetrics = Paint.FontMetrics()
 
@@ -105,12 +124,17 @@ class SpoilerOverlayDrawer(
   }
 
   fun draw(canvas: Canvas) {
-    val ctx = buildContext() ?: return
-    val style = style ?: return
+    val ctx = buildContext() ?: return stopWaitingToBeShown()
+    val style = style ?: return stopWaitingToBeShown()
     val now = AnimationUtils.currentAnimationTimeMillis()
     advanceReveals(now)
 
     activeKeys.clear()
+    animatedRects.clear()
+    layeredSlices.clear()
+    layeredRects.clear()
+    // A reveal changes the text's alpha every frame, so the text view draws whole meanwhile anyway.
+    val layered = animatedLayer != null && canvas.isHardwareAccelerated && reveals.isEmpty()
     for (span in ctx.spans) {
       if (span.revealed) continue
       val spanStart = ctx.text.getSpanStart(span)
@@ -150,15 +174,95 @@ class SpoilerOverlayDrawer(
           count = placements.size,
           frameTimeMillis = now,
         )
-        drawSlice(canvas, live, placement.rect, reveal?.progressAt(now))
+        if (layered && live.overlay.isAnimated) {
+          layeredSlices.add(live)
+          layeredRects.add(placement.rect)
+        } else {
+          drawSlice(canvas, live, placement.rect, reveal?.progressAt(now))
+        }
+        if (live.overlay.isAnimated) animatedRects.add(placement.rect)
       }
     }
 
     pruneStaleSlices()
 
-    if (reveals.isNotEmpty() || slices.values.any { it.overlay.isAnimated }) {
-      animator.requestFrame()
+    if (layeredSlices.isNotEmpty()) {
+      recordAnimatedLayer()
+      animatedLayer?.drawInto(canvas)
+    } else if (canvas.isHardwareAccelerated) {
+      // The text view's display list no longer draws the node. A snapshot's software draw leaves it
+      // alone: the display list on screen still does.
+      animatedLayer?.discard()
     }
+
+    if (reveals.isNotEmpty() || showsAnimatedSlice()) {
+      stopWaitingToBeShown()
+      animator.requestFrame()
+    } else if (animatedRects.isNotEmpty()) {
+      waitToBeShown()
+    } else {
+      stopWaitingToBeShown()
+    }
+  }
+
+  // Whether the part of the text view within the window and the views that clip their children (a
+  // native ScrollView does; React Native's views clip on the canvas instead, so within them this errs
+  // toward animating) holds an animated slice.
+  private fun showsAnimatedSlice(): Boolean {
+    if (animatedRects.isEmpty()) return false
+    val textView = textViewReference.get() ?: return false
+    if (!textView.getLocalVisibleRect(visibleRect)) return false
+    // getLocalVisibleRect maps back by an offset only: under a scaled or rotated view, or one a view
+    // Animation transforms, its rect is off, so any part shown counts.
+    if (!onlyTranslatedUpTo(textView)) return true
+    for (index in animatedRects.indices) {
+      val rect = animatedRects[index]
+      if (rect.left < visibleRect.right &&
+        rect.left + rect.width > visibleRect.left &&
+        rect.top < visibleRect.bottom &&
+        rect.top + rect.height > visibleRect.top
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun onlyTranslatedUpTo(view: View): Boolean {
+    var current: Any? = view
+    while (current is View) {
+      // A view Animation (ScaleAnimation and the like) transforms by its own matrix, not these properties.
+      if (current.scaleX != 1f || current.scaleY != 1f || current.rotation != 0f || current.rotationX != 0f ||
+        current.rotationY != 0f || current.animation != null
+      ) {
+        return false
+      }
+      current = current.parent
+    }
+    return true
+  }
+
+  private fun waitToBeShown() {
+    if (resumeListener != null) return
+    val textView = textViewReference.get() ?: return
+    val listener =
+      ViewTreeObserver.OnPreDrawListener {
+        if (showsAnimatedSlice()) {
+          stopWaitingToBeShown()
+          textViewReference.get()?.invalidate()
+        }
+        true
+      }
+    resumeObserver = textView.viewTreeObserver.also { it.addOnPreDrawListener(listener) }
+    resumeListener = listener
+  }
+
+  private fun stopWaitingToBeShown() {
+    val listener = resumeListener ?: return
+    resumeListener = null
+    val observer = resumeObserver?.takeIf { it.isAlive } ?: textViewReference.get()?.viewTreeObserver
+    observer?.removeOnPreDrawListener(listener)
+    resumeObserver = null
   }
 
   fun revealSpan(
@@ -193,6 +297,9 @@ class SpoilerOverlayDrawer(
 
   fun stop() {
     animator.stop()
+    stopWaitingToBeShown()
+    forgetLayeredSlices()
+    animatedLayer?.discard()
     slices.keys.toList().forEach(::dropSlice)
     reveals.keys.toList().forEach(::finishReveal)
   }
@@ -211,9 +318,45 @@ class SpoilerOverlayDrawer(
 
   private fun onFrame() {
     val textView = textViewReference.get() ?: return stop()
+    val now = AnimationUtils.currentAnimationTimeMillis()
     // Ahead of the draw, so the text is drawn at the alpha the overlays fade by this frame.
-    advanceReveals(AnimationUtils.currentAnimationTimeMillis())
-    textView.invalidate()
+    advanceReveals(now)
+    val parent = textView.parent
+    // The slices drawn in place (no layered ones since the last full draw, or a reveal), a hidden
+    // view or window, or a dirty one: invalidate. A hidden one draws nothing until it shows again,
+    // which stops the loop, and its next draw starts it over. A dirty one may only have moved, which
+    // keeps its display list and draws nothing; invalidating it redraws it whole, and that draw
+    // records the slices and asks for the next frame. One already invalidated ignores this.
+    if (layeredSlices.isEmpty() ||
+      reveals.isNotEmpty() ||
+      parent == null ||
+      !textView.isShown ||
+      textView.windowVisibility != View.VISIBLE ||
+      textView.isDirty
+    ) {
+      textView.invalidate()
+      return
+    }
+    // Only the animated slices change: record their node again and have the window draw a frame,
+    // as a change to a view's drawing property does. The text view keeps its display list.
+    if (!showsAnimatedSlice()) return waitToBeShown()
+    for (live in layeredSlices) live.slice.frameTimeMillis = now
+    recordAnimatedLayer()
+    parent.onDescendantInvalidated(textView, textView)
+    animator.requestFrame()
+  }
+
+  private fun recordAnimatedLayer() {
+    val textView = textViewReference.get() ?: return
+    animatedLayer?.record(textView.width, textView.height) { canvas ->
+      for (index in layeredSlices.indices) {
+        val rect = layeredRects[index]
+        canvas.withTranslation(rect.left, rect.top) {
+          clipRect(0f, 0f, rect.width, rect.height)
+          layeredSlices[index].overlay.draw(this, layeredSlices[index].slice)
+        }
+      }
+    }
   }
 
   private fun collectPlacements(
@@ -283,6 +426,7 @@ class SpoilerOverlayDrawer(
 
   private fun finishReveal(span: SpoilerSpan) {
     val reveal = reveals.remove(span) ?: return
+    forgetLayeredSlices()
     slices.keys.filter { it.span === span }.forEach { key -> slices.remove(key)?.overlay?.onRemoved() }
     span.markRevealed()
     refreshText(span)
@@ -291,15 +435,27 @@ class SpoilerOverlayDrawer(
 
   private fun pruneStaleSlices() {
     if (slices.size == activeKeys.size) return
-    slices.keys.filter { it !in activeKeys }.forEach(::dropSlice)
+    // Not among this draw's slices, so not among the layered ones it just listed either.
+    slices.keys.filter { it !in activeKeys }.forEach { dropSlice(it, forgetLayered = false) }
   }
 
   // A reflow, an overlay switch or a detach can drop a slice mid-reveal; finishing the reveal
   // keeps the span from being stuck in `revealing` with nothing left to complete it.
-  private fun dropSlice(key: SliceKey) {
+  private fun dropSlice(
+    key: SliceKey,
+    forgetLayered: Boolean = true,
+  ) {
     val live = slices.remove(key) ?: return
+    if (forgetLayered) forgetLayeredSlices()
     live.overlay.onRemoved()
     finishReveal(live.span)
+  }
+
+  // Slices leaving between draws: frames draw the text view whole until its next draw lists the
+  // animated slices again, so none draws a removed overlay.
+  private fun forgetLayeredSlices() {
+    layeredSlices.clear()
+    layeredRects.clear()
   }
 
   private fun rebuild() {

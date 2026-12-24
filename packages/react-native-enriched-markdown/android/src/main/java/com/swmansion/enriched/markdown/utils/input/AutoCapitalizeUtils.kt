@@ -1,27 +1,25 @@
 package com.swmansion.enriched.markdown.utils.input
 
 import android.text.InputType
-import android.widget.EditText
 
 object AutoCapitalizeUtils {
-  fun apply(
-    editText: EditText,
+  fun withCapitalization(
+    inputType: Int,
     flagName: String?,
-  ) {
+  ): Int {
     val flag =
       when (flagName) {
-        "none" -> InputType.TYPE_NULL
         "sentences" -> InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         "words" -> InputType.TYPE_TEXT_FLAG_CAP_WORDS
         "characters" -> InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-        else -> InputType.TYPE_NULL
+        else -> 0
       }
 
-    editText.inputType = (
-      editText.inputType and
+    return (
+      inputType and
         InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS.inv() and
         InputType.TYPE_TEXT_FLAG_CAP_WORDS.inv() and
         InputType.TYPE_TEXT_FLAG_CAP_SENTENCES.inv()
-    ) or if (flag == InputType.TYPE_NULL) 0 else flag
+    ) or flag
   }
 }

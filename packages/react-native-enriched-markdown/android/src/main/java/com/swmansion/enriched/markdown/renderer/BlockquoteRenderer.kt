@@ -91,7 +91,7 @@ class BlockquoteRenderer(
 
     // Margins are only applied by the outermost (root) quote
     if (depth == 0) {
-      applyMarginTop(builder, start, style.marginTop)
+      if (applyMarginTop(builder, start, style.marginTop)) factory.shiftDeferredSpans(start, 1)
       applyMarginBottom(builder, style.marginBottom)
     }
   }

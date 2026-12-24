@@ -1,6 +1,19 @@
-import { useContext } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { extractNodeText, filenameFromUrl } from '../utils';
+import {
+  SYNTAX_TOKEN_KEYS,
+  useHighlightTokens,
+  type HighlightTokens,
+} from '../codeHighlight';
+import { displayLanguageName } from '../parseMarkdown';
+import { CodeBlockHeaderButton } from './CodeBlockHeaderButton';
+import {
+  COPIED_ICON_PATH,
+  COPY_ICON_PATH,
+  WRAP_ICON_PATH,
+} from './codeBlockIcons';
+import type { MarkdownStyleInternal } from '../../types/MarkdownStyleInternal';
 import type {
   ASTNode,
   RenderCapabilities,
@@ -10,6 +23,7 @@ import type {
 import { toHeadingLevel } from '../styles';
 import { withPillLineHeight } from '../linkPills';
 import { KaTeXRenderer } from './KaTeXRenderer';
+import { SpoilerParticles } from './SpoilerParticles';
 import {
   ADMONITION_ICON_PATHS,
   ADMONITION_ICON_VIEWBOX,
@@ -26,6 +40,7 @@ import {
 import {
   ConcealedSpoilerContext,
   ImageOnlySpoilerContext,
+  SpoilerParticlesContext,
   InsideLinkContext,
 } from './ConcealedSpoilerContext';
 
@@ -196,34 +211,121 @@ function AdmonitionRenderer({
   );
 }
 
+function renderHighlighted(
+  text: string,
+  tokens: HighlightTokens,
+  codeBlock: MarkdownStyleInternal['codeBlock']
+): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (let i = 0; i < tokens.length; i += 3) {
+    const color = codeBlock.syntaxColors[SYNTAX_TOKEN_KEYS[tokens[i + 2]!]!];
+    if (!color || color === codeBlock.color) continue;
+    const start = tokens[i]!;
+    const end = tokens[i + 1]!;
+    if (start > at) parts.push(text.slice(at, start));
+    parts.push(
+      <span key={i} style={{ color }}>
+        {text.slice(start, end)}
+      </span>
+    );
+    at = end;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
+
+function trimTrailingNewlines(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 10) end--;
+  return text.slice(0, end);
+}
+
+const COPY_LABEL = 'Copy';
+
+const COPY_FEEDBACK_MS = 1500;
+
+function useCopyFeedback(code: string, language: string, pending: boolean) {
+  const [copied, setCopied] = useState<{
+    code: string;
+    language: string;
+  } | null>(null);
+  const fadeInRef = useRef<() => void>(null);
+  const showsCheckmark =
+    !pending && copied?.code === code && copied.language === language;
+
+  useEffect(() => {
+    if (!copied) return;
+    if (!showsCheckmark) {
+      setCopied(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setCopied(null);
+      fadeInRef.current?.();
+    }, COPY_FEEDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [copied, showsCheckmark]);
+
+  return {
+    fadeInRef,
+    showsCheckmark,
+    showCheckmark: () => setCopied({ code, language }),
+  };
+}
+
 function CodeBlockRenderer({
   node,
+  style,
   styles,
   renderChildren,
   callbacks,
   capabilities,
 }: RendererProps) {
   const slot = blockSlotFor(node, capabilities);
+  const language = node.attributes?.language;
+  const text = extractNodeText(node);
+  const code = trimTrailingNewlines(text);
+  const pending = capabilities.openCodeBlock === node;
+  const tokens = useHighlightTokens(
+    code,
+    language,
+    slot === undefined,
+    pending
+  );
+  const highlighted = useMemo(
+    () => (tokens ? renderHighlighted(text, tokens, style.codeBlock) : null),
+    [text, tokens, style.codeBlock]
+  );
+  const languageName = useMemo(
+    () => displayLanguageName(language ?? ''),
+    [language]
+  );
+  const { fadeInRef, showsCheckmark, showCheckmark } = useCopyFeedback(
+    code,
+    language ?? '',
+    pending
+  );
+
   if (slot !== undefined) {
     return <div style={slotSpacing(styles.codeBlock)}>{slot}</div>;
   }
 
-  const language = node.attributes?.language;
   const label = language ? `Code block: ${language}` : 'Code block';
+  const content = highlighted ?? renderChildren(node);
 
-  if (callbacks.onCodeBlockPress == null) {
-    return (
-      <pre style={styles.codeBlock} dir="ltr" aria-label={label}>
-        <code style={styles.codeBlockFont}>{renderChildren(node)}</code>
-      </pre>
-    );
-  }
+  const copy = () => {
+    if (!code) return;
+    navigator.clipboard?.writeText(code).then(showCheckmark, () => {});
+    callbacks.onCopyPress?.({ code, language: language ?? '' });
+  };
+
+  const wrap = capabilities.codeBlockWrap;
+  const wrapped = wrap?.wrapped.has(node) ?? false;
+  const preStyle = wrapped ? styles.codeBlockPreWrapped : styles.codeBlockPre;
 
   const press = () =>
-    callbacks.onCodeBlockPress?.({
-      code: extractNodeText(node).replace(/\n+$/, ''),
-      language: language ?? '',
-    });
+    callbacks.onCodeBlockPress?.({ code, language: language ?? '' });
 
   // Don't fire while code text is selected - selection stays separate from the tap.
   const handleClick = () => {
@@ -241,18 +343,49 @@ function CodeBlockRenderer({
     }
   };
 
+  const pressProps = callbacks.onCodeBlockPress && {
+    role: 'button',
+    tabIndex: 0,
+    onClick: handleClick,
+    onKeyDown: handleKeyDown,
+    style: { ...preStyle, cursor: 'pointer' },
+  };
+
   return (
-    <pre
-      style={{ ...styles.codeBlock, cursor: 'pointer' }}
-      dir="ltr"
-      aria-label={label}
-      role="button"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-    >
-      <code style={styles.codeBlockFont}>{renderChildren(node)}</code>
-    </pre>
+    <div style={styles.codeBlock} dir="ltr">
+      <div style={styles.codeBlockHeader}>
+        {languageName ? (
+          <span style={styles.codeBlockLanguage} aria-hidden="true">
+            {languageName}
+          </span>
+        ) : null}
+        <div style={styles.codeBlockHeaderButtons}>
+          {wrap ? (
+            <CodeBlockHeaderButton
+              styles={styles}
+              label={wrapped ? wrap.labels.unwrap : wrap.labels.wrap}
+              icon={WRAP_ICON_PATH}
+              roundCaps
+              active={wrapped}
+              onPress={() => wrap.toggle(node)}
+            />
+          ) : null}
+          <CodeBlockHeaderButton
+            styles={styles}
+            label={COPY_LABEL}
+            icon={showsCheckmark ? COPIED_ICON_PATH : COPY_ICON_PATH}
+            roundCaps={showsCheckmark}
+            disabled={pending}
+            fadeInRef={fadeInRef}
+            onPress={copy}
+          />
+        </div>
+      </div>
+      <div style={styles.codeBlockDivider} />
+      <pre style={preStyle} aria-label={label} {...pressProps}>
+        <code style={styles.codeBlockFont}>{content}</code>
+      </pre>
+    </div>
   );
 }
 
@@ -294,14 +427,18 @@ function blockSlotFor(
 
 function ImageRenderer({
   node,
+  style,
   styles,
-  parentType,
   callbacks,
   capabilities,
 }: RendererProps) {
   const isConcealed = useContext(ConcealedSpoilerContext);
   const isInsideLink = useContext(InsideLinkContext);
   const isInImageOnlySpoiler = useContext(ImageOnlySpoilerContext);
+  const spoilerParticles = useContext(SpoilerParticlesContext);
+  const particles = spoilerParticles
+    ? { spoiler: style.spoiler, ...spoilerParticles }
+    : null;
   const url = node.attributes?.url;
   if (!url) return null;
 
@@ -327,11 +464,7 @@ function ImageRenderer({
   }
 
   const interactive =
-    callbacks.onImagePress != null &&
-    !isConcealed &&
-    !isInsideLink &&
-    parentType !== 'TableCell' &&
-    parentType !== 'TableHeaderCell';
+    callbacks.onImagePress != null && !isConcealed && !isInsideLink;
   if (!interactive) {
     const img = (
       <img
@@ -343,7 +476,14 @@ function ImageRenderer({
       />
     );
     return isInImageOnlySpoiler
-      ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+      ? withSpoilerCover(
+          img,
+          baseStyle,
+          isInline,
+          isConcealed,
+          styles,
+          particles
+        )
       : img;
   }
 
@@ -371,7 +511,7 @@ function ImageRenderer({
     />
   );
   return isInImageOnlySpoiler
-    ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles)
+    ? withSpoilerCover(img, baseStyle, isInline, isConcealed, styles, particles)
     : img;
 }
 
@@ -380,7 +520,12 @@ function withSpoilerCover(
   imgStyle: CSSProperties,
   isInline: boolean,
   isConcealed: boolean,
-  styles: RendererProps['styles']
+  styles: RendererProps['styles'],
+  particles: {
+    spoiler: RendererProps['style']['spoiler'];
+    onUnavailable: () => void;
+    covered: boolean;
+  } | null
 ): ReactNode {
   const boxStyle: CSSProperties = isInline
     ? {
@@ -395,14 +540,14 @@ function withSpoilerCover(
         width: imgStyle.width === '100%' ? '100%' : 'fit-content',
         maxWidth: '100%',
       };
-  const coverStyle: CSSProperties = {
-    position: 'absolute',
-    inset: 0,
-    backgroundColor: styles.spoiler.backgroundColor,
-    borderRadius: styles.spoiler.borderRadius,
-    opacity: isConcealed ? 1 : 0,
-    pointerEvents: 'none',
-  };
+  const coverStyle: CSSProperties = particles
+    ? SPOILER_COVER_STYLE
+    : {
+        ...SPOILER_COVER_STYLE,
+        backgroundColor: styles.spoiler.backgroundColor,
+        borderRadius: styles.spoiler.borderRadius,
+        opacity: isConcealed ? 1 : 0,
+      };
   return (
     <span style={boxStyle}>
       {img}
@@ -410,14 +555,31 @@ function withSpoilerCover(
         className={ENRM_SPOILER_IMAGE_COVER_CLASS}
         style={coverStyle}
         aria-hidden
-      />
+      >
+        {particles && !particles.covered && (
+          <SpoilerParticles
+            concealed={isConcealed}
+            color={particles.spoiler.color}
+            density={particles.spoiler.particles.density}
+            speed={particles.spoiler.particles.speed}
+            onUnavailable={particles.onUnavailable}
+          />
+        )}
+      </span>
     </span>
   );
 }
 
+const SPOILER_COVER_STYLE: CSSProperties = {
+  position: 'absolute',
+  inset: 0,
+  pointerEvents: 'none',
+};
+
 function LatexMathDisplayRenderer({
   node,
   styles,
+  callbacks,
   capabilities,
 }: RendererProps) {
   const content = extractNodeText(node);
@@ -428,6 +590,7 @@ function LatexMathDisplayRenderer({
       katex={capabilities.katex}
       displayMode
       style={styles.mathDisplay}
+      onError={callbacks.onLatexError}
     />
   );
 }

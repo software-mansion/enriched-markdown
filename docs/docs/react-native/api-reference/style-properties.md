@@ -308,10 +308,14 @@ To learn more about how code highlighting works, see the [Code highlighting](/ri
 | `embedded`    | Base `color` | Embedded content such as interpolations. Inherits the base `color` when omitted            |
 
 :::note
-Syntax colors only take visible effect when the optional syntax-highlighting module is compiled in; otherwise code blocks render uncolored. The module is native-only, so `syntaxColors` has no effect on the web build.
+On iOS and Android, syntax colors only take visible effect when the optional syntax-highlighting module is compiled in, otherwise code blocks render uncolored. The web build needs no module: it colors the [default languages](/rich-text-formatting/code-highlighting#web) once their grammar has loaded, and a block whose grammar fails to download stays uncolored.
 :::
 
-<LivePreview src={SyntaxColorsSrc} unavailable unavailableLabel="Needs native highlighter" unavailableReason={<>iOS and Android only, and only with the syntax-highlighting module compiled in - the web build does not highlight code, so <code>syntaxColors</code> has no visible effect here. The source is shown for reference.</>} />
+:::caution
+The default palette is made for the default dark code block. If you give `codeBlock` a light `backgroundColor`, set `syntaxColors` too: several default colors are hard to read on a light background.
+:::
+
+<LivePreview src={SyntaxColorsSrc} />
 
 ### Inline code-specific
 
@@ -551,10 +555,6 @@ Styles for spoiler text (`||hidden text||`). The text is concealed behind an ove
 
 Which overlay preset is used - `'particles'` or `'solid'` - is not a style property; it is chosen with the [`spoilerOverlay`](/react-native/api-reference/enriched-markdown-text#spoileroverlay) prop on the component. The keys below only tune appearance: `color` applies to both presets, while `particles.*` and `solid.*` each affect only their matching preset.
 
-:::note
-The web build always draws the solid cover, so `color` and `solid.borderRadius` apply there while `particles.*` has no effect. The preview below runs the web build, so it shows the solid cover whatever `spoilerOverlay` says.
-:::
-
 | Property             | Type     | Default   | Description                                             |
 | -------------------- | -------- | --------- | ------------------------------------------------------- |
 | `color`              | `string` | `#374151` | Color used by all presets for the spoiler overlay       |
@@ -592,7 +592,7 @@ Android uses a slightly smaller default `fontScale` (`0.65`) compared to iOS (`0
 
 ## Editor styles (`EnrichedMarkdownTextInput`) {#editor-styles}
 
-The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings and list item spacing, so only those elements are styleable - there is no `paragraph`, `code`, `blockquote`, `table`, and so on. Every field is optional and falls back to a default that matches the renderer, so content looks the same while editing and once rendered.
+The editable [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input) takes its own `markdownStyle` of type `MarkdownTextInputStyle`. It is a **subset** of the renderer's `MarkdownStyle` documented above: the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks and the size of images, so only those elements are styleable - there is no `paragraph`, `code`, `table`, and so on. Every field is optional. The defaults match the renderer, so content looks the same while editing and once rendered. Task lists differ in one way: ticked text keeps the input's text color, while the renderer draws it black.
 
 The base text appearance (font size, family, color) comes from the input's [`style`](/react-native/api-reference/enriched-markdown-text-input#style) prop, not from `markdownStyle`.
 
@@ -607,5 +607,25 @@ The base text appearance (font size, family, color) comes from the input's [`sty
 | `spoiler.color`           | `string`                             | `#374151`          | Spoiler text color                                                                                                                               |
 | `spoiler.backgroundColor` | `string`                             | `#E5E7EB`          | Spoiler background color                                                                                                                         |
 | `h1`-`h6`                 | `{ fontSize?, fontWeight?, color? }` | Match the renderer | Per-level heading styling. Defaults match the renderer (sizes `30/24/20/18/16/14`, bold); omitted levels or fields fall back to those defaults   |
-| `list.itemSpacing`        | `number`                             | `0`                | Vertical spacing (points) added above each list item (bullet and numbered alike) so items read as separate rows                                  |
+| `list.itemSpacing`        | `number`                             | `0`                | Vertical spacing (points) added above each list item (bullet, numbered and task items alike) so items read as separate rows                                  |
+| `blockquote.borderColor`  | `string`                             | `#D1D5DB`          | Color of the bar at the start of quote lines                                                                                                     |
+| `blockquote.borderWidth`  | `number`                             | `3`                | Width (points) of the bar                                                                                                                        |
+| `blockquote.gapWidth`     | `number`                             | `16`               | Space (points) between the bar and the text                                                                                                      |
+| `blockquote.color`        | `string`                             | `#4B5563`          | Text color in quotes; text that has its own color, like a link, keeps it                                                                         |
+| `inlineImage.size`        | `number`                             | `20`               | Width and height (points) of the box an image is drawn in                                                                                        |
+| `codeBlock.color`         | `string`                             | `#F3F4F6`          | Text color in code blocks                                                                                                                        |
+| `codeBlock.backgroundColor` | `string`                             | `#1F2937`          | Background color of the box                                                                                                                      |
+| `codeBlock.borderColor`   | `string`                             | `#374151`          | Border color of the box                                                                                                                          |
+| `codeBlock.borderWidth`   | `number`                             | `1`                | Border width (points)                                                                                                                            |
+| `codeBlock.borderRadius`  | `number`                             | `8`                | Corner radius (points)                                                                                                                           |
+| `codeBlock.padding`       | `number`                             | `16`               | Space (points) between the box and the code                                                                                                      |
+| `codeBlock.fontFamily`    | `string`                             | Platform monospaced font | Font family of the code                                                                                                                          |
+| `codeBlock.fontSize`      | `number`                             | `14`               | Font size of the code                                                                                                                            |
+| `taskList.checkedColor`   | `string`                             | `#2196F3` Android, `#007AFF` elsewhere | Fill of a ticked checkbox                                                                                                                        |
+| `taskList.borderColor`    | `string`                             | `#9E9E9E`          | Border color of an unticked checkbox                                                                                                             |
+| `taskList.checkmarkColor` | `string`                             | `#FFFFFF`          | Color of the checkmark                                                                                                                           |
+| `taskList.checkboxSize`   | `number`                             | 90% of the font size | Width and height (points) of the checkbox                                                                                                        |
+| `taskList.checkboxBorderRadius` | `number`                             | `3`                | Corner radius (points) of the checkbox                                                                                                           |
+| `taskList.checkedTextColor` | `string`                             | Input text color   | Text color of ticked items; text that has its own color, like a link, keeps it                                                                   |
+| `taskList.checkedStrikethrough` | `boolean`                            | `false`            | Draws a line through the text of ticked items                                                                                                    |
 

@@ -8,7 +8,13 @@ struct EnrichedMarkdownExampleApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppShell()
+            if let fixture = QAFixture.launchArgument {
+                QAFixtureScreen(fixture: fixture, isStandalone: true)
+                    .statusBarHidden()
+                    .persistentSystemOverlays(.hidden)
+            } else {
+                AppShell()
+            }
         }
     }
 }

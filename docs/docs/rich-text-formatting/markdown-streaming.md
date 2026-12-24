@@ -10,7 +10,7 @@ import StreamingSrc from '!!raw-loader!@site/src/examples/react-native/rich-text
 When Markdown arrives incrementally - token by token from an LLM, for example - you can render it as it streams instead of waiting for the whole string. The display component fades in newly appended text and handles half-formed block elements gracefully while the rest is still arriving.
 
 :::note
-Streaming ships in the React Native package, on iOS and Android. `streaming` and `streamingConfig` are stripped on web, where the current Markdown string renders without the fade-in animation or the incomplete-block handling below; a `stream` still shows its text as it grows.
+Streaming ships in the React Native package, on iOS and Android. `streaming` and `streamingConfig` are stripped on web, where the current Markdown string renders without the fade-in animation or the incomplete-block handling below; a `stream` still shows its text as it grows, and a code block in it stays unhighlighted until its closing fence arrives or the stream ends.
 
 The standalone iOS and Android packages have no streaming API. You can still hand them a growing Markdown string and each update renders it, but new text does not fade in and half-formed tables, code blocks and math are not held back.
 :::
@@ -55,11 +55,11 @@ New content animates in through [`streamingConfig.animation`](/react-native/api-
 />
 ```
 
-- **`'fade'`** keeps time for each word on its own, so chunks arriving every frame still fade in fully, overlapping, and a word split across two chunks fades in as one. `duration` sets the text's time in milliseconds; blocks and table rows keep a 200 ms fade.
+- **`'fade'`** keeps time for each word on its own, so chunks arriving every frame still fade in fully, overlapping, and a word split across two chunks fades in as one. `duration` sets the time in milliseconds for text and the objects in it (images, inline math, `---` rules, link icons and pills). Blocks and table rows keep a 200 ms fade.
 - **`'gradient'`** depends on each character's distance from the end, not on time: it follows the end of the text as it grows, and settles to the text's own colors over 200 ms when the stream ends. Without `startColor` each character keeps its own color (links, code, bold) and only fades toward the end.
 - **`'none'`** shows new content at once; so does Reduce Motion.
 
-Animations change only how characters are drawn, never the text, so selection, copy and accessibility see the text as it is. Blocks (tables, code blocks, images) fade in as a whole with `'fade'` and `'gradient'`.
+Animations change only how characters are drawn, never the text, so selection, copy and accessibility see the text as it is. Blocks (tables, code blocks) and objects in the text (images, inline math, `---` rules, link icons, pills) fade in as a whole with `'fade'` and `'gradient'`.
 
 ### Smooth pacing
 

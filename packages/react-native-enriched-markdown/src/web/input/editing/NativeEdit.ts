@@ -1,4 +1,4 @@
-import { classNameFor, isReusableRun } from '../render/DomRenderer';
+import { classNameFor, isImageRun, isReusableRun } from '../render/DomRenderer';
 import type { StyleRun } from '../render/InputProjection';
 import type { TextEdit } from '../model/textEdit';
 import { isCaret } from './SelectionMapper';
@@ -163,6 +163,18 @@ export function spansMatchRuns(
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i]!;
     const span = spans[i]!;
+    if (run.image !== undefined) {
+      if (
+        !isImageRun(span) ||
+        span.className !== classNameFor(run.styles) ||
+        span.dataset.url !== run.url ||
+        span.getAttribute('src') !== run.image.url ||
+        span.getAttribute('alt') !== run.image.alt
+      ) {
+        return false;
+      }
+      continue;
+    }
     if (
       !isReusableRun(span) ||
       (span as Element).className !== classNameFor(run.styles) ||

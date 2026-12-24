@@ -17,6 +17,11 @@
   BOOL _parseFailed;
   NSString *_parseMessage;
 }
+
+#if !TARGET_OS_OSX
+// Drops the formula images the attachments share and the parsed formulas, in the library's own copy.
++ (void)clearMathCachesForTesting;
+#endif
 @end
 
 #endif

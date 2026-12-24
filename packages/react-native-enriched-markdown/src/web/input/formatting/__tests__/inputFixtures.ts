@@ -27,6 +27,11 @@ export const normalization = (): Array<[string, string]> =>
 export const unsupported = (): Array<[string, string]> =>
   cases('unsupported.json') as Array<[string, string]>;
 
+export const images = (): Array<[string, string]> =>
+  (cases('images.json') as Array<string | [string, string]>).map((entry) =>
+    typeof entry === 'string' ? [entry, entry] : entry
+  );
+
 // Text typed by a user that carries no markup of its own.
 export const plainText = (): string[] => cases('plain-text.json') as string[];
 

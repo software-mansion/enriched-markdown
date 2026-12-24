@@ -37,6 +37,7 @@ import com.swmansion.enriched.markdown.input.toolbar.InputSelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.common.LinkRegexConfig
 import com.swmansion.enriched.markdown.utils.input.BorderPropsApplicator
 import com.swmansion.enriched.markdown.utils.input.MarkdownStyleParser
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 
 @ReactModule(name = EnrichedMarkdownTextInputManager.NAME)
 class EnrichedMarkdownTextInputManager :
@@ -173,6 +174,9 @@ class EnrichedMarkdownTextInputManager :
           heading = value.getBoolean("heading"),
           unorderedList = value.getBoolean("unorderedList"),
           orderedList = value.getBoolean("orderedList"),
+          blockquote = value.getBoolean("blockquote"),
+          codeBlock = value.getBoolean("codeBlock"),
+          taskList = value.getBoolean("taskList"),
         )
       }
   }
@@ -211,6 +215,14 @@ class EnrichedMarkdownTextInputManager :
     }
   }
 
+  @ReactProp(name = "selectionHandleColor", customType = "Color")
+  override fun setSelectionHandleColor(
+    view: EnrichedMarkdownTextInputView?,
+    value: Int?,
+  ) {
+    view?.applySelectionHandleColor(value)
+  }
+
   @ReactProp(name = "markdownStyle")
   override fun setMarkdownStyle(
     view: EnrichedMarkdownTextInputView?,
@@ -218,7 +230,7 @@ class EnrichedMarkdownTextInputManager :
   ) {
     if (view == null || value == null) return
 
-    view.setMarkdownStyleFromProps(MarkdownStyleParser.parse(value))
+    view.setMarkdownStyleFromProps(MarkdownStyleParser.parse(value, view.context.assets))
     // This call takes care of setting formattingDirty if needed, so we don't
     // need to explicitly apply formatting or set it here separately
   }
@@ -453,6 +465,22 @@ class EnrichedMarkdownTextInputManager :
     view?.toggleOrderedList()
   }
 
+  override fun toggleBlockquote(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleBlockquote()
+  }
+
+  override fun toggleCodeBlock(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleCodeBlock()
+  }
+
+  override fun toggleTaskList(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleTaskList()
+  }
+
+  override fun toggleTaskListItemChecked(view: EnrichedMarkdownTextInputView?) {
+    view?.toggleTaskListItemChecked()
+  }
+
   override fun indentList(view: EnrichedMarkdownTextInputView?) {
     view?.indentList()
   }
@@ -477,6 +505,16 @@ class EnrichedMarkdownTextInputManager :
   ) {
     if (url != null) {
       view?.insertLinkAtCursor(text ?: url, url)
+    }
+  }
+
+  override fun insertImage(
+    view: EnrichedMarkdownTextInputView?,
+    url: String?,
+    alt: String?,
+  ) {
+    if (url != null) {
+      view?.insertImageAtCursor(url, alt.orEmpty())
     }
   }
 

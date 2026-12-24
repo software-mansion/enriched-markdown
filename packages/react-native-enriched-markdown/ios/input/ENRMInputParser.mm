@@ -23,15 +23,21 @@
     return parseResult;
   }
 
-  Markdown::Input::ParseResult parsed = Markdown::Input::parse(ENRMInputCoreBridge::toU16(markdown));
+  Markdown::Input::ParseOptions options;
+  options.images = true;
+  Markdown::Input::ParseResult parsed = Markdown::Input::parse(ENRMInputCoreBridge::toU16(markdown), options);
 
   NSMutableArray<ENRMFormattingRange *> *formattingRanges =
       [NSMutableArray arrayWithCapacity:parsed.formattingRanges.size()];
   for (const auto &range : parsed.formattingRanges) {
-    NSString *url = range.type == Markdown::Input::StyleType::Link ? ENRMInputCoreBridge::toNSString(range.url) : nil;
-    [formattingRanges addObject:[ENRMFormattingRange rangeWithType:(ENRMInputStyleType)range.type
-                                                             range:NSMakeRange(range.start, range.end - range.start)
-                                                               url:url]];
+    BOOL isImage = range.type == Markdown::Input::StyleType::Image;
+    BOOL carriesURL = isImage || range.type == Markdown::Input::StyleType::Link;
+    ENRMFormattingRange *formattingRange =
+        [ENRMFormattingRange rangeWithType:(ENRMInputStyleType)range.type
+                                     range:NSMakeRange(range.start, range.end - range.start)
+                                       url:carriesURL ? ENRMInputCoreBridge::toNSString(range.url) : nil];
+    formattingRange.alt = isImage ? ENRMInputCoreBridge::toNSString(range.alt) : nil;
+    [formattingRanges addObject:formattingRange];
   }
 
   NSMutableArray<ENRMBlockRange *> *blockRanges = [NSMutableArray arrayWithCapacity:parsed.blockRanges.size()];
@@ -44,6 +50,10 @@
                                                          range:NSMakeRange(block.start, block.end - block.start)
                                                          level:block.level];
     blockRange.ordinal = block.ordinal;
+    blockRange.checked = block.checked;
+    if (!block.language.empty()) {
+      blockRange.language = ENRMInputCoreBridge::toNSString(block.language);
+    }
     [blockRanges addObject:blockRange];
   }
 

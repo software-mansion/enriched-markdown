@@ -23,14 +23,7 @@ class OrderedListBlockHandler(
     blockRange: BlockRange,
     style: InputFormatterStyle,
     bodyTextAttributes: TextAttributes,
-  ): List<Any> {
-    val spans = mutableListOf<Any>(InputOrderedListMarkerSpan(blockRange.level, blockRange.ordinal, density))
-    val spacingPx = (style.listItemSpacing * density).toInt()
-    if (spacingPx > 0) {
-      spans.add(InputListItemSpacingSpan(spacingPx))
-    }
-    return spans
-  }
+  ): List<Any> = listItemSpans(InputOrderedListMarkerSpan(blockRange.level, blockRange.ordinal, density), style, density)
 
   override fun spanClasses(): List<Class<*>> = listOf(InputOrderedListMarkerSpan::class.java, InputListItemSpacingSpan::class.java)
 }

@@ -10,14 +10,17 @@ data class MarkdownShortcutsConfig(
   val heading: Boolean = false,
   val unorderedList: Boolean = false,
   val orderedList: Boolean = false,
+  val blockquote: Boolean = false,
+  val codeBlock: Boolean = false,
+  val taskList: Boolean = false,
 ) {
   val isEnabled: Boolean
-    get() = heading || unorderedList || orderedList
+    get() = heading || unorderedList || orderedList || blockquote || codeBlock || taskList
 }
 
 /**
  * Recognizes the markdown block prefixes a user types at the start of a
- * paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)` — so the input can turn the
+ * paragraph — `#`…`######`, `-`/`*`/`+`, `1.`/`1)`, `>`, three backticks, `[ ]`/`[x]` — so the input can turn the
  * paragraph into the matching block and drop the prefix (Notion-style markdown
  * shortcuts). Pure text matching; the caller owns the mutation.
  */
@@ -25,6 +28,7 @@ internal object MarkdownShortcutMatcher {
   data class Match(
     val type: BlockType,
     val level: Int,
+    val checked: Boolean = false,
   )
 
   /** Anything longer is a number the user is writing, not a list marker. */
@@ -39,8 +43,17 @@ internal object MarkdownShortcutMatcher {
   fun match(
     prefix: CharSequence,
     config: MarkdownShortcutsConfig,
+    onListItem: Boolean,
   ): Match? {
     if (prefix.isEmpty()) return null
+    if (config.taskList) {
+      val taskMark = if (!onListItem && prefix.length > 2 && prefix[0] in "-*+" && prefix[1] == ' ') prefix.drop(2) else prefix
+      when (taskMark.toString()) {
+        "[ ]", "[]" -> return Match(BlockType.TASK_LIST_ITEM, 0)
+        "[x]", "[X]" -> return Match(BlockType.TASK_LIST_ITEM, 0, checked = true)
+      }
+    }
+    if (onListItem) return null
     val first = prefix[0]
 
     if (first == '#') {
@@ -51,6 +64,12 @@ internal object MarkdownShortcutMatcher {
 
     if (prefix.length == 1 && first in "-*+") {
       return if (config.unorderedList) Match(BlockType.UNORDERED_LIST_ITEM, 0) else null
+    }
+    if (prefix.length == 1 && first == '>') {
+      return if (config.blockquote) Match(BlockType.BLOCKQUOTE, 0) else null
+    }
+    if (prefix.length == 3 && prefix.all { it == '`' }) {
+      return if (config.codeBlock) Match(BlockType.CODE_BLOCK, 0) else null
     }
 
     val last = prefix.last()

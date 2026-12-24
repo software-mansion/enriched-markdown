@@ -1,6 +1,7 @@
 #import "ENRMMarkdownTextView.h"
 #import "ENRMLinkPillAttachment.h"
 #import "ENRMLinkPillText.h"
+#import "ENRMSpoilerOverlayView.h"
 #import "ENRMTextHitTest.h"
 #import "ENRMTextTiles.h"
 #import "LinkTapUtils.h"
@@ -42,9 +43,10 @@
 - (instancetype)initWithFrame:(CGRect)frame textContainer:(NSTextContainer *)textContainer
 {
   if (self = [super initWithFrame:frame textContainer:textContainer]) {
-    _tiles = [[ENRMTextTiles alloc] initWithTextView:self];
-    _pillLift = [[ENRMLinkMenuLift alloc] init];
     __weak ENRMMarkdownTextView *weakSelf = self;
+    _tiles = [[ENRMTextTiles alloc] initWithTextView:self];
+    _tiles.shownRectChanged = ^BOOL { return [weakSelf updateSpoilerOverlaysPaused]; };
+    _pillLift = [[ENRMLinkMenuLift alloc] init];
     _pillLift.onEnd = ^{ [weakSelf restoreLiftedPill]; };
     [self addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
   }
@@ -56,6 +58,38 @@
 - (void)setDrawnRect:(CGRect)rect
 {
   [_tiles setDrawnRect:rect];
+}
+
+#pragma mark - Spoilers
+
+// A spoiler overlay animates only over the part of the text drawn now (ENRMTextTiles' shownRect),
+// as nobody sees the rest; it keeps covering its text either way. Returns whether one started.
+- (BOOL)updateSpoilerOverlaysPaused
+{
+  BOOL started = NO;
+  for (UIView *subview in self.subviews) {
+    if ([subview isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+      ENRMSpoilerOverlayView *overlay = (ENRMSpoilerOverlayView *)subview;
+      BOOL wasPaused = overlay.paused;
+      [self updatePausedOfSpoilerOverlay:overlay];
+      started = started || (wasPaused && !overlay.paused);
+    }
+  }
+  return started;
+}
+
+- (void)didAddSubview:(UIView *)subview
+{
+  [super didAddSubview:subview];
+  if ([subview isKindOfClass:[ENRMSpoilerOverlayView class]]) {
+    [self updatePausedOfSpoilerOverlay:(ENRMSpoilerOverlayView *)subview];
+  }
+}
+
+- (void)updatePausedOfSpoilerOverlay:(ENRMSpoilerOverlayView *)overlay
+{
+  CGRect shown = _tiles.shownRect;
+  overlay.paused = CGRectIsEmpty(shown) || !CGRectIntersectsRect(overlay.frame, shown);
 }
 
 - (void)setNeedsDisplayFromGlyphIndex:(NSUInteger)glyphIndex

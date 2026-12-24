@@ -1,0 +1,114 @@
+version: 2
+requires:
+  platform: ios
+steps:
+  - echo: Launch the interaction QA fixture; expect the fixture with an empty event
+      log
+  - launch:
+      native: swmansion.enriched.markdown.ios.example
+      ios:
+        app: swmansion.enriched.markdown.ios.example
+        args:
+          - -QAFixture
+          - interactive
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-event-log
+      expectedText: "Last event: none"
+      textMatch: equals
+      timeoutMs: 10000
+  - echo: Tap "first link"; expect the log to show the link URL
+  - tap:
+      x: 0.193
+      y: 0.135
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-event-log
+      expectedText: "Last event: link https://example.com/first"
+      textMatch: equals
+      timeoutMs: 5000
+  - echo: 'Long-press "second link" (coordinates: links sit inside one text view,
+      fixture layout is fixed); expect a long-press log'
+  - tool: gesture-custom
+    args:
+      events:
+        - type: Down
+          x: 0.435
+          y: 0.135
+        - type: Up
+          x: 0.435
+          y: 0.135
+          delayMs: 900
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-event-log
+      expectedText: "Last event: long press https://example.com/second"
+      textMatch: equals
+      timeoutMs: 5000
+  - echo: Tap the "Task one" checkbox (coordinates, inside the text view); expect
+      task 0 checked
+  - tap:
+      x: 0.056
+      y: 0.228
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-event-log
+      expectedText: "Last event: task 0 checked"
+      textMatch: equals
+      timeoutMs: 5000
+  - echo: Tap the paragraph spoiler and the table-cell spoiler (no event API; proven
+      by the final snapshot)
+  - tap:
+      x: 0.41
+      y: 0.348
+  - tap:
+      x: 0.32
+      y: 0.676
+  - echo: Tap the code block copy button; expect a python copy event
+  - tap:
+      id: doc.on.doc
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-event-log
+      expectedText: "Last event: copy python"
+      textMatch: equals
+      timeoutMs: 5000
+  - echo: Tap "cell link" in the table (coordinates); expect the cell link URL
+  - tap:
+      x: 0.305
+      y: 0.72
+  - tool: await-ui-element
+    args:
+      condition: text
+      selector:
+        identifier: qa-event-log
+      expectedText: "Last event: link https://example.com/cell"
+      textMatch: equals
+      timeoutMs: 5000
+  - echo: Fling the code block left to the end of its long line, so the scroll
+      offset is clamped and the same every run (raw swipe on the code panel;
+      proven by the final snapshot)
+  - tool: gesture-swipe
+    args:
+      fromX: 0.85
+      fromY: 0.505
+      toX: 0.15
+      toY: 0.505
+      durationMs: 150
+      momentum: true
+  - echo: Final state - both spoilers revealed, Task one checked, code block
+      scrolled. Baseline is seeded on main with --update-baselines, then the
+      branch is compared against it
+  - echo: Wait for the code block's scroll indicator to fade before the snapshot
+  - wait: 2000
+  - snapshot: qa-interaction-final

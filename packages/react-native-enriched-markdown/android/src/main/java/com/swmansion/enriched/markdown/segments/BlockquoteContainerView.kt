@@ -451,6 +451,7 @@ class BlockquoteContainerView(
       originYPx: Float = 0f,
       // The side of the quote around this one, for a nested quote (outerRightToLeft).
       outerRightToLeft: Boolean? = null,
+      tableCells: TableContainerView.MeasuredCells? = null,
     ): Float {
       val style = config.blockquoteStyle
       val leadingInset = ceil(style.borderWidth + style.gapWidth + style.padding).toInt()
@@ -490,6 +491,7 @@ class BlockquoteContainerView(
           originXPx = originXPx + leftInset,
           originYPx = originYPx + verticalInset + headerReserved,
           quoteRightToLeft = rightToLeft,
+          tableCells = tableCells,
         )
 
       return childrenHeight + verticalInset * 2f + headerReserved

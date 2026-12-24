@@ -114,6 +114,18 @@ ENRMSpoilerOverlay ENRMSpoilerOverlayFromString(NSString *string)
 {
 }
 
+- (void)didChangePaused
+{
+}
+
+- (void)setPaused:(BOOL)paused
+{
+  if (_paused == paused)
+    return;
+  _paused = paused;
+  [self didChangePaused];
+}
+
 #pragma mark - Reveal animation
 
 - (void)animateRevealWithCompletion:(dispatch_block_t)completion

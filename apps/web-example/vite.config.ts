@@ -34,6 +34,7 @@ export default defineConfig({
       : ['source', ...defaultClientConditions],
     // The library's source sits next to its own dev copy of React; use the app's.
     dedupe: ['react', 'react-dom'],
+    preserveSymlinks: fromLib,
   },
   // Linked workspace source is not a dependency to pre-bundle.
   optimizeDeps: { exclude: ['react-native-enriched-markdown'] },

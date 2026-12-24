@@ -117,14 +117,12 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    *
    * Receives the image URL and its alt text (empty string when the image has
    * no alt text). Fires for block and inline images, including images inside
-   * headings, lists, and blockquotes.
+   * headings, lists, blockquotes, and GFM table cells (except on macOS).
    *
    * Images that are also links keep link behavior: they fire `onLinkPress`
    * instead, so a single tap never fires both. Setting this prop makes images
    * interactive on the native side; leaving it unset keeps the current tap,
    * text-selection, and long-press menu behavior unchanged.
-   *
-   * Not fired for images inside GFM tables yet.
    * @platform ios, android, macos, web
    */
   onImagePress?: (event: ImagePressEvent) => void;
@@ -168,8 +166,9 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * "Copy as Markdown".
    *
    * Only fires when `flavor="github"` (the copy button is part of the GitHub
-   * flavor's container-based code block renderer).
-   * @platform ios, android, macos
+   * flavor's container-based code block renderer). On web every fenced code
+   * block has the copy button.
+   * @platform ios, android, macos, web
    */
   onCopyPress?: (event: CopyPressEvent) => void;
   /**
@@ -187,7 +186,9 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * across `markdown` changes so streaming does not re-report the same failure.
    * A remount (new instance) reports again, so de-duplicate on your side if you
    * aggregate app-wide. Requires `md4cFlags.latexMath` (on by default).
-   * @platform ios, android
+   *
+   * On web the engine is KaTeX, so `message` is KaTeX's error text.
+   * @platform ios, android, web
    */
   onLatexError?: (event: LatexErrorEvent) => void;
   /**
@@ -206,9 +207,10 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * inside blockquotes and admonitions get the toggle too. The toggle's spoken
    * labels come from `accessibilityLabels.codeBlock`.
    *
-   * Only applies when `flavor="github"`.
+   * Only applies when `flavor="github"`. On web every fenced code block has
+   * the toggle.
    * @default true
-   * @platform ios, android
+   * @platform ios, android, web
    */
   enableCodeBlockWrapToggle?: boolean;
   /**
@@ -330,10 +332,9 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    *   Choreographer-driven Canvas particles on Android).
    * - `'solid'`: opaque rectangle covering the text (Discord-style).
    *
-   * Both modes support tap-to-reveal. Web ignores this prop and always draws
-   * the solid cover.
+   * Both modes support tap-to-reveal.
    * @default 'particles'
-   * @platform ios, android
+   * @platform ios, android, web
    */
   spoilerOverlay?: 'particles' | 'solid';
   /**
@@ -430,8 +431,8 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    * rows, math, and the iOS rotor). All keys are optional and fall back to
    * the English defaults from `accessibilityLabelDefaults.ts` — see
    * `AccessibilityLabels` for the placeholder syntax and the no-plural
-   * rationale.
-   * @platform ios, android
+   * rationale. On web only the `codeBlock` group applies.
+   * @platform ios, android, web
    */
   accessibilityLabels?: AccessibilityLabels;
   /**

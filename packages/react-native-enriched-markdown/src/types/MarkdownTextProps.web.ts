@@ -1,4 +1,5 @@
 import type { MarkdownStream } from '../markdownStream';
+import type { AccessibilityLabels } from './AccessibilityLabels';
 import type { AdmonitionTitles } from './admonitionTitles';
 import type { LinkPillContent } from './linkPill';
 import type { LinkRecognition } from './linkRecognition';
@@ -16,6 +17,8 @@ import type {
   ImagePressEvent,
   TaskListItemPressEvent,
   CodeBlockPressEvent,
+  LatexErrorEvent,
+  CopyPressEvent,
 } from './events';
 
 export interface EnrichedMarkdownTextProps extends Omit<
@@ -113,6 +116,41 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   onCodeBlockPress?: (event: CodeBlockPressEvent) => void;
   /**
+   * Callback fired when KaTeX cannot render a math expression, or refuses a
+   * command that needs trust, such as `\href`. Receives the raw LaTeX `source`
+   * (no `$`/`$$` delimiters), KaTeX's error `message` and `displayMode`. The
+   * expression still renders, as KaTeX's error output or its delimited source.
+   *
+   * De-duplicated per component instance (keyed by `displayMode` + `source`),
+   * across `markdown` changes. Requires `md4cFlags.latexMath` (on
+   * by default) and a registered KaTeX.
+   * @platform ios, android, web
+   */
+  onLatexError?: (event: LatexErrorEvent) => void;
+  /**
+   * Callback fired when the header copy button of a fenced code block is
+   * clicked. Receives the copied `code` and its `language`.
+   * @platform ios, android, macos, web
+   */
+  onCopyPress?: (event: CopyPressEvent) => void;
+  /**
+   * Shows a line wrap toggle next to the copy button in each fenced code block
+   * header. Set `false` to hide it. Every block starts unwrapped (horizontal
+   * scroll) and toggles on its own. The state belongs to the block's position
+   * in the document. It survives streaming appends and resets when the
+   * markdown is replaced.
+   * @default true
+   * @platform ios, android, web
+   */
+  enableCodeBlockWrapToggle?: boolean;
+  /**
+   * Translations for screen reader announcements. On web only the
+   * `codeBlock` group applies. It labels the line wrap toggle. The other
+   * groups are ignored.
+   * @platform ios, android, web
+   */
+  accessibilityLabels?: AccessibilityLabels;
+  /**
    * Controls whether tapping a task list checkbox toggles its checked state.
    *
    * When `true` (default), tapping the checkbox toggles it and fires
@@ -145,6 +183,14 @@ export interface EnrichedMarkdownTextProps extends Omit<
    * @platform web
    */
   selectionColor?: string;
+  /**
+   * Controls how spoiler text is displayed before being revealed.
+   * - `'particles'` (default): animated particle overlay.
+   * - `'solid'`: opaque rectangle covering the text.
+   * @default 'particles'
+   * @platform ios, android, web
+   */
+  spoilerOverlay?: 'particles' | 'solid';
   /**
    * When false (default), removes trailing margin from the last element to
    * eliminate bottom spacing.

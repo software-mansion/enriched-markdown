@@ -71,10 +71,10 @@ LaTeX commands use backslashes (`\frac`, `\alpha`). In regular JS strings and te
 When the engine cannot draw a formula - an unsupported command, a syntax error -
 it does not crash or leave a gap. On iOS and Android the expression falls back to
 its raw source **with the delimiters put back** (`$\nosuchcommand$`); on web you
-get KaTeX's own error output instead, or the delimited source when `katex` is not
-installed. Pass
+get KaTeX's own error output instead, or the delimited source when KaTeX has no
+error output to give or is not available to the library. Pass
 [`onLatexError`](/react-native/api-reference/enriched-markdown-text#onlatexerror)
-to observe those failures in the React Native package, for example to report them to an error tracker:
+to observe those failures, for example to report them to an error tracker:
 
 ```tsx
 <EnrichedMarkdownText
@@ -86,8 +86,14 @@ to observe those failures in the React Native package, for example to report the
 ```
 
 :::note
-`onLatexError` is native-only. It is stripped on web, where KaTeX renders its own
-error markup instead and nothing is reported back to you.
+On web, `onLatexError` reports what KaTeX could not render, with KaTeX's error
+text as `message`. It also reports a command KaTeX refuses without trust
+(`\href`, `\url`, `\includegraphics`, `\htmlClass` and the other `\html...`
+commands), which KaTeX draws in its error color, with the `message`
+`Untrusted command: \href`. Nothing is reported while KaTeX is not available -
+not installed, or installed but not passed to
+[`registerKaTeX`](/react-native/guides/web-support#math-katex) with a bundler
+other than Metro - because the source then shows as text.
 :::
 
 The whole expression is the unit of failure - the engine either renders one in

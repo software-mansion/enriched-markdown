@@ -1,4 +1,6 @@
 #import "SegmentRenderer.h"
+#import "ENRMCodeBlockContent.h"
+#import "ENRMCodeBlockHighlighter.h"
 #import "ENRMFeatureFlags.h"
 #import "ENRMTextRenderCache.h"
 #import "ENRMTextRenderer.h"
@@ -7,6 +9,18 @@
 #import "RenderContext.h"
 #import "RenderedMarkdownSegment.h"
 #import "StyleConfig.h"
+
+// The code blocks in a quote, at any depth (in a list in it, a quote in it).
+static void ENRMPrepareCodeHighlightingInNode(MarkdownASTNode *node)
+{
+  for (MarkdownASTNode *child in node.children) {
+    if (child.type == MarkdownNodeTypeCodeBlock) {
+      ENRMPrepareCodeHighlighting(ENRMCodeBlockLanguage(child));
+    } else if (child.children.count > 0) {
+      ENRMPrepareCodeHighlightingInNode(child);
+    }
+  }
+}
 
 static inline uint64_t ENRMMixString(uint64_t hash, NSString *string)
 {
@@ -109,12 +123,16 @@ static NSArray *ENRMSplitASTIntoSegments(MarkdownASTNode *root)
         [currentTextNodes removeAllObjects];
       }
       [segments addObject:[ENRMCodeBlockSegment segmentWithCodeBlockNode:child]];
+      // Its view highlights it on the main thread: the language's query is compiled here instead.
+      ENRMPrepareCodeHighlighting(ENRMCodeBlockLanguage(child));
     } else if (child.type == MarkdownNodeTypeBlockquote || child.type == MarkdownNodeTypeAdmonition) {
       if (currentTextNodes.count > 0) {
         [segments addObject:[ENRMTextSegment segmentWithNodes:[currentTextNodes copy]]];
         [currentTextNodes removeAllObjects];
       }
       [segments addObject:[ENRMBlockquoteSegment segmentWithBlockquoteNode:child]];
+      // A quote renders its own segments when its view is made, on the main thread.
+      ENRMPrepareCodeHighlightingInNode(child);
     }
 #if ENRICHED_MARKDOWN_VIDEO
     else if (child.type == MarkdownNodeTypeVideo) {

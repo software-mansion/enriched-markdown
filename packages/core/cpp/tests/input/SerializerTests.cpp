@@ -25,6 +25,18 @@ BlockRange block(BlockType type, uint32_t start, uint32_t end, uint8_t level = 0
   return b;
 }
 
+BlockRange task(uint32_t start, uint32_t end, bool checked = false, uint8_t level = 0) {
+  BlockRange b = block(BlockType::TaskListItem, start, end, level);
+  b.checked = checked;
+  return b;
+}
+
+BlockRange code(uint32_t start, uint32_t end, std::u16string language = {}) {
+  BlockRange b = block(BlockType::CodeBlock, start, end);
+  b.language = std::move(language);
+  return b;
+}
+
 std::u16string inlineOf(std::u16string_view text, const std::vector<FormattingRange> &ranges) {
   return serializeInline(text, ranges);
 }
@@ -177,7 +189,7 @@ TEST_CASE("blocks: each line is prefixed with its marker") {
 
 TEST_CASE("blocks: markers combine with inline delimiters") {
   const std::vector<BlockRange> blocks = {block(BlockType::OrderedListItem, 7, 12)};
-  CHECK(serialize(u"Rebase\nfetch\nmerge", {range(Strong, 7, 12)}, blocks) == u"Rebase\n1. **fetch**\nmerge");
+  CHECK(serialize(u"Rebase\nfetch\nmerge", {range(Strong, 7, 12)}, blocks) == u"Rebase\n1. **fetch**\n\nmerge");
   const std::vector<BlockRange> mixed = {block(BlockType::UnorderedListItem, 0, 2), block(BlockType::H2, 3, 5, 2)};
   CHECK(serialize(u"ab\ncd", {range(Strong, 0, 5)}, mixed) == u"- **ab**\n## **cd**");
 }
@@ -197,7 +209,129 @@ TEST_CASE("blocks: an empty item after an item at least as deep, a heading, an e
   const auto item = [](uint32_t at) { return block(BlockType::OrderedListItem, at, at); };
   CHECK(serialize(u"h\n", {}, {block(BlockType::H1, 0, 1, 1), item(2)}) == u"# h\n1. ");
   CHECK(serialize(u"a\n\n", {}, {item(3)}) == u"a\n\n1. ");
-  CHECK(serialize(u"\nb", {}, {item(0)}) == u"1. \nb");
+  CHECK(serialize(u"\nb", {}, {item(0)}) == u"1. \n\nb");
+}
+
+TEST_CASE("blocks: a quote line is marked, an empty one with a bare \">\"") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 1), block(BlockType::Blockquote, 2, 2),
+                                          block(BlockType::Blockquote, 3, 4)};
+  CHECK(serialize(u"a\n\nb", {}, blocks) == u"> a\n>\n> b");
+  CHECK(serialize(u"# a", {range(Strong, 2, 3)}, {block(BlockType::Blockquote, 0, 3)}) == u"> \\# **a**");
+}
+
+TEST_CASE("blocks: a paragraph below a quote is set off by one more empty line") {
+  const BlockRange quote = block(BlockType::Blockquote, 0, 1);
+  CHECK(serialize(u"a\nb", {}, {quote}) == u"> a\n\nb");
+  CHECK(serialize(u"a\n\nb", {}, {quote}) == u"> a\n\n\nb");
+  CHECK(serialize(u"a\n  \nb", {}, {quote}) == u"> a\n\n  \nb");
+  CHECK(serialize(u"a\n", {}, {quote}) == u"> a\n");
+  CHECK(serialize(u"a\nb", {}, {quote, block(BlockType::H1, 2, 3, 1)}) == u"> a\n# b");
+  CHECK(serialize(u"a\n\nb", {}, {quote, block(BlockType::Blockquote, 3, 4)}) == u"> a\n\n> b");
+  CHECK(serialize(u"a\nb", {}, {block(BlockType::Blockquote, 2, 3)}) == u"a\n> b");
+}
+
+TEST_CASE("blocks: a paragraph below a list is set off by one more empty line") {
+  const BlockRange item = block(BlockType::UnorderedListItem, 0, 1);
+  CHECK(serialize(u"a\nb", {}, {item}) == u"- a\n\nb");
+  CHECK(serialize(u"a\n\nb", {}, {item}) == u"- a\n\n\nb");
+  CHECK(serialize(u"a\n", {}, {item}) == u"- a\n");
+  CHECK(serialize(u"a\nb\nc", {}, {item, block(BlockType::UnorderedListItem, 2, 3, 1)}) == u"- a\n  - b\n\nc");
+  CHECK(serialize(u"a\nb", {}, {item, block(BlockType::H1, 2, 3, 1)}) == u"- a\n# b");
+  CHECK(serialize(u"a\nb", {}, {item, block(BlockType::Blockquote, 2, 3)}) == u"- a\n> b");
+  CHECK(serialize(u"a\nb", {}, {item, code(2, 3)}) == u"- a\n```\nb\n```");
+}
+
+TEST_CASE("blocks: an indented line below a list item stays in the item") {
+  const BlockRange item = block(BlockType::UnorderedListItem, 0, 1);
+  CHECK(serialize(u"a\n  b", {}, {item}) == u"- a\n  b");
+  CHECK(serialize(u"a\n\tb", {}, {item}) == u"- a\n\tb");
+  CHECK(serialize(u"a\n\n  b", {}, {item}) == u"- a\n\n  b");
+  CHECK(serialize(u"a\n b", {}, {item}) == u"- a\n\n b");
+  CHECK(serialize(u"a\n  b\nc", {}, {item, block(BlockType::UnorderedListItem, 6, 7)}) == u"- a\n  b\n- c");
+  CHECK(serialize(u"a\n  b", {}, {block(BlockType::Blockquote, 0, 1)}) == u"> a\n\n  b");
+}
+
+TEST_CASE("blocks: an empty item right below a quote is marked") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 1),
+                                          block(BlockType::UnorderedListItem, 2, 2)};
+  CHECK(serialize(u"a\n", {}, blocks) == u"> a\n- ");
+}
+
+TEST_CASE("blocks: a task item is written with its checkbox") {
+  CHECK(serialize(u"a\nb\nc", {}, {task(0, 1), task(2, 3, true), block(BlockType::UnorderedListItem, 4, 5)}) ==
+        u"- [ ] a\n- [x] b\n- c");
+  CHECK(serialize(u"done", {range(Strong, 0, 4)}, {task(0, 4, true)}) == u"- [x] **done**");
+}
+
+TEST_CASE("blocks: an item below a task item is indented to the text after its dash") {
+  CHECK(serialize(u"a\nb\nc", {}, {task(0, 1), task(2, 3, true, 1), block(BlockType::UnorderedListItem, 4, 5, 2)}) ==
+        u"- [ ] a\n  - [x] b\n    - c");
+  CHECK(serialize(u"a\nb\nc", {},
+                  {block(BlockType::OrderedListItem, 0, 1), task(2, 3, false, 1),
+                   block(BlockType::UnorderedListItem, 4, 5, 2)}) == u"1. a\n   - [ ] b\n     - c");
+}
+
+TEST_CASE("blocks: an empty task item keeps its checkbox, even right below a paragraph") {
+  CHECK(serialize(u"", {}, {task(0, 0)}) == u"- [ ] ");
+  CHECK(serialize(u"a\n", {}, {task(2, 2, true)}) == u"a\n- [x] ");
+  CHECK(serialize(u"a\n", {}, {block(BlockType::UnorderedListItem, 0, 1), task(2, 2, false, 1)}) == u"- a\n  - [ ] ");
+}
+
+TEST_CASE("blocks: text that starts like a task mark is escaped") {
+  CHECK(serialize(u"[ ] a", {}, {block(BlockType::UnorderedListItem, 0, 5)}) == u"- \\[ \\] a");
+  CHECK(serialize(u"[x] a", {}, {task(0, 5)}) == u"- [ ] \\[x\\] a");
+}
+
+TEST_CASE("blocks: adjacent code lines go between one pair of fences") {
+  CHECK(serialize(u"a\nx\n\ny\nb", {}, {code(2, 3), code(4, 4), code(5, 6)}) == u"a\n```\nx\n\ny\n```\nb");
+  CHECK(serialize(u"x", {}, {code(0, 1)}) == u"```\nx\n```");
+  CHECK(serialize(u"", {}, {code(0, 0)}) == u"```\n\n```");
+  CHECK(serialize(u"x\n", {}, {code(0, 1), code(2, 2)}) == u"```\nx\n\n```");
+  CHECK(serialize(u"x\n\ny", {}, {code(0, 1), code(3, 4)}) == u"```\nx\n```\n\n```\ny\n```");
+}
+
+TEST_CASE("blocks: a code block is fenced off from the blocks around it") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 1), code(2, 3),
+                                          block(BlockType::UnorderedListItem, 4, 4)};
+  CHECK(serialize(u"a\nx\n", {}, blocks) == u"> a\n```\nx\n```\n- ");
+  CHECK(serialize(u"a\nx\nb", {}, {block(BlockType::H1, 0, 1, 1), code(2, 3), block(BlockType::H2, 4, 5, 2)}) ==
+        u"# a\n```\nx\n```\n## b");
+}
+
+TEST_CASE("blocks: the text of a code line is written as it is") {
+  const std::u16string_view text = u"# *a* [b] \\ &amp;\n  - c\nd";
+  CHECK(serialize(text, {range(Strong, 0, 25), range(Link, 2, 5, u"u")}, {code(0, 17), code(18, 23)}) ==
+        u"```\n# *a* [b] \\ &amp;\n  - c\n```\n**d**");
+}
+
+TEST_CASE("blocks: an image on a code line is written as its markdown") {
+  FormattingRange image = range(StyleType::Image, 1, 2, u"u");
+  image.alt = u"a]";
+  const std::u16string markdown = serialize(u"x\uFFFCy", {image, range(Strong, 0, 3)}, {code(0, 3)});
+  CHECK(markdown == u"```\nx![a\\]](u)y\n```");
+  CHECK(parse(markdown, {true}).plainText == u"x![a\\]](u)y");
+}
+
+TEST_CASE("blocks: a fence is longer than any run of backticks starting a line of its code") {
+  CHECK(serialize(u"```\nx\n  ````", {}, {code(0, 3), code(4, 5), code(6, 12)}) == u"`````\n```\nx\n  ````\n`````");
+  CHECK(serialize(u"a ````", {}, {code(0, 6)}) == u"```\na ````\n```");
+}
+
+TEST_CASE("blocks: a code block takes the first language set on its lines") {
+  CHECK(serialize(u"x\ny", {}, {code(0, 1, u"js"), code(2, 3)}) == u"```js\nx\ny\n```");
+  CHECK(serialize(u"x\ny", {}, {code(0, 1), code(2, 3, u"py")}) == u"```py\nx\ny\n```");
+  CHECK(serialize(u"x\ny", {}, {code(0, 1, u"js"), code(2, 3, u"py")}) == u"```js\nx\ny\n```");
+}
+
+TEST_CASE("blocks: a language is written as one word that reads back") {
+  CHECK(serialize(u"x", {}, {code(0, 1, u"c++")}) == u"```c++\nx\n```");
+  CHECK(serialize(u"x", {}, {code(0, 1, u"a b\n`c`")}) == u"```abc\nx\n```");
+  CHECK(serialize(u"x", {}, {code(0, 1, u"a\\b&amp;c&d")}) == u"```a\\\\b\\&amp;c&d\nx\n```");
+}
+
+TEST_CASE("blocks: a code block wins the line it shares with another block") {
+  CHECK(serialize(u"x", {}, {block(BlockType::Blockquote, 0, 1), code(0, 1)}) == u"```\nx\n```");
+  CHECK(serialize(u"x", {}, {code(0, 1), block(BlockType::UnorderedListItem, 0, 1)}) == u"```\nx\n```");
 }
 
 TEST_CASE("blocks: a first child is left bare when its parent has text") {
@@ -211,7 +345,7 @@ TEST_CASE("blocks: a first child is left bare when its parent has text") {
 TEST_CASE("blocks: a link url carrying a line ending keeps the block prefixes") {
   const std::vector<BlockRange> blocks = {block(BlockType::H1, 0, 6, 1), block(BlockType::UnorderedListItem, 7, 12)};
   CHECK(serialize(u"Rebase\nfetch\nmerge", {range(Link, 7, 12, u"https://a.example/a\nb")}, blocks) ==
-        u"# Rebase\n- [fetch](https://a.example/a%0Ab)\nmerge");
+        u"# Rebase\n- [fetch](https://a.example/a%0Ab)\n\nmerge");
 }
 
 TEST_CASE("blocks: a nested item indents to its parent's marker width") {
@@ -247,6 +381,11 @@ TEST_CASE("markdownLinePrefix: heading, bullet and numbered markers") {
   CHECK(markdownLinePrefix(block(BlockType::UnorderedListItem, 0, 5, 1)) == u"   - ");
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 2, 3)) == u"      3. ");
   CHECK(markdownLinePrefix(block(BlockType::OrderedListItem, 0, 5, 1, 12), 4) == u"    12. ");
+  CHECK(markdownLinePrefix(block(BlockType::Blockquote, 0, 5)) == u"> ");
+  CHECK(markdownLinePrefix(block(BlockType::CodeBlock, 0, 5)).empty());
+  CHECK(markdownLinePrefix(task(0, 5)) == u"- [ ] ");
+  CHECK(markdownLinePrefix(task(0, 5, true, 1)) == u"   - [x] ");
+  CHECK(markdownLinePrefix(task(0, 5, false, 1), 2) == u"  - [ ] ");
 }
 
 TEST_CASE("markdownLinePrefix: a heading's level comes from its type") {

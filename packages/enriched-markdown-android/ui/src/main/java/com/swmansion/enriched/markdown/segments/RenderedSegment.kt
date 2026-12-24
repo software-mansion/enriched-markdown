@@ -15,6 +15,7 @@ import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.styles.StyleConfig
 
+@InternalPluginApi
 sealed interface RenderedSegment {
   val signature: Long
 
@@ -38,10 +39,8 @@ sealed interface RenderedSegment {
   ) : RenderedSegment
 
   data class Table(
-    val node: MarkdownASTNode,
+    val table: RenderedTable,
     override val signature: Long,
-    val imageRequestHeaders: Map<String, String> = emptyMap(),
-    val plugins: PluginSnapshot,
   ) : RenderedSegment
 
   data class CodeBlock(
@@ -69,6 +68,7 @@ sealed interface RenderedSegment {
   }
 }
 
+@InternalPluginApi
 object MarkdownSegmentRenderer {
   /** [plugins] must be the snapshot [segments] were split with. */
   fun render(
@@ -81,7 +81,25 @@ object MarkdownSegmentRenderer {
     onPluginEvent: PluginEventSink? = null,
     plugins: PluginSnapshot,
     admonitionTitles: AdmonitionTitles = AdmonitionTitles.Default,
+  ): List<RenderedSegment> =
+    render(segments, style, context, imageRequestHeaders, onLinkPress, onLinkLongPress, onPluginEvent, plugins, admonitionTitles, null, 0)
+
+  /** [render], taking tables [tableCache] already holds for these inputs instead of rendering them again. */
+  internal fun render(
+    segments: List<MarkdownSegment>,
+    style: StyleConfig,
+    context: Context,
+    imageRequestHeaders: Map<String, String>,
+    onLinkPress: ((String) -> Unit)?,
+    onLinkLongPress: ((String) -> Unit)?,
+    onPluginEvent: PluginEventSink?,
+    plugins: PluginSnapshot,
+    admonitionTitles: AdmonitionTitles,
+    tableCache: RenderedTableCache?,
+    pluginEventGeneration: Int,
   ): List<RenderedSegment> {
+    val tableSignatures = HashSet<Long>()
+    val tableInputs = tableCache?.let { RenderedTableCache.Inputs(style, plugins, imageRequestHeaders, pluginEventGeneration, context) }
     // Task indices must stay document-global: each Text segment gets a fresh Renderer,
     // so the running count is threaded through explicitly rather than reset per segment.
     var taskIndexOffset = 0
@@ -112,7 +130,19 @@ object MarkdownSegmentRenderer {
 
         is MarkdownSegment.Table -> {
           val signature = SegmentSignature.signatureForNode(segment.node) xor SegmentSignature.TABLE_KIND_SALT
-          RenderedSegment.Table(segment.node, signature, imageRequestHeaders, plugins)
+          val render = { RenderedTable.render(segment.node, style, context, imageRequestHeaders, plugins, onPluginEvent) }
+          // Each view needs its own table: a twin sharing one would share its link relay and view-bound spans.
+          // A twin therefore skips the cache and is rendered on every update; equal tables are rare.
+          val isFirstOfItsKind = tableSignatures.add(signature)
+          val table =
+            if (tableCache != null && tableInputs != null &&
+              isFirstOfItsKind
+            ) {
+              tableCache.getOrRender(signature, tableInputs, render)
+            } else {
+              render()
+            }
+          RenderedSegment.Table(table, signature)
         }
 
         is MarkdownSegment.CodeBlock -> {

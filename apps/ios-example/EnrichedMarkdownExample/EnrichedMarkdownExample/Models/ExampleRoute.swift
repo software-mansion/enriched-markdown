@@ -8,6 +8,7 @@ enum ExampleRoute {
     case input
     case stream
     case storybook
+    case qaFixtures
 
     var title: String {
         switch self {
@@ -20,6 +21,7 @@ enum ExampleRoute {
         case .input: return "Input"
         case .stream: return "Stream"
         case .storybook: return "Storybook"
+        case .qaFixtures: return "QA Fixtures"
         }
     }
 }

@@ -138,7 +138,7 @@ Works in CommonMark text and GitHub-flavor text segments, including blockquotes 
 
 Callback when a rendered image is tapped or clicked. Access the image URL via `event.url` and its Markdown alt text via `event.altText` (`""` when the image has no alt text). Use it to open a lightbox or full-screen viewer.
 
-Fires for block and inline images, including images inside headings, lists, blockquotes, and GFM table cells. An image that is also a link (`[![alt](img)](dest)`) keeps link behavior and fires [`onLinkPress`](#onlinkpress) instead, so a single tap never fires both.
+Fires for block and inline images, including images inside headings, lists, blockquotes, and GFM table cells (except on macOS). An image that is also a link (`[![alt](img)](dest)`) keeps link behavior and fires [`onLinkPress`](#onlinkpress) instead, so a single tap never fires both.
 
 Setting this callback makes images interactive on the native side; leaving it unset keeps the existing tap, text-selection, and long-press menu behavior unchanged. On web the image becomes focusable, exposes a button role for screen readers, and can be activated with Enter/Space, while the browser's right-click menu is preserved.
 
@@ -202,11 +202,11 @@ When `false`, the checkbox renders its markdown state read-only and the tap is *
 
 Callback when code is copied from a fenced code block, via the header copy button, the long-press context-menu **Copy** action, or the VoiceOver copy action. Receives `code` (the copied code) and `language` (the fence language, or `""` if none). Does not fire for **Copy as Markdown**.
 
-Only fires when `flavor="github"` — the copy button is part of the GitHub flavor's code block renderer.
+On iOS, Android and macOS it only fires when `flavor="github"` — the copy button is part of the GitHub flavor's code block renderer. On web every code block has the header copy button, the only thing that fires the callback there. It fires even when the browser refuses the clipboard write (outside a secure context).
 
 | Type                                  | Default Value | Platform         |
 | ------------------------------------- | ------------- | ---------------- |
-| `(event: CopyPressEvent) => void`     | -             | Both, macOS      |
+| `(event: CopyPressEvent) => void`     | -             | Both, macOS, Web |
 
 **Example:**
 
@@ -260,7 +260,7 @@ Fires **at most once per distinct failing expression** per component instance - 
 
 | Type                                  | Default Value | Platform     |
 | ------------------------------------- | ------------- | ------------ |
-| `(event: LatexErrorEvent) => void`    | -             | iOS, Android |
+| `(event: LatexErrorEvent) => void`    | -             | iOS, Android, Web |
 
 **Example:**
 
@@ -308,11 +308,11 @@ Works in both flavors: `flavor="github"` fires on the container-based code block
 
 ### `enableCodeBlockWrapToggle`
 
-Shows a line wrap toggle next to the copy button in each fenced code block header (`flavor="github"`); set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally; tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the markdown is replaced rather than appended to. The toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). macOS accepts the prop but shows no toggle.
+Shows a line wrap toggle next to the copy button in each fenced code block header (`flavor="github"`). Set it to `false` to hide the toggle. Blocks start unwrapped and scroll horizontally. Tapping the toggle wraps that block's lines at the block width, and tapping again goes back to scrolling. The state belongs to the block's position in the document: it survives streaming appends and resets when the markdown is replaced rather than appended to. The toggle's spoken labels come from [`accessibilityLabels.codeBlock`](#accessibilitylabels). On web every fenced code block has the toggle, whatever the flavor. macOS accepts the prop but shows no toggle.
 
-| Type      | Default Value | Platform     |
-| --------- | ------------- | ------------ |
-| `boolean` | `true`        | iOS, Android |
+| Type      | Default Value | Platform          |
+| --------- | ------------- | ----------------- |
+| `boolean` | `true`        | iOS, Android, Web |
 
 ### `enableBlockContextMenu`
 
@@ -593,8 +593,8 @@ An unterminated block-math (`$$`) block is always withheld until its closing `$$
 
 Controls how newly arrived content appears while `streaming` is `true`. Reduce Motion turns it off.
 
-- **`'fade'`** (default): each new word fades in over its own 200 ms; new blocks and table rows fade in, and blocks drawn by `renderers` grow into place. `{ type: 'fade', duration }` sets the text's time in milliseconds; blocks and table rows keep a 200 ms fade.
-- **`'gradient'`**: the last 20 characters run from their own color to transparent, following the end of the text. `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and its colors.
+- **`'fade'`** (default): each new word fades in over its own 200 ms; new blocks and table rows fade in, and blocks drawn by `renderers` grow into place. `{ type: 'fade', duration }` sets the time in milliseconds for text and the objects in it (images, inline math, `---` rules, link icons and pills). Blocks and table rows keep a 200 ms fade.
+- **`'gradient'`**: the last 20 characters run from their own color to transparent, following the end of the text. Images, inline math, `---` rules, link icons and pills fade in over 200 ms instead. `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and its colors.
 - **`'none'`**: new content appears at once, as with a `duration` or `length` of 0.
 
 #### `smooth`
@@ -607,9 +607,9 @@ Controls how spoiler text (`||hidden text||`) is displayed before being revealed
 
 | Type                          | Default Value | Platform |
 | ----------------------------- | ------------- | -------- |
-| `'particles' \| 'solid'`     | `'particles'` | Both     |
+| `'particles' \| 'solid'`     | `'particles'` | Both, Web |
 
-- **`'particles'`**: Animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android).
+- **`'particles'`**: Animated particle overlay (CAEmitterLayer on iOS, Choreographer-driven Canvas particles on Android, a `<canvas>` on web).
 - **`'solid'`**: Opaque rectangle covering the text (Discord-style).
 
 Both modes support tap-to-reveal.
@@ -834,11 +834,11 @@ type AdmonitionTitles = Partial<Record<AdmonitionType, string>>;
 
 ### `accessibilityLabels`
 
-Translates every string spoken by VoiceOver (iOS) and TalkBack (Android) when navigating the rendered markdown. All fields are optional; omitted fields fall back to the English defaults defined in `accessibilityLabelDefaults.ts`. See the [Accessibility guide](ACCESSIBILITY.md#translating-announcements--accessibilitylabels) for the full defaults table and placeholder syntax.
+Translates every string spoken by VoiceOver (iOS) and TalkBack (Android) when navigating the rendered markdown. All fields are optional. Omitted fields fall back to the English defaults defined in `accessibilityLabelDefaults.ts`. On web only the `codeBlock` group applies, where it labels the [line wrap toggle](#enablecodeblockwraptoggle). See the [Accessibility guide](ACCESSIBILITY.md#translating-announcements--accessibilitylabels) for the full defaults table and placeholder syntax.
 
-| Type                  | Default Value                | Platform        |
-| --------------------- | ---------------------------- | --------------- |
-| `AccessibilityLabels` | English strings (see guide)  | iOS, Android    |
+| Type                  | Default Value                | Platform          |
+| --------------------- | ---------------------------- | ----------------- |
+| `AccessibilityLabels` | English strings (see guide)  | iOS, Android, Web |
 
 **`AccessibilityLabels` shape:**
 
@@ -860,7 +860,7 @@ interface AccessibilityLabels {
   math?: {
     equation?: string;             // "Math: {speech}"
   };
-  codeBlock?: {                    // enableCodeBlockWrapToggle
+  codeBlock?: {                    // enableCodeBlockWrapToggle, also on web
     wrap?: string;                 // "Wrap lines"
     unwrap?: string;               // "Disable line wrap"
   };
@@ -943,15 +943,18 @@ Whether the input is scrollable when content exceeds the visible area.
 
 ### `markdownShortcuts`
 
-Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item. Only fires on a plain paragraph, and only for text that was typed.
+Converts markdown block prefixes typed at the start of a paragraph into blocks and removes the prefix: `#`–`######` + space → heading, `-`/`*`/`+` + space → bullet item, `1.`/`1)` + space → numbered item, `>` + space → quote, ```` ``` ```` + space → code block, `[ ]`/`[]`/`[x]`/`[X]` + space, alone or after `-`/`*`/`+` → task item. Only fires on a plain paragraph (for a task item, also at the start of a bullet or numbered item), and only for text that was typed.
 
-`true` enables all three families; a config object enables a subset, where an omitted key is off:
+`true` enables all six families; a config object enables a subset, where an omitted key is off:
 
 ```ts
 type MarkdownShortcutsConfig = {
   heading?: boolean;
   unorderedList?: boolean;
   orderedList?: boolean;
+  blockquote?: boolean;
+  codeBlock?: boolean;
+  taskList?: boolean;
 };
 ```
 
@@ -987,11 +990,19 @@ Color of the text cursor.
 
 ### `selectionColor`
 
-Color of the text selection highlight.
+Color of the text selection highlight. On Android, use `selectionHandleColor` to color the handles.
 
 | Type         | Default Value | Platform |
 | ------------ | ------------- | -------- |
 | `ColorValue` | -             | Both     |
+
+### `selectionHandleColor`
+
+Color of the selection handles: the drag anchors at both ends of a selection and the single handle under the caret. No-op on Android API levels below 29. On iOS the handles share a single tint with the caret and selection highlight, so use `selectionColor` there.
+
+| Type         | Default Value | Platform |
+| ------------ | ------------- | -------- |
+| `ColorValue` | -             | Android  |
 
 ### `markdownStyle`
 
@@ -1014,7 +1025,21 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `spoiler.color` — text color for spoiler text.
 - `spoiler.backgroundColor` — background color for spoiler text.
 - `h1`–`h6` — per-level heading styling, each accepting `fontSize`, `fontWeight`, and `color`. Defaults match the read-only renderer (sizes `30/24/20/18/16/14`, bold).
-- `list.itemSpacing` — vertical spacing (points) added above each list item (bullet and numbered alike) so items read as separate rows; defaults to `0`. iOS applies it via `paragraphSpacingBefore`; Android via a `LineHeightSpan`.
+- `list.itemSpacing` — vertical spacing (points) added above each list item (bullet, numbered and task items alike) so items read as separate rows; defaults to `0`. iOS applies it via `paragraphSpacingBefore`; Android via a `LineHeightSpan`.
+- `blockquote.borderColor`, `blockquote.borderWidth` — the bar at the start of quote lines; default to `#D1D5DB` and `3`.
+- `blockquote.gapWidth` — space between the bar and the text; defaults to `16`.
+- `blockquote.color` — text color in quotes; defaults to `#4B5563`. Text that has its own color, like a link, keeps it.
+- `inlineImage.size` — width and height of the box an image is drawn in; defaults to `20`.
+- `codeBlock.color`, `codeBlock.backgroundColor` — text and background color of code blocks; default to `#F3F4F6` and `#1F2937`.
+- `codeBlock.borderColor`, `codeBlock.borderWidth`, `codeBlock.borderRadius` — the border of the box; default to `#374151`, `1` and `8`.
+- `codeBlock.padding` — space between the box and the code; defaults to `16`.
+- `codeBlock.fontFamily`, `codeBlock.fontSize` — the font of the code; default to the platform's monospaced font and `14`.
+- `taskList.checkedColor` — fill of a ticked checkbox; defaults to `#2196F3` on Android and `#007AFF` elsewhere.
+- `taskList.borderColor` — border of an unticked checkbox; defaults to `#9E9E9E`.
+- `taskList.checkmarkColor` — color of the checkmark; defaults to `#FFFFFF`.
+- `taskList.checkboxSize`, `taskList.checkboxBorderRadius` — size and corner radius of the checkbox; default to 90% of the font size and `3`.
+- `taskList.checkedTextColor` — text color of ticked items; defaults to the input's text color. Text that has its own color, like a link, keeps it.
+- `taskList.checkedStrikethrough` — draws a line through the text of ticked items; defaults to `false`.
 
 ### `mentionIndicators`
 
@@ -1076,7 +1101,7 @@ Fires when the text selection changes.
 
 ### `onChangeState`
 
-Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`.
+Fires when the active style state changes. The payload provides a nested object for each style with an `isActive` property; `heading` additionally carries the cursor paragraph's `level` (1–6, read only while `isActive` is true) and `unorderedList` / `orderedList` their 0-based nesting `depth`. `taskList` carries `depth` too, and `checked`, whether the task item at the start of the selection is ticked.
 
 | Type                              | Default Value | Platform |
 | --------------------------------- | ------------- | -------- |
@@ -1106,6 +1131,9 @@ interface StyleState {
   // read `depth` only when `isActive` is true.
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
+  blockquote: { isActive: boolean };
+  codeBlock: { isActive: boolean };
+  taskList: { isActive: boolean; depth: number; checked: boolean };
 }
 ```
 
@@ -1452,6 +1480,22 @@ Turns the cursor's paragraph(s) into bullet list items, or back into regular par
 
 Turns the cursor's paragraph(s) into numbered list items, or back into regular paragraphs if they already are. Numbering derives from an item's position among its adjacent same-depth siblings. Toggling one list type on a line carrying the other replaces it, keeping the item's nesting depth.
 
+### `toggleBlockquote()`
+
+Turns the cursor's paragraph(s) into quote lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading or list item on those lines. Quotes are one level deep.
+
+### `toggleCodeBlock()`
+
+Turns the cursor's paragraph(s) into code lines, or back into regular paragraphs if they already are. Operates on the whole paragraph, and replaces a heading, list item or quote on those lines. Code lines next to each other are saved as one fenced code block. Inline styles are removed from the lines. See [INPUT — Code Blocks](INPUT.md#code-blocks).
+
+### `toggleTaskList()`
+
+Turns the cursor's paragraph(s) into task list items, or back into regular paragraphs if they already are. Operates on the whole paragraph. A bullet or numbered item becomes a task item at the same depth, and a heading, quote or code line becomes a task item at depth 0. New task items are unticked. See [INPUT — Task Lists](INPUT.md#task-lists).
+
+### `toggleTaskListItemChecked()`
+
+Ticks or unticks the task items the selection touches. If the first of them is unticked, all of them are ticked; otherwise all are unticked. Other lines are left alone, and with no task item in the selection it does nothing. Tapping a checkbox does the same for its item. A tick is reported through [`onChangeMarkdown`](#onchangemarkdown); the plain text does not change, so `onChangeText` does not fire.
+
 ### `indentList()`
 
 Nests the current list item one level deeper (up to a maximum depth). Called on a non-list paragraph, it starts a bullet list at depth 0. Equivalent to pressing **Tab** with a hardware keyboard.
@@ -1472,9 +1516,13 @@ Inserts a link with the given text and URL at the current cursor position. Usefu
 
 Removes the link at the selection (the same link `onChangeState` reports).
 
+### `insertImage(url: string, alt?: string)`
+
+Inserts an image at the current cursor position, replacing the selection if there is one. The image takes one character in the input and is saved as `![alt](url)`. `alt` defaults to an empty string.
+
 ### `insertText(text: string)`
 
-Parses the given string as Markdown and inserts it literally at the current cursor position, replacing the selection if there is one. Leading and trailing newlines are preserved, so wrap block content (lists, headings) in newlines to keep it on its own lines when inserting mid-paragraph — `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. Calling it with an empty string is a no-op.
+Parses the given string as Markdown and inserts it literally at the current cursor position, replacing the selection if there is one. In a code block the string is inserted as it is, without parsing. Leading and trailing newlines are preserved, so wrap block content (lists, headings) in newlines to keep it on its own lines when inserting mid-paragraph — `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. Calling it with an empty string is a no-op.
 
 ### `copyToClipboard()`
 

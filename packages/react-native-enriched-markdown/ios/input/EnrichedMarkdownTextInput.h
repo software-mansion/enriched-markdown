@@ -19,8 +19,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)didMeasureWithMaxHeight:(CGFloat)maxHeight measuredHeight:(CGFloat)measuredHeight;
 - (CGSize)measureSize:(CGFloat)maxWidth;
 - (nullable NSString *)markdownForSelectedRange;
+- (NSString *)plainTextForSelectedRange;
 - (void)copyToClipboard;
 - (void)pasteMarkdown:(NSString *)markdown;
+- (BOOL)selectionStartsOnCodeLine;
 - (void)replaceSelectedTextWith:(NSString *)text formattingRanges:(NSArray *)ranges;
 - (void)scheduleRelayoutIfNeeded;
 @end

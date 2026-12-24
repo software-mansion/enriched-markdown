@@ -1,7 +1,10 @@
 #import "ENRMInputFormatter.h"
 #import "ENRMBlockHandler.h"
+#import "ENRMBlockquoteBlockHandler.h"
 #import "ENRMBoldStyleHandler.h"
+#import "ENRMCodeBlockBlockHandler.h"
 #import "ENRMHeadingBlockHandler.h"
+#import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
 #import "ENRMItalicStyleHandler.h"
 #import "ENRMLinkStyleHandler.h"
@@ -9,6 +12,7 @@
 #import "ENRMSpoilerStyleHandler.h"
 #import "ENRMStrikethroughStyleHandler.h"
 #import "ENRMStyleHandler.h"
+#import "ENRMTaskListBlockHandler.h"
 #import "ENRMUnderlineStyleHandler.h"
 #import "ENRMUnorderedListBlockHandler.h"
 #import "ParagraphStyleUtils.h"
@@ -76,6 +80,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
       [[ENRMStrikethroughStyleHandler alloc] init],
       [[ENRMLinkStyleHandler alloc] init],
       [[ENRMSpoilerStyleHandler alloc] init],
+      [[ENRMImageStyleHandler alloc] init],
     ];
     NSMutableDictionary<NSNumber *, id<ENRMStyleHandler>> *map = [NSMutableDictionary dictionary];
     for (id<ENRMStyleHandler> handler in handlers) {
@@ -90,6 +95,9 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     }
     blockMap[@(ENRMInputBlockTypeUnorderedListItem)] = [[ENRMUnorderedListBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeOrderedListItem)] = [[ENRMOrderedListBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeBlockquote)] = [[ENRMBlockquoteBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeCodeBlock)] = [[ENRMCodeBlockBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeTaskListItem)] = [[ENRMTaskListBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;
@@ -146,6 +154,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   ENRMRemoveAttributeIfPresent(textStorage, NSUnderlineStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSStrikethroughStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSBackgroundColorAttributeName, scopeRange, changed);
+  [self removeAttachmentsOutsideImageRanges:ranges inTextStorage:textStorage range:scopeRange changed:changed];
 
   UIFontDescriptorSymbolicTraits *traitMap =
       (UIFontDescriptorSymbolicTraits *)calloc(scopeLength, sizeof(UIFontDescriptorSymbolicTraits));
@@ -219,6 +228,36 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   ENRMSetNeedsDisplay(textView);
 }
 
+- (void)removeAttachmentsOutsideImageRanges:(NSArray<ENRMFormattingRange *> *)ranges
+                              inTextStorage:(NSTextStorage *)textStorage
+                                      range:(NSRange)scopeRange
+                                    changed:(NSMutableIndexSet *)changed
+{
+  NSMutableIndexSet *staleIndexes = [NSMutableIndexSet indexSet];
+  [textStorage enumerateAttribute:NSAttachmentAttributeName
+                          inRange:scopeRange
+                          options:0
+                       usingBlock:^(id attachment, NSRange range, BOOL *stop) {
+                         if (attachment != nil) {
+                           [staleIndexes addIndexesInRange:range];
+                         }
+                       }];
+  if (staleIndexes.count == 0) {
+    return;
+  }
+
+  NSString *text = textStorage.string;
+  for (ENRMFormattingRange *formattingRange in ranges) {
+    if ([formattingRange isImageOnPlaceholderInText:text]) {
+      [staleIndexes removeIndex:formattingRange.range.location];
+    }
+  }
+  [staleIndexes enumerateRangesUsingBlock:^(NSRange range, BOOL *stop) {
+    [textStorage removeAttribute:NSAttachmentAttributeName range:range];
+    [changed addIndexesInRange:range];
+  }];
+}
+
 - (void)applyBlockRanges:(NSArray<ENRMBlockRange *> *)blockRanges
               toTextView:(ENRMPlatformTextView *)textView
                    style:(ENRMInputFormatterStyle *)style
@@ -273,6 +312,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     [textStorage removeAttribute:ENRMBlockTypeAttributeName range:range];
     [textStorage removeAttribute:ENRMBlockLevelAttributeName range:range];
     [textStorage removeAttribute:ENRMBlockOrdinalAttributeName range:range];
+    [textStorage removeAttribute:ENRMBlockCheckedAttributeName range:range];
     [textStorage removeAttribute:NSParagraphStyleAttributeName range:range];
     [textStorage removeAttribute:NSBaselineOffsetAttributeName range:range];
   }
@@ -281,14 +321,14 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   for (ENRMBlockRange *blockRange in blockRanges) {
     NSUInteger location = blockRange.range.location;
     BOOL isHeadingAnchor = blockRange.range.length == 0 && ENRMHeadingLevelForBlockType(blockRange.type) > 0;
-    // An empty list item on a line of its own, away from the end: stamped on the
-    // line terminator like a heading anchor, so its marker and indent show
-    // wherever the caret is. An empty item on the last line has no terminator;
-    // updateEmptyBulletMarker draws that one while the caret is on it.
-    BOOL isListAnchor = blockRange.range.length == 0 && ENRMBlockTypeIsListItem(blockRange.type) &&
+    // An empty list item or quote line on a line of its own, away from the end:
+    // stamped on the line terminator like a heading anchor, so its marker or bar
+    // and indent show wherever the caret is. An empty last line has no
+    // terminator; updateEmptyBulletMarker draws that one.
+    BOOL isLineAnchor = blockRange.range.length == 0 && ENRMBlockTypeIsIndented(blockRange.type) &&
                         location < textLength && [string characterAtIndex:location] == '\n' &&
                         (location == 0 || [string characterAtIndex:location - 1] == '\n');
-    BOOL isAnchor = isHeadingAnchor || isListAnchor;
+    BOOL isAnchor = isHeadingAnchor || isLineAnchor;
 
     if (!isAnchor && (blockRange.range.length == 0 || NSMaxRange(blockRange.range) > textLength)) {
       continue;
@@ -331,6 +371,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     attributes[ENRMBlockTypeAttributeName] = @(blockRange.type);
     attributes[ENRMBlockLevelAttributeName] = @(blockRange.level);
     attributes[ENRMBlockOrdinalAttributeName] = @(blockRange.ordinal);
+    attributes[ENRMBlockCheckedAttributeName] = @(blockRange.checked);
 
     // For a zero-length anchor on an empty line, stamp onto the line terminator
     // so the paragraph style (heading font size, list indent) takes effect.
@@ -351,6 +392,9 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
       [textStorage addAttributes:attributes range:applyRange];
       if (paragraphStyle.minimumLineHeight > 0) {
         applyBaselineOffset(textStorage, applyRange);
+      }
+      if ([handler respondsToSelector:@selector(applyToTextStorage:range:style:)]) {
+        [handler applyToTextStorage:textStorage range:applyRange style:style];
       }
     }
   }

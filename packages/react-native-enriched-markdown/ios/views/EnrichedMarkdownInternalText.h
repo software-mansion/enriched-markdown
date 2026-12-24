@@ -54,7 +54,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// The visible area of the document the text is in (see ENRMTextViewport's).
 @property (nonatomic, weak, nullable) ENRMVisibleArea *visibleArea;
-/// Moves the drawn part of a long text to where it shows now (see ENRMTextViewport).
+/// Moves the drawn part of a long text to where it shows now (see ENRMTextViewport), in the view's
+/// current bounds.
 - (void)updateViewport;
 /// Lays the text out again after the view joined a window.
 - (void)refreshAfterWindowAttach;

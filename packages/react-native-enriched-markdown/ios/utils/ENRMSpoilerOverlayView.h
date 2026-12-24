@@ -35,11 +35,17 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)animateRevealWithCompletion:(nullable dispatch_block_t)completion;
 
+/// Set while the overlay is far from the screen (out of the part of its text view's text drawn now): it keeps covering
+/// its text but stops animating, as nobody sees it. A particle overlay hides its emitter, whose
+/// particles Core Animation would otherwise keep moving.
+@property (nonatomic) BOOL paused;
+
 #pragma mark - Subclass hooks
 
 - (void)didAttachToSuperview;
 - (void)didLayoutOverlay;
 - (void)prepareRevealAnimation;
+- (void)didChangePaused;
 
 + (ENRMSpoilerOverlayView *)overlayWithMode:(ENRMSpoilerOverlay)mode
                                      config:(StyleConfig *)config

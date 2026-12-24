@@ -32,10 +32,10 @@ SwiftUI and Jetpack Compose apps, and have their own columns.
 | GFM (tables, task lists, strikethrough, autolinks) | Yes | Yes | Yes | Yes | Yes |
 | [Admonitions](/react-native/api-reference/element-structure#admonitions) | Yes | Yes | Yes | Yes | Yes |
 | Extended Markdown (underline, superscript, subscript, highlight) | Yes | Yes | Yes | Yes | Yes |
-| Spoilers | Yes | Yes | Yes | Yes | Solid cover only |
+| Spoilers | Yes | Yes | Yes | Yes | Yes |
 | [Videos](/react-native/api-reference/element-structure#videos) | Yes | Planned | Planned | Yes | Yes |
 | [LaTeX math](/rich-text-formatting/latex-math) | Yes | Yes | Yes | Inline only | Yes |
-| [Code-block highlighting](/rich-text-formatting/code-highlighting) | Yes | Yes | Yes | Yes | Planned |
+| [Code-block highlighting](/rich-text-formatting/code-highlighting) | Yes | Yes | Yes | Yes | Yes |
 | [Markdown streaming](/rich-text-formatting/markdown-streaming) | Yes | Planned | Planned | Instant reveal | Planned |
 | [Smart copy](/user-experience/copy-options) | Yes | Plain text + HTML | Yes | Yes | Planned |
 | [Accessibility](/user-experience/accessibility) | Yes | Yes | Partial | Planned | Partial |
@@ -105,13 +105,14 @@ editor. Still to come:
 - **Editor parity.** The [web editor](/react-native/guides/web-editor) is still
   missing Markdown shortcuts, link and mention commands, auto-link detection,
   custom menus and `markdownStyle.linkVariants`.
-- **Particle spoilers.** Spoilers are concealed by the solid cover only.
-- **Code-block highlighting**, including the header and copy button.
+- **Code-block menu.** Code blocks have the header bar, the copy button and
+  the line wrap toggle, but not the **Copy** / **Copy as Markdown** menu.
 - **[Streaming](/rich-text-formatting/markdown-streaming)** and
   **[smart copy](/user-experience/copy-options)**, neither of which has a web
   implementation.
-- **Localizable accessibility strings.** Everything the web renderer speaks is
-  hard-coded English today, and `accessibilityLabels` is stripped.
+- **Localizable accessibility strings.** `accessibilityLabels` only translates
+  the code-block wrap toggle on web. Everything else the web renderer speaks is
+  hard-coded English today.
 
 ### Shared core
 

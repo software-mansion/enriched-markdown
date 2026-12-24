@@ -1,9 +1,12 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.segments
 
 import android.content.Context
 import android.util.TypedValue
 import com.swmansion.enriched.markdown.CodeBlockCopy
 import com.swmansion.enriched.markdown.EnrichedMarkdownInternalText
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import com.swmansion.enriched.markdown.plugin.PluginEventSink
 import com.swmansion.enriched.markdown.spans.registerWithSpans
 import com.swmansion.enriched.markdown.spoiler.SpoilerOverlay
@@ -12,6 +15,7 @@ import com.swmansion.enriched.markdown.utils.text.interaction.TaskListHitTestRes
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
 
+@InternalPluginApi
 data class SegmentViewConfig(
   val context: Context,
   val style: StyleConfig,
@@ -28,6 +32,7 @@ data class SegmentViewConfig(
   val onCodeBlockCopy: ((CodeBlockCopy) -> Unit)? = null,
 )
 
+@InternalPluginApi
 object SegmentViewCreators {
   fun createTextView(
     segment: RenderedSegment.Text,
@@ -66,15 +71,14 @@ object SegmentViewCreators {
       selectionMenuConfig = config.selectionMenuConfig
       onLinkPress = config.onLinkPress
       onLinkLongPress = config.onLinkLongPress
-      applyTableNode(segment.node, segment.imageRequestHeaders, segment.plugins, config.onPluginEvent)
+      applyRenderedTable(segment.table)
     }
 
   fun updateTableView(
     view: TableContainerView,
     segment: RenderedSegment.Table,
-    config: SegmentViewConfig,
   ) {
-    view.applyTableNode(segment.node, segment.imageRequestHeaders, segment.plugins, config.onPluginEvent)
+    view.applyRenderedTable(segment.table)
   }
 
   fun createCodeBlockView(

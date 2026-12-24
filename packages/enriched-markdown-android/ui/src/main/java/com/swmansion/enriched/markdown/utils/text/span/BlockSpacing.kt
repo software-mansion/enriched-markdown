@@ -59,12 +59,13 @@ fun applyLineHeightSkippingImages(
   }
 }
 
+/** Returns whether a spacer was inserted at [insertionPoint]. */
 fun applyMarginTop(
   builder: SpannableStringBuilder,
   insertionPoint: Int,
   marginTop: Float,
-) {
-  if (marginTop <= 0) return
+): Boolean {
+  if (marginTop <= 0) return false
 
   // Insert a newline character to act as a vertical spacer
   builder.insert(insertionPoint, "\n")
@@ -76,6 +77,7 @@ fun applyMarginTop(
     insertionPoint + 1,
     SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
   )
+  return true
 }
 
 fun applyMarginBottom(

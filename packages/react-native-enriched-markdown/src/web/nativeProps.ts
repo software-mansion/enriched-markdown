@@ -30,11 +30,8 @@ type NativeOnlyPropName = Exclude<
 >;
 
 export const NATIVE_ONLY_PROP_NAMES: Record<NativeOnlyPropName, true> = {
-  onCopyPress: true,
-  onLatexError: true,
   onTextPress: true,
   enableBlockContextMenu: true,
-  enableCodeBlockWrapToggle: true,
   enableLinkPreview: true,
   selectionHandleColor: true,
   allowFontScaling: true,
@@ -44,14 +41,12 @@ export const NATIVE_ONLY_PROP_NAMES: Record<NativeOnlyPropName, true> = {
   streamingAnimation: true,
   streamingConfig: true,
   onStreamingEnd: true,
-  spoilerOverlay: true,
   copyLinksAs: true,
   contextMenuItems: true,
   imageRequestHeaders: true,
   linkContextMenuItems: true,
   selectionMenuConfig: true,
   onSelectionCopy: true,
-  accessibilityLabels: true,
   textBreakStrategy: true,
   lineBreakStrategyIOS: true,
   writingDirection: true,

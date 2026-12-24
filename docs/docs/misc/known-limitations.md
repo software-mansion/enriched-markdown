@@ -76,8 +76,20 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
 ### The editor
 
 - **Block elements are limited.** [`EnrichedMarkdownTextInput`](/react-native/api-reference/enriched-markdown-text-input)
-  supports headings and lists; anything else - code blocks, blockquotes, tables -
-  needs the read-only renderer.
+  supports headings, lists, task lists, one-level quotes and code blocks;
+  anything else, such as tables, needs the read-only renderer. Nested quotes
+  load as one level, an alert (`> [!NOTE]`) loads as a plain quote, and a
+  heading or list inside a quote loses the quote.
+- **Code blocks in the editor are plain text.** There is no syntax
+  highlighting and no inline formatting inside them. The language after the
+  opening fence is kept, but there is no command to set it. A code block
+  inside a quote or list item loses the quote or list.
+- **Task items in the editor are never numbered.** A numbered task item
+  (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`. Numbered items
+  below it start again from 1.
+- **Images in the editor are inline only.** Every image is drawn in the line
+  at one fixed size, set with `markdownStyle.inlineImage.size`. An image title
+  is not kept.
 - **The input is uncontrolled by design.** The value lives in the native
   component rather than in React state - read it through `onChangeMarkdown` or
   `getMarkdown()`, and write it with `setValue()`. There is no `value` prop to
@@ -102,6 +114,7 @@ planned, see the [Roadmap](/misc/roadmap); for the full per-feature matrix,
   `accessibilityLabels` works the same on both platforms.
 - **Task list items have no accessibility handling** on either platform - a
   checkbox is read as plain list text, with no state and no toggle action.
+  The same goes for the editor, where only the item's text is read.
 - **The editor is a single VoiceOver element on iOS.** It reads its full plain
   text, is not announced with the native "text field" role, has no in-field
   cursor navigation or per-character echo, and refreshes its spoken value on
@@ -169,16 +182,15 @@ The full announcement model is in
 
 The web editor does not yet cover the native editor's surface - see [Web editor](/react-native/guides/web-editor#not-supported-on-web). The rest of this section is about the renderer.
 
-Spoilers always use the solid cover on web: the particle preset and
-`spoilerOverlay` are native-only.
-
-Also missing there: code-block syntax highlighting (fenced blocks render as plain
-monospaced text, with no header or copy button) and any clipboard integration at
-all. Every link opens in a new tab; `target` is not configurable. There is no
-`flavor` prop: GFM is always on. LaTeX math needs the optional `katex` peer
+Code blocks have the header bar with the copy button and the line wrap toggle,
+but not the block menu. The copy button is the only thing that writes to the clipboard,
+and only in a secure context (HTTPS or `localhost`). Elsewhere `onCopyPress`
+still fires but nothing is copied. Every link opens in a new tab, and `target`
+is not configurable. There is no `flavor` prop: GFM is always on. LaTeX math
+needs the optional `katex` peer
 dependency, falling back to raw `$...$` without it. The accessibility strings are
-hard-coded English and `accessibilityLabels` is stripped, as are a number of
-other native-only props. See
+hard-coded English, and `accessibilityLabels` only translates the code-block
+wrap toggle. A number of other native-only props are stripped. See
 [Ignored props](/react-native/guides/web-support#ignored-props-native-only) and
 [Not supported on web](/react-native/guides/web-support#not-supported-on-web).
 

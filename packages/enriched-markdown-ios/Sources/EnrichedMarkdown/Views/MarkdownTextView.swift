@@ -59,7 +59,23 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
         onCodeBlockCopy?(CodeBlockCopy(code: code, language: language))
     }
 
-    private(set) lazy var spoilerOverlays = SpoilerOverlayManager(textView: self, style: styleConfig.spoiler)
+    private(set) lazy var spoilerOverlays = SpoilerOverlayManager(layout: self, style: styleConfig.spoiler)
+
+    var spoilerOverlayProvider: any SpoilerOverlayProvider {
+        get { spoilerOverlays.provider }
+        set {
+            guard !newValue.isEqual(to: spoilerOverlays.provider) else { return }
+            spoilerOverlays.provider = newValue
+            var pending = subviews
+            while let view = pending.popLast() {
+                if let table = view as? TableAttachmentView {
+                    table.setNeedsLayout()
+                } else {
+                    pending.append(contentsOf: view.subviews)
+                }
+            }
+        }
+    }
 
     private(set) var trailingSpacing = TrailingSpacing()
     private(set) var hasInlineBackgrounds = false

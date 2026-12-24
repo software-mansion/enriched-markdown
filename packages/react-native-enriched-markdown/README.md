@@ -268,10 +268,9 @@ See [Web Support](../../docs-md/WEB.md) for details on supported features, web-s
 
 We're actively working on expanding the capabilities of `react-native-enriched-markdown`. Here's what's on the roadmap:
 
-- `EnrichedMarkdownTextInput`: blockquotes, code blocks, inline images
 - `EnrichedMarkdownTextInput` on web: links and mentions
 - macOS: block math rendering, VoiceOver accessibility, streaming animations
-- Web (`EnrichedMarkdownText`): particle spoilers, streaming animation, configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
+- Web (`EnrichedMarkdownText`): streaming animation, configurable link `target`, copy options (Copy as Markdown, multi-format clipboard)
 
 ## Compatibility Table
 

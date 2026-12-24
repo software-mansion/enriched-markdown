@@ -21,7 +21,7 @@ data class ParseResult(
 object InputParser {
   private const val TAG = "InputParser"
   private const val FORMATTING_STRIDE = 3
-  private const val BLOCK_STRIDE = 5
+  private const val BLOCK_STRIDE = 6
 
   init {
     try {
@@ -33,10 +33,11 @@ object InputParser {
   }
 
   /**
-   * Returns `{ String text, IntArray formatting, IntArray blocks, Array<String?> urls }`,
-   * where `formatting` is `(type, start, end)` per range, `blocks` is
-   * `(type, start, end, level, ordinal)` per range and `urls` runs parallel to
-   * `formatting`; null on any failure.
+   * Returns `{ String text, IntArray formatting, IntArray blocks, Array<String?> urls,
+   * Array<String?> alts, Array<String?> languages }`, where `formatting` is
+   * `(type, start, end)` per range, `blocks` is `(type, start, end, level, ordinal, checked)` per
+   * range, `urls` and `alts` run parallel to `formatting` and `languages` runs parallel to
+   * `blocks`; null on any failure.
    */
   private external fun nativeParse(markdown: String): Array<Any?>?
 
@@ -64,6 +65,12 @@ object InputParser {
     @Suppress("UNCHECKED_CAST")
     val urls = packed[3] as Array<String?>
 
+    @Suppress("UNCHECKED_CAST")
+    val alts = packed[4] as Array<String?>
+
+    @Suppress("UNCHECKED_CAST")
+    val languages = packed[5] as Array<String?>
+
     val styleTypes = StyleType.entries
     val blockTypes = BlockType.entries
 
@@ -71,14 +78,26 @@ object InputParser {
     for (i in 0 until formatting.size / FORMATTING_STRIDE) {
       val base = i * FORMATTING_STRIDE
       val type = styleTypes.getOrNull(formatting[base]) ?: continue
-      formattingRanges.add(FormattingRange(type, formatting[base + 1], formatting[base + 2], urls.getOrNull(i)))
+      formattingRanges.add(
+        FormattingRange(type, formatting[base + 1], formatting[base + 2], urls.getOrNull(i), alts.getOrNull(i)),
+      )
     }
 
     val blockRanges = ArrayList<BlockRange>(blocks.size / BLOCK_STRIDE)
     for (i in 0 until blocks.size / BLOCK_STRIDE) {
       val base = i * BLOCK_STRIDE
       val type = blockTypes.getOrNull(blocks[base]) ?: continue
-      blockRanges.add(BlockRange(type, blocks[base + 1], blocks[base + 2], blocks[base + 3], blocks[base + 4]))
+      blockRanges.add(
+        BlockRange(
+          type,
+          blocks[base + 1],
+          blocks[base + 2],
+          blocks[base + 3],
+          blocks[base + 4],
+          languages.getOrNull(i).orEmpty(),
+          blocks[base + 5] != 0,
+        ),
+      )
     }
 
     return seedEmptyListAnchors(ParseResult(plainText, formattingRanges, blockRanges))
@@ -93,7 +112,7 @@ object InputParser {
   private fun seedEmptyListAnchors(parsed: ParseResult): ParseResult {
     val seeds =
       parsed.blockRanges
-        .filter { it.type in BlockType.LIST_ITEMS && it.length == 0 }
+        .filter { it.type in BlockType.LINE_ANCHORED && it.length == 0 }
         .map { it.start }
     if (seeds.isEmpty()) return parsed
 
@@ -117,12 +136,12 @@ object InputParser {
     }
 
     val formattingRanges =
-      parsed.formattingRanges.map { FormattingRange(it.type, shifted(it.start), shifted(it.end), it.url) }
+      parsed.formattingRanges.map { it.withBounds(shifted(it.start), shifted(it.end)) }
     val blockRanges =
       parsed.blockRanges.map { block ->
         val start = shifted(block.start)
-        val isSeeded = block.type in BlockType.LIST_ITEMS && block.length == 0
-        BlockRange(block.type, start, if (isSeeded) start + 1 else shifted(block.end), block.level, block.ordinal)
+        val isSeeded = block.type in BlockType.LINE_ANCHORED && block.length == 0
+        block.withBounds(start, if (isSeeded) start + 1 else shifted(block.end))
       }
     return ParseResult(text.toString(), formattingRanges, blockRanges)
   }

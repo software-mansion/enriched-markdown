@@ -98,6 +98,35 @@ export function getLoadedModule(): Md4cModule | null {
   return loadedParser === null ? null : loadedModule;
 }
 
+let openFenceCheck: ((markdown: string, latexMath: number) => number) | null =
+  null;
+
+/**
+ * Whether streamed `markdown` ends inside a code fence that has not closed
+ * (Markdown::renderableMarkdownForStreaming). False until the WASM loads.
+ */
+export function endsInsideOpenCodeFence(
+  markdown: string,
+  latexMath: boolean
+): boolean {
+  if (!loadedParser || !loadedModule) return false;
+  openFenceCheck ??= loadedModule.cwrap('endsInsideOpenCodeFence', 'number', [
+    'string',
+    'number',
+  ]) as (markdown: string, latexMath: number) => number;
+  return openFenceCheck(markdown, latexMath ? 1 : 0) === 1;
+}
+
+let languageName: ((language: string) => string) | null = null;
+
+export function displayLanguageName(language: string): string {
+  if (!loadedParser || !loadedModule) return '';
+  languageName ??= loadedModule.cwrap('displayLanguageName', 'string', [
+    'string',
+  ]) as (language: string) => string;
+  return languageName(language);
+}
+
 /** Calls `listener` once the WASM load finishes. */
 export function subscribeParserReady(listener: () => void): () => void {
   parserReadyListeners.add(listener);

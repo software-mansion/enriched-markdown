@@ -267,6 +267,18 @@ describe('EditHistory', () => {
       expect(history.state).toEqual({ canUndo: false, canRedo: true });
     });
 
+    it('keeps the oldest step of a full history', () => {
+      const { history, capture } = setup(3);
+      for (let i = 0; i < 3; i++) {
+        history.record(insert(i, '\n'), 'other', capture);
+      }
+
+      history.recordFormatting(capture);
+      history.discardFormatting();
+
+      expect(depth(history)).toBe(3);
+    });
+
     it('leaves the history alone once something else was recorded', () => {
       const { history, capture } = setup();
       history.recordFormatting(capture);
@@ -324,6 +336,28 @@ describe('EditHistory', () => {
       expect(step?.target.blocks).toEqual([
         createBlockRange('ordered-list-item', 0, 3, 1),
       ]);
+    });
+
+    it('keep every block type', () => {
+      const blocks: BlockRange[] = [
+        createBlockRange('h2', 0, 1, 2),
+        createBlockRange('unordered-list-item', 2, 3),
+        createBlockRange('ordered-list-item', 4, 5),
+        createBlockRange('blockquote', 6, 7),
+        createBlockRange('blockquote', 8, 8),
+        createBlockRange('code-block', 9, 10, 0, 'swift'),
+        createBlockRange('code-block', 11, 11),
+        createBlockRange('task-list-item', 12, 13, 0, undefined, true),
+        createBlockRange('task-list-item', 14, 14),
+      ];
+      const { history } = setup();
+      history.record(insert(0, 'a'), 'typing', () => ({
+        formatting: [],
+        blocks,
+        selection: { start: 0, end: 0 },
+        backward: false,
+      }));
+      expect(history.undo(() => snapshot())?.target.blocks).toEqual(blocks);
     });
 
     it('hand out fresh ranges on every restore', () => {

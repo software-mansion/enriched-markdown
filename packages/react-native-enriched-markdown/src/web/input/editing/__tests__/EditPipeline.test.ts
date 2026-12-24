@@ -1,7 +1,10 @@
 import { EditPipeline, type EditContext } from '../EditPipeline';
 import { FormattingStore } from '../../formatting/FormattingStore';
 import { BlockStore } from '../../formatting/BlockStore';
-import { createFormattingRange as range } from '../../model/inlineStyles';
+import {
+  createFormattingRange as range,
+  createImageRange as image,
+} from '../../model/inlineStyles';
 import { createBlockRange as block } from '../../model/blocks';
 
 function context(partial: Partial<EditContext>): EditContext {
@@ -246,6 +249,106 @@ describe('EditPipeline on enter', () => {
       [0, 0],
       [6, 0],
       [7, 1],
+    ]);
+  });
+
+  it('continues a quote onto the new line', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('blockquote', 0, 5)]);
+
+    new EditPipeline(new FormattingStore(), blocks).processTextChange(
+      'stack\n',
+      context({ editStart: 5, insertedText: '\n' })
+    );
+
+    expect(blocks.allRanges.map((b) => [b.type, b.start, b.end])).toEqual([
+      ['blockquote', 0, 5],
+      ['blockquote', 6, 6],
+    ]);
+  });
+
+  it('continues a code block onto the new line with its language', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('code-block', 0, 5, 0, 'js')]);
+
+    new EditPipeline(new FormattingStore(), blocks).processTextChange(
+      'stack\n',
+      context({ editStart: 5, insertedText: '\n' })
+    );
+
+    expect(blocks.allRanges).toEqual([
+      block('code-block', 0, 5, 0, 'js'),
+      block('code-block', 6, 6, 0, 'js'),
+    ]);
+  });
+
+  it('leaves no style but an image on a code line', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('code-block', 0, 3)]);
+    const styles = new FormattingStore();
+    styles.setRanges([range('strong', 0, 3), image(1, 'u', 'cat')]);
+
+    new EditPipeline(styles, blocks).processTextChange(
+      'a\uFFFCbc\nd',
+      context({ editStart: 3, insertedText: 'c', pendingStyles: ['em'] })
+    );
+
+    expect(styles.allRanges).toEqual([image(1, 'u', 'cat')]);
+  });
+
+  it('keeps the styles of the lines around a code line', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('code-block', 2, 3)]);
+    const styles = new FormattingStore();
+    styles.setRanges([range('strong', 0, 5)]);
+
+    const pipeline = new EditPipeline(styles, blocks);
+    expect(pipeline.clearStylesOnCodeLines('a\nb\nc', 0, 5)).toBe(true);
+    expect(pipeline.clearStylesOnCodeLines('a\nb\nc', 0, 1)).toBe(false);
+
+    expect(styles.allRanges).toEqual([
+      range('strong', 0, 2),
+      range('strong', 3, 5),
+    ]);
+  });
+
+  it('keeps a split task item ticked and starts the new item unticked', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('task-list-item', 0, 5, 0, undefined, true)]);
+    const pipeline = new EditPipeline(new FormattingStore(), blocks);
+
+    pipeline.processTextChange(
+      'st\nack',
+      context({ editStart: 2, insertedText: '\n' })
+    );
+    expect(blocks.allRanges.map((b) => [b.start, b.end, b.checked])).toEqual([
+      [0, 2, true],
+      [3, 6, undefined],
+    ]);
+
+    pipeline.processTextChange(
+      'st\nack\n',
+      context({ editStart: 6, insertedText: '\n' })
+    );
+    expect(blocks.allRanges.map((b) => [b.start, b.end, b.checked])).toEqual([
+      [0, 2, true],
+      [3, 6, undefined],
+      [7, 7, undefined],
+    ]);
+  });
+
+  it('opens an unticked item above when Enter is pressed at the start of a ticked one', () => {
+    const blocks = new BlockStore();
+    blocks.setRanges([block('task-list-item', 0, 5, 0, undefined, true)]);
+
+    new EditPipeline(new FormattingStore(), blocks).processTextChange(
+      '\nstack',
+      context({ editStart: 0, insertedText: '\n' })
+    );
+
+    expect(blocks.allRanges.map((b) => [b.start, b.end, b.checked])).toEqual([
+      [0, 0, undefined],
+      [1, 6, true],
     ]);
   });
 

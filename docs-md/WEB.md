@@ -7,7 +7,7 @@
 
 React Native is not required on web: the `react-native` peer dependency is optional, and the web build never imports it. The package's `exports` map sends Metro builds for iOS, Android and macOS to the native build (`react-native` condition). Everything else gets the web build and its types: Metro for web (Expo web), which asserts the `browser` condition listed first, webpack, Vite, Next.js, Node, and TypeScript with `bundler`, `node16` or `nodenext` resolution. If you set `resolver.unstable_conditionNames` in your Metro config, include `react-native`: without `react-native` or `browser`, native bundles get the web build, with no build error. No other resolver configuration, `react-native` alias or `__DEV__` define is needed. For LaTeX math with any bundler other than Metro, call `registerKaTeX(katex)` once at startup (see [LaTeX math](LATEX_MATH.md#web)).
 
-Markdown parsing is handled by [md4c](https://github.com/mity/md4c) compiled to WebAssembly. The WASM binary is inlined as base64 inside the bundle (`SINGLE_FILE=1`), so there is no separate `.wasm` file to serve and no build step required by consumers — just import the component and it works.
+Markdown parsing is handled by [md4c](https://github.com/mity/md4c) compiled to WebAssembly. The WASM binary is inlined as base64 inside the bundle (`SINGLE_FILE=1`), so there is no separate `.wasm` file to serve and no build step required by consumers — just import the component and it works. On a page with a Content Security Policy, `script-src` needs `'wasm-unsafe-eval'` to compile the parser and the [code highlighter](CODE_HIGHLIGHT.md#web). `'unsafe-eval'` is not needed.
 
 The web renderer uses semantic HTML elements (`<p>`, `<h1>`–`<h6>`, `<blockquote>`, `<ul>`, `<ol>`, `<table>`, etc.) for improved accessibility.
 
@@ -17,9 +17,11 @@ Most `EnrichedMarkdownText` features are supported on web (see [Not supported on
 
 - Full GFM: tables (with horizontal scroll), task lists (with checkbox interaction), strikethrough, links, images (block and inline), code blocks, LaTeX math (block and inline), admonitions (`> [!NOTE]` and the other GitHub alerts)
 - Videos: `<video src>` renders as a `<video>` element with the browser's controls
-- Most `markdownStyle` customisation options. Accepted but ignored on web: `codeBlock.syntaxColors` and `spoiler.particles`
-- Spoilers (`||text||`), concealed by a solid cover and revealed by a click or Enter/Space. Links and images inside stay inert until then. A revealed spoiler stays revealed while more Markdown streams in after it, but conceals again when its own text, or the structure of the Markdown before it, changes
-- `onLinkPress`, `onLinkLongPress` (mapped to `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress` callbacks
+- Most `markdownStyle` customisation options
+- Spoilers (`||text||`), concealed by drifting particles (or a solid cover with `spoilerOverlay="solid"`, under `prefers-reduced-motion`, or when the browser can't draw on a canvas) and revealed by a click or Enter/Space. Links and images inside stay inert until then. A revealed spoiler stays revealed while more Markdown streams in after it, but conceals again when its own text, or the structure of the Markdown before it, changes
+- `onLinkPress`, `onLinkLongPress` (mapped to `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress`, `onLatexError`, `onCopyPress` callbacks
+- Code-block header — every code block has a header bar with the language name and a copy button, with no `flavor` needed. The button starts copying the block's code as plain text and fires `onCopyPress` right away, without waiting for the clipboard write to finish. It dims while pressed and is disabled while a streamed block has no closing fence yet. Copying uses `navigator.clipboard`, which needs a secure context (HTTPS or `localhost`). Elsewhere `onCopyPress` still fires but nothing is copied. A code block replaced through `renderers` has no header
+- Code-block line wrap toggle — a button next to the copy button wraps that block's long lines at the block width instead of scrolling them, and a second click goes back to scrolling. The state belongs to the block's position in the document. It survives appended markdown and a ticked task checkbox, and resets when anything else in an earlier line changes. `enableCodeBlockWrapToggle={false}` hides the toggle. Its labels default to `"Wrap lines"` and `"Disable line wrap"`, and `accessibilityLabels.codeBlock` translates them. The other `accessibilityLabels` groups are ignored on web
 - `onImagePress` — makes rendered images focusable and keyboard-activatable (Enter/Space) with a button role; the browser's right-click menu is preserved
 - `onCodeBlockPress` — makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role, receiving the block's `code` and `language`; clicking while code text is selected does not fire
 - `enableTaskListItemToggle` — set to `false` to render task list checkboxes read-only (the click is fully inert: no toggle, no `onTaskListItemPress`). The checkbox keeps its normal appearance, marked `readOnly` / `aria-disabled` and pointer-inert rather than `disabled`, matching iOS and Android
@@ -63,16 +65,14 @@ warnings.
 | `streaming`, `streamingAnimation` | Native-only streaming handling and fade-in. Not yet implemented on web. |
 | `streamingConfig` | Native-only streaming configuration. Not yet implemented on web. |
 | `numberOfLines` / `ellipsizeMode` | Native text truncation. Not yet implemented on web. |
-| `spoilerOverlay` | Web always draws the solid cover. The particle preset is native-only. |
 | `contextMenuItems` | Not supported - browsers don't allow extending the native context menu. |
 | `selectionMenuConfig` | Not supported - native-only built-in selection menu actions. |
 | `selectionHandleColor` | Android-only - desktop browsers don't render selection handles. |
 | `linkContextMenuItems` | Native-only - link long-press menus (iOS 17+). |
 | `imageRequestHeaders` | Not supported - browsers don't allow custom headers on `<img>` requests. |
-| `accessibilityLabels` | VoiceOver / TalkBack announcement strings. The web renderer uses semantic HTML and native `aria-*` instead. |
 | `textBreakStrategy` / `lineBreakStrategyIOS` / `writingDirection` | Native line-breaking and paragraph-direction controls. Use `dir` for web text direction. |
 | `enableBlockContextMenu` | Native-only long-press copy popup on block views. |
-| `onCopyPress` / `onLatexError` / `onStreamingEnd` | Native-only callbacks. |
+| `onStreamingEnd` | Native-only callback. |
 
 The stripping covers this library's own props only. Generic React Native
 `ViewProps` that the native interface inherits - `accessibilityLabel`,
@@ -84,7 +84,6 @@ exception: it is mapped to `data-testid`.
 ## Not supported on web
 
 - Editor features — see [Web Editor](WEB_INPUT.md#not-supported-on-web) for what `EnrichedMarkdownTextInput` does not support on web.
-- Particle spoilers — every spoiler uses the solid cover.
 - Configurable link `target` — all links open in a new tab (`target="_blank"`). Use `onLinkPress` for custom navigation.
 - Link pills — plain copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon.
 - Inline link icons — `linkVariants[pattern].inlineIcon` is ignored; such links render without the icon.

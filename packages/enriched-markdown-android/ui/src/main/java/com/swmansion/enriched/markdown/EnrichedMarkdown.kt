@@ -20,6 +20,7 @@ import com.swmansion.enriched.markdown.segments.CodeBlockContainerView
 import com.swmansion.enriched.markdown.segments.ContainerNodeView
 import com.swmansion.enriched.markdown.segments.MarkdownSegmentRenderer
 import com.swmansion.enriched.markdown.segments.RenderedSegment
+import com.swmansion.enriched.markdown.segments.RenderedTableCache
 import com.swmansion.enriched.markdown.segments.SegmentViewConfig
 import com.swmansion.enriched.markdown.segments.SegmentViewCreators
 import com.swmansion.enriched.markdown.segments.SegmentViewFactory
@@ -31,6 +32,7 @@ import com.swmansion.enriched.markdown.utils.text.interaction.TaskListHitTestRes
 import com.swmansion.enriched.markdown.utils.text.interaction.TaskListTapUtils
 import com.swmansion.enriched.markdown.utils.text.interaction.TaskListToggleUtils
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
+import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfigurable
 import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
 import kotlin.math.max
 import kotlin.math.min
@@ -105,6 +107,7 @@ class EnrichedMarkdown(
   private val pluginEventSink = PluginEventSink { event -> onMainThread { deliverPluginEvent(event) } }
 
   private var pendingSegments: List<RenderedSegment>? = null
+  private val tableCache = RenderedTableCache()
   private var needsSegmentReset = false
 
   init {
@@ -325,13 +328,7 @@ class EnrichedMarkdown(
   fun setSelectionMenuConfig(config: SelectionMenuConfig) {
     if (selectionMenuConfig == config) return
     selectionMenuConfig = config
-    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
-      it.selectionMenuConfig = config
-    }
-    segmentViews.filterIsInstance<TableContainerView>().forEach {
-      it.selectionMenuConfig = config
-    }
-    segmentViews.filterIsInstance<CodeBlockContainerView>().forEach {
+    segmentViews.filterIsInstance<SelectionMenuConfigurable>().forEach {
       it.selectionMenuConfig = config
     }
   }
@@ -369,6 +366,7 @@ class EnrichedMarkdown(
     // without this the reconciler would reuse the children and drop the re-render
     // along with the width-dependent state (image bounds) it carries.
     needsSegmentReset = true
+    tableCache.clear()
     scheduleRenderIfNeeded()
   }
 
@@ -390,15 +388,20 @@ class EnrichedMarkdown(
     val imageRequestHeaders = imageRequestHeaders
     val admonitionTitles = admonitionTitles
     val onPluginEvent = renderPluginEventSink()
+    val pluginEventGeneration = pluginEventGeneration
     return { ast ->
       MarkdownSegmentRenderer.render(
         splitASTIntoSegments(ast, plugins, codeBlockLayout),
         style,
         context,
         imageRequestHeaders,
+        onLinkPress = null,
+        onLinkLongPress = null,
         onPluginEvent = onPluginEvent,
         plugins = plugins,
         admonitionTitles = admonitionTitles,
+        tableCache = tableCache,
+        pluginEventGeneration = pluginEventGeneration,
       )
     }
   }
@@ -589,7 +592,7 @@ class EnrichedMarkdown(
     ) {
       when (segment) {
         is RenderedSegment.Text -> SegmentViewCreators.updateTextView(view as EnrichedMarkdownInternalText, segment)
-        is RenderedSegment.Table -> SegmentViewCreators.updateTableView(view as TableContainerView, segment, segmentViewConfig())
+        is RenderedSegment.Table -> SegmentViewCreators.updateTableView(view as TableContainerView, segment)
         is RenderedSegment.CodeBlock -> SegmentViewCreators.updateCodeBlockView(view as CodeBlockContainerView, segment)
         is RenderedSegment.Custom<*> -> segment.updateView(view, segmentViewConfig())
       }

@@ -19,6 +19,12 @@ import {
 const SAMPLE =
   '## Rebase\n\nfetch **now**, then *merge* the [branch](https://git-scm.com)\n\n- stack\n   - review\n\n1. fetch\n2. merge\n\n||spoiler|| and _underline_ and 🎉';
 
+const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
+
+const MARKDOWN_STYLE = {
+  taskList: { checkedStrikethrough: true },
+};
+
 type Instance = EnrichedMarkdownTextInputInstance;
 type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
 type WebPressableState = PressableStateCallbackType & {
@@ -116,6 +122,27 @@ const GROUPS: Button[][] = [
       run: (i) => i.toggleOrderedList(),
     },
     {
+      key: 'task-list',
+      title: 'Task list',
+      icon: 'checklist',
+      active: (s) => !!s?.taskList.isActive,
+      run: (i) => i.toggleTaskList(),
+    },
+    {
+      key: 'quote',
+      title: 'Quote',
+      icon: 'format-quote',
+      active: (s) => !!s?.blockquote.isActive,
+      run: (i) => i.toggleBlockquote(),
+    },
+    {
+      key: 'code-block',
+      title: 'Code block',
+      icon: 'code',
+      active: (s) => !!s?.codeBlock.isActive,
+      run: (i) => i.toggleCodeBlock(),
+    },
+    {
       key: 'outdent',
       title: 'Outdent',
       icon: 'format-indent-decrease',
@@ -139,6 +166,13 @@ const GROUPS: Button[][] = [
       active: (s) => !!s?.link.isActive,
       run: () => {},
       disabled: () => true,
+    },
+    {
+      key: 'image',
+      title: 'Image',
+      icon: 'image',
+      active: () => false,
+      run: (i) => i.insertImage(SAMPLE_IMAGE_URL, 'icon'),
     },
   ],
 ];
@@ -244,6 +278,7 @@ export function InputEditor() {
               ref={inputRef}
               placeholder="Write markdown…"
               style={editorStyle}
+              markdownStyle={MARKDOWN_STYLE}
               onChangeState={setState}
               onChangeHistoryState={setHistory}
               onChangeMarkdown={setMarkdown}

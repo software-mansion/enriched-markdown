@@ -131,10 +131,6 @@ In the React Native package on Android a strikethrough always uses the text
 color; `markdownStyle.strikethrough.color` is honored on iOS and on web. The
 standalone Android SDK does honor `strikethrough { color }`.
 
-On web, spoilers are always concealed by the solid cover: the particle preset
-is native-only. See
-[Web support](/react-native/guides/web-support#supported-features).
-
 ### Advanced features
 
 Each has its own page - under **Rich text formatting**, or under the React Native
@@ -144,15 +140,15 @@ Each has its own page - under **Rich text formatting**, or under the React Nativ
 | ----------------------- | :----------: | :-: | :-----: | :-: | ------------------------------------------------------------------ |
 | LaTeX math              |     Yes      | Yes |   Yes   | Yes | [LaTeX math](/rich-text-formatting/latex-math)                     |
 | Mentions                |     Yes      | Yes |   No    | Yes | [Mentions](/rich-text-formatting/mentions)                         |
-| Code-block highlighting |     Yes      | Yes |   Yes   | No  | [Code-block highlighting](/rich-text-formatting/code-highlighting) |
+| Code-block highlighting |     Yes      | Yes |   Yes   | Yes | [Code-block highlighting](/rich-text-formatting/code-highlighting) |
 | Markdown streaming      |     Yes      | No  |   No    | No  | [Markdown streaming](/rich-text-formatting/markdown-streaming)     |
 | Link pills              |     Yes      | No  |   No    | Yes | [Link pills](/react-native/guides/link-pills)                      |
 | Link menus              |     Yes      | No  |   No    | No  | [Link menus](/react-native/guides/link-menus)                      |
 
 LaTeX math on web needs the optional `katex` peer dependency, passed to
 `registerKaTeX` with bundlers other than Metro; without it the formula falls back to
-its raw `$...$` source. Code-block highlighting on web
-renders a plain, uncolored `<pre><code>`. `streaming` and `streamingConfig` are
+its raw `$...$` source. Code blocks on web have the header bar, the copy button
+and the line wrap toggle, but no long-press menu. `streaming` and `streamingConfig` are
 stripped on web; a `stream` still shows its text as it grows. Link pills render
 on web, where plain-text copy gets the pill's label and a tinted icon needs a
 same-origin, `data:` or CORS-enabled source; custom link menus are an
@@ -193,9 +189,9 @@ Markdown shortcuts, link or mention commands, auto-link detection or
 :::
 
 The editor is a **flat inline-formatting surface**: it supports inline styles
-plus block-level headings and lists, but not the container blocks the renderer
-handles. Code blocks, tables, and blockquotes are intentionally unsupported in
-the input - for those, render with [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text).
+plus block-level headings, lists, task lists, one-level quotes and code blocks,
+but not the other blocks the renderer handles. Tables are intentionally
+unsupported in the input - for those, render with [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text).
 
 ### CommonMark
 
@@ -204,10 +200,11 @@ the input - for those, render with [`EnrichedMarkdownText`](/react-native/api-re
 | Headings                    |     Yes      |   Yes   |
 | Bold / italic               |     Yes      |   Yes   |
 | Links                       |     Yes      | Partial |
+| Images                      |     Yes      |   Yes   |
 | Lists (ordered / unordered) |     Yes      |   Yes   |
 | Inline code                 |      No      |   No    |
-| Blockquotes                 |      No      |   No    |
-| Code blocks                 |      No      |   No    |
+| Blockquotes                 |     Yes      |   Yes   |
+| Code blocks                 |     Yes      |   Yes   |
 
 On web, links that arrive in the Markdown are kept and rendered, but there are
 no link commands to create or edit one.
@@ -218,7 +215,7 @@ no link commands to create or edit one.
 | ------------- | :----------: | :-: |
 | Strikethrough |     Yes      | Yes |
 | Tables        |      No      | No  |
-| Task lists    |      No      | No  |
+| Task lists    |     Yes      | Yes |
 
 ### Inline extensions
 

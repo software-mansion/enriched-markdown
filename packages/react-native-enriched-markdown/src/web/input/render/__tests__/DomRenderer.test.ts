@@ -6,6 +6,7 @@ import { projectParagraphs } from '../InputProjection';
 import { BlockStore } from '../../formatting/BlockStore';
 import { createBlockRange as block } from '../../model/blocks';
 import type { BlockType } from '../../model/blocks';
+import { createImageRange as image } from '../../model/inlineStyles';
 
 type Line = string | [BlockType, string] | [BlockType, string, number];
 
@@ -260,3 +261,57 @@ describe('DomRenderer direction', () => {
 function dirs(root: HTMLElement): (string | null)[] {
   return [...root.children].map((line) => line.getAttribute('dir'));
 }
+
+describe('DomRenderer images', () => {
+  function mountRenderer() {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    return { root, renderer: new DomRenderer(root) };
+  }
+
+  it('draws an image run as an img with its url and alt', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(projectParagraphs('a\uFFFCb', [image(1, 'u', 'cat')], []));
+
+    const line = root.firstElementChild!;
+    expect([...line.children].map((run) => run.nodeName)).toEqual([
+      'SPAN',
+      'IMG',
+      'SPAN',
+    ]);
+    const drawn = line.children[1] as HTMLImageElement;
+    expect(drawn.className).toBe('enrm-image');
+    expect(drawn.getAttribute('src')).toBe('u');
+    expect(drawn.getAttribute('alt')).toBe('cat');
+    expect(drawn.draggable).toBe(false);
+  });
+
+  it('swaps a text run for an image in place and back', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(projectParagraphs('ab', [], []));
+    const line = root.firstElementChild!;
+
+    renderer.render(projectParagraphs('\uFFFCb', [image(0, 'u', 'a')], []));
+    expect(root.firstElementChild).toBe(line);
+    expect([...line.children].map((run) => run.nodeName)).toEqual([
+      'IMG',
+      'SPAN',
+    ]);
+
+    renderer.render(projectParagraphs('ab', [], []));
+    expect([...line.children].map((run) => run.nodeName)).toEqual(['SPAN']);
+    expect(line.textContent).toBe('ab');
+  });
+
+  it('gives an image it already drew a new url without replacing it', () => {
+    const { root, renderer } = mountRenderer();
+    renderer.render(projectParagraphs('\uFFFC', [image(0, 'u', 'a')], []));
+    const drawn = root.querySelector('img')!;
+
+    renderer.render(projectParagraphs('\uFFFC', [image(0, 'v', 'b')], []));
+
+    expect(root.querySelector('img')).toBe(drawn);
+    expect(drawn.getAttribute('src')).toBe('v');
+    expect(drawn.getAttribute('alt')).toBe('b');
+  });
+});

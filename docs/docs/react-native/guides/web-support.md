@@ -150,6 +150,31 @@ library needs nothing on top of it: its web build does not import
 The inlined WebAssembly parser described above decodes and compiles once, on the
 first render. There is nothing to configure.
 
+On a page with a Content Security Policy, `script-src` needs
+`'wasm-unsafe-eval'` to compile the parser and the
+[code highlighter](#code-highlighting-wasm). `'unsafe-eval'` is not needed.
+
+### Code highlighting (WASM)
+
+Code blocks are syntax-highlighted by the native highlighter compiled to
+WebAssembly. The highlighter and each language's grammar are separate chunks,
+loaded the first time a block needs them - see
+[Code-block highlighting](/rich-text-formatting/code-highlighting#web). That
+relies on your bundler splitting dynamic `import()` into chunks, which Vite,
+webpack, Rollup, Metro and esbuild with `--splitting` do with no configuration.
+To load no highlighter, or only some grammars, call
+[`configureCodeHighlight`](/rich-text-formatting/code-highlighting#web) once at
+startup.
+
+The chunks are imported as `react-native-enriched-markdown/web-highlight/<name>.js`.
+If your bundler aliases the package name to a file, alias only the exact name
+(`'react-native-enriched-markdown$'` in webpack) so these imports still resolve.
+
+The grammar chunks are larger than bundlers expect of a JavaScript chunk, so
+Vite, for one, warns about chunks over 500 kB when it builds your app. The
+warning is harmless - the chunks are only downloaded when used - and
+`build.chunkSizeWarningLimit` silences it.
+
 ### Math (KaTeX)
 
 LaTeX math (`md4cFlags.latexMath`, on by default) renders with
@@ -283,10 +308,12 @@ All core `EnrichedMarkdownText` features are supported on web, including:
 - Full GFM: tables (with horizontal scroll), task lists (with checkbox interaction), strikethrough, links, images (block and inline), code blocks, LaTeX math (block and inline)
 - [Videos](/react-native/api-reference/element-structure#videos) - a block-level `<video src="url" />` tag renders as the browser's own `<video>` element with `controls`, `playsInline` and `preload="metadata"`. All five [`markdownStyle.video`](/react-native/api-reference/style-properties#video-specific) keys apply. Neither `flavor` nor the native `enableVideo` build flag exists here, so the player is always on
 - Most `markdownStyle` options - see [Ignored style keys](#ignored-style-keys) for the exceptions
-- Spoilers (`||text||`) - concealed under a solid box in `spoiler.color` with `spoiler.solid.borderRadius` corners, revealed by a click or by Enter/Space (the cover fades out over 450 ms, instantly under `prefers-reduced-motion`). As on native, a link or pressable image inside a concealed spoiler does nothing until the spoiler is revealed. A concealed spoiler inside a link reveals instead of following the link: a click on it, or Enter on a link whose whole label is concealed, reveals it first, and a right-click on it does not fire `onLinkLongPress`. A revealed spoiler stays revealed while more Markdown streams in after it (native conceals on any new `markdown`), but conceals again when its own text changes or when the Markdown before it changes structure, for example when a closing `**` wraps it in bold. Web always draws this solid cover: the particle preset and `spoilerOverlay` are native-only
-- `onLinkPress`, `onLinkLongPress` (mapped to the `contextmenu` event), `onImagePress`, `onTaskListItemPress` and `onCodeBlockPress`
+- Spoilers (`||text||`) - concealed under drifting particles in `spoiler.color`, tuned by `spoiler.particles`, as on native (`spoilerOverlay="solid"` draws a box with `spoiler.solid.borderRadius` corners instead), and revealed by a click or by Enter/Space. The particles fly apart and the text fades in over 450 ms. Particles off screen are not animated. While the reader prefers reduced motion, or when the browser can't draw on a canvas, a spoiler gets the solid cover instead, and under reduced motion it shows its text at once. As on native, a link or pressable image inside a concealed spoiler does nothing until the spoiler is revealed. A concealed spoiler inside a link reveals instead of following the link: a click on it, or Enter on a link whose whole label is concealed, reveals it first, and a right-click on it does not fire `onLinkLongPress`. A revealed spoiler stays revealed while more Markdown streams in after it (native conceals on any new `markdown`), but conceals again when its own text changes or when the Markdown before it changes structure, for example when a closing `**` wraps it in bold.
+- `onLinkPress`, `onLinkLongPress` (mapped to the `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress`, `onLatexError` and `onCopyPress`
 - Modified link clicks - a Cmd/Ctrl/Shift/Alt-click on a relative link or an `http`, `https`, `mailto`, `tel` or `sms` link is left to the browser (new tab, new window) and does not fire `onLinkPress`. Links with other schemes, such as custom mentions, still fire `onLinkPress`
 - `onCodeBlockPress` - makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role; it does not fire while code text is selected
+- Code-block header - every code block has a header bar with the language name and a copy button. There is no `flavor` to set. The button starts copying the block's code as plain text and fires [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress) right away, without waiting for the clipboard write to finish. Once the write succeeds, the copy icon turns into a checkmark for 1.5 seconds. The button dims while pressed, and it is disabled while a block that is still streaming in has no closing fence. Copying goes through `navigator.clipboard`, which needs a secure context (HTTPS or `localhost`): elsewhere `onCopyPress` still fires but nothing reaches the clipboard. A code block replaced through `renderers` has no header
+- Code-block line wrap toggle - a button next to the copy button wraps that block's long lines at the block width instead of scrolling them, and a second click goes back to scrolling. The state belongs to the block's position in the document. It survives appended Markdown and a ticked task checkbox, and resets when anything else in an earlier line changes. [`enableCodeBlockWrapToggle={false}`](/react-native/api-reference/enriched-markdown-text#enablecodeblockwraptoggle) hides the toggle. Its labels default to `"Wrap lines"` and `"Disable line wrap"`, and [`accessibilityLabels.codeBlock`](/react-native/api-reference/enriched-markdown-text#accessibilitylabels) translates them
 - `onImagePress` - makes rendered images focusable and keyboard-activatable (Enter/Space) with a button role; the browser's right-click menu is preserved
 - [`renderers`](/react-native/guides/custom-block-renderers) - React replacements for standalone images, standalone links, `<video>` blocks and code blocks, with the same block ids and placements as native; the element replaces the block in the DOM and keeps its spacing
 - `resolveImageSource` - swaps the `src` of every image occurrence, synchronously or from a promise; headers are dropped because `<img>` requests cannot carry them, and a pending or failed resolution renders the image without a source
@@ -303,24 +330,22 @@ Most of `markdownStyle` applies, but these keys are accepted and ignored:
 
 | Key | Why |
 | --- | --- |
-| `codeBlock.syntaxColors` | Code blocks are not syntax-highlighted on web, so per-token colors have nothing to color |
-| `spoiler.particles` | Web always draws the solid cover, so the particle preset has nothing to tune |
 | `linkVariants[pattern].inlineIcon` | [Inline link icons](/react-native/guides/link-pills#inline-icons) are native-only; such links render without the icon |
 
 ### Accessibility
 
 - Semantic HTML elements for all Markdown structures. Two near-misses worth knowing: admonitions are a `<div>` rather than an `<aside>`, and a paragraph inside a list item renders as a `<span>`.
 - Images: `alt` text falls back to `title`, then URL filename, then `"Image"`
-- Code blocks: `aria-label` with language when available (e.g. `"Code block: python"`)
+- Code blocks: `aria-label` with language when available (e.g. `"Code block: python"`). The header's copy button is a `<button>` labeled `"Copy"`
 - Math: `role="math"` and `aria-label` with the expression source, on both the KaTeX MathML output and the plain-text fallback
 - Task list checkboxes: `aria-label` with the task text (e.g. `"Task: Buy groceries"`)
 - Spoilers: a concealed spoiler is a `role="button"` named by its own text (or an image's alt text), so screen readers still read it (as on native) and announce that it can be revealed. It is reachable with Tab and keeps focus after Enter/Space reveals it. Inside a link, focus moves to the link instead, so the next Enter follows it. A click does not reveal it while text on the page is selected, so ending a drag-selection on it does not either
 - Videos: `aria-label` from the tag's text content, falling back to `title`, then `"Video"`
 
 :::caution
-Every one of those strings is **hard-coded English** on web, and
-[`accessibilityLabels`](/react-native/api-reference/enriched-markdown-text#accessibilitylabels) - the prop that localizes them on native - is stripped here.
-There is no way to translate them today, which is a hard limit for non-English
+Every one of those strings is **hard-coded English** on web.
+[`accessibilityLabels`](/react-native/api-reference/enriched-markdown-text#accessibilitylabels) - the prop that localizes them on native - only translates the code-block wrap toggle here.
+There is no way to translate the rest today, which is a hard limit for non-English
 apps. Setting `onCodeBlockPress` or `onImagePress` also puts `role="button"` on
 the `<pre>` / `<img>`, which replaces their code and image semantics.
 :::
@@ -352,15 +377,11 @@ it is exactly the native-only surface:
 | `allowFontScaling` / `maxFontSizeMultiplier` | React Native text scaling props. Browsers handle font scaling through zoom and OS accessibility settings instead.                                                                                       |
 | `streaming`, `streamingAnimation`            | Native-only streaming handling and fade-in. Not yet implemented on web.                                                                                                                                 |
 | `streamingConfig`                            | Native-only streaming configuration. Not yet implemented on web.                                                                                                                                        |
-| `spoilerOverlay`                             | Web always draws the solid cover. The particle preset is native-only.                                                                                                                                   |
 | `contextMenuItems`                           | Not supported - browsers don't allow extending the native context menu.                                                                                                                                 |
 | `linkContextMenuItems`                       | iOS 17+ [link menus](/react-native/guides/link-menus). On web a link long press is the `contextmenu` event, delivered to `onLinkLongPress`.                                                                  |
 | `selectionMenuConfig`                        | Not supported - native-only built-in selection menu actions.                                                                                                                                            |
-| `onCopyPress`                                | There is no code-block header or copy button on web, so it can never fire.                                                                                                                              |
-| `onLatexError`                               | Web renders math through KaTeX and does not report failures through this callback.                                                                                                                      |
 | `onStreamingEnd`                             | Streaming is native-only, so it can never fire.                                                                                                                                                         |
 | `imageRequestHeaders`                        | Browsers do not allow custom headers on `<img>` requests.                                                                                                                                               |
-| `accessibilityLabels`                        | The web a11y strings are hard-coded - see the caution above.                                                                                                                                            |
 | `selectionHandleColor`                       | Android-only - desktop browsers don't render selection handles.                                                                                                                                         |
 | `textBreakStrategy`                          | Android-only line-breaking control.                                                                                                                                                                     |
 | `lineBreakStrategyIOS`                       | iOS-only line-breaking control.                                                                                                                                                                         |
@@ -377,9 +398,8 @@ unknown DOM attributes. Use `id`, `aria-label` and CSS rather than `nativeID`,
 ## Not supported on web
 
 - Editor features - `EnrichedMarkdownTextInput` runs on web but covers less than on native. See [Web editor](/react-native/guides/web-editor#not-supported-on-web).
-- Code-block syntax highlighting - fenced code blocks render as plain monospaced text with no per-token colors, no header bar and no copy button
-- Particle spoilers - every spoiler uses the solid cover, whatever `spoilerOverlay` says
+- Code-block menu - code blocks have the header bar, the copy button and the line wrap toggle, but the long-press **Copy** / **Copy as Markdown** menu is native-only
 - Configurable link `target` - all links open in a new tab (`target="_blank" rel="noopener noreferrer"`). Use `onLinkPress` for custom navigation.
 - [Link pills](/react-native/guides/link-pills) - plain-text copy copies the pill's visible label rather than the original link text; a rich-text paste keeps the link to the original URL. A tinted pill icon (`iconTintColor`) is drawn as a CSS mask, so its source must be same-origin, a `data:` URI or served with CORS headers; otherwise the pill shows no icon. Untinted icons have no such requirement.
 - Line clamping - `numberOfLines` and `ellipsizeMode` are native-only and are not part of the web props type
-- Clipboard integration - the web build never writes to the clipboard, so none of the [copy options](/user-experience/copy-options) apply
+- Clipboard integration - apart from the code-block copy button, the web build never writes to the clipboard, so none of the other [copy options](/user-experience/copy-options) apply

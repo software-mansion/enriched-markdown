@@ -38,6 +38,10 @@ typedef CGRect (^ENRMTableCellTextRect)(NSUInteger row, NSUInteger column, CGRec
 
 - (BOOL)hasSpoilerAtPoint:(CGPoint)point;
 
+/// Pauses the cells' spoiler overlays (ENRMSpoilerOverlayView.paused), also those added later, while
+/// nobody sees them; they keep covering their text. iOS only: on macOS nothing pauses.
+@property (nonatomic, assign) BOOL paused;
+
 @end
 
 NS_ASSUME_NONNULL_END

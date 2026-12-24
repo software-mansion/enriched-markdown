@@ -28,6 +28,8 @@ function random(seed: number): () => number {
   };
 }
 
+const TOOLBAR_STYLES = INPUT_STYLE_TYPES.filter((type) => type !== 'image');
+
 interface Case {
   text: string;
   store: FormattingStore;
@@ -52,8 +54,7 @@ function generate(seed: number): Case {
   const store = new FormattingStore();
   let hasLink = false;
   for (let i = 1 + pick(4); i > 0; i--) {
-    const type: InputStyleType =
-      INPUT_STYLE_TYPES[pick(INPUT_STYLE_TYPES.length)]!;
+    const type: InputStyleType = TOOLBAR_STYLES[pick(TOOLBAR_STYLES.length)]!;
     // One link at most: `addRange` merges touching links whatever their url
     // (review §2.3.7), which is not what this test is about.
     if (type === 'link' && hasLink) {
@@ -160,8 +161,7 @@ function generateRough(seed: number): Case {
   const store = new FormattingStore();
   let hasLink = false;
   for (let i = 1 + pick(3); i > 0; i--) {
-    const type: InputStyleType =
-      INPUT_STYLE_TYPES[pick(INPUT_STYLE_TYPES.length)]!;
+    const type: InputStyleType = TOOLBAR_STYLES[pick(TOOLBAR_STYLES.length)]!;
     if (type === 'link' && hasLink) {
       continue;
     }

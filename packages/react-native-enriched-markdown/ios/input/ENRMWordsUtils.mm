@@ -1,4 +1,17 @@
 #import "ENRMWordsUtils.h"
+#import "ENRMFormattingRange.h"
+
+static NSCharacterSet *ENRMWordSeparators(void)
+{
+  static NSCharacterSet *separators;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    NSMutableCharacterSet *set = [[NSCharacterSet whitespaceAndNewlineCharacterSet] mutableCopy];
+    [set addCharactersInRange:NSMakeRange(kENRMImagePlaceholder, 1)];
+    separators = [set copy];
+  });
+  return separators;
+}
 
 @implementation ENRMWordResult
 
@@ -16,11 +29,11 @@
 
 + (NSUInteger)tokenStartInText:(NSString *)text beforePosition:(NSUInteger)position
 {
-  NSCharacterSet *whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+  NSCharacterSet *separators = ENRMWordSeparators();
   NSUInteger start = position;
   while (start > 0) {
     unichar previous = [text characterAtIndex:start - 1];
-    if ([whitespace characterIsMember:previous]) {
+    if ([separators characterIsMember:previous]) {
       break;
     }
     start--;
@@ -35,21 +48,21 @@
     return @[];
   }
 
-  NSCharacterSet *whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
-  NSCharacterSet *nonWhitespace = [whitespace invertedSet];
+  NSCharacterSet *separators = ENRMWordSeparators();
+  NSCharacterSet *wordCharacters = [separators invertedSet];
 
   NSUInteger left = range.location;
   if (left > 0) {
     NSRange searchRange = NSMakeRange(0, left);
-    NSRange whitespaceHit = [text rangeOfCharacterFromSet:whitespace options:NSBackwardsSearch range:searchRange];
-    left = (whitespaceHit.location != NSNotFound) ? NSMaxRange(whitespaceHit) : 0;
+    NSRange separatorHit = [text rangeOfCharacterFromSet:separators options:NSBackwardsSearch range:searchRange];
+    left = (separatorHit.location != NSNotFound) ? NSMaxRange(separatorHit) : 0;
   }
 
   NSUInteger right = MIN(range.location + range.length, textLength);
   if (right < textLength) {
     NSRange searchRange = NSMakeRange(right, textLength - right);
-    NSRange whitespaceHit = [text rangeOfCharacterFromSet:whitespace options:0 range:searchRange];
-    right = (whitespaceHit.location != NSNotFound) ? whitespaceHit.location : textLength;
+    NSRange separatorHit = [text rangeOfCharacterFromSet:separators options:0 range:searchRange];
+    right = (separatorHit.location != NSNotFound) ? separatorHit.location : textLength;
   }
 
   if (left >= right) {
@@ -61,7 +74,7 @@
   NSUInteger scanStart = left;
   while (scanStart < right) {
     NSRange scanRange = NSMakeRange(scanStart, right - scanStart);
-    NSRange wordStart = [text rangeOfCharacterFromSet:nonWhitespace options:0 range:scanRange];
+    NSRange wordStart = [text rangeOfCharacterFromSet:wordCharacters options:0 range:scanRange];
     if (wordStart.location == NSNotFound) {
       break;
     }
@@ -69,7 +82,7 @@
     NSRange remaining = NSMakeRange(NSMaxRange(wordStart), right - NSMaxRange(wordStart));
     NSRange wordEnd;
     if (remaining.length > 0) {
-      wordEnd = [text rangeOfCharacterFromSet:whitespace options:0 range:remaining];
+      wordEnd = [text rangeOfCharacterFromSet:separators options:0 range:remaining];
     } else {
       wordEnd.location = NSNotFound;
     }

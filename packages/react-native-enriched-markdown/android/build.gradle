@@ -224,6 +224,11 @@ android {
       testTask.dependsOn("buildHostInputCore")
       testTask.systemProperty "java.library.path", hostInputCoreDir.absolutePath
       testTask.systemProperty "enriched.markdown.input.library", "enriched_markdown_input_host"
+      if (hostInputCoreCppRoot != null) {
+        def inputFixturesDir = new File(hostInputCoreCppRoot, "tests/fixtures/input")
+        testTask.inputs.files(fileTree(inputFixturesDir))
+        testTask.systemProperty "enriched.markdown.input.fixtures", inputFixturesDir.canonicalPath
+      }
     }
   }
 

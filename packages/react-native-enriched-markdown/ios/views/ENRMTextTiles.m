@@ -61,6 +61,30 @@ static void ENRMDrawText(UITextView *textView, ENRMStreamingEffects *effects, UI
 
 @end
 
+static void ENRMDrawObject(NSLayoutManager *layoutManager, NSUInteger index, CGPoint origin, CGFloat opacity)
+{
+  NSRange glyphs = [layoutManager glyphRangeForCharacterRange:NSMakeRange(index, 1) actualCharacterRange:NULL];
+  if (opacity <= 0 || glyphs.length == 0) {
+    return;
+  }
+  if (opacity >= 1) {
+    [layoutManager drawGlyphsForGlyphRange:glyphs atPoint:origin];
+    return;
+  }
+  CGRect line = [layoutManager lineFragmentRectForGlyphAtIndex:glyphs.location effectiveRange:NULL];
+  CGFloat left = CGRectGetMinX(line) + [layoutManager locationForGlyphAtIndex:glyphs.location].x;
+  CGSize size = [layoutManager attachmentSizeForGlyphAtIndex:glyphs.location];
+  CGRect bounds = CGRectMake(origin.x + left, origin.y + CGRectGetMinY(line), size.width, CGRectGetHeight(line));
+  CGContextRef context = UIGraphicsGetCurrentContext();
+  CGContextSaveGState(context);
+  CGContextClipToRect(context, CGRectIntegral(CGRectInset(bounds, 0, -MAX(0, size.height))));
+  CGContextSetAlpha(context, opacity);
+  CGContextBeginTransparencyLayer(context, NULL);
+  [layoutManager drawGlyphsForGlyphRange:glyphs atPoint:origin];
+  CGContextEndTransparencyLayer(context);
+  CGContextRestoreGState(context);
+}
+
 // The animated characters in the effects' colors, consecutive ones of one color in one go. A color is
 // found once for each stretch of one look and one own color (a chunk's words), not for each character.
 static void ENRMDrawAnimatedGlyphs(UITextView *textView, ENRMStreamingEffects *effects, NSRange glyphs, CGPoint origin,
@@ -76,16 +100,26 @@ static void ENRMDrawAnimatedGlyphs(UITextView *textView, ENRMStreamingEffects *e
   NSUInteger index = characters.location;
   while (index <= NSMaxRange(characters)) {
     UIColor *color = nil;
+    BOOL isObject = NO;
+    BOOL isHidden = NO;
     NSRange stretch = NSMakeRange(index, 0);
     if (index < NSMaxRange(characters)) {
       NSRange ownRange;
       UIColor *own = [storage attribute:NSForegroundColorAttributeName atIndex:index effectiveRange:&ownRange]
                          ?: UIColor.labelColor;
+      NSRange attachmentRange;
+      isObject = [storage attribute:NSAttachmentAttributeName atIndex:index effectiveRange:&attachmentRange] != nil;
       NSUInteger end = MIN(NSMaxRange(ownRange), [effects lookEndForCharacterAtIndex:index]);
+      end = MIN(end, NSMaxRange(attachmentRange));
       // A character sequence stays whole, in the look of its first character.
       end = MAX(end, NSMaxRange([string rangeOfComposedCharacterSequenceAtIndex:MAX(end, index + 1) - 1]));
+      if (isObject) {
+        end = index + 1;
+        isHidden = CGColorGetAlpha(own.CGColor) <= 0;
+      } else {
+        color = [effects colorForCharacterAtIndex:index ownColor:own time:time];
+      }
       stretch = NSMakeRange(index, end - index);
-      color = [effects colorForCharacterAtIndex:index ownColor:own time:time];
     }
     if (runColor != nil && ![color isEqual:runColor]) {
       CGFloat alpha = 0;
@@ -99,6 +133,9 @@ static void ENRMDrawAnimatedGlyphs(UITextView *textView, ENRMStreamingEffects *e
         CGContextRestoreGState(context);
       }
       runColor = nil;
+    }
+    if (isObject && !isHidden) {
+      ENRMDrawObject(layoutManager, index, origin, [effects objectOpacityAtIndex:index time:time]);
     }
     if (runColor == nil) {
       runStart = index;
@@ -229,6 +266,7 @@ static void ENRMDrawText(UITextView *textView, ENRMStreamingEffects *effects, UI
   // when none: the tiles cover it as well while the capture is in progress.
   CGRect _capturedRect;
   NSInteger _captures;
+  BOOL _hasDrawnRect;
 }
 
 - (instancetype)initWithTextView:(UITextView *)textView
@@ -392,7 +430,9 @@ static BOOL ENRMTextTilesDisabled(void)
   }
   _captures++;
   _capturedRect = CGRectUnion(_capturedRect, shown);
-  return [self layoutTiles] ? ENRMCaptureCoverageAdded : ENRMCaptureCoverageDrawn;
+  BOOL added = [self layoutTiles];
+  added = [self notifyShownRectChanged] || added;
+  return added ? ENRMCaptureCoverageAdded : ENRMCaptureCoverageDrawn;
 }
 
 // A capture inside another one (a view capturing itself as it draws) ends with the outer one.
@@ -401,19 +441,42 @@ static BOOL ENRMTextTilesDisabled(void)
   if (--_captures == 0) {
     _capturedRect = CGRectNull;
     [self layoutTiles];
+    [self notifyShownRectChanged];
   }
 }
 
 - (void)setDrawnRect:(CGRect)rect
 {
   _drawnRect = rect;
+  _hasDrawnRect = YES;
   [self layoutTiles];
+  [self notifyShownRectChanged];
+}
+
+- (CGRect)shownRect
+{
+  // Without tiles (turned off, or no canvas to find) the text view draws all of its text, and a
+  // capture can't widen this: everything counts as shown.
+  if (!_hasDrawnRect || _tiles == nil) {
+    return CGRectInfinite;
+  }
+  CGRect drawn = CGRectIsEmpty(_drawnRect) ? CGRectNull : _drawnRect;
+  return CGRectUnion(drawn, _capturedRect);
+}
+
+- (BOOL)notifyShownRectChanged
+{
+  return _shownRectChanged != nil && _shownRectChanged();
 }
 
 - (void)layout
 {
   // UIKit may make its canvas only after the first drawn rect, or make a new one.
+  BOOL hadTiles = _tiles != nil;
   [self layoutTiles];
+  if (!hadTiles && _tiles != nil) {
+    [self notifyShownRectChanged];
+  }
   [self redrawEditedTiles];
   // Effects that began before the text view was in a window animate once it is.
   if (_effectsLink == nil && [_streamingEffects changesOverTimeAt:CACurrentMediaTime()]) {

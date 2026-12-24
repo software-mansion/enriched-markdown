@@ -3,7 +3,9 @@
 // length grows with the paragraph), and a gross per-call regression. Timing
 // assertions only run in optimised builds; a Debug build checks that the
 // code runs, not how fast.
+#include <algorithm>
 #include <chrono>
+#include <limits>
 #include <string>
 
 #include "MarkdownRepair.hpp"
@@ -43,15 +45,19 @@ std::string document(size_t paragraphs, size_t charsPerParagraph,
   return doc + std::string(tail);
 }
 
-double millisecondsPerCall(const std::string &doc, int iterations, const RepairOptions &options = {}) {
+// The fastest of several calls: a busy machine only ever adds time, so one
+// descheduled call cannot fail a comparison the way an average can.
+double millisecondsPerCall(const std::string &doc, int samples, const RepairOptions &options = {}) {
   size_t sink = 0;
-  const auto start = std::chrono::steady_clock::now();
-  for (int i = 0; i < iterations; ++i) {
+  double fastest = std::numeric_limits<double>::infinity();
+  for (int i = 0; i < samples; ++i) {
+    const auto start = std::chrono::steady_clock::now();
     sink += repairInlineMarkdown(doc, options).size();
+    const auto end = std::chrono::steady_clock::now();
+    fastest = std::min(fastest, std::chrono::duration<double, std::milli>(end - start).count());
   }
-  const auto end = std::chrono::steady_clock::now();
   CHECK(sink > 0);
-  return std::chrono::duration<double, std::milli>(end - start).count() / iterations;
+  return fastest;
 }
 
 } // namespace
@@ -59,8 +65,8 @@ double millisecondsPerCall(const std::string &doc, int iterations, const RepairO
 TEST_CASE("repair cost is linear in line length") {
   const std::string shortLines = document(8, 4000);
   const std::string longLines = document(8, 16000); // 4x the line length
-  const double shortMs = millisecondsPerCall(shortLines, 5);
-  const double longMs = millisecondsPerCall(longLines, 5);
+  const double shortMs = millisecondsPerCall(shortLines, 9);
+  const double longMs = millisecondsPerCall(longLines, 9);
   MESSAGE("8 x 4000: " << shortMs << " ms, 8 x 16000: " << longMs << " ms");
 #ifdef NDEBUG
   // Linear scaling gives ~4x; a scan quadratic in line length gives ~16x.
@@ -77,8 +83,8 @@ TEST_CASE("text-only link repair is linear in line length") {
   textOnly.linkMode = LinkMode::TextOnly;
   const std::string shortLines = document(8, 4000, paragraphOfBrackets, "and [open");
   const std::string longLines = document(8, 16000, paragraphOfBrackets, "and [open");
-  const double shortMs = millisecondsPerCall(shortLines, 5, textOnly);
-  const double longMs = millisecondsPerCall(longLines, 5, textOnly);
+  const double shortMs = millisecondsPerCall(shortLines, 9, textOnly);
+  const double longMs = millisecondsPerCall(longLines, 9, textOnly);
   MESSAGE("8 x 4000: " << shortMs << " ms, 8 x 16000: " << longMs << " ms");
 #ifdef NDEBUG
   CHECK(longMs < 8 * shortMs);
@@ -87,7 +93,7 @@ TEST_CASE("text-only link repair is linear in line length") {
 
 TEST_CASE("repair of a 64 KB document stays within budget") {
   const std::string doc = document(8, 8000);
-  const double ms = millisecondsPerCall(doc, 5);
+  const double ms = millisecondsPerCall(doc, 9);
   MESSAGE("64 KB: " << ms << " ms");
 #ifdef NDEBUG
   // ~1 ms on a laptop; the budget is deliberately loose so CI noise cannot
