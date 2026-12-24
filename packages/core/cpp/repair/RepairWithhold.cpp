@@ -9,7 +9,7 @@ using namespace RepairInternal;
 
 namespace {
 
-constexpr std::string_view kOpenerChars = "*_~`";
+constexpr std::string_view kOpenerChars = "*_`";
 
 bool isSpaceOrTab(char c) {
   return c == ' ' || c == '\t';
@@ -114,11 +114,11 @@ bool isFinishedRule(const RepairContext &ctx, std::string_view text) {
          ctx.text().find('\n', text.size()) != npos;
 }
 
-size_t openerRunStart(std::string_view text, const CodeLookup &code) {
+size_t openerRunStart(std::string_view text, const CodeLookup &code, bool tildeOpens) {
   size_t start = text.size();
   while (start > 0 && !code.inside(start - 1)) {
     const char c = text[start - 1];
-    if (kOpenerChars.find(c) != npos) {
+    if (kOpenerChars.find(c) != npos || (c == '~' && tildeOpens)) {
       --start;
     } else if ((c == '|' || c == '=') && start > 1 && text[start - 2] == c) {
       start -= 2;
@@ -129,9 +129,10 @@ size_t openerRunStart(std::string_view text, const CodeLookup &code) {
   return start;
 }
 
-void withholdEmptyOpener(RepairContext &ctx) {
+// `tildeOpens`: whether a `~` can open a span. Without strikethrough and subscript it is text.
+void withholdEmptyOpener(RepairContext &ctx, bool tildeOpens) {
   const std::string_view text = body(ctx);
-  const size_t start = openerRunStart(text, ctx.code());
+  const size_t start = openerRunStart(text, ctx.code(), tildeOpens);
   if (start == text.size() || (start > 0 && !isJsWhitespace(codePointBefore(text, start)))) {
     return;
   }
@@ -300,7 +301,7 @@ void withhold(RepairContext &ctx, const RepairOptions &options, bool endsInText)
     if (endsInText) {
       withholdLinkLabel(ctx);
     }
-    withholdEmptyOpener(ctx);
+    withholdEmptyOpener(ctx, options.strikethrough || options.subscript);
     withholdMarkerLine(ctx);
   } while (ctx.text().size() != size);
 }

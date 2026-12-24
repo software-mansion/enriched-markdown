@@ -592,6 +592,7 @@ Java_com_swmansion_enriched_markdown_utils_common_StreamingMarkdownFilter_native
       hideMedia == JNI_TRUE ? Markdown::StreamingBlockMode::Hidden : Markdown::StreamingBlockMode::Progressive;
   options.blocks.tables = parseTables == JNI_TRUE;
   options.flags = md4cFlagsFromJava(env, flags);
+  options.isGFM = parseTables == JNI_TRUE;
   // Through the shared store: the tick's collect, measurement and render prepare once.
   Markdown::StreamingSnapshot result = DocumentStore::shared().snapshot(utf8String(env, markdown), options);
 
