@@ -30,7 +30,7 @@ class MathContainerViewTest {
         ),
     )
 
-  /** View.setScreenReaderFocusable exists only from API 28; calling it directly crashed every block formula below that. */
+  /** View.setScreenReaderFocusable exists only from API 28; calling it directly left every block formula blank below that. */
   @Test
   @Config(sdk = [24, 27])
   fun blockFormulaRendersBelowApi28() {
