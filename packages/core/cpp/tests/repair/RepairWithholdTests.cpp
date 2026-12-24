@@ -49,6 +49,20 @@ TEST_CASE("withhold: a delimiter with nothing after it waits") {
   CHECK(repair("Hello **", RepairOptions()) == "Hello **");
 }
 
+TEST_CASE("withhold: a tilde waits only when it can open a span") {
+  CHECK(repair("Text ~~") == "Text");
+  CHECK(repair("Text ~") == "Text");
+  RepairOptions literal = withholding();
+  literal.strikethrough = false;
+  CHECK(repair("Text ~~", literal) == "Text ~~");
+  CHECK(repair("Text ~", literal) == "Text ~");
+  CHECK(repair("Text **", literal) == "Text");
+  CHECK(repair("Text\n~~", literal) == "Text\n"); // may still become a `~~~` fence
+  CHECK(repair("~~~\ncode\n~~~", literal) == "~~~\ncode\n~~~");
+  literal.subscript = true;
+  CHECK(repair("Text ~", literal) == "Text");
+}
+
 TEST_CASE("withhold: a last line that is only a block marker") {
   CHECK(repair("Paragraph\n-") == "Paragraph\n");
   CHECK(repair("Paragraph\n--") == "Paragraph\n");

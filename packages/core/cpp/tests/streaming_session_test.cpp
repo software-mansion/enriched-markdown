@@ -164,6 +164,7 @@ int main(int argc, char **argv) {
   commonMark.isGFM = false;
   expect("~~strike", "~~strike", "CommonMark without strikethrough keeps literal tildes", commonMark);
   expect("**bold ~~strike", "**bold ~~strike**", "disabled strikethrough does not affect bold repair", commonMark);
+  expect("Text ~~", "Text ~~", "disabled strikethrough keeps a literal tilde run at the end", commonMark);
   expect("~~strike~", "~~strike~", "disabled strikethrough preserves a trailing tilde", commonMark);
   commonMark.flags.strikethrough = true;
   expect("~~strike", "~~strike~~", "CommonMark with strikethrough gets its closer", commonMark);
