@@ -67,6 +67,25 @@ final class PerformanceBenchmarks: XCTestCase {
         }
         .joined(separator: "\n\n")
 
+    /// A mid-size document with what the render store carries over between
+    /// renders of the same markdown: task items, spoilers and table cells.
+    private static let midSize = (1...15)
+        .map { section in
+            """
+            ## Section \(section)
+
+            Paragraph with **bold**, a ||spoiler|| and a [link](https://example.com).
+
+            - [ ] Task \(section)
+            - [x] Done
+
+            | Name | Value |
+            |------|-------|
+            | ||cell \(section)|| | `code` |
+            """
+        }
+        .joined(separator: "\n\n")
+
     // MARK: - Rendering
 
     func testRenderLongList() {
@@ -83,6 +102,33 @@ final class PerformanceBenchmarks: XCTestCase {
 
     func testRenderMixedDocument() {
         measure { _ = MarkdownRenderer.render(Self.mixed, config: Self.config) }
+    }
+
+    // MARK: - Render store
+
+    /// From a schedule to the published result, for a re-render of the shown
+    /// markdown with a new style (a theme or trait change): the background
+    /// render, the main-queue hop and the apply step.
+    @MainActor
+    func testStoreScheduleToApplyOfMidSizeDocument() {
+        var restyled = Self.config
+        restyled.paragraph.foregroundColor = .systemRed
+        measure(metrics: [XCTClockMetric()], options: Self.manualMeasurement) {
+            let store = MarkdownRenderStore()
+            scheduleAndWait(store, MarkdownRenderInputs(markdown: Self.midSize, config: Self.config))
+            startMeasuring()
+            scheduleAndWait(store, MarkdownRenderInputs(markdown: Self.midSize, config: restyled))
+            stopMeasuring()
+        }
+    }
+
+    @MainActor
+    private func scheduleAndWait(_ store: MarkdownRenderStore, _ inputs: MarkdownRenderInputs) {
+        let applied = expectation(description: "render applied")
+        let cancellable = store.$source.dropFirst().sink { _ in applied.fulfill() }
+        store.schedule(inputs)
+        wait(for: [applied], timeout: 10)
+        cancellable.cancel()
     }
 
     // MARK: - Layout
