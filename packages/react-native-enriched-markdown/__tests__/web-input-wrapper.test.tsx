@@ -853,6 +853,31 @@ describe('native-only props', () => {
     expect(editor.style.caretColor).toBe('rgb(0, 0, 255)');
   });
 
+  // CSS hides a border that has a width but no style; React Native draws it.
+  it('draws a border from a border width alone', () => {
+    const { editor } = mount({ style: { borderBottomWidth: 2 } });
+    const computed = getComputedStyle(editor);
+
+    expect(computed.borderBottomWidth).toBe('2px');
+    expect(computed.borderBottomStyle).toBe('solid');
+    expect(computed.borderTopWidth).toBe('0px');
+  });
+
+  it('keeps the border style that comes with a border width', () => {
+    const { editor } = mount({
+      style: { borderWidth: 1, borderStyle: 'dashed' },
+    });
+
+    expect(getComputedStyle(editor).borderTopStyle).toBe('dashed');
+  });
+
+  // An unlayered rule wins over a border from a layered className.
+  it('leaves the border to the className without a border width', () => {
+    const { editor } = mount({ style: { padding: 4 } });
+
+    expect(editor.hasAttribute('data-border-width')).toBe(false);
+  });
+
   it('leaves the browser selection highlight alone without selectionColor', () => {
     const { editor } = mount();
 

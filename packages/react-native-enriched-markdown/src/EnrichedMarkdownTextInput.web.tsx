@@ -114,6 +114,14 @@ function toStyleState(state: InputState): StyleState {
   };
 }
 
+// `borderWidth`, `borderTopWidth`, `borderInlineStartWidth`...
+function hasBorderWidth(style: CSSProperties | undefined): boolean {
+  return (
+    style !== undefined &&
+    Object.keys(style).some((name) => /^border\w*Width$/.test(name))
+  );
+}
+
 function warnOnce(): (name: string) => () => void {
   const warned = new Set<string>();
   return (name) => () => {
@@ -343,6 +351,7 @@ export const EnrichedMarkdownTextInput = forwardRef<
       style={{ ...cssVariables, ...style }}
       data-placeholder={placeholder}
       data-testid={testID}
+      data-border-width={hasBorderWidth(style) ? '' : undefined}
       data-selection-color={selectionColor === undefined ? undefined : ''}
       aria-disabled={!editable}
     />

@@ -52,23 +52,6 @@ describe('input stylesheet', () => {
     ).toEqual(root.map(() => ''));
   });
 
-  // CSS hides a border that has a width but no style; React Native draws it.
-  it('draws a border from a width alone, and none by default', () => {
-    const input = document.createElement('div');
-    input.className = ENRM_INPUT_CLASS;
-    document.body.append(input);
-    const width = () => getComputedStyle(input).borderTopWidth;
-    const style = () => getComputedStyle(input).borderTopStyle;
-
-    expect(width()).toBe('0px');
-    input.style.borderWidth = '1px';
-    expect(width()).toBe('1px');
-    expect(style()).toBe('solid');
-    input.style.borderStyle = 'dashed';
-    expect(style()).toBe('dashed');
-    input.remove();
-  });
-
   // Review §2.7.2: the link's underline rule came later and dropped it.
   it('draws both lines on a struck-through link', () => {
     expect(

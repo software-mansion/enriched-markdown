@@ -103,16 +103,19 @@ const INPUT_CSS = `
   position: relative;
   overflow-wrap: break-word;
 }
-/* Typography and border at zero specificity, so a consumer's className
-   overrides them: the stylesheet is injected after the app's, and a
-   same-specificity rule here would otherwise win. The border has no width,
-   but a style and color, so that a \`borderWidth\` alone draws one, as in
-   React Native. */
+/* Typography at zero specificity, so a consumer's className overrides it:
+   the stylesheet is injected after the app's, and a same-specificity rule
+   here would otherwise win. */
 :where(.${ENRM_INPUT_CLASS}) {
   font-family: ${defaults.paragraph.fontFamily};
   font-size: ${defaults.paragraph.fontSize}px;
   line-height: ${defaults.paragraph.lineHeight}px;
   color: ${defaults.paragraph.color};
+}
+/* A border width in \`style\` draws a border on its own, as in React Native.
+   Only then: this rule is in no cascade layer, so it would also win over a
+   border from a layered className, such as Tailwind's. */
+:where(.${ENRM_INPUT_CLASS}[data-border-width]) {
   border: 0 solid black;
 }
 .${ENRM_INPUT_CLASS}[data-empty]::before {
