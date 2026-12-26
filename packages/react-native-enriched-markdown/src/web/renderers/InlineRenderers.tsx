@@ -299,6 +299,8 @@ function LinkRenderer({
     }
   };
 
+  const rel = resolveLinkRel(url, capabilities.linkRel);
+
   const variant = linkPillFor(style, node);
   if (variant) {
     const { pill } = variant;
@@ -321,7 +323,7 @@ function LinkRenderer({
           ...linkPillStyle(pill),
         }}
         target="_blank"
-        rel="noopener noreferrer"
+        rel={rel}
         aria-label={accessibleName}
         onClick={handleClick}
         onContextMenu={handleContextMenu}
@@ -343,7 +345,7 @@ function LinkRenderer({
       href={url}
       style={linkStyleForUrl(style, url)}
       target="_blank"
-      rel="noopener noreferrer"
+      rel={rel}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       onContextMenu={handleContextMenu}
@@ -353,6 +355,25 @@ function LinkRenderer({
       </InsideLinkContext.Provider>
     </a>
   );
+}
+
+function resolveLinkRel(
+  url: string,
+  linkRel?: string | ((url: string) => string | undefined)
+): string {
+  const extra = typeof linkRel === 'function' ? linkRel(url) : linkRel;
+  if (!extra) return 'noopener noreferrer';
+  const tokens = ['noopener', 'noreferrer'];
+  const seen = new Set(tokens);
+  for (const token of extra.trim().split(/\s+/)) {
+    if (!token) continue;
+    const lower = token.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      tokens.push(token);
+    }
+  }
+  return tokens.join(' ');
 }
 
 function hasContentOutsideSpoilers(node: ASTNode): boolean {
