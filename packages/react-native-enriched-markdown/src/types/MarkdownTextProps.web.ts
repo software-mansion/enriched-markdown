@@ -70,6 +70,13 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   linkPillContent?: Record<string, LinkPillContent>;
   /**
+   * Extra `rel` tokens appended to the default `noopener noreferrer` on rendered
+   * links. Pass a space-separated string (e.g. `'ugc nofollow'`) or a function
+   * returning tokens per URL (`undefined` keeps the default).
+   * @platform web
+   */
+  linkRel?: string | ((url: string) => string | undefined);
+  /**
    * Callback fired when a link is pressed.
    * Receives the link URL directly.
    * @platform ios, android, web

@@ -119,6 +119,8 @@ export interface RenderCapabilities {
   admonitionTitles?: ResolvedAdmonitionTitles;
   /** `linkPillContent` prop: per-link pill label and icon, keyed by exact URL. */
   linkPillContent?: Readonly<Record<string, LinkPillContent>>;
+  /** `linkRel` prop: extra `rel` tokens appended to `noopener noreferrer`. */
+  linkRel?: string | ((url: string) => string | undefined);
   spoilerOverlay: 'particles' | 'solid';
   openCodeBlock?: ASTNode;
   codeBlockWrap?: CodeBlockWrap;
