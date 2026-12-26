@@ -57,10 +57,10 @@ export function withPillLineHeight(
   blockStyle: CSSProperties | undefined,
   style: MarkdownStyleInternal,
   node: ASTNode,
-  blockLineHeight: number
+  blockLineHeight: number | string
 ): CSSProperties | undefined {
   const pillLineHeight = pillLineHeightIn(style, node);
-  return pillLineHeight > blockLineHeight
+  return typeof blockLineHeight === 'number' && pillLineHeight > blockLineHeight
     ? { ...blockStyle, lineHeight: `${pillLineHeight}px` }
     : blockStyle;
 }

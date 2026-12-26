@@ -156,7 +156,7 @@ function ListMarker({
   list: ListInfo;
   style: RendererProps['style'];
   index: number;
-  top: number;
+  top: number | string;
 }) {
   const cell = {
     [ENRM_LIST_MARKER_ATTR]: true,
@@ -198,17 +198,30 @@ function isNestedList(child: ASTNode): boolean {
 function halfPillRaise(
   style: RendererProps['style'],
   node: ASTNode,
-  lineHeight: number
+  lineHeight: number | string
 ): number {
+  if (typeof lineHeight !== 'number') return 0;
   return Math.max(0, pillLineHeightIn(style, node) - lineHeight) / 2;
 }
 
-function markerTop(style: RendererProps['style'], item: ASTNode): number {
+function offsetMarkerTop(
+  top: number | string,
+  offset: number
+): number | string {
+  if (typeof top === 'number') return top + offset;
+  if (offset === 0) return top;
+  return `calc(${top} + ${offset}px)`;
+}
+
+function markerTop(
+  style: RendererProps['style'],
+  item: ASTNode
+): number | string {
   const first = item.children?.[0];
   // A pill raises the item's lines (and so the marker's), and a heading's.
   const itemRaise = halfPillRaise(style, item, style.list.lineHeight);
   if (first?.type === 'CodeBlock') {
-    return leadingCodeBlockMarkerTop(style) - itemRaise;
+    return offsetMarkerTop(leadingCodeBlockMarkerTop(style), -itemRaise);
   }
   if (first?.type === 'Heading') {
     const level = first.attributes?.level ?? '1';
@@ -217,7 +230,10 @@ function markerTop(style: RendererProps['style'], item: ASTNode): number {
       first,
       style[toHeadingLevel(level)].lineHeight
     );
-    return leadingHeadingMarkerTop(style, level) + headingRaise - itemRaise;
+    return offsetMarkerTop(
+      leadingHeadingMarkerTop(style, level),
+      headingRaise - itemRaise
+    );
   }
   return 0;
 }

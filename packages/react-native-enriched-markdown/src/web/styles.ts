@@ -41,6 +41,11 @@ const normalizeTextAlign = (
   value: BlockTextAlign
 ): CSSProperties['textAlign'] => (value === 'auto' ? undefined : value);
 
+const normalizeLineHeight = (
+  value: number | string
+): CSSProperties['lineHeight'] =>
+  typeof value === 'string' ? value : `${value}px`;
+
 // 'default' is an AST sentinel for "unspecified column alignment"; it follows
 // the cell's direction so RTL cells right-align.
 function resolveColumnAlign(
@@ -98,7 +103,7 @@ function baseBlock(block: BaseBlock): CSSProperties {
     fontFamily: normalizeFontFamily(block.fontFamily),
     fontWeight: normalizeFontWeight(block.fontWeight),
     color: block.color,
-    lineHeight: `${block.lineHeight}px`,
+    lineHeight: normalizeLineHeight(block.lineHeight),
     marginTop: block.marginTop,
     marginBottom: block.marginBottom,
     textAlign: normalizeTextAlign(block.textAlign),
@@ -134,7 +139,7 @@ function blockquoteStyle(style: MarkdownStyleInternal): CSSProperties {
     fontFamily: normalizeFontFamily(blockquote.fontFamily),
     fontWeight: normalizeFontWeight(blockquote.fontWeight),
     color: blockquote.color,
-    lineHeight: `${blockquote.lineHeight}px`,
+    lineHeight: normalizeLineHeight(blockquote.lineHeight),
     marginTop: blockquote.marginTop,
     marginBottom: blockquote.marginBottom,
     marginInlineStart: 0, // reset UA default (40px in LTR, auto in RTL)
@@ -158,7 +163,7 @@ function listStyle(style: MarkdownStyleInternal): CSSProperties {
     fontFamily: normalizeFontFamily(list.fontFamily),
     fontWeight: normalizeFontWeight(list.fontWeight),
     color: list.color,
-    lineHeight: `${list.lineHeight}px`,
+    lineHeight: normalizeLineHeight(list.lineHeight),
     marginTop: list.marginTop,
     marginBottom: list.marginBottom,
   };
@@ -310,7 +315,7 @@ function codeBlockPreStyle(style: MarkdownStyleInternal): CSSProperties {
     fontFamily: normalizeFontFamily(codeBlock.fontFamily),
     fontWeight: normalizeFontWeight(codeBlock.fontWeight),
     color: codeBlock.color,
-    lineHeight: `${codeBlock.lineHeight}px`,
+    lineHeight: normalizeLineHeight(codeBlock.lineHeight),
     borderBottomLeftRadius: innerRadius,
     borderBottomRightRadius: innerRadius,
     padding: codeBlock.padding,
@@ -672,7 +677,7 @@ function tableStyle(style: MarkdownStyleInternal): CSSProperties {
     fontFamily: normalizeFontFamily(table.fontFamily),
     fontWeight: normalizeFontWeight(table.fontWeight),
     color: table.color,
-    lineHeight: `${table.lineHeight}px`,
+    lineHeight: normalizeLineHeight(table.lineHeight),
     border: `${table.borderWidth}px solid ${table.borderColor}`,
   };
 }
@@ -704,7 +709,7 @@ export function listItemStyle(
 export function listMarkerStyle(
   style: MarkdownStyleInternal,
   column: number,
-  top = 0
+  top: number | string = 0
 ): CSSProperties {
   return {
     position: 'absolute',
@@ -718,20 +723,37 @@ export function listMarkerStyle(
 
 export function leadingCodeBlockMarkerTop(
   style: MarkdownStyleInternal
-): number {
+): number | string {
   const codeBlock = style.codeBlock;
   const codeTop =
     codeBlock.borderWidth +
     codeBlockHeaderHeight(codeBlock) +
     codeBlockCodeGap(codeBlock);
-  return codeTop + (codeBlock.lineHeight - style.list.lineHeight) / 2;
+  const codeLineHeight: number | string = codeBlock.lineHeight;
+  const listLineHeight: number | string = style.list.lineHeight;
+  if (
+    typeof codeLineHeight === 'number' &&
+    typeof listLineHeight === 'number'
+  ) {
+    return codeTop + (codeLineHeight - listLineHeight) / 2;
+  }
+  return `calc(${codeTop}px + (${normalizeLineHeight(codeLineHeight)} - ${normalizeLineHeight(listLineHeight)}) / 2)`;
 }
 
 export function leadingHeadingMarkerTop(
   style: MarkdownStyleInternal,
   level: string
-): number {
-  return (style[toHeadingLevel(level)].lineHeight - style.list.lineHeight) / 2;
+): number | string {
+  const headingLineHeight: number | string =
+    style[toHeadingLevel(level)].lineHeight;
+  const listLineHeight: number | string = style.list.lineHeight;
+  if (
+    typeof headingLineHeight === 'number' &&
+    typeof listLineHeight === 'number'
+  ) {
+    return (headingLineHeight - listLineHeight) / 2;
+  }
+  return `calc((${normalizeLineHeight(headingLineHeight)} - ${normalizeLineHeight(listLineHeight)}) / 2)`;
 }
 
 export const ORDERED_MARKER_NUMBER_STYLE: CSSProperties = { gridArea: '1 / 1' };
