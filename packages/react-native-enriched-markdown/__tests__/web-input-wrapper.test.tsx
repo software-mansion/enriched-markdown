@@ -878,6 +878,12 @@ describe('native-only props', () => {
     expect(editor.hasAttribute('data-border-width')).toBe(false);
   });
 
+  it('accepts a null style from untyped callers', () => {
+    const { editor } = mount({ style: null as unknown as undefined });
+
+    expect(editor.hasAttribute('data-border-width')).toBe(false);
+  });
+
   it('leaves the browser selection highlight alone without selectionColor', () => {
     const { editor } = mount();
 

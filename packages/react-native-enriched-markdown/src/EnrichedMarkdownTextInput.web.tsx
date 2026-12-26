@@ -115,9 +115,9 @@ function toStyleState(state: InputState): StyleState {
 }
 
 // `borderWidth`, `borderTopWidth`, `borderInlineStartWidth`...
-function hasBorderWidth(style: CSSProperties | undefined): boolean {
+function hasBorderWidth(style: CSSProperties | null | undefined): boolean {
   return (
-    style !== undefined &&
+    style != null &&
     Object.keys(style).some((name) => /^border\w*Width$/.test(name))
   );
 }
