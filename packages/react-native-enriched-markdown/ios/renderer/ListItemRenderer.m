@@ -138,10 +138,26 @@ NSString *const TaskIndexAttribute = @"TaskIndex";
     metadata[TaskIndexAttribute] = @(taskIndex);
   }
 
-  // Preserve styles of nested sub-lists and code blocks by applying the list
-  // paragraph style only to the surviving gaps between them.
+  // Preserve styles of nested sub-lists, code blocks, blockquotes, and block
+  // spacers by applying the list paragraph style only to the surviving gaps.
   NSMutableArray<NSValue *> *skipRanges = [NSMutableArray array];
   [output enumerateAttribute:CodeBlockAttributeName
+                     inRange:itemRange
+                     options:0
+                  usingBlock:^(id value, NSRange range, BOOL *stop) {
+                    if ([value boolValue]) {
+                      [skipRanges addObject:[NSValue valueWithRange:range]];
+                    }
+                  }];
+  [output enumerateAttribute:BlockquoteDepthAttributeName
+                     inRange:itemRange
+                     options:0
+                  usingBlock:^(id value, NSRange range, BOOL *stop) {
+                    if (value != nil) {
+                      [skipRanges addObject:[NSValue valueWithRange:range]];
+                    }
+                  }];
+  [output enumerateAttribute:ENRMBlockSpacerAttributeName
                      inRange:itemRange
                      options:0
                   usingBlock:^(id value, NSRange range, BOOL *stop) {
@@ -268,11 +284,16 @@ NSString *const TaskIndexAttribute = @"TaskIndex";
                       return;
                     }
 
-                    // Skip code block ranges — preserve CodeBlockRenderer styles.
+                    // Skip code block and blockquote ranges — preserve their own styles.
                     NSNumber *isCodeBlock = [output attribute:CodeBlockAttributeName
                                                       atIndex:segmentRange.location
                                                effectiveRange:nil];
                     if ([isCodeBlock boolValue]) {
+                      return;
+                    }
+                    if ([output attribute:BlockquoteDepthAttributeName
+                                   atIndex:segmentRange.location
+                            effectiveRange:nil] != nil) {
                       return;
                     }
 

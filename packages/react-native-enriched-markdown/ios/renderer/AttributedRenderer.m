@@ -175,6 +175,7 @@
     [output removeAttribute:CodeBlockAttributeName range:NSMakeRange(tailIdx, 1)];
     [output removeAttribute:BlockquoteDepthAttributeName range:NSMakeRange(tailIdx, 1)];
     [output removeAttribute:BlockquoteBackgroundColorAttributeName range:NSMakeRange(tailIdx, 1)];
+    [output removeAttribute:BlockquoteIndentAttributeName range:NSMakeRange(tailIdx, 1)];
     NSParagraphStyle *style = [output attribute:NSParagraphStyleAttributeName atIndex:tailIdx effectiveRange:NULL];
     NSMutableParagraphStyle *mutableStyle = style ? [style mutableCopy] : [[NSMutableParagraphStyle alloc] init];
     mutableStyle.paragraphSpacing = 0;

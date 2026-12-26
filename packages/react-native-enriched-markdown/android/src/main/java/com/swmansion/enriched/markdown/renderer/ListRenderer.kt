@@ -9,6 +9,7 @@ import com.swmansion.enriched.markdown.styles.ListStyle
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_LINE_HEIGHT_PRIORITY
 import com.swmansion.enriched.markdown.utils.text.span.applyLineHeightSkippingImages
+import com.swmansion.enriched.markdown.utils.text.span.applyMarginBottom
 import com.swmansion.enriched.markdown.utils.text.span.applyMarginTop
 
 class ListRenderer(
@@ -111,23 +112,32 @@ class ListRenderer(
       val end = builder.length
       itemStarts.forEachIndexed { i, from ->
         val to = itemStarts.getOrNull(i + 1) ?: end
-        if (to > from) applyLineHeightSkippingImages(builder, from, to, style.lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+        if (to > from) {
+          applyLineHeightSkippingImages(
+            builder,
+            from,
+            to,
+            style.lineHeight,
+            SPAN_FLAGS_LINE_HEIGHT_PRIORITY,
+            skipBlockquotes = true,
+          )
+        }
       }
     } else {
-      applyLineHeightSkippingImages(builder, start, builder.length, style.lineHeight, SPAN_FLAGS_LINE_HEIGHT_PRIORITY)
+      applyLineHeightSkippingImages(
+        builder,
+        start,
+        builder.length,
+        style.lineHeight,
+        SPAN_FLAGS_LINE_HEIGHT_PRIORITY,
+        skipBlockquotes = true,
+      )
     }
 
     // Item spacing and external bottom margin are only handled by the root-level list
     if (depth == 0) {
       applyItemSpacing(builder, start, style.itemSpacing, styleContext)
-
-      builder.append("\n")
-      builder.setSpan(
-        MarginBottomSpan(style.marginBottom),
-        builder.length - 1,
-        builder.length,
-        SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
-      )
+      applyMarginBottom(builder, style.marginBottom)
     }
   }
 
@@ -149,6 +159,11 @@ class ListRenderer(
         .sorted()
 
     for (itemStart in itemStarts.drop(1)) {
+      val hasLargerSpacer =
+        builder
+          .getSpans(itemStart - 1, itemStart, MarginBottomSpan::class.java)
+          .any { it.marginBottom >= itemSpacing }
+      if (hasLargerSpacer) continue
       builder.setSpan(
         ListItemSpacingSpan(itemSpacing),
         itemStart - 1,

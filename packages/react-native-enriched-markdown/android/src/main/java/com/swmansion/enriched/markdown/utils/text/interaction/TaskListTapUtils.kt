@@ -8,6 +8,7 @@ import android.text.style.StrikethroughSpan
 import android.widget.TextView
 import com.swmansion.enriched.markdown.renderer.SpanStyleCache
 import com.swmansion.enriched.markdown.spans.BaseListSpan
+import com.swmansion.enriched.markdown.spans.BlockquoteSpan
 import com.swmansion.enriched.markdown.spans.CodeBlockSpan
 import com.swmansion.enriched.markdown.spans.ListMarkerAnchorSpan
 import com.swmansion.enriched.markdown.spans.SpoilerSpan
@@ -199,7 +200,8 @@ object TaskListTapUtils {
     val excludedRanges =
       (
         spannable.getSpans(spanStart, spanEnd, BaseListSpan::class.java).filter { it.depth > itemDepth } +
-          spannable.getSpans(spanStart, spanEnd, CodeBlockSpan::class.java).toList()
+          spannable.getSpans(spanStart, spanEnd, CodeBlockSpan::class.java).toList() +
+          spannable.getSpans(spanStart, spanEnd, BlockquoteSpan::class.java).toList()
       ).map { spannable.getSpanStart(it) to spannable.getSpanEnd(it) }
         .sortedBy { it.first }
 
