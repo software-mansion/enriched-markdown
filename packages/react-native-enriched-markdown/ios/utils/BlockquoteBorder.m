@@ -6,6 +6,7 @@
 NSString *const BlockquoteDepthAttributeName = @"BlockquoteDepth";
 NSString *const BlockquoteBackgroundColorAttributeName = @"BlockquoteBackgroundColor";
 NSString *const BlockquoteSpacerAttributeName = @"BlockquoteSpacer";
+NSString *const BlockquoteIndentAttributeName = @"BlockquoteIndent";
 
 @implementation BlockquoteBorder {
   StyleConfig *_config;
@@ -158,9 +159,18 @@ static void collectNestedBoxes(NSArray<NSValue *> *runRanges, NSArray<NSNumber *
     return;
   }
 
-  blockRect.origin.x = origin.x;
+  NSNumber *regionIndentAttr = [textStorage attribute:BlockquoteIndentAttributeName
+                                              atIndex:region.location
+                                       effectiveRange:NULL];
+  CGFloat regionBaseIndent = [regionIndentAttr doubleValue];
+  NSParagraphStyle *regionParagraphStyle = [textStorage attribute:NSParagraphStyleAttributeName
+                                                          atIndex:region.location
+                                                   effectiveRange:NULL];
+  BOOL regionRTL = ENRMParagraphIsRTL(regionParagraphStyle);
+
+  blockRect.origin.x = regionRTL ? origin.x : origin.x + regionBaseIndent;
   blockRect.origin.y += origin.y;
-  blockRect.size.width = containerWidth;
+  blockRect.size.width = MAX(0, containerWidth - regionBaseIndent);
 
   BOOL isLastBlockquote = (NSMaxRange(region) == textStorage.length);
   if (isLastBlockquote) {
@@ -234,11 +244,12 @@ static void collectNestedBoxes(NSArray<NSValue *> *runRanges, NSArray<NSNumber *
                                      lineHeight += c.blockquotePadding;
                                    }
                                    BOOL isRTL = ENRMParagraphIsRTL(attrs[NSParagraphStyleAttributeName]);
+                                   CGFloat lineBaseIndent = [attrs[BlockquoteIndentAttributeName] doubleValue];
 
                                    for (NSInteger level = 0; level <= depth; level++) {
-                                     CGFloat borderX =
-                                         isRTL ? origin.x + containerWidth - borderWidth - (levelSpacing * level)
-                                               : origin.x + (levelSpacing * level);
+                                     CGFloat borderX = isRTL ? origin.x + containerWidth - lineBaseIndent -
+                                                                   borderWidth - (levelSpacing * level)
+                                                             : origin.x + lineBaseIndent + (levelSpacing * level);
                                      CGRect borderRect = CGRectMake(borderX, baseY, borderWidth, lineHeight);
 
                                      UIBezierPath *target = borderPath;
@@ -276,10 +287,11 @@ static void collectNestedBoxes(NSArray<NSValue *> *runRanges, NSArray<NSNumber *
 
       NSDictionary *boxAttrs = [textStorage attributesAtIndex:boxRange.location effectiveRange:NULL];
       BOOL boxRTL = ENRMParagraphIsRTL(boxAttrs[NSParagraphStyleAttributeName]);
-      CGFloat leadingInset = levelSpacing * boxLevels[b].integerValue;
+      CGFloat boxBaseIndent = [boxAttrs[BlockquoteIndentAttributeName] doubleValue];
+      CGFloat leadingInset = boxBaseIndent + levelSpacing * boxLevels[b].integerValue;
       boxRect.origin.x = boxRTL ? origin.x : origin.x + leadingInset;
       boxRect.origin.y += origin.y;
-      boxRect.size.width = containerWidth - leadingInset;
+      boxRect.size.width = MAX(0, containerWidth - leadingInset);
 
       CGContextSaveGState(ctx);
       [UIBezierPathWithRoundedRect(boxRect, borderRadius) addClip];

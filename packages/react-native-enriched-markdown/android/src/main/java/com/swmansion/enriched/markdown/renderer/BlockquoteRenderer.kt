@@ -31,6 +31,7 @@ class BlockquoteRenderer(
     val style = config.style.blockquoteStyle
     val context = factory.blockStyleContext
     val depth = context.blockquoteDepth
+    val leadingIndent = if (depth == 0) context.accumulatedIndent else 0
 
     // Track depth to handle nested indentation levels
     context.blockquoteDepth = depth + 1
@@ -72,7 +73,7 @@ class BlockquoteRenderer(
     // The accent bar / background span covers the full box, incl. the top spacer.
     // Top priority applies its font first, so inline spans inside override it.
     builder.setSpan(
-      BlockquoteSpan(style, depth, factory.context, factory.styleCache),
+      BlockquoteSpan(style, depth, factory.context, factory.styleCache, leadingIndent),
       start,
       end,
       SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE_PRIORITY,

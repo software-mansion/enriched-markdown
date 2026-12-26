@@ -54,6 +54,17 @@ static NSString *const kNestedInfoRangeKey = @"range";
                   currentDepth:(NSInteger)currentDepth
                        context:(RenderContext *)context
 {
+  // Strip trailing external block spacers emitted by child blocks (e.g. a
+  // nested list or code block inside a quote) so their bottom margin does not
+  // extend the blockquote box or stack with the quote's own marginBottom.
+  if (currentDepth == 0) {
+    while (end > start + 1 && [[output attribute:ENRMBlockSpacerAttributeName atIndex:end - 1
+                                  effectiveRange:NULL] boolValue]) {
+      [output deleteCharactersInRange:NSMakeRange(end - 1, 1)];
+      end -= 1;
+    }
+  }
+
   NSUInteger contentStart = start;
   if (currentDepth == 0) {
     contentStart += applyBlockSpacingBefore(output, start, [_config blockquoteMarginTop]);
@@ -82,6 +93,7 @@ static NSString *const kNestedInfoRangeKey = @"range";
   NSRange blockquoteRange = NSMakeRange(contentStart, (end - start) + topPadLength + bottomPadLength);
   NSRange innerRange = NSMakeRange(contentStart + topPadLength, end - start);
   CGFloat levelSpacing = [_config blockquoteBorderWidth] + [_config blockquoteGapWidth];
+  CGFloat baseIndent = currentDepth == 0 ? context.accumulatedIndent : 0;
   NSArray<NSDictionary *> *nestedInfo = [self collectNestedBlockquotes:output range:innerRange depth:currentDepth];
 
   // Apply base styling (indentation, depth, background, line height)
@@ -89,15 +101,17 @@ static NSString *const kNestedInfoRangeKey = @"range";
                         boxRange:blockquoteRange
                       innerRange:innerRange
                            depth:currentDepth
+                      baseIndent:baseIndent
                     levelSpacing:levelSpacing
                  backgroundColor:[_config blockquoteBackgroundColor]
                       lineHeight:[_config blockquoteLineHeight]];
 
   // Re-apply nested blockquote styles to restore their correct indentation
   // (applyBaseBlockquoteStyle overwrites nested indents with the parent's indent)
-  [self reapplyNestedStyles:output nestedInfo:nestedInfo levelSpacing:levelSpacing];
+  [self reapplyNestedStyles:output nestedInfo:nestedInfo baseIndent:baseIndent levelSpacing:levelSpacing];
 
   if (currentDepth == 0) {
+    [self zeroTrailingParagraphSpacingInRange:innerRange output:output];
     applyBlockSpacingAfter(output, [_config blockquoteMarginBottom]);
   }
 }
@@ -129,11 +143,12 @@ static NSString *const kNestedInfoRangeKey = @"range";
                         boxRange:(NSRange)boxRange
                       innerRange:(NSRange)innerRange
                            depth:(NSInteger)currentDepth
+                      baseIndent:(CGFloat)baseIndent
                     levelSpacing:(CGFloat)levelSpacing
                  backgroundColor:(RCTUIColor *)backgroundColor
                       lineHeight:(CGFloat)lineHeight
 {
-  CGFloat totalIndent = blockquoteIndentForDepth(currentDepth + 1, levelSpacing);
+  CGFloat totalIndent = baseIndent + blockquoteIndentForDepth(currentDepth + 1, levelSpacing);
   CGFloat padding = [_config blockquotePadding];
 
   // Depth and background cover the whole box (incl. padding spacers) so the
@@ -143,20 +158,31 @@ static NSString *const kNestedInfoRangeKey = @"range";
   if (backgroundColor) {
     depthAttributes[BlockquoteBackgroundColorAttributeName] = backgroundColor;
   }
+  if (baseIndent > 0) {
+    depthAttributes[BlockquoteIndentAttributeName] = @(baseIndent);
+  }
   [output addAttributes:depthAttributes range:boxRange];
 
   // List items bake the blockquote indent into their own paragraph style; only non-list content is stamped here.
   [self enumerateNonListRangesIn:output
                            range:innerRange
                       usingBlock:^(NSRange nonListRange) {
-                        NSMutableParagraphStyle *paragraphStyle =
-                            getOrCreateParagraphStyle(output, nonListRange.location);
-                        paragraphStyle.firstLineHeadIndent = totalIndent;
-                        paragraphStyle.headIndent = totalIndent;
-                        if (padding > 0) {
-                          paragraphStyle.tailIndent = -padding;
-                        }
-                        [output addAttribute:NSParagraphStyleAttributeName value:paragraphStyle range:nonListRange];
+                        [output enumerateAttribute:NSParagraphStyleAttributeName
+                                           inRange:nonListRange
+                                           options:0
+                                        usingBlock:^(NSParagraphStyle *existingStyle, NSRange styleRange, BOOL *stop) {
+                                          NSMutableParagraphStyle *paragraphStyle =
+                                              existingStyle ? [existingStyle mutableCopy]
+                                                            : [[NSMutableParagraphStyle alloc] init];
+                                          paragraphStyle.firstLineHeadIndent = totalIndent;
+                                          paragraphStyle.headIndent = totalIndent;
+                                          if (padding > 0) {
+                                            paragraphStyle.tailIndent = -padding;
+                                          }
+                                          [output addAttribute:NSParagraphStyleAttributeName
+                                                         value:paragraphStyle
+                                                         range:styleRange];
+                                        }];
                         applyLineHeight(output, nonListRange, lineHeight);
                         applyBaselineOffset(output, nonListRange);
                       }];
@@ -191,6 +217,7 @@ static NSString *const kNestedInfoRangeKey = @"range";
 
 - (void)reapplyNestedStyles:(NSMutableAttributedString *)output
                  nestedInfo:(NSArray<NSDictionary *> *)nestedInfo
+                 baseIndent:(CGFloat)baseIndent
                levelSpacing:(CGFloat)levelSpacing
 {
   // Re-apply indentation to nested blockquotes since applyBaseBlockquoteStyle
@@ -199,20 +226,58 @@ static NSString *const kNestedInfoRangeKey = @"range";
   for (NSDictionary *info in nestedInfo) {
     NSRange nestedRange = [info[kNestedInfoRangeKey] rangeValue];
     NSInteger nestedDepth = [info[kNestedInfoDepthKey] integerValue];
-    CGFloat indent = blockquoteIndentForDepth(nestedDepth + 1, levelSpacing);
+    CGFloat indent = baseIndent + blockquoteIndentForDepth(nestedDepth + 1, levelSpacing);
 
     [output addAttribute:BlockquoteDepthAttributeName value:info[kNestedInfoDepthKey] range:nestedRange];
 
     [self enumerateNonListRangesIn:output
                              range:nestedRange
                         usingBlock:^(NSRange nonListRange) {
-                          NSMutableParagraphStyle *style = getOrCreateParagraphStyle(output, nonListRange.location);
-                          style.firstLineHeadIndent = indent;
-                          style.headIndent = indent;
-                          style.tailIndent = padding > 0 ? -padding : 0;
-                          [output addAttribute:NSParagraphStyleAttributeName value:style range:nonListRange];
+                          [output
+                              enumerateAttribute:NSParagraphStyleAttributeName
+                                         inRange:nonListRange
+                                         options:0
+                                      usingBlock:^(NSParagraphStyle *existingStyle, NSRange styleRange, BOOL *stop) {
+                                        NSMutableParagraphStyle *style = existingStyle
+                                                                             ? [existingStyle mutableCopy]
+                                                                             : [[NSMutableParagraphStyle alloc] init];
+                                        style.firstLineHeadIndent = indent;
+                                        style.headIndent = indent;
+                                        style.tailIndent = padding > 0 ? -padding : 0;
+                                        [output addAttribute:NSParagraphStyleAttributeName
+                                                       value:style
+                                                       range:styleRange];
+                                      }];
                         }];
   }
+}
+
+- (void)zeroTrailingParagraphSpacingInRange:(NSRange)range output:(NSMutableAttributedString *)output
+{
+  if (range.length == 0) {
+    return;
+  }
+  NSRange lastContent = [output.string rangeOfCharacterFromSet:[NSCharacterSet.newlineCharacterSet invertedSet]
+                                                       options:NSBackwardsSearch
+                                                         range:range];
+  if (lastContent.location == NSNotFound) {
+    return;
+  }
+  NSRange lastParagraph = NSIntersectionRange([output.string paragraphRangeForRange:lastContent], range);
+  if (lastParagraph.length == 0) {
+    return;
+  }
+  [output enumerateAttribute:NSParagraphStyleAttributeName
+                     inRange:lastParagraph
+                     options:0
+                  usingBlock:^(NSParagraphStyle *style, NSRange subRange, BOOL *stop) {
+                    if (!style || style.paragraphSpacing == 0) {
+                      return;
+                    }
+                    NSMutableParagraphStyle *updated = [style mutableCopy];
+                    updated.paragraphSpacing = 0;
+                    [output addAttribute:NSParagraphStyleAttributeName value:updated range:subRange];
+                  }];
 }
 
 - (void)enumerateNonListRangesIn:(NSMutableAttributedString *)output

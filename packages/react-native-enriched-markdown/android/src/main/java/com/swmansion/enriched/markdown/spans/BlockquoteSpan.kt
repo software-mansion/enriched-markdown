@@ -25,6 +25,7 @@ class BlockquoteSpan(
   val depth: Int,
   private val context: Context,
   private val styleCache: SpanStyleCache,
+  val leadingIndent: Int = 0,
 ) : MetricAffectingSpan(),
   LeadingMarginSpan {
   private val levelSpacing: Float = blockquoteStyle.borderWidth + blockquoteStyle.gapWidth
@@ -50,7 +51,7 @@ class BlockquoteSpan(
 
   override fun updateDrawState(tp: TextPaint) = applyTextStyle(tp)
 
-  override fun getLeadingMargin(first: Boolean): Int = levelSpacing.toInt()
+  override fun getLeadingMargin(first: Boolean): Int = leadingIndent + levelSpacing.toInt()
 
   override fun drawLeadingMargin(
     c: Canvas,
@@ -79,6 +80,8 @@ class BlockquoteSpan(
     }
 
     val rootSpan = spanAtMinDepth(spanned, start)
+    val baseIndent = rootSpan?.leadingIndent ?: leadingIndent
+    val baseX = x + (baseIndent * dir)
     val clipToRoot =
       radius > 0f && boxRight > boxLeft && rootSpan != null && isBoundaryLine(spanned, start, end, rootSpan)
 
@@ -87,7 +90,7 @@ class BlockquoteSpan(
     var bottomInset = 0f
 
     for (level in 0..depth) {
-      val borderX = x + (levelSpacing * level * dir)
+      val borderX = baseX + (levelSpacing * level * dir)
       val borderRight = borderX + (blockquoteStyle.borderWidth * dir)
       val stripeLeft = minOf(borderX, borderRight)
       val stripeRight = maxOf(borderX, borderRight)
@@ -133,23 +136,26 @@ class BlockquoteSpan(
     text: CharSequence,
     start: Int,
     end: Int,
+    rightToLeft: Boolean = false,
   ) {
     if (shouldSkipDrawing(text, start)) return
 
-    boxLeft = left.toFloat()
-    boxRight = right.toFloat()
+    val rootSpan = (text as? Spanned)?.let { spanAtMinDepth(it, start) }
+    val baseIndent = rootSpan?.leadingIndent ?: leadingIndent
+    boxLeft = if (rightToLeft) left.toFloat() else left.toFloat() + baseIndent
+    boxRight = if (rightToLeft) right.toFloat() - baseIndent else right.toFloat()
+    if (boxLeft >= boxRight) return
 
     val bgColor = blockquoteStyle.backgroundColor?.takeIf { it != Color.TRANSPARENT } ?: return
     val backgroundPaint = configureBackgroundPaint(bgColor)
     val radius = blockquoteStyle.borderRadius
-    val rootSpan = (text as? Spanned)?.let { spanAtMinDepth(it, start) }
 
     if (radius <= 0f || rootSpan == null) {
-      canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), backgroundPaint)
+      canvas.drawRect(boxLeft, top.toFloat(), boxRight, bottom.toFloat(), backgroundPaint)
       return
     }
 
-    buildBoundaryPath(text as Spanned, start, end, rootSpan, left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+    buildBoundaryPath(text as Spanned, start, end, rootSpan, boxLeft, top.toFloat(), boxRight, bottom.toFloat())
     canvas.drawPath(path, backgroundPaint)
   }
 
@@ -163,9 +169,10 @@ class BlockquoteSpan(
   ) {
     val borderTop = top.toFloat()
     val borderBottom = bottom.toFloat()
+    val baseX = x + (leadingIndent * dir)
 
     for (level in 0..depth) {
-      val borderX = x + (levelSpacing * level * dir)
+      val borderX = baseX + (levelSpacing * level * dir)
       val borderRight = borderX + (blockquoteStyle.borderWidth * dir)
       c.drawRect(minOf(borderX, borderRight), borderTop, maxOf(borderX, borderRight), borderBottom, borderPaint)
     }
