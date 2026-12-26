@@ -112,6 +112,12 @@ const INPUT_CSS = `
   line-height: ${defaults.paragraph.lineHeight}px;
   color: ${defaults.paragraph.color};
 }
+/* A border width in \`style\` draws a border on its own, as in React Native.
+   Only then: this rule is in no cascade layer, so it would also win over a
+   border from a layered className, such as Tailwind's. */
+:where(.${ENRM_INPUT_CLASS}[data-border-width]) {
+  border: 0 solid black;
+}
 .${ENRM_INPUT_CLASS}[data-empty]::before {
   content: attr(data-placeholder);
   position: absolute;
