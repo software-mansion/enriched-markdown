@@ -2,6 +2,7 @@
 #import "ENRMTextViewport.h"
 #import "ENRMUIKit.h"
 #import "LastElementUtils.h"
+#import "ParagraphStyleUtils.h"
 #import "StyleConfig.h"
 #import "TextViewLayoutManager.h"
 #import <React/RCTUtils.h>
@@ -34,10 +35,12 @@ static inline void ENRMDetachLayoutManager(ENRMPlatformTextView *textView)
 /// Returns maxWidth for soft-wrapped content, otherwise the tight width of its
 /// lines, or fallbackWidth when no line fragment was laid out. The tight width
 /// adds each line's head and tail indent to its used rect, which TextKit leaves
-/// out; lists and code blocks re-wrap without them.
+/// out; lists and code blocks re-wrap without them. It also holds the "…" the
+/// layout manager adds after a clamp's last line (ENRMMissingClampEllipsis).
 static inline CGFloat ENRMContentWidth(NSLayoutManager *layoutManager, CGFloat maxWidth, CGFloat fallbackWidth)
 {
   CGFloat tightWidth = 0;
+  CGFloat lastLineWidth = 0;
   NSTextStorage *storage = layoutManager.textStorage;
   NSString *string = storage.string;
   NSCharacterSet *newlines = [NSCharacterSet newlineCharacterSet];
@@ -47,8 +50,9 @@ static inline CGFloat ENRMContentWidth(NSLayoutManager *layoutManager, CGFloat m
   while (glyphIndex < glyphCount) {
     NSRange lineGlyphRange;
     CGRect usedRect = [layoutManager lineFragmentUsedRectForGlyphAtIndex:glyphIndex effectiveRange:&lineGlyphRange];
-    if (lineGlyphRange.location == NSNotFound || NSMaxRange(lineGlyphRange) <= glyphIndex) {
-      break; // past a numberOfLines clamp: no fragment holds these glyphs
+    if (lineGlyphRange.location == NSNotFound || NSMaxRange(lineGlyphRange) <= glyphIndex ||
+        usedRect.size.height == 0) {
+      break; // past a numberOfLines clamp: no fragment, or an empty one, holds these glyphs
     }
     NSRange lineCharRange = [layoutManager characterRangeForGlyphRange:lineGlyphRange actualGlyphRange:NULL];
     if (lineCharRange.length == 0) {
@@ -60,7 +64,8 @@ static inline CGFloat ENRMContentWidth(NSLayoutManager *layoutManager, CGFloat m
                                   effectiveRange:NULL];
     CGFloat headIndent = startsParagraph ? style.firstLineHeadIndent : style.headIndent;
     CGFloat tailInset = style.tailIndent < 0 ? -style.tailIndent : 0;
-    tightWidth = MAX(tightWidth, usedRect.size.width + headIndent + tailInset);
+    lastLineWidth = usedRect.size.width + headIndent + tailInset;
+    tightWidth = MAX(tightWidth, lastLineWidth);
     if (tightWidth >= maxWidth) {
       return maxWidth;
     }
@@ -72,6 +77,11 @@ static inline CGFloat ENRMContentWidth(NSLayoutManager *layoutManager, CGFloat m
     }
     startsParagraph = endsParagraph;
     glyphIndex = nextGlyphIndex;
+  }
+  NSRange lineText;
+  NSAttributedString *ellipsis = ENRMMissingClampEllipsis(layoutManager, &lineText);
+  if (ellipsis != nil) {
+    tightWidth = MIN(maxWidth, MAX(tightWidth, lastLineWidth + ceil(ellipsis.size.width)));
   }
   return tightWidth > 0 ? tightWidth : fallbackWidth;
 }

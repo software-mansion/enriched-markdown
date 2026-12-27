@@ -5,6 +5,7 @@
 #import "ENRMStreamingEffects.h"
 #import "ENRMTextViewport.h"
 #import "ListMarkerDrawer.h"
+#import "ParagraphStyleUtils.h"
 #import "RuntimeKeys.h"
 #import "StyleConfig.h"
 #import <objc/runtime.h>
@@ -137,6 +138,90 @@ static char kDrawingTimeKey;
 
   ListMarkerDrawer *markerDrawer = [self getListMarkerDrawerWithConfig:config];
   [markerDrawer drawMarkersForGlyphRange:glyphsToShow layoutManager:self textContainer:textContainer atPoint:origin];
+}
+
+#pragma mark - Line clamp ellipsis
+
+// Draws the "…" TextKit leaves out of a clamp that cuts the text at a line break, in place of the
+// line's last characters when it doesn't fit after them.
+- (void)drawGlyphsForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
+{
+  NSRange text;
+  NSAttributedString *ellipsis = ENRMMissingClampEllipsis(self, &text);
+  if (ellipsis == nil) {
+    [super drawGlyphsForGlyphRange:glyphsToShow atPoint:origin];
+    return;
+  }
+
+  NSTextStorage *storage = self.textStorage;
+  NSTextContainer *container = self.textContainers.firstObject;
+  NSUInteger lineGlyph = [self glyphIndexForCharacterAtIndex:text.location];
+  CGRect line = [self lineFragmentRectForGlyphAtIndex:lineGlyph effectiveRange:NULL];
+  NSParagraphStyle *style = [storage attribute:NSParagraphStyleAttributeName atIndex:text.location effectiveRange:NULL];
+  BOOL isRTL = ENRMParagraphIsRTL(style);
+  CGFloat width = ceil(ellipsis.size.width);
+  CGFloat room = line.size.width - 2 * container.lineFragmentPadding + MIN(0, style.tailIndent);
+
+  NSCharacterSet *visible = NSCharacterSet.whitespaceAndNewlineCharacterSet.invertedSet;
+  CGFloat x = 0;
+  while (YES) {
+    CGFloat lineStart = CGRectGetMinX(line) + [self locationForGlyphAtIndex:lineGlyph].x;
+    CGRect box = CGRectMake(lineStart, 0, 0, 0);
+    if (text.length > 0) {
+      NSRange glyphs = [self glyphRangeForCharacterRange:text actualCharacterRange:NULL];
+      box = [self boundingRectForGlyphRange:glyphs inTextContainer:container];
+    }
+    x = isRTL ? CGRectGetMinX(box) - width : CGRectGetMaxX(box);
+    CGFloat used = isRTL ? CGRectGetMaxX(line) - x : x + width - CGRectGetMinX(line);
+    if (text.length == 0 || used - container.lineFragmentPadding <= room + 0.01) {
+      break;
+    }
+    NSUInteger last = [storage.string rangeOfComposedCharacterSequenceAtIndex:NSMaxRange(text) - 1].location;
+    NSRange lastVisible = [storage.string rangeOfCharacterFromSet:visible
+                                                          options:NSBackwardsSearch
+                                                            range:NSMakeRange(text.location, last - text.location)];
+    if (lastVisible.location == NSNotFound) {
+      // Nothing would be left of the line, such as an image as wide as the view.
+      [super drawGlyphsForGlyphRange:glyphsToShow atPoint:origin];
+      return;
+    }
+    text.length = NSMaxRange(lastVisible) - text.location;
+  }
+
+  // The glyph the ellipsis follows. A line can be drawn in parts: the one with this glyph draws it.
+  NSUInteger anchorCharacter = text.length > 0 ? NSMaxRange(text) - 1 : text.location;
+  NSUInteger anchor = [self glyphIndexForCharacterAtIndex:anchorCharacter];
+  NSRange kept = NSIntersectionRange(glyphsToShow, NSMakeRange(0, text.length > 0 ? anchor + 1 : lineGlyph));
+  if (kept.length > 0) {
+    [super drawGlyphsForGlyphRange:kept atPoint:origin];
+  }
+  if (!NSLocationInRange(anchor, glyphsToShow)) {
+    return;
+  }
+
+  CGPoint location = [self locationForGlyphAtIndex:anchor];
+  CGFloat baseline = CGRectGetMinY(line) + location.y;
+  // An attachment sits on the bottom edge of its bounds, not on the baseline.
+  NSTextAttachment *attachment = [storage attribute:NSAttachmentAttributeName
+                                            atIndex:anchorCharacter
+                                     effectiveRange:NULL];
+  if (attachment != nil) {
+    baseline += [attachment attachmentBoundsForTextContainer:container
+                                        proposedLineFragment:line
+                                               glyphPosition:location
+                                              characterIndex:anchorCharacter]
+                    .origin.y;
+  }
+#if !TARGET_OS_OSX
+  UIColor *glyphColor = objc_getAssociatedObject(self, &kGlyphColorKey);
+  if (glyphColor != nil) {
+    NSMutableAttributedString *colored = [ellipsis mutableCopy];
+    [colored addAttribute:NSForegroundColorAttributeName value:glyphColor range:NSMakeRange(0, colored.length)];
+    ellipsis = colored;
+  }
+#endif
+  // Without NSStringDrawingUsesLineFragmentOrigin the rect's origin is the baseline.
+  [ellipsis drawWithRect:CGRectMake(origin.x + x, origin.y + baseline, width, 0) options:0 context:nil];
 }
 
 #pragma mark - Decoration baseline correction

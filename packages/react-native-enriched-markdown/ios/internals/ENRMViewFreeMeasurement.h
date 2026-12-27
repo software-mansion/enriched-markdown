@@ -73,7 +73,7 @@
  * - The geometry config must match the visible view's
  *   (`ENRMConfigureMarkdownTextView`): zero insets, `lineFragmentPadding = 0`,
  *   `allowsNonContiguousLayout = NO`. The view's custom `TextViewLayoutManager`
- *   subclass only draws backgrounds and does not affect geometry.
+ *   subclass only draws and does not affect geometry.
  * - Each entry point drains its own `@autoreleasepool`. The calling JS/layout
  *   thread has no runloop draining pools, and a full measure autoreleases
  *   thousands of objects (AST, attributed string, TextKit stack, fonts) — the
