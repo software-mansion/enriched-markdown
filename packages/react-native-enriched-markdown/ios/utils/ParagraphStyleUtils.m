@@ -105,6 +105,21 @@ BOOL ENRMParagraphIsRTL(NSParagraphStyle *style)
   return [[RCTI18nUtil sharedInstance] isRTL];
 }
 
+NSAttributedString *ENRMClampEllipsisAfterText(NSTextStorage *storage, NSRange text)
+{
+  // An image has no look of its own: TextKit gives it Helvetica 12.
+  NSRange run;
+  NSDictionary *look = [storage attributesAtIndex:text.length > 0 ? NSMaxRange(text) - 1 : text.location
+                                   effectiveRange:&run];
+  while (look[NSAttachmentAttributeName] != nil && run.location > 0) {
+    look = [storage attributesAtIndex:run.location - 1 effectiveRange:&run];
+  }
+  NSArray *keys = @[ NSFontAttributeName, NSForegroundColorAttributeName ];
+  NSMutableDictionary *attributes = [[look dictionaryWithValuesForKeys:keys] mutableCopy];
+  [attributes removeObjectsForKeys:[attributes allKeysForObject:NSNull.null]];
+  return [[NSAttributedString alloc] initWithString:@"…" attributes:attributes];
+}
+
 NSAttributedString *ENRMMissingClampEllipsis(NSLayoutManager *layoutManager, NSRange *lineText)
 {
   NSTextContainer *container = layoutManager.textContainers.firstObject;
@@ -133,17 +148,7 @@ NSAttributedString *ENRMMissingClampEllipsis(NSLayoutManager *layoutManager, NSR
   line.length = lastVisible.location == NSNotFound ? 0 : NSMaxRange(lastVisible) - line.location;
   *lineText = line;
 
-  // In the look of the text before it. An image has none: TextKit gives it Helvetica 12.
-  NSRange run;
-  NSDictionary *look = [storage attributesAtIndex:line.length > 0 ? NSMaxRange(line) - 1 : line.location
-                                   effectiveRange:&run];
-  while (look[NSAttachmentAttributeName] != nil && run.location > 0) {
-    look = [storage attributesAtIndex:run.location - 1 effectiveRange:&run];
-  }
-  NSArray *keys = @[ NSFontAttributeName, NSForegroundColorAttributeName ];
-  NSMutableDictionary *attributes = [[look dictionaryWithValuesForKeys:keys] mutableCopy];
-  [attributes removeObjectsForKeys:[attributes allKeysForObject:NSNull.null]];
-  return [[NSAttributedString alloc] initWithString:@"…" attributes:attributes];
+  return ENRMClampEllipsisAfterText(storage, line);
 }
 
 void ENRMApplyWritingDirectionMode(NSMutableAttributedString *output, ENRMWritingDirectionMode mode,

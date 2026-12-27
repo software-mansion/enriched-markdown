@@ -72,6 +72,9 @@ void applyBlockSpacingAfter(NSMutableAttributedString *output, CGFloat marginBot
 CGFloat ENRMLineHeightWithLinkPills(NSAttributedString *text, NSRange range, CGFloat lineHeight);
 void applyLineHeight(NSMutableAttributedString *output, NSRange range, CGFloat lineHeight);
 
+/// A "…" in the look of the text it follows.
+NSAttributedString *ENRMClampEllipsisAfterText(NSTextStorage *storage, NSRange text);
+
 /// The "…" a tail-truncating numberOfLines clamp ends with, when TextKit draws none: it does so only
 /// where the clamp cuts a paragraph in the middle, not at a line break. nil when no "…" is missing.
 /// `lineText` gets the last shown line's characters, without the blanks at their end.

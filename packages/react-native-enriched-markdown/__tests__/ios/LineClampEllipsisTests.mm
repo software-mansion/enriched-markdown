@@ -51,12 +51,17 @@ static const CGFloat kENRMClampWidth = 300;
   return [self textWithString:string direction:NSWritingDirectionLeftToRight];
 }
 
-- (UIImage *)drawnBy:(NSLayoutManager *)manager glyphRanges:(NSArray<NSValue *> *)ranges
+- (UIGraphicsImageRendererFormat *)imageFormat
 {
   UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
   format.scale = 1;
+  return format;
+}
+
+- (UIImage *)drawnBy:(NSLayoutManager *)manager glyphRanges:(NSArray<NSValue *> *)ranges
+{
   UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kENRMClampWidth, 100)
-                                                                             format:format];
+                                                                             format:self.imageFormat];
   return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
     for (NSValue *range in ranges) {
       [manager drawGlyphsForGlyphRange:range.rangeValue atPoint:CGPointZero];
@@ -181,6 +186,141 @@ static const CGFloat kENRMClampWidth = 300;
                           mode:NSLineBreakByTruncatingTail];
   XCTAssertLessThan(CGRectGetMinX(ink), CGRectGetMinX(plain) - 5);
   XCTAssertEqualWithAccuracy(CGRectGetMaxX(ink), CGRectGetMaxX(plain), 1);
+}
+
+- (NSAttributedString *)text:(NSAttributedString *)text alignedTo:(NSTextAlignment)alignment
+{
+  NSMutableAttributedString *aligned = [text mutableCopy];
+  NSMutableParagraphStyle *style = [[text attribute:NSParagraphStyleAttributeName atIndex:0
+                                     effectiveRange:NULL] mutableCopy];
+  style.alignment = alignment;
+  [aligned addAttribute:NSParagraphStyleAttributeName value:style range:NSMakeRange(0, aligned.length)];
+  return aligned;
+}
+
+- (void)testAnAlignedLineKeepsItsTextWhenTheEllipsisFits
+{
+  for (NSNumber *alignment in @[ @(NSTextAlignmentRight), @(NSTextAlignmentCenter) ]) {
+    NSTextAlignment value = (NSTextAlignment)alignment.integerValue;
+    CGRect ink = [self inkOfText:[self text:[self textWithString:@"First\nSecond"] alignedTo:value]
+                           width:kENRMClampWidth
+                           lines:1
+                            mode:NSLineBreakByTruncatingTail];
+    CGRect expected = [self inkOfText:[self text:[self textWithString:@"First…"] alignedTo:value]
+                                width:kENRMClampWidth
+                                lines:0
+                                 mode:NSLineBreakByWordWrapping];
+    XCTAssertEqualWithAccuracy(CGRectGetMinX(ink), CGRectGetMinX(expected), 1, @"alignment %@", alignment);
+    XCTAssertEqualWithAccuracy(CGRectGetMaxX(ink), CGRectGetMaxX(expected), 1, @"alignment %@", alignment);
+  }
+}
+
+/// The box around the background drawn behind `text`, whose every character has one.
+- (CGRect)backgroundOf:(NSAttributedString *)text
+                 width:(CGFloat)width
+                 lines:(NSUInteger)lines
+                  mode:(NSLineBreakMode)mode
+                    in:(CGRect)part
+{
+  NSMutableAttributedString *highlighted = [text mutableCopy];
+  [text.string enumerateSubstringsInRange:NSMakeRange(0, text.length)
+                                  options:NSStringEnumerationByComposedCharacterSequences
+                               usingBlock:^(NSString *character, NSRange range, NSRange enclosing, BOOL *stop) {
+                                 if (![character isEqualToString:@"…"]) {
+                                   [highlighted addAttribute:NSBackgroundColorAttributeName
+                                                       value:UIColor.yellowColor
+                                                       range:range];
+                                 }
+                               }];
+  TextViewLayoutManager *manager = [self layoutText:highlighted width:width lines:lines mode:mode];
+  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kENRMClampWidth, 100)
+                                                                             format:self.imageFormat];
+  UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    CGContextClipToRect(context.CGContext, part);
+    [manager drawBackgroundForGlyphRange:NSMakeRange(0, manager.numberOfGlyphs) atPoint:CGPointZero];
+  }];
+  return [self inkOf:image];
+}
+
+- (void)testABackgroundStaysBehindTheTextItBelongsTo
+{
+  CGFloat full = ceil([self textWithString:@"Hello World"].size.width);
+  CGFloat hebrewFull = ceil([self textWithString:@"שלום עולם"].size.width);
+  NSAttributedString * (^rtl)(NSString *) = ^(NSString *string) {
+    return [self text:[self textWithString:string direction:NSWritingDirectionRightToLeft]
+            alignedTo:NSTextAlignmentLeft];
+  };
+  NSAttributedString * (^ltr)(NSString *) =
+      ^(NSString *string) { return [self text:[self textWithString:string] alignedTo:NSTextAlignmentRight]; };
+  // The clamped text, the same with its "…" written out, and the width.
+  NSArray<NSArray *> *cases = @[
+    @[ ltr(@"First\nSecond"), ltr(@"First…"), @(kENRMClampWidth) ],
+    @[ ltr(@"Hello World\nSecond"), ltr(@"Hello Wor…"), @(full) ],
+    @[ rtl(@"שלום עולם\nשנית"), rtl(@"שלום עו…"), @(hebrewFull) ],
+  ];
+  CGRect everything = CGRectMake(0, 0, kENRMClampWidth, 100);
+  for (NSArray *item in cases) {
+    CGFloat width = [item[2] doubleValue];
+    CGRect drawn = [self backgroundOf:item[0] width:width lines:1 mode:NSLineBreakByTruncatingTail in:everything];
+    CGRect wanted = [self backgroundOf:item[1] width:width + 5 lines:0 mode:NSLineBreakByWordWrapping in:everything];
+    if (width == kENRMClampWidth) {
+      XCTAssertEqualWithAccuracy(CGRectGetMaxX(drawn), CGRectGetMaxX(wanted) - 5, 1);
+    }
+    XCTAssertEqualWithAccuracy(CGRectGetWidth(drawn), CGRectGetWidth(wanted), 1, @"%@", [item[0] string]);
+    XCTAssertLessThanOrEqual(CGRectGetMaxX(drawn), width);
+  }
+}
+
+- (void)testOnlyTheLastLineMovesForTheEllipsis
+{
+  NSAttributedString *text = [self text:[self textWithString:@"First\nFirst\nThird"] alignedTo:NSTextAlignmentRight];
+  CGFloat lineHeight = [self textWithString:@"First"].size.height;
+  CGRect (^line)(CGFloat) = ^CGRect(CGFloat top) {
+    return [self backgroundOf:text
+                        width:kENRMClampWidth
+                        lines:2
+                         mode:NSLineBreakByTruncatingTail
+                           in:CGRectMake(0, top + 4, kENRMClampWidth, lineHeight - 8)];
+  };
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX(line(0)), kENRMClampWidth, 1);
+  XCTAssertLessThan(CGRectGetMaxX(line(lineHeight)), kENRMClampWidth - 5);
+}
+
+- (void)testANaturalRightToLeftLineEndsInItsEllipsisOnTheLeft
+{
+  NSString *hebrew = @"שלום עולם";
+  UIImage *wanted = [self drawnBy:[self layoutText:[self textWithString:[hebrew stringByAppendingString:@"…"]
+                                                              direction:NSWritingDirectionNatural]
+                                             width:kENRMClampWidth
+                                             lines:0
+                                              mode:NSLineBreakByWordWrapping]];
+  UIImage *drawn = [self drawnBy:[self layoutText:[self textWithString:[hebrew stringByAppendingString:@"\nשנית"]
+                                                             direction:NSWritingDirectionNatural]
+                                            width:kENRMClampWidth
+                                            lines:1
+                                             mode:NSLineBreakByTruncatingTail]];
+  // The left end of the line: low dots, or tall letters.
+  CGRect (^leftEnd)(UIImage *) = ^CGRect(UIImage *image) {
+    CGFloat start = CGRectGetMinX([self inkOf:image]);
+    CGImageRef part = CGImageCreateWithImageInRect(image.CGImage, CGRectMake(start, 0, 8, image.size.height));
+    CGRect ink = [self inkOf:[UIImage imageWithCGImage:part]];
+    CGImageRelease(part);
+    return ink;
+  };
+  XCTAssertEqualWithAccuracy(CGRectGetMinX([self inkOf:drawn]), CGRectGetMinX([self inkOf:wanted]), 1);
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX([self inkOf:drawn]), CGRectGetMaxX([self inkOf:wanted]), 1);
+  XCTAssertEqualWithAccuracy(CGRectGetHeight(leftEnd(drawn)), CGRectGetHeight(leftEnd(wanted)), 1);
+}
+
+- (void)testATrimmedLineGivesItsEllipsisTheLookOfTheTextThatIsLeft
+{
+  NSMutableAttributedString *text = [[self textWithString:@"Hello W\nSecond"] mutableCopy];
+  [text addAttribute:NSForegroundColorAttributeName value:UIColor.redColor range:NSMakeRange(6, 1)];
+  CGFloat width = ceil([self textWithString:@"Hello W"].size.width);
+  NSMutableAttributedString *plain = [[self textWithString:@"Hello W\nSecond"] mutableCopy];
+  UIImage *drawn = [self drawnBy:[self layoutText:text width:width lines:1 mode:NSLineBreakByTruncatingTail]];
+  UIImage *wanted = [self drawnBy:[self layoutText:plain width:width lines:1 mode:NSLineBreakByTruncatingTail]];
+  XCTAssertEqualObjects(UIImagePNGRepresentation(drawn), UIImagePNGRepresentation(wanted));
 }
 
 /// `start`, an image `width` points wide as the renderer makes it, and a second line.
