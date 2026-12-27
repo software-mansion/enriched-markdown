@@ -6,6 +6,7 @@
 #import "ENRMTextTiles.h"
 #import "LinkTapUtils.h"
 #import "PasteboardUtils.h"
+#import "TextViewLayoutManager.h"
 
 #if !TARGET_OS_OSX
 @interface ENRMMarkdownTextView () <UIContextMenuInteractionDelegate>
@@ -197,8 +198,11 @@
   // TextKit places an attachment glyph at the bottom edge of its bounds.
   CGPoint location = [layoutManager locationForGlyphAtIndex:glyph];
   UIEdgeInsets inset = self.textContainerInset;
-  return CGRectMake(inset.left + line.origin.x + location.x, inset.top + line.origin.y + location.y - size.height,
-                    size.width, size.height);
+  // The whole line, as a tall pill can reach above it. No width is left of a pill that made way for a clamp's "…".
+  CGRect drawn =
+      ENRMDrawnRect(layoutManager, CGRectMake(line.origin.x + location.x, line.origin.y, size.width, line.size.height));
+  return CGRectMake(inset.left + drawn.origin.x, inset.top + line.origin.y + location.y - size.height, drawn.size.width,
+                    size.height);
 }
 
 /// Whether the character at `index` is a pill whose link has a menu.

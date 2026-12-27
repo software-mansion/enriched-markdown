@@ -4,6 +4,7 @@
 #import "ENRMAccessibilityLabels.h"
 #import "ENRMLinkIconAttachment.h"
 #import "ENRMLinkPillAttachment.h"
+#import "TextViewLayoutManager.h"
 #include <TargetConditionals.h>
 
 typedef NS_ENUM(NSInteger, ElementType) { ElementTypeText, ElementTypeLink, ElementTypeImage };
@@ -254,6 +255,7 @@ static const CGFloat kFocusRectPadding = 2.0;
 
   NSRange glyphRange = [textView.layoutManager glyphRangeForCharacterRange:clamped actualCharacterRange:NULL];
   CGRect rect = [textView.layoutManager boundingRectForGlyphRange:glyphRange inTextContainer:textView.textContainer];
+  rect = ENRMDrawnRect(textView.layoutManager, rect);
   rect = CGRectInset(rect, -kFocusRectPadding, -kFocusRectPadding);
   rect = CGRectOffset(rect, textView.textContainerInset.left, textView.textContainerInset.top);
   return [(UIView *)container convertRect:CGRectIntegral(rect) fromView:textView];

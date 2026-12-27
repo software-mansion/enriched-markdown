@@ -1,5 +1,7 @@
 #import "../../ios/parser/ENRMMarkdownParser.h"
 #import "../../ios/styles/StyleConfig.h"
+#import "../../ios/utils/ENRMStreamingEffects.h"
+#import "../../ios/utils/ENRMTextHitTest.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/ENRMTextViewSetup.h"
 #import "../../ios/utils/TextViewLayoutManager.h"
@@ -9,6 +11,10 @@ static const CGFloat kENRMClampWidth = 300;
 
 /// A numberOfLines clamp that cuts the text at a line break ends in "…", as one that cuts a paragraph
 /// in the middle does.
+@protocol ENRMClampPillFrame
+- (CGRect)pillFrameAtIndex:(NSUInteger)index;
+@end
+
 @interface ENRMLineClampEllipsisTests : XCTestCase
 @end
 
@@ -22,7 +28,8 @@ static const CGFloat kENRMClampWidth = 300;
                                  mode:(NSLineBreakMode)mode
 {
   _storage = [[NSTextStorage alloc] initWithAttributedString:text];
-  TextViewLayoutManager *manager = [[TextViewLayoutManager alloc] init];
+  // By name: the class the app's own code sees, as the test bundle can link a second copy of it.
+  TextViewLayoutManager *manager = [[NSClassFromString(@"TextViewLayoutManager") alloc] init];
   manager.allowsNonContiguousLayout = NO;
   NSTextContainer *container = [[NSTextContainer alloc] initWithSize:CGSizeMake(width, CGFLOAT_MAX)];
   container.lineFragmentPadding = 0;
@@ -192,7 +199,8 @@ static const CGFloat kENRMClampWidth = 300;
 {
   NSMutableAttributedString *aligned = [text mutableCopy];
   NSMutableParagraphStyle *style = [[text attribute:NSParagraphStyleAttributeName atIndex:0
-                                     effectiveRange:NULL] mutableCopy];
+                                       effectiveRange:NULL] mutableCopy]
+                                       ?: [[NSMutableParagraphStyle alloc] init];
   style.alignment = alignment;
   [aligned addAttribute:NSParagraphStyleAttributeName value:style range:NSMakeRange(0, aligned.length)];
   return aligned;
@@ -335,6 +343,127 @@ static const CGFloat kENRMClampWidth = 300;
   [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
   [text appendAttributedString:[self textWithString:@"\nSecond"]];
   return text;
+}
+
+/// Where a background behind the characters in `range` of the clamped `text` is drawn.
+- (CGRect)drawnRectOf:(NSRange)range in:(NSAttributedString *)text width:(CGFloat)width
+{
+  NSMutableAttributedString *marked = [text mutableCopy];
+  [marked addAttribute:NSBackgroundColorAttributeName value:UIColor.yellowColor range:range];
+  TextViewLayoutManager *manager = [self layoutText:marked width:width lines:1 mode:NSLineBreakByTruncatingTail];
+  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kENRMClampWidth, 100)
+                                                                             format:self.imageFormat];
+  return [self inkOf:[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                 [manager drawBackgroundForGlyphRange:NSMakeRange(0, manager.numberOfGlyphs) atPoint:CGPointZero];
+               }]];
+}
+
+- (void)testATapFindsTheTextOfAnAlignedLineWhereItIsDrawn
+{
+  NSRange link = NSMakeRange(7, 1);
+  for (NSNumber *alignment in @[ @(NSTextAlignmentRight), @(NSTextAlignmentCenter) ]) {
+    NSAttributedString *text = [self text:[self textWithString:@"prefix i suffix\nSecond"]
+                                alignedTo:(NSTextAlignment)alignment.integerValue];
+    CGRect drawn = [self drawnRectOf:link in:text width:kENRMClampWidth];
+    TextViewLayoutManager *manager = [self layoutText:text
+                                                width:kENRMClampWidth
+                                                lines:1
+                                                 mode:NSLineBreakByTruncatingTail];
+    UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, kENRMClampWidth, 100)
+                                           textContainer:manager.textContainers.firstObject];
+    view.textContainerInset = UIEdgeInsetsMake(10, 0, 0, 0);
+    CGPoint tap = CGPointMake(CGRectGetMidX(drawn), CGRectGetMidY(drawn) + 10);
+    XCTAssertEqual(ENRMCharacterIndexAtPoint(view, tap), link.location);
+  }
+}
+
+- (void)testADrawnRectCoversTheTextThatIsLeft
+{
+  CGFloat full = ceil([self textWithString:@"Hello World"].size.width);
+  NSRange last = NSMakeRange(6, 5);
+  for (NSNumber *width in @[ @(kENRMClampWidth), @(full) ]) {
+    NSAttributedString *text = [self text:[self textWithString:@"Hello World\nSecond"] alignedTo:NSTextAlignmentRight];
+    CGRect drawn = [self drawnRectOf:last in:text width:width.doubleValue];
+    TextViewLayoutManager *manager = [self layoutText:text
+                                                width:width.doubleValue
+                                                lines:1
+                                                 mode:NSLineBreakByTruncatingTail];
+    NSRange glyphs = [manager glyphRangeForCharacterRange:last actualCharacterRange:NULL];
+    CGRect rect = ENRMDrawnRect(manager, [manager boundingRectForGlyphRange:glyphs
+                                                            inTextContainer:manager.textContainers.firstObject]);
+    XCTAssertEqualWithAccuracy(CGRectGetMinX(rect), CGRectGetMinX(drawn), 1);
+    XCTAssertEqualWithAccuracy(CGRectGetMaxX(rect), CGRectGetMaxX(drawn), 1);
+  }
+}
+
+- (void)testAFadingImageOfAnAlignedLineIsDrawnWhole
+{
+  NSAttributedString *text = [self text:[self textWithImageOfWidth:20 after:@""] alignedTo:NSTextAlignmentRight];
+  TextViewLayoutManager *manager = [self layoutText:text
+                                              width:kENRMClampWidth
+                                              lines:1
+                                               mode:NSLineBreakByTruncatingTail];
+  UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, kENRMClampWidth, 100)
+                                         textContainer:manager.textContainers.firstObject];
+  view.textContainerInset = UIEdgeInsetsZero;
+  ENRMStreamingEffects *effects = [[ENRMStreamingEffects alloc] init];
+  [effects configureType:ENRMStreamingEffectFade duration:1000 length:0 startColor:nil endColor:nil];
+  [effects noteArrivalIn:text.string from:0 to:text.length at:CACurrentMediaTime() - 500];
+  CGFloat opacity = [effects objectOpacityAtIndex:0 time:CACurrentMediaTime()];
+  XCTAssertTrue(opacity > 0 && opacity < 1);
+  UIView *tile = [[NSClassFromString(@"ENRMTextTileView") alloc] initWithFrame:view.bounds];
+  [tile setValue:view forKey:@"textView"];
+  [tile setValue:effects forKey:@"effects"];
+  [view addSubview:tile];
+  UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:view.bounds.size
+                                                                             format:self.imageFormat];
+  CGRect ink = [self
+      inkOf:[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) { [tile drawRect:tile.bounds]; }]];
+  XCTAssertEqualWithAccuracy(CGRectGetWidth(ink), 20, 1);
+  CGRect drawn = [self drawnRectOf:NSMakeRange(0, 1) in:text width:kENRMClampWidth];
+  XCTAssertEqualWithAccuracy(CGRectGetMaxX(ink), CGRectGetMaxX(drawn), 1);
+  XCTAssertLessThan(CGRectGetMaxX(ink), kENRMClampWidth - 5);
+}
+
+- (void)testAPillFrameFollowsThePillAndIsEmptyWithoutIt
+{
+  NSAttributedString *text = [self text:[self textWithImageOfWidth:20 after:@"AB"] alignedTo:NSTextAlignmentRight];
+  CGFloat full = ceil([self textWithString:@"AB"].size.width) + 20;
+  for (NSNumber *width in @[ @(kENRMClampWidth), @(full) ]) {
+    TextViewLayoutManager *manager = [self layoutText:text
+                                                width:width.doubleValue
+                                                lines:1
+                                                 mode:NSLineBreakByTruncatingTail];
+    UITextView *view =
+        [[NSClassFromString(@"ENRMMarkdownTextView") alloc] initWithFrame:CGRectMake(0, 0, width.doubleValue, 100)
+                                                            textContainer:manager.textContainers.firstObject];
+    view.textContainerInset = UIEdgeInsetsZero;
+    CGRect frame = [(id<ENRMClampPillFrame>)view pillFrameAtIndex:2];
+    if (width.doubleValue == full) {
+      XCTAssertEqual(CGRectGetWidth(frame), 0);
+    } else {
+      CGRect drawn = [self drawnRectOf:NSMakeRange(2, 1) in:text width:kENRMClampWidth];
+      XCTAssertEqualWithAccuracy(CGRectGetMinX(frame), CGRectGetMinX(drawn), 1);
+      XCTAssertEqualWithAccuracy(CGRectGetWidth(frame), 20, 1);
+    }
+  }
+}
+
+- (void)testOnlyRectsOnTheLastLineOfAClampMove
+{
+  NSAttributedString *text = [self text:[self textWithString:@"First\nFirst\nThird"] alignedTo:NSTextAlignmentRight];
+  TextViewLayoutManager *manager = [self layoutText:text
+                                              width:kENRMClampWidth
+                                              lines:2
+                                               mode:NSLineBreakByTruncatingTail];
+  CGRect (^lineOf)(NSUInteger) = ^CGRect(NSUInteger character) {
+    return [manager boundingRectForGlyphRange:NSMakeRange([manager glyphIndexForCharacterAtIndex:character], 5)
+                              inTextContainer:manager.textContainers.firstObject];
+  };
+  XCTAssertTrue(CGRectEqualToRect(ENRMDrawnRect(manager, lineOf(0)), lineOf(0)));
+  XCTAssertLessThan(CGRectGetMinX(ENRMDrawnRect(manager, lineOf(6))), CGRectGetMinX(lineOf(6)) - 5);
+  CGRect empty = CGRectMake(0, CGRectGetMidY(lineOf(6)), 0, 0);
+  XCTAssertTrue(CGRectEqualToRect(ENRMDrawnRect(manager, empty), empty));
 }
 
 - (void)testAnEllipsisAfterAnImageLooksLikeTheTextBeforeIt

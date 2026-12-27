@@ -455,3 +455,35 @@ typedef struct {
 }
 
 @end
+
+/// Whether `layoutManager` adds a "…" to a clamp's last line and `y` is in that line or below it.
+static BOOL ENRMGetClampedLine(NSLayoutManager *layoutManager, CGFloat y, ENRMClampedLine *clamped)
+{
+  return [layoutManager respondsToSelector:@selector(clampEllipsisForLine:)] &&
+         [(TextViewLayoutManager *)layoutManager clampEllipsisForLine:clamped] != nil &&
+         y >= CGRectGetMinY(clamped->line);
+}
+
+CGRect ENRMDrawnRect(NSLayoutManager *layoutManager, CGRect rect)
+{
+  ENRMClampedLine clamped;
+  if (CGRectIsEmpty(rect) || !ENRMGetClampedLine(layoutManager, CGRectGetMidY(rect), &clamped) ||
+      CGRectGetMinY(rect) < CGRectGetMinY(clamped.line) - 0.01) {
+    return rect;
+  }
+  if (clamped.trimmed) {
+    NSRange glyphs = [layoutManager glyphRangeForCharacterRange:clamped.text actualCharacterRange:NULL];
+    CGRect kept = [layoutManager boundingRectForGlyphRange:glyphs
+                                           inTextContainer:layoutManager.textContainers.firstObject];
+    CGFloat left = MAX(CGRectGetMinX(rect), CGRectGetMinX(kept));
+    CGFloat right = MIN(CGRectGetMaxX(rect), CGRectGetMaxX(kept));
+    rect = CGRectMake(left, CGRectGetMinY(rect), MAX(0, right - left), CGRectGetHeight(rect));
+  }
+  return CGRectOffset(rect, clamped.shift, 0);
+}
+
+CGPoint ENRMLaidOutPoint(NSLayoutManager *layoutManager, CGPoint point)
+{
+  ENRMClampedLine clamped;
+  return ENRMGetClampedLine(layoutManager, point.y, &clamped) ? CGPointMake(point.x - clamped.shift, point.y) : point;
+}
