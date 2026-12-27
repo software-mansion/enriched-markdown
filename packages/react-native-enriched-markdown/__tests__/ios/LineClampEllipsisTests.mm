@@ -4,6 +4,7 @@
 #import "../../ios/utils/ENRMTextHitTest.h"
 #import "../../ios/utils/ENRMTextRenderer.h"
 #import "../../ios/utils/ENRMTextViewSetup.h"
+#import "../../ios/utils/MarkdownAccessibilityElementBuilder.h"
 #import "../../ios/utils/TextViewLayoutManager.h"
 #import <XCTest/XCTest.h>
 
@@ -464,6 +465,38 @@ static const CGFloat kENRMClampWidth = 300;
   XCTAssertLessThan(CGRectGetMinX(ENRMDrawnRect(manager, lineOf(6))), CGRectGetMinX(lineOf(6)) - 5);
   CGRect empty = CGRectMake(0, CGRectGetMidY(lineOf(6)), 0, 0);
   XCTAssertTrue(CGRectEqualToRect(ENRMDrawnRect(manager, empty), empty));
+}
+
+- (void)testAnAccessibilityFrameCoversTheTextWhereItIsDrawn
+{
+  for (NSString *string in @[ @"MMMM\nHidden", @"i\u2028MMMM\nHidden" ]) {
+    for (NSNumber *alignment in @[ @(NSTextAlignmentRight), @(NSTextAlignmentCenter) ]) {
+      NSAttributedString *text = [self text:[self textWithString:string]
+                                  alignedTo:(NSTextAlignment)alignment.integerValue];
+      NSUInteger lines = [string hasPrefix:@"i"] ? 2 : 1;
+      TextViewLayoutManager *manager = [self layoutText:text
+                                                  width:kENRMClampWidth
+                                                  lines:lines
+                                                   mode:NSLineBreakByTruncatingTail];
+      CGRect ink = [self inkOf:[self drawnBy:manager]];
+      XCTAssertFalse(CGRectIsNull(ink));
+      // The frame is that of the text, without the "…" after it.
+      ink.size.width -= [self textWithString:@"…"].size.width;
+      UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, kENRMClampWidth, 100)
+                                             textContainer:manager.textContainers.firstObject];
+      view.textContainerInset = UIEdgeInsetsZero;
+      AccessibilityInfo *info = nil;
+      ENRMAccessibilityLabels *labels = nil;
+      NSArray<UIAccessibilityElement *> *elements =
+          [NSClassFromString(@"MarkdownAccessibilityElementBuilder") buildElementsForTextView:view
+                                                                                         info:info
+                                                                                       labels:labels
+                                                                                    container:view];
+      CGRect frame = elements.firstObject.accessibilityFrameInContainerSpace;
+      XCTAssertTrue(CGRectContainsRect(frame, ink), @"%@, alignment %@: %@ in %@", string, alignment,
+                    NSStringFromCGRect(ink), NSStringFromCGRect(frame));
+    }
+  }
 }
 
 - (void)testAnEllipsisAfterAnImageLooksLikeTheTextBeforeIt
