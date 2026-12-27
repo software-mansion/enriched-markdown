@@ -94,6 +94,30 @@ describe('parseMarkdown character references', () => {
   });
 });
 
+describe('parseMarkdown LaTeX math precedence', () => {
+  it('resolves math spans before outer emphasis and strikethrough', async () => {
+    const ast = await parseMarkdown(
+      '*(outer **inner $C^*_{\\text{x}}$**: compare $C^*_{\\text{x}}$)*'
+    );
+    const emphasis = find(ast, 'Emphasis');
+    expect(emphasis).toBeDefined();
+    expect(find(emphasis!, 'Strong')).toBeDefined();
+    const maths = (function collect(node: ASTNode): string[] {
+      return [
+        ...(node.type === 'LatexMathInline' ? [texts(node).join('')] : []),
+        ...(node.children ?? []).flatMap(collect),
+      ];
+    })(ast);
+    expect(maths).toEqual(['C^*_{\\text{x}}', 'C^*_{\\text{x}}']);
+  });
+
+  it('keeps unmatched currency dollars from disrupting emphasis', async () => {
+    const ast = await parseMarkdown('*price $5* and *cost $10*');
+    expect(find(ast, 'LatexMathInline')).toBeUndefined();
+    expect(nodeTypes(ast).filter((t) => t === 'Emphasis')).toHaveLength(2);
+  });
+});
+
 describe('displayLanguageName', () => {
   beforeAll(() => loadParser());
 
