@@ -482,6 +482,19 @@ CGRect ENRMDrawnRect(NSLayoutManager *layoutManager, CGRect rect)
   return CGRectOffset(rect, clamped.shift, 0);
 }
 
+CGRect ENRMClampEllipsisRect(NSLayoutManager *layoutManager, NSRange characters)
+{
+  if (![layoutManager respondsToSelector:@selector(clampEllipsisForLine:)]) {
+    return CGRectZero;
+  }
+  ENRMClampedLine clamped;
+  NSAttributedString *ellipsis = [(TextViewLayoutManager *)layoutManager clampEllipsisForLine:&clamped];
+  if (ellipsis == nil || characters.location < NSMaxRange(clamped.text)) {
+    return CGRectZero;
+  }
+  return CGRectMake(clamped.x, CGRectGetMinY(clamped.line), ceil(ellipsis.size.width), CGRectGetHeight(clamped.line));
+}
+
 CGPoint ENRMLaidOutPoint(NSLayoutManager *layoutManager, CGPoint point)
 {
   ENRMClampedLine clamped;

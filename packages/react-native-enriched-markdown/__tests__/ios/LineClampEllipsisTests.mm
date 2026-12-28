@@ -16,6 +16,10 @@ static const CGFloat kENRMClampWidth = 300;
 - (CGRect)pillFrameAtIndex:(NSUInteger)index;
 @end
 
+@protocol ENRMAccessibilityFrame
+- (CGRect)frameForRange:(NSRange)range inTextView:(UITextView *)textView container:(id)container;
+@end
+
 @interface ENRMLineClampEllipsisTests : XCTestCase
 @end
 
@@ -496,6 +500,36 @@ static const CGFloat kENRMClampWidth = 300;
       XCTAssertTrue(CGRectContainsRect(frame, ink), @"%@, alignment %@: %@ in %@", string, alignment,
                     NSStringFromCGRect(ink), NSStringFromCGRect(frame));
     }
+  }
+}
+
+- (void)testAnAccessibilityFrameOfTextTheEllipsisReplacesIsThatOfTheEllipsis
+{
+  CGFloat ellipsisWidth = [self textWithString:@"…"].size.width;
+  for (NSString *line in @[ @"MMMMMM", @"שלום שלום", @"MMM שלום" ]) {
+    BOOL isRTL = ![line hasPrefix:@"M"];
+    // A short line above, then a full one: the "…" replaces at least its last character.
+    NSString *shown = [NSString stringWithFormat:@"%@\n%@", [line substringToIndex:1], line];
+    NSAttributedString *text =
+        [self textWithString:[shown stringByAppendingString:@"\nHidden"]
+                   direction:isRTL ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight];
+    CGFloat width = ceil([self textWithString:line].size.width);
+    TextViewLayoutManager *manager = [self layoutText:text width:width lines:2 mode:NSLineBreakByTruncatingTail];
+    CGRect ink = [self inkOf:[self drawnBy:manager]];
+    XCTAssertFalse(CGRectIsNull(ink));
+    // The dots end the drawing on the baseline of the second line.
+    CGFloat dotsWidth = ellipsisWidth - 3;
+    CGRect dots =
+        CGRectMake(isRTL ? CGRectGetMinX(ink) : CGRectGetMaxX(ink) - dotsWidth, CGRectGetMaxY(ink) - 1, dotsWidth, 1);
+    UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, width, 100)
+                                           textContainer:manager.textContainers.firstObject];
+    view.textContainerInset = UIEdgeInsetsZero;
+    id<ENRMAccessibilityFrame> builder = (id)NSClassFromString(@"MarkdownAccessibilityElementBuilder");
+    CGRect frame = [builder frameForRange:NSMakeRange(shown.length - 1, 1) inTextView:view container:view];
+    XCTAssertTrue(CGRectContainsRect(frame, dots), @"%@: %@ in %@", line, NSStringFromCGRect(dots),
+                  NSStringFromCGRect(frame));
+    CGFloat padding = 4;
+    XCTAssertEqualWithAccuracy(CGRectGetWidth(frame), ellipsisWidth + padding, 2);
   }
 }
 

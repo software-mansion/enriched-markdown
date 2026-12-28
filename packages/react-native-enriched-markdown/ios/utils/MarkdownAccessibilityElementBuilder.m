@@ -255,7 +255,9 @@ static const CGFloat kFocusRectPadding = 2.0;
 
   NSRange glyphRange = [textView.layoutManager glyphRangeForCharacterRange:clamped actualCharacterRange:NULL];
   CGRect rect = [textView.layoutManager boundingRectForGlyphRange:glyphRange inTextContainer:textView.textContainer];
-  rect = ENRMDrawnRect(textView.layoutManager, rect);
+  // Text the "…" replaces is laid out but not drawn, so the "…" stands for it.
+  CGRect ellipsis = CGRectIsEmpty(rect) ? CGRectZero : ENRMClampEllipsisRect(textView.layoutManager, clamped);
+  rect = CGRectIsEmpty(ellipsis) ? ENRMDrawnRect(textView.layoutManager, rect) : ellipsis;
   rect = CGRectInset(rect, -kFocusRectPadding, -kFocusRectPadding);
   rect = CGRectOffset(rect, textView.textContainerInset.left, textView.textContainerInset.top);
   return [(UIView *)container convertRect:CGRectIntegral(rect) fromView:textView];
