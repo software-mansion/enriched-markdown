@@ -16,7 +16,6 @@ import com.swmansion.enriched.markdown.input.copy
 import com.swmansion.enriched.markdown.input.formatting.InputFormatter
 import com.swmansion.enriched.markdown.input.formatting.InputParser
 import com.swmansion.enriched.markdown.input.model.BlockRange
-import com.swmansion.enriched.markdown.input.model.StyleType
 import com.swmansion.enriched.markdown.input.spans.applyBodyLineHeightSpan
 import com.swmansion.enriched.markdown.input.spans.bodyLineMinimumFontMetrics
 import com.swmansion.enriched.markdown.utils.input.MarkdownStyleParser
@@ -201,7 +200,8 @@ object InputMeasurementStore {
       }
 
     val text = SpannableStringBuilder(parseResult.plainText)
-    formatter.applyFormatting(text, parseResult.formattingRanges.filter { it.type == StyleType.IMAGE })
+    // Every style, because bold text is wider and can take more lines.
+    formatter.applyFormatting(text, parseResult.formattingRanges)
 
     return measure(
       width,
