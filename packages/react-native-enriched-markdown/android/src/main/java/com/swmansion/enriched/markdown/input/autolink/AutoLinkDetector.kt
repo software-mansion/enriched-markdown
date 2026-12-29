@@ -183,7 +183,7 @@ class AutoLinkDetector(
       )
 
     private fun normalizeUrl(url: String): String {
-      if (url.startsWith("http://") || url.startsWith("https://")) return url
+      if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) return url
       return "https://$url"
     }
   }
