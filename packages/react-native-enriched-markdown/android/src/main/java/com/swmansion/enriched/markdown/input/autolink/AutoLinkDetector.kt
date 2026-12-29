@@ -94,12 +94,11 @@ class AutoLinkDetector(
     }
 
     val matchedUrl = matchWord(word)
-    val existingMarker =
-      spannable
-        .getSpans(wordStart, wordEnd, AutoDetectedLinkMarkerSpan::class.java)
-        .firstOrNull { spannable.getSpanStart(it) == wordStart && spannable.getSpanEnd(it) == wordEnd }
-
     if (matchedUrl != null) {
+      val existingMarker =
+        spannable
+          .getSpans(wordStart, wordEnd, AutoDetectedLinkMarkerSpan::class.java)
+          .firstOrNull { spannable.getSpanStart(it) == wordStart && spannable.getSpanEnd(it) == wordEnd }
       if (existingMarker?.url == matchedUrl) return null
 
       removeAutoLinkSpans(spannable, wordStart, wordEnd)
@@ -115,9 +114,8 @@ class AutoLinkDetector(
       }
       return matchedUrl
     } else {
-      if (existingMarker != null) {
-        removeAutoLinkSpans(spannable, wordStart, wordEnd)
-      }
+      // One marker can span both halves of a link that whitespace split.
+      removeAutoLinkSpans(spannable, wordStart, wordEnd)
       return null
     }
   }

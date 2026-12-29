@@ -268,6 +268,14 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
     }
     [strongSelf->_inputEventEmitter emitOnLinkDetectedWithText:text url:url range:range];
   };
+  _autoLinkDetector.isPlainTextAt = ^BOOL(NSUInteger location) {
+    EnrichedMarkdownTextInput *strongSelf = weakSelf;
+    if (strongSelf == nil) {
+      return NO;
+    }
+    return [strongSelf->_blockCoordinator isCodeLineAtPosition:location
+                                                        inText:strongSelf->_textView.textStorage.string];
+  };
 
   _detectorPipeline = [[ENRMDetectorPipeline alloc] init];
   [_detectorPipeline addDetector:_autoLinkDetector];
@@ -878,9 +886,10 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   _lastTextLength = plainText.length;
   _lastSelectedRange = _textView.selectedRange;
 
-  [self applyFormatting];
-
+  // Before formatting, which resets the color of a removed link.
   [_detectorPipeline processTextChange:plainText modificationRange:NSMakeRange(editLocation, text.length)];
+
+  [self applyFormatting];
 
   [self updatePlaceholderVisibility];
   [_inputEventEmitter emitOnChangeText];
@@ -2234,6 +2243,9 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   }
 #endif
 
+  // Before formatting, which resets the color of a removed link.
+  [_editPipeline detectLinksAtLocation:editLocation insertedLength:insertedLength];
+
   if (touchedNewline) {
     [self applyFormattingScopedFromParagraphAtLocation:editLocation];
   } else {
@@ -2250,8 +2262,6 @@ static const NSTimeInterval kENRMCheckboxTapMaxDuration = 0.5;
   } else if (_textView.typingAttributes[NSParagraphStyleAttributeName] != nil) {
     [_typingController clearListParagraphStyle];
   }
-
-  [_editPipeline detectLinksAtLocation:editLocation insertedLength:insertedLength];
 
   [self updatePlaceholderVisibility];
   [_inputEventEmitter emitOnChangeText];
