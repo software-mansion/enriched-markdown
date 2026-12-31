@@ -302,7 +302,7 @@ Whether text can be selected. On web, `false` applies `user-select: none`. On iO
 
 ### `selectionColor`
 
-Color of the text selection highlight. On iOS this also tints the caret and selection handles (they share one tint). On macOS, only the selection background is affected. On Android, use [`selectionHandleColor`](#selectionhandlecolor) to override the handle color independently.
+Color of the text selection highlight. On web, without it the browser's own highlight is used. On iOS this also tints the caret and selection handles (they share one tint). On macOS, only the selection background is affected. On Android, use [`selectionHandleColor`](#selectionhandlecolor) to override the handle color independently.
 
 <PropInfo type="ColorValue" typeHref="https://reactnative.dev/docs/colors" />
 

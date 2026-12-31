@@ -333,6 +333,7 @@ export const EnrichedMarkdownText = ({
         style={wrapperStyle}
         dir={dir}
         data-testid={testID}
+        data-selection-color={selectionColor ? '' : undefined}
         {...domProps}
       >
         <pre style={parseErrorFallbackStyle}>{markdown}</pre>
@@ -351,6 +352,7 @@ export const EnrichedMarkdownText = ({
       style={wrapperStyle}
       dir={dir}
       data-testid={testID}
+      data-selection-color={selectionColor ? '' : undefined}
       {...domProps}
     >
       {children.map((child, index) => (
