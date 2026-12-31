@@ -214,6 +214,36 @@ The library provides sensible default styles for all Markdown elements out of th
 > }), []);
 > ```
 
+### Building a style from functions
+
+The type of every `MarkdownStyle` section is exported from the package root, so a theming system can build each section on its own and combine them:
+
+```tsx
+import type {
+  MarkdownStyle,
+  ParagraphStyle,
+  TextHeadingStyle,
+} from 'react-native-enriched-markdown';
+
+type Theme = { text: string; accent: string };
+
+const paragraph = (theme: Theme): ParagraphStyle => ({ color: theme.text });
+
+const heading = (theme: Theme, fontSize: number): TextHeadingStyle => ({
+  color: theme.accent,
+  fontSize,
+  marginTop: 16,
+});
+
+export const createMarkdownStyle = (theme: Theme): MarkdownStyle => ({
+  paragraph: paragraph(theme),
+  h1: heading(theme, 32),
+  h2: heading(theme, 24),
+});
+```
+
+Each type is named after its section: `BlockquoteStyle`, `ListStyle`, `CodeBlockStyle`, `TableStyle` and so on, with `StrongStyle` for `strong` and `EmphasisStyle` for `em`. The one with a prefix is `TextHeadingStyle`, for `h1` to `h6`: the unprefixed `HeadingStyle` is the [editor's](API_REFERENCE.md#markdownstyle-1) heading type, which has only `fontSize`, `fontWeight` and `color`.
+
 ## Dark Mode
 
 The library ships with light-mode color defaults. It does not include a `colorScheme` prop — just like React Native's `Text`, theming is left to the consumer.
