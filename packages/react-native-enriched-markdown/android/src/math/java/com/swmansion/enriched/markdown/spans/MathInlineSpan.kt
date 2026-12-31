@@ -130,8 +130,10 @@ class MathInlineSpan(
     val bitmap = bitmap()
     if (bitmap != null) {
       val bitmapY = y - ceil(mathAscent)
+      // The bitmap is already in the formula's color, alpha included. The paint's color is the view's
+      // default text color or a surrounding span's, not the formula's, so only the visibility applies.
       val originalAlpha = paint.alpha
-      paint.alpha = (originalAlpha * visibility).roundToInt()
+      paint.alpha = (255 * visibility).roundToInt()
       canvas.drawBitmap(bitmap, x, bitmapY, paint)
       paint.alpha = originalAlpha
       return

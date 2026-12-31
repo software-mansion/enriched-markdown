@@ -24,9 +24,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // An inline formula is measured from its metrics alone. It is drawn into its bitmap when first drawn, once
-// for all the spans showing it, and the bitmap is drawn in its box with the text paint's alpha over it as a
-// whole. RaTeX's native engine does not load on the JVM, so a stand-in parser returns a formula of black
-// rectangles: 2 em wide, 0.75 em above the baseline and 0.25 below, so 80 px wide at 40 px.
+// for all the spans showing it, and the bitmap is drawn in its box with the streaming fade's alpha over it
+// as a whole, not the text paint's. RaTeX's native engine does not load on the JVM, so a stand-in parser
+// returns a formula of black rectangles: 2 em wide, 0.75 em above the baseline and 0.25 below, so 80 px
+// wide at 40 px.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -153,21 +154,22 @@ class MathInlineSpanDrawTest {
   }
 
   @Test
-  fun theTextPaintsAlphaAppliesToTheFormulaAsAWhole() {
+  fun theStreamingFadeAndNotTheTextPaintsAlphaAppliesToTheFormulaAsAWhole() {
     // Two rectangles overlapping in the middle: a translucent formula is as light there as elsewhere.
     items = listOf(DisplayItem.Rect(0.0, 0.0, 1.25, 1.0, BLACK), DisplayItem.Rect(0.75, 0.0, 1.25, 1.0, BLACK))
     val bitmap = blank()
     val span = span()
-    val text = text(span)
+    val text = text(span).apply { setSpan(StreamingEffectSpan(Color.BLACK, 0f, 0.4f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
     span.getSize(Paint(), text, 0, 1, Paint.FontMetricsInt())
-    val paint = Paint().apply { alpha = 128 }
+    // What the platform hands a replacement span: the view's default text color, 87% opaque in AppCompat's light theme.
+    val paint = Paint().apply { color = 0xDE000000.toInt() }
 
     span.draw(Canvas(bitmap), text, 0, 1, X.toFloat(), 0, BASELINE, 100, paint)
 
     val row = BASELINE - 20
     val alone = Color.alpha(bitmap.getPixel(X + 10, row))
     val overlap = Color.alpha(bitmap.getPixel(X + 40, row))
-    assertEquals(128, alone)
+    assertEquals(102, alone)
     assertEquals(alone, overlap)
   }
 
