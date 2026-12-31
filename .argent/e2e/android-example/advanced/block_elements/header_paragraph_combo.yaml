@@ -1,0 +1,34 @@
+version: 3
+requires:
+  platform: android
+steps:
+  # checks the combination of headers and paragraphs (spacing, visual separation)
+  - launch: swmansion.enriched.markdown.android.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        # Section One
+        Short intro paragraph.
+
+        ## Subsection
+        Another short paragraph.
+
+        ### Deep section
+        Final paragraph.
+  - when: { hidden: { id: set-markdown-confirm } }
+    steps:
+      - tool: button
+        args: { button: back }
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: header_paragraph_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

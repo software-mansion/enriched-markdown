@@ -1,0 +1,24 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        3. Add eggs and vanilla extract
+        4. Pour into a greased tin
+        5. Bake for 30 minutes
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: ordered_list_start_display, cropOn: { id: preview-container }, maxMismatch: 0 }

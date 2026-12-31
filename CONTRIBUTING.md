@@ -17,7 +17,7 @@ The libraries:
 
 The example apps, each driven by a script from the root directory:
 
-- [`apps/react-native-example/`](./apps/react-native-example/) — `yarn react-native-example <start|ios|android>`. The main development app; Storybook lives here. (The Maestro E2E suite lives at the repository root, in `.maestro/`.)
+- [`apps/react-native-example/`](./apps/react-native-example/) — `yarn react-native-example <start|ios|android>`. The main development app; Storybook lives here. (The e2e tests live at the repository root, in `.argent/e2e/`.)
 - [`apps/react-native-macos-example/`](./apps/react-native-macos-example/) — `yarn react-native-macos-example <start|macos>`.
 - [`apps/react-native-web-example/`](./apps/react-native-web-example/) — `yarn react-native-web-example web`. The web build running in a browser (Expo).
 - [`apps/ios-example/`](./apps/ios-example/) — `yarn ios-example`. A native Swift app using the iOS package directly.
@@ -89,7 +89,7 @@ To fix formatting errors, run the following:
 yarn lint --fix
 ```
 
-Remember to add Maestro E2E tests for your change when behavior is user-visible. To run the E2E tests with [Maestro](https://maestro.mobile.dev/), use:
+Remember to add e2e tests for your change when behavior is user-visible. The tests run with [Argent](https://argent.swmansion.com). To run them, use:
 
 ```sh
 yarn test:e2e:ios
@@ -99,13 +99,13 @@ yarn test:e2e:ios-native      # native iOS example app (CommonMark only)
 yarn test:e2e:android-native  # native Android example app (CommonMark only)
 ```
 
-The test script names follow the pattern `test:e2e[:<config>]:<platform>[:update-screenshots]`:
+The test script names follow the pattern `test:e2e[:<suite>]:<platform>[:update-screenshots]`:
 
 - **`<platform>`** — `ios`, `android`, or `mobile` (both sequentially).
-- **`<config>`** — optional tag filter. Omitting it runs all tests. Named configs:
+- **`<suite>`** — optional. Omitting it runs all tests. Named suites:
   - `smoke` — quick sanity check covering all basic elements.
   - `advanced` — extended tests for advanced functionality.
-- **`update-screenshots`** — instead of asserting, refreshes the stored screenshot baselines. Not available for config-filtered runs.
+- **`update-screenshots`** — instead of asserting, refreshes the stored screenshot baselines. There is no script for a suite; pass the flag instead: `yarn test:e2e:smoke:ios --update-screenshots`.
 
 Examples:
 
@@ -122,7 +122,7 @@ yarn test:e2e:ios:update-screenshots
 yarn test:e2e:android:update-screenshots
 ```
 
-> Maestro must be installed and a simulator/emulator must be available. Pass `-- --rebuild` to force a fresh build of the example app.
+> Install the Argent CLI with `npm install -g @swmansion/argent` (0.39.0 or newer). The scripts create and boot the simulator or emulator for you. Pass `--rebuild` to force a fresh build of the example app. See [.argent/e2e/README.md](.argent/e2e/README.md) for how the tests are organized.
 
 ### Storybook
 
@@ -147,7 +147,7 @@ Our pre-commit hooks verify that your commit message matches this format when co
 
 [ESLint](https://eslint.org/), [Prettier](https://prettier.io/), [TypeScript](https://www.typescriptlang.org/)
 
-We use [TypeScript](https://www.typescriptlang.org/) for type checking and [ESLint](https://eslint.org/) with [Prettier](https://prettier.io/) for linting and formatting the code. User-facing behavior is covered by Maestro E2E tests; a smaller [Jest](https://jestjs.io/) suite (`yarn test`) backs them up for JS-level regressions.
+We use [TypeScript](https://www.typescriptlang.org/) for type checking and [ESLint](https://eslint.org/) with [Prettier](https://prettier.io/) for linting and formatting the code. User-facing behavior is covered by Argent e2e tests; a smaller [Jest](https://jestjs.io/) suite (`yarn test`) backs them up for JS-level regressions.
 
 Our pre-commit hooks verify that lint and typecheck pass when committing.
 

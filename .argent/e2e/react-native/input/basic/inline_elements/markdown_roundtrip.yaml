@@ -1,0 +1,83 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # setValue() -> getMarkdown() goes through the shared C++ input core
+  # (packages/core/cpp/input) on every platform. These values must come back as
+  # given: offsets stay right with surrogate pairs and CJK text, and plain text that
+  # would read as markup is escaped instead of turning into formatting (#1127).
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  # UTF-16 offsets: a surrogate pair (emoji) before the styled run.
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: "😀 **bold** end"
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: get-markdown-button }
+  - await: { visible: { text: { matches: "^[\\s\\S]*😀 \\*\\*bold\\*\\* end[\\s\\S]*$" } } }
+  - tap: { text: { equals: OK } }
+  # CJK text around a styled run.
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: "漢字 **太字** 終"
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: get-markdown-button }
+  - await: { visible: { text: { matches: "^[\\s\\S]*漢字 \\*\\*太字\\*\\* 終[\\s\\S]*$" } } }
+  - tap: { text: { equals: OK } }
+  # #1127: an unclosed "[" stays literal text and no longer drops the paragraph after it.
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - tool: keyboard
+    args: { text: "## Title [wip" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Body text" }
+  - tap: { id: set-markdown-confirm }
+  - tap: { id: get-markdown-button }
+  - await: { visible: { text: { matches: "^[\\s\\S]*## Title \\\\\\[wip[\\s\\S]*Body text[\\s\\S]*$" } } }
+  - tap: { text: { equals: "OK" } }
+  # #1127: text that would read as emphasis, a quote or a closing "#" is escaped on export.
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: "2 \\*x\\* 6"
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: get-markdown-button }
+  - await: { visible: { text: { matches: "^[\\s\\S]*2 \\\\\\*x\\\\\\* 6[\\s\\S]*$" } } }
+  - tap: { text: { equals: OK } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: "- \\> x"
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: get-markdown-button }
+  - await: { visible: { text: { matches: "^[\\s\\S]*- \\\\> x[\\s\\S]*$" } } }
+  - tap: { text: { equals: OK } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: "## Use \\#"
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: get-markdown-button }
+  - await: { visible: { text: { matches: "^[\\s\\S]*## Use \\\\#[\\s\\S]*$" } } }
+  - tap: { text: { equals: OK } }

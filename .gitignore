@@ -124,8 +124,8 @@ nitrogen/
 *storybook.log
 storybook-static
 
-# Maestro assertScreenshot diff artifacts
-.maestro/**/*_diff.png
+# Argent e2e failed screenshots and steps (scripts/e2e/run-tests.sh)
+.argent/e2e-output/
 *.tgz
 
 # Argent e2e snapshot baselines: seeded locally from main (see apps/ios-example/QA.md)

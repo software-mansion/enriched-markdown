@@ -117,7 +117,7 @@ jobs:
               - *toolchain
               - '.editorconfig'
               - '*.{js,mjs,cjs}'
-              - '{packages,apps,scripts,vendor,.maestro}/**/*.{js,ts,tsx}'
+              - '{packages,apps,scripts,vendor}/**/*.{js,ts,tsx}'
               - 'scripts/generate-spm-header-paths.mjs'
               - 'scripts/add-dts-extensions.mjs'
               - 'scripts/check-ci-filters.mjs'

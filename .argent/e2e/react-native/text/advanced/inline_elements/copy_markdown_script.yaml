@@ -1,0 +1,72 @@
+version: 3
+requires:
+  platform: ios
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  # Default paragraph typography has a positive alignment baseline offset.
+  # Neither plain nor bold text should gain superscript syntax on the clipboard.
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: "plain and unselected trailing text." }
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  # Select the first word only. Selecting all would return the cached source
+  # instead of exercising MarkdownExtractor's attributed-string reconstruction.
+  - long-press: { on: { x: 0.09, y: 0.705 } }
+  - tap: { text: { equals: Copy as Markdown } }
+  - tap: { id: set-markdown-button }
+  - long-press: { on: { id: set-markdown-input } }
+  - tap: { text: { equals: Paste } }
+  - await: { text: { in: { id: set-markdown-input }, matches: "^plain$" } }
+  - tap: { id: set-markdown-cancel }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: "**bold** and unselected trailing text." }
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - long-press: { on: { x: 0.09, y: 0.705 } }
+  - tap: { text: { equals: Copy as Markdown } }
+  - tap: { id: set-markdown-button }
+  - long-press: { on: { id: set-markdown-input } }
+  - tap: { text: { equals: Paste } }
+  - await: { text: { in: { id: set-markdown-input }, matches: "^\\*\\*bold\\*\\*$" } }
+  - tap: { id: set-markdown-cancel }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: "^super^ and unselected trailing text." }
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - long-press: { on: { x: 0.09, y: 0.705 } }
+  - tap: { text: { equals: Copy as Markdown } }
+  - tap: { id: set-markdown-button }
+  - long-press: { on: { id: set-markdown-input } }
+  - tap: { text: { equals: Paste } }
+  - await: { text: { in: { id: set-markdown-input }, matches: "^\\^super\\^$" } }
+  - tap: { id: set-markdown-cancel }
+  - await: { hidden: { id: set-markdown-input } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args: { text: "~sub~ and unselected trailing text." }
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - long-press: { on: { x: 0.09, y: 0.705 } }
+  - tap: { text: { equals: Copy as Markdown } }
+  - tap: { id: set-markdown-button }
+  - long-press: { on: { id: set-markdown-input } }
+  - tap: { text: { equals: Paste } }
+  - await: { text: { in: { id: set-markdown-input }, matches: "^~sub~$" } }
+  - tap: { id: set-markdown-cancel }
+  - await: { hidden: { id: set-markdown-input } }

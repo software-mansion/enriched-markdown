@@ -1,0 +1,20 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: focus-button }
+  - tool: keyboard
+    args: { text: "https://link.example.com" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "link.example.com" }
+  - tool: keyboard
+    args: { key: enter }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: auto_link_input, cropOn: { id: editor-container }, maxMismatch: 0 }

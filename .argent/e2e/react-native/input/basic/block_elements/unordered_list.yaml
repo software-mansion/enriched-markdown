@@ -1,0 +1,28 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  # Start a bullet list, then type two items separated by Return. Return on a
+  # non-empty item must continue the list (new bullet at the same depth); the
+  # second item is then indented one level via the toolbar.
+  - tap: { id: focus-button }
+  # The list buttons sit past H1-H6 in the horizontally scrolling toolbar and are
+  # offscreen on phone-width viewports; swipe the toolbar left to its end to reveal
+  # them. A swipe from a button near the left edge is too short and taps it.
+  - scroll-to: { target: { id: toolbar-image }, within: { id: formatting-toolbar }, direction: right }
+  - await: { idle: true }
+  - tap: { id: toolbar-unordered-list }
+  - tool: keyboard
+    args: { text: "First item" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Second item" }
+  - tap: { id: toolbar-indent }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: unordered_list_input, cropOn: { id: editor-container }, maxMismatch: 0 }

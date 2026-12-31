@@ -1,0 +1,36 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks a "tight" ordered list where items and their fenced code blocks
+  # are directly adjacent (no blank lines between).
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        1. Install via npm:
+           ```
+           npm install
+           ```
+        2. Authenticate with GitHub:
+           ```
+           gh auth login
+           ```
+           This opens your browser for OAuth. Once authorized, tokens are stored locally at `~/.config/gh/tokens.json`.
+        3. Verify the connection:
+           ```
+           gh repo list
+           ```
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: list_code_block_tight_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

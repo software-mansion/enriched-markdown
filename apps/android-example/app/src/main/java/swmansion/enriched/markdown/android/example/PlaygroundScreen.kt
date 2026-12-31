@@ -87,7 +87,7 @@ fun PlaygroundScreen(modifier: Modifier = Modifier) {
     ) {
       PlaygroundButton(
         label = "Blur",
-        onClick = { /* no-op for Maestro parity */ },
+        onClick = { /* no-op for e2e test parity */ },
         testTag = "blur-button",
       )
       PlaygroundButton(

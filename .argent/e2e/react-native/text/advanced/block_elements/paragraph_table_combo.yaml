@@ -1,0 +1,30 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks the combination of paragraphs and tables (text framing a table)
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        Scores from last round:
+
+        | Player | Score |
+        | ------ | ----- |
+        | Alice  | 42    |
+        | Bob    | 37    |
+
+        Alice wins this round.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: paragraph_table_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

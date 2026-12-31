@@ -1,0 +1,30 @@
+version: 3
+requires:
+  platform: android
+steps:
+  - launch: swmansion.enriched.markdown.android.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        > this is a text inside a blockquote
+
+         >this is also a text inside a blockquote
+
+        .>this isn't
+  - when: { hidden: { id: set-markdown-confirm } }
+    steps:
+      - tool: button
+        args: { button: back }
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: blockquote_display, cropOn: { id: preview-container }, maxMismatch: 0 }

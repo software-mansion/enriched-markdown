@@ -1,0 +1,15 @@
+version: 3
+requires:
+  platform: ios
+steps:
+  - launch: swmansion.enriched.markdown.ios.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: insert-image-button }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: image_display, cropOn: { id: preview-container }, maxMismatch: 0 }

@@ -1,0 +1,26 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # Regression for #541: a single newline inside a paragraph is a CommonMark soft
+  # break and renders as a space — both lines flow together into one wrapped
+  # paragraph with no forced line break after "your".
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        Let's start simple: keep taking your medications as prescribed, and we'll begin tracking your
+        blood sugar and blood pressure so we can see how you're really doing.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: soft_break_display, cropOn: { id: preview-container }, maxMismatch: 0 }

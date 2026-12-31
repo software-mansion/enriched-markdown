@@ -1,0 +1,44 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # linkRecognition turns plain-text and whole-inline-code matches into links, leaves
+  # existing links, fences and partial code matches alone, and keeps the trailing block
+  # visible (measurement must see the same links the view renders).
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        See ref:one, `ref:two`, [ref:three](https://existing.invalid) and `prefix ref:four`.
+
+        ```
+        ref:five stays plain in a fence
+        ```
+
+        Last line: ref:six.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - scroll-to: { target: { id: recognize-links-button }, direction: down }
+  # Off -> CommonMark -> GitHub
+  - tap: { id: recognize-links-button }
+  - tap: { id: recognize-links-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: text_link_recognition_display, cropOn: { id: preview-container }, maxMismatch: 0 }
+  # Recognition off again on unchanged Markdown: generated links disappear.
+  - scroll-to: { target: { id: recognize-links-button }, direction: up }
+  - await: { idle: true }
+  - tap: { id: recognize-links-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: text_link_recognition_off_display, cropOn: { id: preview-container }, maxMismatch: 0 }

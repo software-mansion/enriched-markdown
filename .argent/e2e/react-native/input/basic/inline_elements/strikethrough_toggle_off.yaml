@@ -1,0 +1,18 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: toolbar-strikethrough }
+  - tap: { id: focus-button }
+  - tool: keyboard
+    args: { text: "Strikethrough text" }
+  - tap: { id: toolbar-strikethrough }
+  - tool: keyboard
+    args: { text: "Normal text" }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: strikethrough_toggle_off_input, cropOn: { id: editor-container }, maxMismatch: 0 }

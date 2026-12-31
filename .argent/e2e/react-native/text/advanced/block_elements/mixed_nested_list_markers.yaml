@@ -1,0 +1,66 @@
+version: 3
+requires:
+  platform: android
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - await: { visible: { id: playground-screen } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        1. Ordered parent
+           - Bullet child
+           - Second bullet child
+        2. Following ordered sibling
+
+        - Bullet parent
+          1. Ordered child
+          2. Second ordered child
+        - Following bullet sibling
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - scroll-to: { target: { id: blur-button }, direction: up }
+  - await: { idle: true }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: mixed_nested_list_markers_bullet_ordered_display, cropOn: { id: preview-container }, maxMismatch: 0 }
+  - scroll-to: { target: { id: set-markdown-button }, direction: up }
+  - await: { idle: true }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        - Bullet parent
+          - [ ] Unchecked task child
+          - [x] Checked task child
+
+        1. Ordered parent
+           - [ ] Unchecked task child
+           - [x] Checked task child
+
+        - [ ] Unchecked task parent
+          - Bullet child
+        - [x] Checked task parent
+          - Second bullet child
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - scroll-to: { target: { id: blur-button }, direction: up }
+  - await: { idle: true }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: mixed_nested_list_markers_tasks_display, cropOn: { id: preview-container }, maxMismatch: 0 }

@@ -1,0 +1,27 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # checks a list item whose first child is a nested sublist — both the outer
+  # and inner markers must be drawn on the shared first line, at their own gutters.
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        1.
+           - alpha
+           - beta
+        2. gamma
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: list_sublist_first_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

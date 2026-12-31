@@ -1,0 +1,30 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # Regression: display math with text on adjacent lines (no blank line) is parsed
+  # by md4c as an inline span nested inside a Paragraph. The parser promotes such
+  # isolated display math to a top-level block, so this must render as a centered
+  # block with the text flowing above and below it.
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        Energy released by fusion follows
+        $$
+        E = \Delta m \cdot c^2
+        $$
+        and this is why the sun shines.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: in_paragraph_display_math_interior_display, cropOn: { id: preview-container }, maxMismatch: 0 }

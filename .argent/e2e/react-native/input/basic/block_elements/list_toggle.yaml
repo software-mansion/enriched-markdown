@@ -1,0 +1,30 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  # Toggling one list type on an item carrying the other must replace the marker
+  # while keeping the item's nesting depth: build a two-item bullet list with the
+  # second item indented, then toggle the indented item to an ordered list.
+  - tap: { id: focus-button }
+  # The list buttons sit past H1-H6 in the horizontally scrolling toolbar and are
+  # offscreen on phone-width viewports; swipe the toolbar left to its end to reveal
+  # them. A swipe from a button near the left edge is too short and taps it.
+  - scroll-to: { target: { id: toolbar-image }, within: { id: formatting-toolbar }, direction: right }
+  - await: { idle: true }
+  - tap: { id: toolbar-unordered-list }
+  - tool: keyboard
+    args: { text: "Bullet item" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Nested item" }
+  - tap: { id: toolbar-indent }
+  # Switch the nested bullet to a numbered item — the depth must be preserved.
+  - tap: { id: toolbar-ordered-list }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: list_toggle_input, cropOn: { id: editor-container }, maxMismatch: 0 }

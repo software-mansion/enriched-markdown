@@ -1,0 +1,31 @@
+version: 3
+requires:
+  platform: ios
+steps:
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  # Seed the editor with mixed block content (H1 + paragraph + H2).
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - tool: keyboard
+    args: { text: "# Title" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Body **bold**" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "## Sub" }
+  - tap: { id: set-markdown-confirm }
+  # Copy the whole input as markdown (tagged clip), then paste it back at the end.
+  - tap: { id: copy-to-clipboard-button }
+  - tap: { text: { equals: "OK" } }
+  - tap: { id: editor-container }
+  - long-press: { on: { id: editor-container } }
+  - tap: { text: { equals: "Paste" } }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: paste_markdown_input, cropOn: { id: editor-container }, maxMismatch: 0 }

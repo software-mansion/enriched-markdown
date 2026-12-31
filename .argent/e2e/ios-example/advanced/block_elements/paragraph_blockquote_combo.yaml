@@ -1,0 +1,29 @@
+version: 3
+requires:
+  platform: ios
+steps:
+  # checks the combination of paragraphs and blockquotes (interleaved flow)
+  - launch: swmansion.enriched.markdown.ios.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        A paragraph before a quote.
+
+        > This is a blockquote.
+
+        A paragraph after the quote.
+
+        > Another blockquote at the end.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: paragraph_blockquote_combo_display, cropOn: { id: preview-container }, maxMismatch: 0 }

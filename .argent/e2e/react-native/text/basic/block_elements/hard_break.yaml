@@ -1,0 +1,29 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # A trailing backslash is a CommonMark hard break: it forces a line break while
+  # staying inside one paragraph, so the two lines are separated by line height
+  # only. The blank line then starts a second paragraph that carries paragraph
+  # margins — the screenshot pins the spacing difference between the two.
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: set-markdown-button }
+  - tap: { id: set-markdown-input }
+  - await: { idle: true }
+  - tool: paste
+    args:
+      text: |
+        This line ends with a backslash\
+        so this text continues inside the same paragraph.
+
+        A blank line starts a new paragraph with its own spacing.
+  - tap: { id: set-markdown-confirm }
+  - await: { hidden: { id: set-markdown-input } }
+  - await: { idle: true }
+  - swipe: up
+  - swipe: up
+  - await: { idle: true }
+  - snapshot: { name: hard_break_display, cropOn: { id: preview-container }, maxMismatch: 0 }

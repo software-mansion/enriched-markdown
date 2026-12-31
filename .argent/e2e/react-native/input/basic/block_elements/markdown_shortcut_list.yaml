@@ -1,0 +1,31 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # "- " and "1. " typed at a paragraph start become list items with the prefix
+  # removed; Return then continues the list exactly as a toolbar-toggled one does.
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: focus-button }
+  - tool: keyboard
+    args: { text: "- First bullet" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Second bullet" }
+  # Two Returns exit the list, leaving a plain paragraph to start a numbered one.
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "1. First step" }
+  - tool: keyboard
+    args: { key: enter }
+  - tool: keyboard
+    args: { text: "Second step" }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: markdown_shortcut_list_input, cropOn: { id: editor-container }, maxMismatch: 0 }

@@ -1,0 +1,22 @@
+version: 3
+requires:
+  platform: [ios, android]
+steps:
+  # Typing "# " at the start of a paragraph converts it into an H1 and drops the
+  # prefix, so the visible text is "Title" styled as a heading — not the literal
+  # "# Title" it used to stay until the markdown was reloaded.
+  - launch: swmansion.enriched.markdown.example
+  - await: { visible: { id: home-block-playground }, timeout: 60000 }
+  - tap: { id: home-block-playground }
+  - await: { visible: { id: set-markdown-button } }
+  - tap: { id: focus-button }
+  - tool: keyboard
+    args: { text: "# Title" }
+  - tool: keyboard
+    args: { key: enter }
+  # A heading does not continue onto the next line; this stays a paragraph.
+  - tool: keyboard
+    args: { text: "Body text" }
+  - tap: { id: blur-button }
+  - await: { idle: true }
+  - snapshot: { name: markdown_shortcut_heading_input, cropOn: { id: editor-container }, maxMismatch: 0 }
