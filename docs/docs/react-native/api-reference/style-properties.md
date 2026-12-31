@@ -177,7 +177,10 @@ export const createMarkdownStyle = (theme: Theme): MarkdownStyle => ({
 });
 ```
 
-Each type is named after its section: `BlockquoteStyle`, `ListStyle`, `CodeBlockStyle`, `TableStyle` and so on, with `StrongStyle` for `strong` and `EmphasisStyle` for `em`. The one with a prefix is `TextHeadingStyle`, for `h1` to `h6`: the unprefixed `HeadingStyle` is the [editor's](#editor-styles) heading type, which has only `fontSize`, `fontWeight` and `color`.
+Each type is named after its section: `BlockquoteStyle`, `ListStyle`, `CodeBlockStyle`, `TableStyle` and so on, with `StrongStyle` for `strong` and `EmphasisStyle` for `em`. Two have a prefix:
+
+- `TextHeadingStyle`, for `h1` to `h6`. The unprefixed `HeadingStyle` is the [editor's](#editor-styles) heading type, which has only `fontSize`, `fontWeight` and `color`.
+- `MarkdownImageStyle`, for `image`. `react-native` already exports an `ImageStyle`.
 
 ## Dark mode
 

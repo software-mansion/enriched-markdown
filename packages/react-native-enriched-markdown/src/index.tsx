@@ -23,7 +23,7 @@ export type {
   StrikethroughStyle,
   UnderlineStyle,
   CodeStyle,
-  ImageStyle,
+  ImageStyle as MarkdownImageStyle,
   VideoStyle,
   InlineImageStyle,
   ThematicBreakStyle,

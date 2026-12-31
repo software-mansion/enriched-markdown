@@ -64,8 +64,14 @@ it('exports the same names from the native and web entries', () => {
 }, 60000);
 
 // Apps build a `MarkdownStyle` out of functions that return one section each, so
-// every section's type must be importable. The unprefixed `HeadingStyle` is the
-// input's narrower type; the renderer's is exported as `TextHeadingStyle`.
+// every section's type must be importable. Two are renamed on export: the
+// unprefixed `HeadingStyle` is the input's narrower type, and `ImageStyle` is
+// also the name of a `react-native` type.
+const renamedSections: Record<string, string> = {
+  HeadingStyle: 'TextHeadingStyle',
+  ImageStyle: 'MarkdownImageStyle',
+};
+
 it.each(['index.tsx', 'index.web.tsx'])(
   'exports every MarkdownStyle section type from %s',
   (entry) => {
@@ -88,10 +94,11 @@ it.each(['index.tsx', 'index.web.tsx'])(
       .statements.filter(ts.isInterfaceDeclaration)
       .map((declaration) => declaration.name.text)
       .filter((name) => name !== 'BaseBlockStyle') // shared fields, not a section
-      .map((name) => (name === 'HeadingStyle' ? 'TextHeadingStyle' : name));
+      .map((name) => renamedSections[name] ?? name);
 
     expect(expected).toContain('ParagraphStyle');
     expect(expected.filter((name) => !exported.includes(name))).toEqual([]);
+    expect(exported).not.toContain('ImageStyle');
   },
   60000
 );
