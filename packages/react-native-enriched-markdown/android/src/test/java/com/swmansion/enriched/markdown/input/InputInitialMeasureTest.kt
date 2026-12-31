@@ -44,8 +44,22 @@ class InputInitialMeasureTest {
   private fun initialHeight(
     markdown: String,
     width: Int,
+    fontFamily: String,
+    fontWeight: String,
   ): Int {
-    val props = JavaOnlyMap.of("defaultValue", markdown, "fontSize", FONT_SIZE, "markdownStyle", markdownStyle())
+    val props =
+      JavaOnlyMap.of(
+        "defaultValue",
+        markdown,
+        "fontSize",
+        FONT_SIZE,
+        "fontFamily",
+        fontFamily,
+        "fontWeight",
+        fontWeight,
+        "markdownStyle",
+        markdownStyle(),
+      )
     val size = InputMeasurementStore.getMeasureById(context, null, width.toFloat(), 0f, YogaMeasureMode.UNDEFINED, props)
     return YogaMeasureOutput.getHeight(size).toInt()
   }
@@ -53,9 +67,13 @@ class InputInitialMeasureTest {
   private fun drawnHeight(
     markdown: String,
     width: Int,
+    fontFamily: String,
+    fontWeight: String,
   ): Int {
     val view = EnrichedMarkdownTextInputView(context)
     view.setFontSizeFromProps(FONT_SIZE.toFloat())
+    view.setFontFamily(fontFamily.ifEmpty { null })
+    view.setFontWeight(fontWeight.ifEmpty { null })
     view.setMarkdownStyleFromProps(MarkdownStyleParser.parse(markdownStyle(), context.assets))
     view.setValueFromJS(markdown)
     view.afterUpdateTransaction()
@@ -66,11 +84,15 @@ class InputInitialMeasureTest {
     return view.layout.height
   }
 
-  private fun assertInitialHeightIsTheDrawnOne(markdown: String) {
+  private fun assertInitialHeightIsTheDrawnOne(
+    markdown: String,
+    fontFamily: String = "",
+    fontWeight: String = "",
+  ) {
     val widths = 200..400 step 10
     assertEquals(
-      widths.associateWith { drawnHeight(markdown, it) },
-      widths.associateWith { initialHeight(markdown, it) },
+      widths.associateWith { drawnHeight(markdown, it, fontFamily, fontWeight) },
+      widths.associateWith { initialHeight(markdown, it, fontFamily, fontWeight) },
     )
   }
 
@@ -83,6 +105,12 @@ class InputInitialMeasureTest {
   @Test
   fun measuresHeadingsAndInlineStylesTogether() =
     assertInitialHeightIsTheDrawnOne("# Heading\n\n**$sentence**\n\n## Another heading\n\n$sentence, *$sentence*")
+
+  @Test
+  fun measuresTheInputsFontFamily() = assertInitialHeightIsTheDrawnOne("# Heading\n\n$sentence, **$sentence**", fontFamily = "monospace")
+
+  @Test
+  fun measuresTheInputsFontWeight() = assertInitialHeightIsTheDrawnOne("$sentence, *$sentence*", fontWeight = "bold")
 
   private companion object {
     const val FONT_SIZE = 16.0
