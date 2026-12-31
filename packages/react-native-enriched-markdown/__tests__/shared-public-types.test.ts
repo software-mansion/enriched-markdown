@@ -15,7 +15,7 @@ const inSync: [
   Same<Codegen.OnEndMentionEvent, Shared.OnEndMentionEvent>,
 ] = [true, true, true, true, true];
 
-function exportNames(entry: string, valuesOnly = false): string[] {
+function entryExports(entry: string) {
   const program = ts.createProgram([entry], {
     jsx: ts.JsxEmit.ReactJSX,
     module: ts.ModuleKind.ESNext,
@@ -27,8 +27,16 @@ function exportNames(entry: string, valuesOnly = false): string[] {
   const moduleSymbol = checker.getSymbolAtLocation(
     program.getSourceFile(entry)!
   )!;
-  return checker
-    .getExportsOfModule(moduleSymbol)
+  return {
+    program,
+    checker,
+    symbols: checker.getExportsOfModule(moduleSymbol),
+  };
+}
+
+function exportNames(entry: string, valuesOnly = false): string[] {
+  const { checker, symbols } = entryExports(entry);
+  return symbols
     .filter((symbol) => {
       if (!valuesOnly) return true;
       // TypeScript symbol flags are bit sets.
@@ -54,6 +62,39 @@ it('exports the same names from the native and web entries', () => {
   expect(web.filter((name) => !native.includes(name))).toEqual([]);
   expect(native.filter((name) => !web.includes(name))).toEqual([]);
 }, 60000);
+
+// Apps build a `MarkdownStyle` out of functions that return one section each, so
+// every section's type must be importable. The unprefixed `HeadingStyle` is the
+// input's narrower type; the renderer's is exported as `TextHeadingStyle`.
+it.each(['index.tsx', 'index.web.tsx'])(
+  'exports every MarkdownStyle section type from %s',
+  (entry) => {
+    const src = path.join(__dirname, '..', 'src');
+    const styleFile = path.join(src, 'types', 'MarkdownStyle.ts');
+    const { program, checker, symbols } = entryExports(path.join(src, entry));
+
+    const exported = symbols
+      .filter((symbol) => {
+        const isAlias = (symbol.flags & ts.SymbolFlags.Alias) !== 0; // eslint-disable-line no-bitwise
+        const target = isAlias ? checker.getAliasedSymbol(symbol) : symbol;
+        return target.declarations?.some(
+          (declaration) =>
+            path.resolve(declaration.getSourceFile().fileName) === styleFile
+        );
+      })
+      .map((symbol) => symbol.name);
+    const expected = program
+      .getSourceFile(styleFile)!
+      .statements.filter(ts.isInterfaceDeclaration)
+      .map((declaration) => declaration.name.text)
+      .filter((name) => name !== 'BaseBlockStyle') // shared fields, not a section
+      .map((name) => (name === 'HeadingStyle' ? 'TextHeadingStyle' : name));
+
+    expect(expected).toContain('ParagraphStyle');
+    expect(expected.filter((name) => !exported.includes(name))).toEqual([]);
+  },
+  60000
+);
 
 // `react-native-enriched-markdown/jest` stands in for the package in tests, so
 // it must provide every runtime value the native entry exports.
