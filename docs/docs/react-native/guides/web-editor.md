@@ -65,7 +65,7 @@ rather than acting on an empty document.
 | Kind   | On web                                                                                                                                             |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inline | Bold, italic, underline, strikethrough, spoiler                                                                                                    |
-| Block  | Headings (H1-H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks                                                      |
+| Block  | Headings (H1-H6), bullet lists, numbered lists, task lists, nested lists, quotes, code blocks, horizontal rules                                    |
 | Links  | Links that arrive through `defaultValue`, `setValue`, `insertText` or paste are kept and rendered; they cannot be created or edited on web yet |
 
 ### Code blocks
@@ -123,6 +123,7 @@ when you need it. Without it nothing is serialized until you call
 | `getMarkdown()`                                                                                           | Still answers after unmount, with the last document.        |
 | `insertText(text)`                                                                                        | Parsed as Markdown, as on native.                           |
 | `insertImage(url, alt?)`                                                                                  |                                                             |
+| `insertHorizontalRule()`                                                                                  |                                                             |
 | `setSelection(start, end)`                                                                                |                                                             |
 | `getCaretRect()`                                                                                          | Rejects with `Error('Component unmounted')` after unmount.  |
 | `toggleBold()`, `toggleItalic()`, `toggleUnderline()`, `toggleStrikethrough()`, `toggleSpoiler()`         |                                                             |

@@ -5,9 +5,11 @@ import {
 } from '../formatting/BlockStore';
 import {
   blockTypeForHeadingLevel,
+  isHorizontalRule,
   isListItem,
   isTaskListItem,
   MAX_LIST_DEPTH,
+  type BlockRange,
   type BlockType,
 } from '../model/blocks';
 import type { RangeBounds } from '../model/rangeBounds';
@@ -80,14 +82,35 @@ export class BlockEditCoordinator {
     return isListItem(block) ? block.level : null;
   }
 
-  // Returns false when `level` names no heading and nothing was touched.
+  // Returns false when `level` names no heading or only rules are selected,
+  // and nothing was touched.
   toggleHeading(level: number, selection: RangeBounds, text: string): boolean {
     const type = blockTypeForHeadingLevel(level);
-    if (type === null) {
+    if (type === null || this.selectsOnlyRules(selection, text)) {
       return false;
     }
     this.toggleBlock(type, level, selection, text);
     return true;
+  }
+
+  // Block toggles pass over rule lines, so a toggle on rules alone does
+  // nothing.
+  selectsOnlyRules(selection: RangeBounds, text: string): boolean {
+    return selectedLines(selection, text).every((line) =>
+      isHorizontalRule(this.blockStore.blockStartingAt(line.start))
+    );
+  }
+
+  // What the toggle reads to tell on from off: the first selected line's
+  // block that is not a rule.
+  private firstToggledBlock(lines: readonly RangeBounds[]): BlockRange | null {
+    for (const line of lines) {
+      const block = this.blockStore.blockStartingAt(line.start);
+      if (!isHorizontalRule(block)) {
+        return block;
+      }
+    }
+    return null;
   }
 
   toggleBlock(
@@ -96,16 +119,18 @@ export class BlockEditCoordinator {
     selection: RangeBounds,
     text: string
   ): void {
-    const startBlock = this.blockStore.blockAt(selection.start, text);
+    const lines = selectedLines(selection, text);
+    const startBlock = this.firstToggledBlock(lines);
     const turningOff =
       startBlock !== null &&
       startBlock.type === type &&
       startBlock.level === level;
 
-    const lines = selectedLines(selection, text);
-
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
+        if (isHorizontalRule(existing)) {
+          return existing;
+        }
         if (turningOff) {
           return null;
         }
@@ -117,13 +142,15 @@ export class BlockEditCoordinator {
   }
 
   toggleListType(type: BlockType, selection: RangeBounds, text: string): void {
-    const startBlock = this.blockStore.blockAt(selection.start, text);
-    const turningOff = isListItem(startBlock) && startBlock.type === type;
-
     const lines = selectedLines(selection, text);
+    const startBlock = this.firstToggledBlock(lines);
+    const turningOff = isListItem(startBlock) && startBlock.type === type;
 
     this.blockStore.edit(text, (blocks) =>
       blocks.rewriteLines(lines, (_line, existing) => {
+        if (isHorizontalRule(existing)) {
+          return existing;
+        }
         if (turningOff) {
           return null;
         }

@@ -40,6 +40,11 @@ data class InputFormatterStyle(
   val taskListCheckedTextColor: Int? = null,
   val taskListCheckedStrikethrough: Boolean = false,
   val inlineImageSize: Float = 20f,
+  /** `markdownStyle.thematicBreak`: line color, and its thickness and margins in dp. */
+  val thematicBreakColor: Int = 0xFFD1D5DB.toInt(),
+  val thematicBreakHeight: Float = 1f,
+  val thematicBreakMarginTop: Float = 8f,
+  val thematicBreakMarginBottom: Float = 8f,
 ) {
   /**
    * Resolves the heading style for an H-level (1-6), clamping out-of-range levels

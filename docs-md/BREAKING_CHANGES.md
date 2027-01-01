@@ -5,6 +5,14 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 ## Unreleased
 
+### EnrichedMarkdownTextInput supports horizontal rules
+
+- `EnrichedMarkdownTextInputInstance` has a new required method, `insertHorizontalRule()`.
+- A `---`, `***` or `___` line used to disappear when a value loaded, and saving left it out. It now loads as a rule
+  and is saved as `---`.
+
+**Migrate:** if you build a ref object yourself, for example in a test mock, add the new method.
+
 ### EnrichedMarkdownTextInput supports task lists
 
 - `StyleState` has a new required member, `taskList`, and `EnrichedMarkdownTextInputInstance` has two new required

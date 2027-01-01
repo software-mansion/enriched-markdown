@@ -20,6 +20,9 @@ import {
   DEFAULT_TASK_LIST_CHECKBOX_BORDER_RADIUS,
   DEFAULT_TASK_LIST_CHECKED_COLOR,
   DEFAULT_TASK_LIST_CHECKMARK_COLOR,
+  DEFAULT_THEMATIC_BREAK_COLOR,
+  DEFAULT_THEMATIC_BREAK_HEIGHT,
+  DEFAULT_THEMATIC_BREAK_MARGIN,
   TASK_LIST_CHECKBOX_FONT_SIZE_RATIO,
 } from '../../../inputStyleDefaults';
 import { injectStyleOnce } from '../../injectStyle';
@@ -75,6 +78,9 @@ const TASK_LINE = `.${ENRM_INPUT_CLASS} [data-block="task-list-item"]`;
 const CHECKBOX_SIZE = `var(${inputStyleVar.taskListCheckboxSize}, ${TASK_LIST_CHECKBOX_FONT_SIZE_RATIO}em)`;
 const CHECKBOX_BORDER_WIDTH = `max(1px, ${CHECKBOX_SIZE} * ${CHECKBOX_BORDER_RATIO})`;
 const CHECKBOX_TOP = `calc(0.5lh - ${CHECKBOX_SIZE} / 2)`;
+
+const RULE_LINE = `.${ENRM_INPUT_CLASS} > [data-block="horizontal-rule"]`;
+const RULE_HEIGHT = `var(${inputStyleVar.thematicBreakHeight}, ${DEFAULT_THEMATIC_BREAK_HEIGHT}px)`;
 
 function listRules(): string {
   const rules: string[] = [];
@@ -216,6 +222,25 @@ ${CODE_LINE}:not(:has(+ [data-block="code-block"])) {
   border-end-end-radius: ${CODE_BORDER_RADIUS};
   padding-bottom: ${CODE_PADDING};
 }
+${RULE_LINE} {
+  margin-top: var(${inputStyleVar.thematicBreakMarginTop}, ${DEFAULT_THEMATIC_BREAK_MARGIN}px);
+  margin-bottom: var(${inputStyleVar.thematicBreakMarginBottom}, ${DEFAULT_THEMATIC_BREAK_MARGIN}px);
+}
+${RULE_LINE}::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% - ${RULE_HEIGHT} / 2);
+  height: ${RULE_HEIGHT};
+  background: var(${inputStyleVar.thematicBreakColor}, ${DEFAULT_THEMATIC_BREAK_COLOR});
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  ${RULE_LINE}::before { forced-color-adjust: none; background: CanvasText; }
+}
+/* Without a source the image draws nothing and takes no room, and is still a
+   caret stop on each side. Inline whatever an app's reset says about images. */
+.${ENRM_INPUT_CLASS} .enrm-rule-mark { display: inline; }
 ${headingRules()}
 ${listRules()}
 .${ENRM_INPUT_CLASS}[data-selection-color] ::selection {

@@ -315,3 +315,39 @@ describe('DomRenderer images', () => {
     expect(drawn.getAttribute('alt')).toBe('b');
   });
 });
+
+describe('DomRenderer rules', () => {
+  const rule = (start: number) => block('horizontal-rule', start, start + 1);
+
+  it('draws a rule line as its mark alone', () => {
+    const root = document.createElement('div');
+    const renderer = new DomRenderer(root);
+    renderer.render(projectParagraphs('a\n￼', [], [rule(2)]));
+
+    const line = root.children[1] as HTMLElement;
+    expect(line.dataset.block).toBe('horizontal-rule');
+    expect(line.childNodes).toHaveLength(1);
+    const mark = line.firstChild as HTMLImageElement;
+    expect(mark.className).toBe('enrm-rule-mark');
+    expect(mark.hasAttribute('src')).toBe(false);
+    expect(mark.draggable).toBe(false);
+  });
+
+  it('turns a rule line back into text and an image in place', () => {
+    const root = document.createElement('div');
+    const renderer = new DomRenderer(root);
+    renderer.render(projectParagraphs('￼', [], [rule(0)]));
+    const line = root.firstElementChild as HTMLElement;
+
+    renderer.render(projectParagraphs('ab', [], []));
+    expect(root.firstElementChild).toBe(line);
+    expect(line.dataset.block).toBeUndefined();
+    expect([...line.children].map((run) => run.nodeName)).toEqual(['SPAN']);
+
+    renderer.render(projectParagraphs('￼', [], [rule(0)]));
+    renderer.render(projectParagraphs('￼', [image(0, 'u', 'a')], []));
+    const drawn = line.firstElementChild as HTMLImageElement;
+    expect(drawn.className).toBe('enrm-image');
+    expect(drawn.getAttribute('src')).toBe('u');
+  });
+});

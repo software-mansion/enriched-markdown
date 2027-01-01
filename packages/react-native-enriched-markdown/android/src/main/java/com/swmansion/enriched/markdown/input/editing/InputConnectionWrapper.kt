@@ -99,7 +99,13 @@ class InputConnectionWrapper(
     afterLength: Int,
   ): Boolean {
     dispatchKeyPress(BACKSPACE_KEY_VALUE)
-    if (beforeLength == 1 && afterLength == 0 && (editText.deleteLinkBeforeCursor() || editText.handleBlockBackspace())) {
+    if (beforeLength == 1 &&
+      afterLength == 0 &&
+      (editText.deleteLinkBeforeCursor() || editText.deleteNextToRule(forward = false) || editText.handleBlockBackspace())
+    ) {
+      return true
+    }
+    if (beforeLength == 0 && afterLength == 1 && editText.deleteNextToRule(forward = true)) {
       return true
     }
     return super.deleteSurroundingText(beforeLength, afterLength)

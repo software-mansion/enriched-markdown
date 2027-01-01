@@ -242,6 +242,13 @@ export function FormattingToolbar({
         >
           <Text style={styles.headingButtonText}>▣</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.toolbarButton}
+          onPress={() => inputRef.current?.insertHorizontalRule()}
+          testID="toolbar-horizontal-rule"
+        >
+          <Text style={styles.headingButtonText}>―</Text>
+        </TouchableOpacity>
       </ScrollView>
       <LinkModal
         visible={linkModalVisible}

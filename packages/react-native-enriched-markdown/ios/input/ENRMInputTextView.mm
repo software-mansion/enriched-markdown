@@ -149,7 +149,7 @@ NSString *const kENRMMarkdownPasteboardType = @"com.swmansion.enriched-markdown.
     }
   }
   ENRMInputLayoutManager *inputLayoutManager = (ENRMInputLayoutManager *)layoutManager;
-  UIEdgeInsets insets = [inputLayoutManager codeBlockInsetsForLineAtCharacterIndex:index];
+  UIEdgeInsets insets = [inputLayoutManager lineInsetsForLineAtCharacterIndex:index];
   CGFloat padding = insets.top + insets.bottom;
   if (padding <= 0) {
     return rect;

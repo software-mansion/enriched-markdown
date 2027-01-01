@@ -90,6 +90,17 @@ export interface MarkdownTextInputStyle {
     /** Strikes through the text of a ticked item. @default false */
     checkedStrikethrough?: boolean;
   };
+  /** Horizontal rules: the line drawn across the input, and the space around it. */
+  thematicBreak?: {
+    /** @default '#D1D5DB' */
+    color?: string;
+    /** Thickness of the line. @default 1 */
+    height?: number;
+    /** Space above the rule's line. @default 8 */
+    marginTop?: number;
+    /** Space below the rule's line. @default 8 */
+    marginBottom?: number;
+  };
   /** Images, drawn in the line of text. */
   inlineImage?: {
     /** Width and height of the box an image is fitted into. @default 20 */

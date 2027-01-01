@@ -75,7 +75,9 @@ class BlockEditCoordinator(
       blockStore.removeBlock(selStart, selEnd, text)
     } else {
       forEachLine(text, selStart, selEnd) { ls, le ->
-        val sameType = blockStore.blockStartingAt(ls)?.takeIf { it.type == type }
+        val lineBlock = blockStore.blockStartingAt(ls)
+        if (lineBlock?.type == BlockType.HORIZONTAL_RULE) return@forEachLine
+        val sameType = lineBlock?.takeIf { it.type == type }
         blockStore.setBlock(type, level, ls, le, text, sameType?.language.orEmpty())
       }
     }
@@ -95,6 +97,7 @@ class BlockEditCoordinator(
     blockStore.normalizeToLineBounds(text)
   }
 
+  /** The parts of the selection that inline styles may cover: rule lines are left out too. */
   fun rangesOutsideCodeLines(
     text: CharSequence,
     selStart: Int,
@@ -104,7 +107,7 @@ class BlockEditCoordinator(
     var runStart = -1
     var runEnd = -1
     forEachLine(text, selStart, selEnd) { ls, le ->
-      if (blockStore.blockStartingAt(ls)?.type == BlockType.CODE_BLOCK) {
+      if (blockStore.blockStartingAt(ls)?.type.let { it == BlockType.CODE_BLOCK || it == BlockType.HORIZONTAL_RULE }) {
         if (runStart >= 0) ranges.add(runStart to runEnd)
         runStart = -1
       } else {
@@ -141,6 +144,7 @@ class BlockEditCoordinator(
       }
     } else {
       forEachLine(text, selStart, selEnd) { ls, le ->
+        if (blockStore.blockStartingAt(ls)?.type == BlockType.HORIZONTAL_RULE) return@forEachLine
         val existing = listBlockAtLineStart(ls)
         if (existing?.type != type) blockStore.setBlock(type, existing?.level ?: 0, ls, le, text)
       }

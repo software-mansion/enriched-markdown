@@ -24,7 +24,11 @@ typedef NS_ENUM(NSInteger, ENRMInputBlockType) {
   ENRMInputBlockTypeBlockquote = 9,
   ENRMInputBlockTypeCodeBlock = 10,
   ENRMInputBlockTypeTaskListItem = 11,
+  ENRMInputBlockTypeHorizontalRule = 12,
 };
+
+/// The only character on a horizontal rule's line.
+static const unichar kENRMHorizontalRulePlaceholder = 0xFFFC;
 
 /// Whether the type is a list item (nesting depth rides in the range's level).
 static inline BOOL ENRMBlockTypeIsListItem(ENRMInputBlockType type)

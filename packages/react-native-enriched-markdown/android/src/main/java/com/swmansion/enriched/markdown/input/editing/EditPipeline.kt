@@ -40,6 +40,9 @@ interface EditPipelineHost {
 
   fun syncCursorSizeWithBlock()
 
+  /** Moves text an edit left on a rule's line onto lines of its own; true when the text changed. */
+  fun splitRuleLines(): Boolean
+
   fun updateActiveMention()
 
   fun runAsATransaction(block: () -> Unit)
@@ -77,6 +80,7 @@ class EditPipeline(
     val emptyItemLineStart = continueBlocks(context)
     applyPendingStyles(context)
     val convertedShortcut = convertMarkdownShortcut(context)
+    val splitRuleLine = host.splitRuleLines()
     host.editable?.let { blockStore.normalizeToLineBounds(it) }
     if (convertedShortcut) {
       removeInlineStylesFromCodeLines()
@@ -88,7 +92,7 @@ class EditPipeline(
     // exactly once over the final text/ranges — otherwise a pre-ZWSP and
     // post-ZWSP span would both land on the empty line ("double bullet" bug).
     val anchorChanged = host.syncEmptyListAnchor(restamp = false, anchorLineStart = emptyItemLineStart)
-    val touchedNewline = anchorChanged || convertedShortcut || editTouchedNewline(context)
+    val touchedNewline = anchorChanged || convertedShortcut || splitRuleLine || editTouchedNewline(context)
 
     applyInlineFormatting()
     applyBlockFormatting(touchedNewline, context.editStart, context.insertedLength)

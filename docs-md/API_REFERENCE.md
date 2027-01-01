@@ -1040,6 +1040,8 @@ On web, the [web editor](WEB_INPUT.md#styling) honors every key except `linkVari
 - `taskList.checkboxSize`, `taskList.checkboxBorderRadius` — size and corner radius of the checkbox; default to 90% of the font size and `3`.
 - `taskList.checkedTextColor` — text color of ticked items; defaults to the input's text color. Text that has its own color, like a link, keeps it.
 - `taskList.checkedStrikethrough` — draws a line through the text of ticked items; defaults to `false`.
+- `thematicBreak.color`, `thematicBreak.height` — color and thickness of a horizontal rule; default to `#D1D5DB` and `1`.
+- `thematicBreak.marginTop`, `thematicBreak.marginBottom` — space above and below a horizontal rule's line; both default to `8`.
 
 ### `mentionIndicators`
 
@@ -1519,6 +1521,10 @@ Removes the link at the selection (the same link `onChangeState` reports).
 ### `insertImage(url: string, alt?: string)`
 
 Inserts an image at the current cursor position, replacing the selection if there is one. The image takes one character in the input and is saved as `![alt](url)`. `alt` defaults to an empty string.
+
+### `insertHorizontalRule()`
+
+Puts a horizontal rule on its own line at the cursor, replacing the selection if there is one. Text after the cursor moves to the line below the rule, and the cursor goes there. The rule is saved as `---`. It does nothing in a code block. See [INPUT — Horizontal Rules](INPUT.md#horizontal-rules).
 
 ### `insertText(text: string)`
 

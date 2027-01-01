@@ -10,6 +10,8 @@ import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.StyleType
 
+private const val HORIZONTAL_RULE_MARKDOWN = "---"
+
 class ClipboardCoordinator(
   private val formattingStore: FormattingStore,
   private val blockStore: BlockStore,
@@ -27,19 +29,26 @@ class ClipboardCoordinator(
     editable: Editable?,
   ): String = MarkdownSerializer.serialize(text, allRangesForSerialization(editable), blockStore.allRanges)
 
-  fun plainTextWithImageAlts(
+  fun plainTextForClipboard(
     text: CharSequence,
     start: Int,
     end: Int,
   ): String {
-    val images = formattingStore.allRanges.filter { it.type == StyleType.IMAGE && it.start >= start && it.end <= end }
-    if (images.isEmpty()) return MarkdownSerializer.stripZwsp(text.substring(start, end))
+    val images =
+      formattingStore.allRanges
+        .filter { it.type == StyleType.IMAGE && it.start >= start && it.end <= end }
+        .map { Triple(it.start, it.end, it.alt.orEmpty()) }
+    val rules =
+      blockStore.allRanges
+        .filter { it.type == BlockType.HORIZONTAL_RULE && it.start >= start && it.end <= end }
+        .map { Triple(it.start, it.end, HORIZONTAL_RULE_MARKDOWN) }
+    if (images.isEmpty() && rules.isEmpty()) return MarkdownSerializer.stripZwsp(text.substring(start, end))
 
     val plainText = StringBuilder(end - start)
     var copied = start
-    for (image in images) {
-      plainText.append(text, copied, image.start).append(image.alt.orEmpty())
-      copied = image.end
+    for ((replacedStart, replacedEnd, replacement) in (images + rules).sortedBy { it.first }) {
+      plainText.append(text, copied, replacedStart).append(replacement)
+      copied = replacedEnd
     }
     return MarkdownSerializer.stripZwsp(plainText.append(text, copied, end).toString())
   }

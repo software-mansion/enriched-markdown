@@ -10,6 +10,11 @@ import {
 } from '../formatting/InputParser';
 import { serializeOrPlainText } from '../formatting/MarkdownSerializer';
 import { isInputCoreLoaded } from '../formatting/inputCore';
+import {
+  lineAfterRepair,
+  planRuleLineRepair,
+  positionAfterRepair,
+} from '../formatting/ruleLines';
 import { loadParser } from '../../parseMarkdown';
 import type { RangeBounds } from '../model/rangeBounds';
 import type { TextEdit } from '../model/textEdit';
@@ -22,8 +27,10 @@ import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
 import {
   continuesOnNewline,
   createBlockRange,
+  HORIZONTAL_RULE_PLACEHOLDER,
   isBlockquote,
   isCodeBlock,
+  isHorizontalRule,
   isListItem,
   LIST_INDENT_PER_DEPTH,
   type BlockRange,
@@ -557,6 +564,10 @@ export class InputHost {
     this.command(() => this.toggleTaskItemsChecked(this.selection));
   }
 
+  insertHorizontalRule(): void {
+    this.command(() => this.insertRule());
+  }
+
   toggleBold(): void {
     this.toggleInlineStyle('strong');
   }
@@ -807,6 +818,10 @@ export class InputHost {
     ) {
       return false;
     }
+    // An edit on a rule's line moves text to a line of its own.
+    if (isHorizontalRule(this.blockStore.blockAt(editStart, this.text))) {
+      return false;
+    }
     this.syncSelectionFromDom();
     this.applyModelEdit(edit, insertedText.length > 0 ? 'typing' : 'deleting');
     const line = lineAtPosition(editStart, this.text);
@@ -992,6 +1007,10 @@ export class InputHost {
   private endComposition(): void {
     this.session.endComposition();
     this.recoverComposition('composition');
+    // Composed beside a rule, the text stayed on its line until now.
+    if (this.editable && this.repairRuleLines()) {
+      this.renderEdit();
+    }
     this.history.breakGroup();
     this.runDeferredCommands();
   }
@@ -1211,18 +1230,29 @@ export class InputHost {
   };
 
   private writeClipboard(data: DataTransfer, start: number, end: number): void {
-    data.setData('text/plain', this.plainTextWithAlts(start, end));
+    data.setData('text/plain', this.plainTextWithStandIns(start, end));
     data.setData(MARKDOWN_MIME_TYPE, this.serializeRange(start, end));
   }
 
-  private plainTextWithAlts(start: number, end: number): string {
+  // An image's placeholder copies as its alt text, a rule's as `---`.
+  private plainTextWithStandIns(start: number, end: number): string {
+    const standIns: { start: number; end: number; text: string }[] = [];
+    for (const range of this.formattingStore.allRanges) {
+      if (range.type === 'image' && range.start >= start && range.end <= end) {
+        standIns.push({ ...range, text: range.alt ?? '' });
+      }
+    }
+    for (const block of this.blockStore.allRanges) {
+      if (isHorizontalRule(block) && block.start >= start && block.end <= end) {
+        standIns.push({ ...block, text: '---' });
+      }
+    }
+    standIns.sort((a, b) => a.start - b.start);
     let text = '';
     let from = start;
-    for (const range of this.formattingStore.allRanges) {
-      if (range.type === 'image' && range.start >= from && range.end <= end) {
-        text += this.text.slice(from, range.start) + (range.alt ?? '');
-        from = range.end;
-      }
+    for (const standIn of standIns) {
+      text += this.text.slice(from, standIn.start) + standIn.text;
+      from = standIn.end;
     }
     return text + this.text.slice(from, end);
   }
@@ -1457,6 +1487,10 @@ export class InputHost {
     return isCodeBlock(this.blockStore.blockAt(position, this.text));
   }
 
+  private isRuleLineAt(position: number): boolean {
+    return isHorizontalRule(this.blockStore.blockAt(position, this.text));
+  }
+
   private exitEmptyBlockAt(caret: number): boolean {
     const block = this.blockStore.blockAt(caret, this.text);
     if (!this.isEmptyContinuedBlockAt(caret) || block === null) {
@@ -1513,6 +1547,9 @@ export class InputHost {
   }
 
   private toggleListType(type: BlockType): void {
+    if (this.blockCoordinator.selectsOnlyRules(this.selection, this.text)) {
+      return;
+    }
     // Also reached from Enter and Backspace, which never run mid-composition.
     this.recordFormatting();
     this.session.scoped('processing', () =>
@@ -1523,6 +1560,9 @@ export class InputHost {
   }
 
   private toggleBlock(type: BlockType, level: number): void {
+    if (this.blockCoordinator.selectsOnlyRules(this.selection, this.text)) {
+      return;
+    }
     this.recordFormatting();
     const { start, end } = this.selection;
     const hasCodeLine = this.session.scoped('processing', () => {
@@ -1541,7 +1581,10 @@ export class InputHost {
     this.command(() => {
       const { start, end } = this.selection;
       const lines = linesTouching(this.selection, this.text);
-      const styled = lines.filter((line) => !this.isCodeLineAt(line.start));
+      const styled = lines.filter(
+        (line) =>
+          !this.isCodeLineAt(line.start) && !this.isRuleLineAt(line.start)
+      );
       if (styled.length === 0) {
         return;
       }
@@ -1662,6 +1705,11 @@ export class InputHost {
       return;
     }
     const atLineStart = start === 0 || this.text.charCodeAt(start - 1) === 10;
+    const lineBlock = this.blockStore.blockAt(start, this.text);
+    // Where the line's own text sits once the insert is in.
+    const lineHead = atLineStart
+      ? start + plainText.length
+      : lineAtPosition(start, this.text).start;
     this.applyModelEdit(
       {
         editStart: start,
@@ -1681,9 +1729,10 @@ export class InputHost {
         });
       }
       // A block on the first inserted line only applies when that line
-      // starts there; inserted mid-line, the line keeps its own block.
+      // starts there; inserted mid-line, the line keeps its own block. A rule
+      // takes the line anyway and is split back onto its own below.
       const blocks = blockRanges.filter(
-        (block) => block.start > 0 || atLineStart
+        (block) => block.start > 0 || atLineStart || isHorizontalRule(block)
       );
       if (blocks.length > 0) {
         this.blockStore.edit(this.text, (writer) => {
@@ -1705,6 +1754,11 @@ export class InputHost {
         lineAtPosition(start + plainText.length, this.text).end
       );
     });
+    this.repairRuleLines(
+      lineBlock === null || isHorizontalRule(lineBlock)
+        ? undefined
+        : { block: lineBlock, head: lineHead }
+    );
     this.projector.invalidate();
     this.renderEdit();
   }
@@ -1781,6 +1835,23 @@ export class InputHost {
       this.replaceSelection('');
       return;
     }
+    // Before a rule, Backspace only steps up to the line above.
+    if (
+      this.isRuleLineAt(start) &&
+      start === lineAtPosition(start, this.text).start
+    ) {
+      if (start > 0) {
+        this.moveCaretTo(start - 1);
+      }
+      return;
+    }
+    if (start > 0 && this.text.charCodeAt(start - 1) === 10) {
+      const above = lineAtPosition(start - 1, this.text);
+      if (this.isRuleLineAt(above.start)) {
+        this.deleteRange({ start: above.start, end: start });
+        return;
+      }
+    }
     if (this.leaveBlockAtLineStart(start) || start === 0) {
       return;
     }
@@ -1794,6 +1865,14 @@ export class InputHost {
     this.deleteRange({ start: from, end: start }, kind);
   }
 
+  private moveCaretTo(position: number): void {
+    this.selection = { start: position, end: position };
+    this.selectionBackward = false;
+    this.session.scoped('formatting', () => this.writeSelectionToDom());
+    this.resetTypingAfterSelectionMove();
+    this.emitSelectionMoved();
+  }
+
   private deleteForwardTo(
     event: InputEvent,
     fallback: number,
@@ -1804,8 +1883,30 @@ export class InputHost {
       this.replaceSelection('');
       return;
     }
-    if (end >= this.text.length) {
+    // After a rule, Delete does nothing.
+    if (
+      end >= this.text.length ||
+      (this.isRuleLineAt(end) && end === lineAtPosition(end, this.text).end)
+    ) {
       return;
+    }
+    if (this.text.charCodeAt(end) === 10) {
+      const below = lineAtPosition(end + 1, this.text);
+      if (this.isRuleLineAt(below.start)) {
+        const { start: from, end: to } =
+          below.end < this.text.length
+            ? { start: below.start, end: below.end + 1 }
+            : { start: end, end: below.end };
+        this.applyEdit(
+          {
+            editStart: from,
+            deletedText: this.text.slice(from, to),
+            insertedText: '',
+          },
+          { caret: end }
+        );
+        return;
+      }
     }
     if (this.deleteLinkAt(end) || this.deleteTargetRange(event, kind)) {
       return;
@@ -1863,6 +1964,9 @@ export class InputHost {
     }: { caret?: number; render?: boolean; kind?: EditKind } = {}
   ): void {
     this.applyModelEdit(edit, kind, caret);
+    if (!this.session.isComposing) {
+      this.repairRuleLines();
+    }
     if (render) {
       this.renderEdit();
     } else {
@@ -1880,10 +1984,11 @@ export class InputHost {
   }
 
   // Text, stores and caret only; no DOM, no events. The one place text
-  // changes, and so the one place it is recorded.
+  // changes, and so the one place it is recorded; `amend` adds the edit to
+  // the newest undo step.
   private applyModelEdit(
     edit: TextEdit,
-    kind: EditKind,
+    kind: EditKind | 'amend',
     caret?: number,
     withPendingStyles = true
   ): void {
@@ -1896,7 +2001,11 @@ export class InputHost {
       text,
       clamp(caret ?? editStart + insertedText.length, 0, text.length)
     );
-    this.history.record(edit, kind, this.captureSnapshot, landing);
+    if (kind === 'amend') {
+      this.history.amend(edit, this.captureSnapshot, landing);
+    } else {
+      this.history.record(edit, kind, this.captureSnapshot, landing);
+    }
     this.session.scoped('processing', () => {
       this.text = text;
       this.pipeline.processTextChange(this.text, {
@@ -1917,6 +2026,139 @@ export class InputHost {
       this.selection = { start: landing, end: landing };
       this.selectionBackward = false;
     });
+  }
+
+  // Splits every rule line holding more than its placeholder (see
+  // `planRuleLineRepair`), as part of the edit that broke it: same undo step,
+  // no events of its own. The text keeps the caret. The split-off text is
+  // plain, or takes `lineBlock.block`, the block its line had before a rule
+  // was inserted into it; only the part holding the line's own text at
+  // `lineBlock.head` stays ticked, as Return leaves it. Returns whether
+  // anything changed.
+  private repairRuleLines(lineBlock?: {
+    block: BlockRange;
+    head: number;
+  }): boolean {
+    const repair = planRuleLineRepair(
+      this.text,
+      this.blockStore.allRanges,
+      (position) => this.formattingStore.rangeOfType('image', position) !== null
+    );
+    if (repair === null) {
+      return false;
+    }
+    const caret = positionAfterRepair(repair, this.selection.end);
+    const head =
+      lineBlock === undefined
+        ? -1
+        : positionAfterRepair(repair, lineBlock.head);
+    for (let i = repair.breaks.length - 1; i >= 0; i--) {
+      this.applyModelEdit(
+        { editStart: repair.breaks[i]!, deletedText: '', insertedText: '\n' },
+        'amend',
+        caret,
+        false
+      );
+    }
+    this.session.scoped('processing', () =>
+      this.blockStore.edit(this.text, (blocks) => {
+        for (const line of repair.lines) {
+          blocks.rewriteLines(
+            linesTouching(lineAfterRepair(repair, line), this.text),
+            ({ start, end }) => {
+              if (
+                end - start === 1 &&
+                this.text[start] === HORIZONTAL_RULE_PLACEHOLDER &&
+                this.formattingStore.rangeOfType('image', start) === null
+              ) {
+                return { type: 'horizontal-rule', level: 0 };
+              }
+              if (lineBlock === undefined) {
+                return null;
+              }
+              const { type, level, language, checked } = lineBlock.block;
+              return {
+                type,
+                level,
+                language,
+                checked: start === head ? checked : undefined,
+              };
+            }
+          );
+        }
+      })
+    );
+    this.selection = { start: caret, end: caret };
+    this.selectionBackward = false;
+    return true;
+  }
+
+  // One undo step. The cases follow where the caret sits on its line once
+  // the selection is gone: on an empty line the line becomes the rule; at its
+  // start the rule goes above, at its end below with an empty line to type
+  // on; in the middle the rule splits the line and the text after it keeps
+  // the line's block, as Return would.
+  private insertRule(): void {
+    if (this.isCodeLineAt(this.selection.start)) {
+      return;
+    }
+    const { start, end } = this.selection;
+    let kind: EditKind | 'amend' = 'other';
+    if (start !== end) {
+      this.applyModelEdit(
+        {
+          editStart: start,
+          deletedText: this.text.slice(start, end),
+          insertedText: '',
+        },
+        'other'
+      );
+      this.repairRuleLines();
+      kind = 'amend';
+    }
+    const caret = this.selection.start;
+    const line = lineAtPosition(caret, this.text);
+    const block = this.blockStore.blockAt(caret, this.text);
+    const before = caret > line.start;
+    const after = caret < line.end;
+    const rule = HORIZONTAL_RULE_PLACEHOLDER;
+    let insertedText: string;
+    let ruleStart: number;
+    let landing: number;
+    if (!before && !after) {
+      insertedText = line.end === this.text.length ? `${rule}\n` : rule;
+      ruleStart = caret;
+      landing = caret + 2;
+    } else if (!before) {
+      insertedText = `${rule}\n`;
+      ruleStart = caret;
+      landing = caret + 2;
+    } else {
+      insertedText = `\n${rule}\n`;
+      ruleStart = caret + 1;
+      landing = caret + 3;
+    }
+    this.applyModelEdit(
+      { editStart: caret, deletedText: '', insertedText },
+      kind,
+      landing,
+      false
+    );
+    this.session.scoped('processing', () =>
+      this.blockStore.edit(this.text, (blocks) => {
+        blocks.setBlock('horizontal-rule', 0, ruleStart, ruleStart);
+        if (before && after && block !== null) {
+          blocks.setBlock(
+            block.type,
+            block.level,
+            landing,
+            landing,
+            block.language
+          );
+        }
+      })
+    );
+    this.renderEdit();
   }
 
   // The history packs what it keeps, so the live ranges are handed over as
@@ -2184,15 +2426,17 @@ function caretBoxAt(document: Document, position: DomPosition): CaretBox {
   if (typeof range.getClientRects === 'function') {
     const rects = range.getClientRects();
     const last = rects.length > 0 ? rects[rects.length - 1]! : null;
-    if (last !== null && !isZeroBox(last)) {
+    if (last !== null && last.height > 0) {
       return last;
     }
   }
+  // A caret beside a rule's mark, which takes no room, has a position and no
+  // height: the line stands in, as for an empty line.
   const rect =
     typeof range.getBoundingClientRect === 'function'
       ? range.getBoundingClientRect()
       : ZERO_BOX;
-  if (!isZeroBox(rect)) {
+  if (rect.height > 0) {
     return rect;
   }
   const element =
@@ -2235,7 +2479,7 @@ function caretBoxBesideImage({ node, offset }: DomPosition): CaretBox | null {
     return null;
   }
   const box = image.getBoundingClientRect();
-  if (isZeroBox(box)) {
+  if (box.height === 0) {
     return null;
   }
   const atLeadingEdge = (image === next) !== isRightToLeft(image);

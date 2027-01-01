@@ -602,6 +602,7 @@ export const EnrichedMarkdownTextInput = ({
       insertText: (text) => Commands.insertText(commandRef, text),
       insertImage: (url, alt = '') =>
         Commands.insertImage(commandRef, url, alt),
+      insertHorizontalRule: () => Commands.insertHorizontalRule(commandRef),
       insertMention: (displayText, url) =>
         Commands.insertMention(commandRef, displayText, url),
       startMention: (indicator) => Commands.startMention(commandRef, indicator),

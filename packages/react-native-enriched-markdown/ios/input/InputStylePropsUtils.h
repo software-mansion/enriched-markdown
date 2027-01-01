@@ -282,6 +282,25 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     changed = YES;
   }
 
+  const auto &newRule = newProps.markdownStyle.thematicBreak;
+  const auto &oldRule = oldProps.markdownStyle.thematicBreak;
+  if (newRule.color != oldRule.color) {
+    style.thematicBreakColor = RCTUIColorFromSharedColor(newRule.color);
+    changed = YES;
+  }
+  if (newRule.height != oldRule.height) {
+    style.thematicBreakHeight = newRule.height;
+    changed = YES;
+  }
+  if (newRule.marginTop != oldRule.marginTop) {
+    style.thematicBreakMarginTop = newRule.marginTop;
+    changed = YES;
+  }
+  if (newRule.marginBottom != oldRule.marginBottom) {
+    style.thematicBreakMarginBottom = newRule.marginBottom;
+    changed = YES;
+  }
+
   changed |= applyHeadingLevelProps(style, 1, newProps.markdownStyle.h1, oldProps.markdownStyle.h1);
   changed |= applyHeadingLevelProps(style, 2, newProps.markdownStyle.h2, oldProps.markdownStyle.h2);
   changed |= applyHeadingLevelProps(style, 3, newProps.markdownStyle.h3, oldProps.markdownStyle.h3);

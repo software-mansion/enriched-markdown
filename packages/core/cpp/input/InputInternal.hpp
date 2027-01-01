@@ -28,8 +28,8 @@ inline size_t lineEndOf(std::u16string_view text, const std::vector<size_t> &lin
 // with the same url), empty ranges dropped.
 std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRange> ranges);
 // One block per line, sorted. A multi-line block is copied onto each line; on
-// a conflict a code block beats a list item, which beats a heading, then a
-// quote, then a paragraph.
+// a conflict a rule beats a code block, which beats a list item, then a
+// heading, then a quote, then a paragraph.
 std::vector<BlockRange> normalizeBlockRanges(std::u16string_view text, const std::vector<BlockRange> &blocks);
 
 // md4c drops leading whitespace or reads it as an indented code block. To keep

@@ -66,9 +66,13 @@ bool isHeading(BlockType type) {
   return type >= BlockType::H1 && type <= BlockType::H6;
 }
 
-// Which block keeps a line two blocks claim. A list item wins ("- # foo" is an
-// item holding a heading), so the list's numbering and nesting survive.
+// Which block keeps a line two blocks claim. A rule's line holds nothing else.
+// A list item beats a heading ("- # foo" is an item holding a heading), so the
+// list's numbering and nesting survive.
 int blockPriority(BlockType type) {
+  if (type == BlockType::HorizontalRule) {
+    return 5;
+  }
   if (type == BlockType::CodeBlock) {
     return 4;
   }

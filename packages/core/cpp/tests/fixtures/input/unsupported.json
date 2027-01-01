@@ -10,8 +10,6 @@
     ["> - x\n> - y","- x\n- y"],
     ["- a\n  > b","- a\n> b"],
     ["| a | b |\n| - | - |\n| 1 | 2 |","ab12"],
-    ["---",""],
-    ["a\n\n---\n\nb","a\n\n\n\nb"],
     ["`inline code`","inline code"]
   ]
 }

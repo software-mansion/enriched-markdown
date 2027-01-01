@@ -85,6 +85,10 @@ static const CGFloat kENRMTaskListCheckboxFontSizeRatio = 0.9;
   copy.taskListCheckedTextColor = _taskListCheckedTextColor;
   copy.taskListCheckedStrikethrough = _taskListCheckedStrikethrough;
   copy.inlineImageSize = _inlineImageSize;
+  copy.thematicBreakColor = _thematicBreakColor;
+  copy.thematicBreakHeight = _thematicBreakHeight;
+  copy.thematicBreakMarginTop = _thematicBreakMarginTop;
+  copy.thematicBreakMarginBottom = _thematicBreakMarginBottom;
   for (NSInteger level = 1; level <= 6; level++) {
     [copy setHeadingFontSize:_headingFontSizes[level] forLevel:level];
     [copy setHeadingFontWeight:_headingFontWeights[level] forLevel:level];

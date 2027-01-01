@@ -282,6 +282,14 @@ describe('BlockStore', () => {
     expect(store.allRanges).toEqual([ticked(0, 1)]);
   });
 
+  it('gives a line two blocks were joined onto to the rule', () => {
+    store.setRanges([block('h1', 0, 2, 1), block('horizontal-rule', 3, 4)]);
+
+    store.edit('xy\uFFFC', (w) => w.adjustForEdit(2, 1, 0));
+
+    expect(store.allRanges).toEqual([block('horizontal-rule', 0, 3)]);
+  });
+
   it('ticks only task items', () => {
     expect(block('task-list-item', 0, 1, 0, undefined, true).checked).toBe(
       true

@@ -58,6 +58,7 @@ import SetLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-referen
 import InsertLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertLink';
 import RemoveLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/RemoveLink';
 import InsertImageSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertImage';
+import InsertHorizontalRuleSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertHorizontalRule';
 import StartMentionSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/StartMention';
 
 # EnrichedMarkdownTextInput
@@ -271,7 +272,7 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, and the size of images. Every field is optional. The defaults match the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. Task lists differ in one way: ticked text keeps the input's text color, while the renderer draws it black. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, horizontal rules, and the size of images. Every field is optional. The defaults match the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. Two defaults differ: ticked task items keep the input's text color, while the renderer draws them black, and a horizontal rule is darker with less space around it. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
@@ -773,6 +774,14 @@ Inserts an image at the cursor, replacing the selection if there is one. The ima
 Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. Backspace removes an image. Set the size of the box an image is drawn in with [`markdownStyle.inlineImage.size`](/react-native/api-reference/style-properties#editor-styles).
 
 <LivePreview src={InsertImageSrc} />
+
+### `insertHorizontalRule()`
+
+Puts a horizontal rule on its own line at the cursor, replacing the selection if there is one. Text after the cursor moves to the line below the rule, and the cursor goes there. The rule is drawn as a line across the input and saved as `---`. It does nothing in a code block.
+
+`---`, `***` and `___` in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load as rules, and so does pasted Markdown. Typing next to a rule starts a new line, so a rule always has a line to itself. Backspace right after a rule, or at the start of the line below it, removes it. A rule right under a line of text is saved with an empty line between them, because in Markdown a line of text followed by `---` is a heading. Change how it looks with [`markdownStyle.thematicBreak`](/react-native/api-reference/style-properties#editor-styles).
+
+<LivePreview src={InsertHorizontalRuleSrc} />
 
 ### `startMention(indicator: string)`
 

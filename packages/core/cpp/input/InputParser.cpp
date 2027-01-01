@@ -120,7 +120,14 @@ struct WalkState {
   bool images = false;
   WhitespaceStandIns standIns;
   size_t itemContinuationStart = std::u16string::npos;
+  // Past the end of every block range so far.
+  size_t blocksEnd = 0;
 };
+
+void addBlock(WalkState &state, const BlockRange &block) {
+  state.blockRanges.push_back(block);
+  state.blocksEnd = std::max<size_t>(state.blocksEnd, block.end + 1);
+}
 
 void append(WalkState &state, std::u16string_view chunk) {
   // Scan the incoming chunk, not the accumulated text.
@@ -164,6 +171,19 @@ bool endsOnItemLine(const WalkState &state) {
   return state.lastCodeEnd != end && (!state.pendingItemLines.empty() || state.lastItemLineEnd == end);
 }
 
+// Whether the last line holds text that no block claims, which the serializer
+// writes an extra empty line under before a rule.
+bool endsOnParagraphText(const WalkState &state) {
+  const size_t newline = state.text.rfind(u'\n');
+  const size_t lineStart = newline == std::u16string::npos ? 0 : newline + 1;
+  if (state.blocksEnd > lineStart || !state.pendingItemLines.empty()) {
+    return false;
+  }
+  return std::any_of(state.text.begin() + static_cast<std::ptrdiff_t>(lineStart), state.text.end(), [&](char16_t c) {
+    return c != u' ' && c != u'\t' && c != state.standIns.space && c != state.standIns.tab;
+  });
+}
+
 bool isQuoteNode(const MarkdownASTNode &node) {
   return node.type == NodeType::Blockquote || node.type == NodeType::Admonition;
 }
@@ -190,7 +210,7 @@ void addLineBlocks(WalkState &state, size_t from, const BlockRange &block) {
     BlockRange line = block;
     line.start = static_cast<uint32_t>(lineStart);
     line.end = static_cast<uint32_t>(newline == std::u16string::npos ? state.text.size() : newline);
-    state.blockRanges.push_back(line);
+    addBlock(state, line);
     if (newline == std::u16string::npos) {
       return;
     }
@@ -229,6 +249,19 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
     state.tooDeep = true;
   }
   if (state.tooDeep) {
+    return;
+  }
+  if (node.type == NodeType::ThematicBreak) {
+    BlockRange rule;
+    rule.type = BlockType::HorizontalRule;
+    rule.start = static_cast<uint32_t>(state.text.size());
+    append(state, std::u16string_view(&kHorizontalRulePlaceholder, 1));
+    rule.end = static_cast<uint32_t>(state.text.size());
+    addBlock(state, rule);
+    state.wroteBlock = true;
+    if (state.quoteDepth == 0) {
+      state.afterQuote = false;
+    }
     return;
   }
   if (state.images && node.type == NodeType::Image) {
@@ -326,6 +359,9 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
       if (state.lastCodeEnd == state.text.size() && state.pendingBlankLines == 0 && startsWithCodeBlock(child)) {
         state.pendingBlankLines = 1;
       }
+      if (child.type == NodeType::ThematicBreak && state.pendingBlankLines > 0 && endsOnParagraphText(state)) {
+        state.pendingBlankLines--;
+      }
       if (isQuote && !wroteChild) {
         append(state, std::u16string(state.pendingBlankLines, u'\n'));
       } else if (childListDepth > 0 || !state.text.empty() || state.wroteBlock) {
@@ -406,7 +442,7 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
     item.start = static_cast<uint32_t>(itemStart);
     item.end = static_cast<uint32_t>(lineEnd);
     item.level = static_cast<uint8_t>(itemDepth);
-    state.blockRanges.push_back(item);
+    addBlock(state, item);
     state.wroteBlock = true;
     if (static_cast<size_t>(lineEnd) == state.text.size()) {
       state.lastItemLineEnd = state.text.size();
@@ -436,7 +472,7 @@ void walkNode(const MarkdownASTNode &node, WalkState &state, int listDepth, bool
       heading.start = static_cast<uint32_t>(blockStartPosition);
       heading.end = static_cast<uint32_t>(end);
       heading.level = static_cast<uint8_t>(blockLevel);
-      state.blockRanges.push_back(heading);
+      addBlock(state, heading);
     }
   }
 }

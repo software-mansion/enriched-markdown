@@ -169,6 +169,21 @@ Whether the cursor's paragraph is a code line is reported through the [`onChange
 
 Use [`markdownStyle.codeBlock`](API_REFERENCE.md#markdownstyle-1) to change the colors, the border, the padding and the font.
 
+## Horizontal Rules
+
+A horizontal rule is saved as `---` and drawn as a line across the input. `***` and `___` load as rules too, and are saved as `---`. Insert one through the component ref:
+
+- [`insertHorizontalRule()`](API_REFERENCE.md#inserthorizontalrule) — puts a rule on its own line at the cursor. Text after the cursor moves to the line below the rule, and the cursor goes there.
+
+A rule always has a line to itself. Behavior notes:
+
+- Typing right after a rule starts a new line below it. Typing right before it starts a new line above it.
+- Backspace right after a rule, or at the start of the line below it, removes the rule. So does forward delete at the end of the line above it.
+- Pasting Markdown keeps its rules, so pasting `---` adds a rule.
+- A rule right under a line of text is saved with an empty line between them, because in Markdown a line of text followed by `---` is a heading. Loading the value removes that empty line again.
+
+Use [`markdownStyle.thematicBreak`](API_REFERENCE.md#markdownstyle-1) to change the line's color and thickness, and the space around it.
+
 ## Links
 
 Links are a piece of text with a URL attributed to it. They can be managed by calling methods on the input ref:

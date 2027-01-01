@@ -400,6 +400,12 @@ export default function InputScreen() {
           >
             <Text style={styles.toolbarButtonText}>▣</Text>
           </Pressable>
+          <Pressable
+            style={styles.toolbarButton}
+            onPress={() => inputRef.current?.insertHorizontalRule()}
+          >
+            <Text style={styles.toolbarButtonText}>―</Text>
+          </Pressable>
         </ScrollView>
 
         {/* Input row */}
