@@ -701,6 +701,29 @@ struct MD_UNICODE_FOLD_INFO_tag {
         return (md_unicode_bsearch__(codepoint, PUNCT_MAP, SIZEOF_ARRAY(PUNCT_MAP)) >= 0);
     }
 
+    /* Hangul, kana, bopomofo and Han ideographs: scripts that write words
+     * (and, in Korean and Japanese, attach particles) without spaces. Used
+     * only with ENRMRKD_FLAG_CJKFRIENDLYEMPHASIS. CJK punctuation is already
+     * covered by md_is_unicode_punct__(). */
+    static int
+    md_is_cjk__(unsigned codepoint)
+    {
+        if(codepoint < 0x1100)
+            return 0;
+        return (codepoint <= 0x11ff)                            /* Hangul Jamo */
+            || (codepoint >= 0x2e80 && codepoint <= 0x2fdf)     /* CJK and Kangxi radicals */
+            || (codepoint == 0x3005)                           /* Ideographic iteration mark (Han) */
+            || (codepoint >= 0x3040 && codepoint <= 0x31ff)     /* Kana, bopomofo, Hangul compatibility jamo */
+            || (codepoint >= 0x3400 && codepoint <= 0x4dbf)     /* CJK extension A */
+            || (codepoint >= 0x4e00 && codepoint <= 0x9fff)     /* CJK unified ideographs */
+            || (codepoint >= 0xa960 && codepoint <= 0xa97f)     /* Hangul Jamo extended A */
+            || (codepoint >= 0xac00 && codepoint <= 0xd7ff)     /* Hangul syllables, Jamo extended B */
+            || (codepoint >= 0xf900 && codepoint <= 0xfaff)     /* CJK compatibility ideographs */
+            || (codepoint >= 0xff66 && codepoint <= 0xffdc)     /* Halfwidth katakana and Hangul */
+            || (codepoint >= 0x1b000 && codepoint <= 0x1b16f)   /* Kana supplement and extended */
+            || (codepoint >= 0x20000 && codepoint <= 0x323af);  /* CJK extensions B through H */
+    }
+
     static void
     md_get_unicode_fold_info(unsigned codepoint, MD_UNICODE_FOLD_INFO* info)
     {
@@ -880,7 +903,7 @@ struct MD_UNICODE_FOLD_INFO_tag {
     static unsigned
     md_decode_utf16le_before__(MD_CTX* ctx, OFF off)
     {
-        if(off > 2 && IS_UTF16_SURROGATE_HI(CH(off-2)) && IS_UTF16_SURROGATE_LO(CH(off-1)))
+        if(off >= 2 && IS_UTF16_SURROGATE_HI(CH(off-2)) && IS_UTF16_SURROGATE_LO(CH(off-1)))
             return UTF16_DECODE_SURROGATE(CH(off-2), CH(off-1));
 
         return CH(off-1);
@@ -893,6 +916,8 @@ struct MD_UNICODE_FOLD_INFO_tag {
 
     #define ISUNICODEPUNCT(off)             md_is_unicode_punct__(md_decode_utf16le__(STR(off), ctx->size - (off), NULL))
     #define ISUNICODEPUNCTBEFORE(off)       md_is_unicode_punct__(md_decode_utf16le_before__(ctx, off))
+    #define ISCJK(off)                      md_is_cjk__(md_decode_utf16le__(STR(off), ctx->size - (off), NULL))
+    #define ISCJKBEFORE(off)                md_is_cjk__(md_decode_utf16le_before__(ctx, off))
 
     static inline int
     md_decode_unicode(const CHAR* str, OFF off, SZ str_size, SZ* p_char_size)
@@ -974,6 +999,8 @@ struct MD_UNICODE_FOLD_INFO_tag {
 
     #define ISUNICODEPUNCT(off)             md_is_unicode_punct__(md_decode_utf8__(STR(off), ctx->size - (off), NULL))
     #define ISUNICODEPUNCTBEFORE(off)       md_is_unicode_punct__(md_decode_utf8_before__(ctx, off))
+    #define ISCJK(off)                      md_is_cjk__(md_decode_utf8__(STR(off), ctx->size - (off), NULL))
+    #define ISCJKBEFORE(off)                md_is_cjk__(md_decode_utf8_before__(ctx, off))
 
     static inline unsigned
     md_decode_unicode(const CHAR* str, OFF off, SZ str_size, SZ* p_char_size)
@@ -987,6 +1014,8 @@ struct MD_UNICODE_FOLD_INFO_tag {
 
     #define ISUNICODEPUNCT(off)             ISPUNCT(off)
     #define ISUNICODEPUNCTBEFORE(off)       ISPUNCT((off)-1)
+    #define ISCJK(off)                      0
+    #define ISCJKBEFORE(off)                0
 
     static inline void
     md_get_unicode_fold_info(unsigned codepoint, MD_UNICODE_FOLD_INFO* info)
@@ -3312,6 +3341,9 @@ md_collect_marks(MD_CTX* ctx, const MD_LINE* lines, ENRMRKD_SIZE n_lines, int ta
                 OFF tmp = off+1;
                 int left_level;     /* What precedes: 0 = whitespace; 1 = punctuation; 2 = other char. */
                 int right_level;    /* What follows: 0 = whitespace; 1 = punctuation; 2 = other char. */
+                int orig_left_level;
+                int orig_right_level;
+                int cjk_friendly;
 
                 while(tmp < line->end  &&  CH(tmp) == ch)
                     tmp++;
@@ -3330,6 +3362,29 @@ md_collect_marks(MD_CTX* ctx, const MD_LINE* lines, ENRMRKD_SIZE n_lines, int ta
                 else
                     right_level = 2;
 
+                /* CJK-friendly emphasis: Hangul, kana and Han characters
+                 * next to '*' count as punctuation, so a run that ends with
+                 * punctuation can still close before a Korean or Japanese
+                 * particle, and open after a CJK word followed by a corner
+                 * bracket. '_' is left alone, so intra-word
+                 * underscores in CJK text stay literal.
+                 *
+                 * The adjusted levels only ever add opener/closer
+                 * permissions (see below); they must not take away the ones
+                 * the unadjusted levels already grant, or e.g. a bold Hangul
+                 * syllable followed by a Latin letter would stop closing
+                 * when the flag is on. */
+                cjk_friendly = (ch == _T('*')  &&
+                    (ctx->parser.flags & ENRMRKD_FLAG_CJKFRIENDLYEMPHASIS));
+                orig_left_level = left_level;
+                orig_right_level = right_level;
+                if(cjk_friendly) {
+                    if(left_level == 2  &&  ISCJKBEFORE(off))
+                        left_level = 1;
+                    if(right_level == 2  &&  ISCJK(tmp))
+                        right_level = 1;
+                }
+
                 /* Intra-word underscore doesn't have special meaning. */
                 if(ch == _T('_')  &&  left_level == 2  &&  right_level == 2) {
                     left_level = 0;
@@ -3343,6 +3398,12 @@ md_collect_marks(MD_CTX* ctx, const MD_LINE* lines, ENRMRKD_SIZE n_lines, int ta
                         flags |= MD_MARK_POTENTIAL_CLOSER;
                     if(right_level > 0  &&  right_level >= left_level)
                         flags |= MD_MARK_POTENTIAL_OPENER;
+                    if(cjk_friendly) {
+                        if(orig_left_level > 0  &&  orig_left_level >= orig_right_level)
+                            flags |= MD_MARK_POTENTIAL_CLOSER;
+                        if(orig_right_level > 0  &&  orig_right_level >= orig_left_level)
+                            flags |= MD_MARK_POTENTIAL_OPENER;
+                    }
                     if(flags == (MD_MARK_POTENTIAL_OPENER | MD_MARK_POTENTIAL_CLOSER))
                         flags |= MD_MARK_EMPH_OC;
 
