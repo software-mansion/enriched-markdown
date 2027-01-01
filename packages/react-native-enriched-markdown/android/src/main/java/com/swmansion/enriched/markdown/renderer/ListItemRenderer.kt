@@ -5,6 +5,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StrikethroughSpan
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
 import com.swmansion.enriched.markdown.spans.BaseListSpan
+import com.swmansion.enriched.markdown.spans.BlockquoteSpan
 import com.swmansion.enriched.markdown.spans.CodeBlockSpan
 import com.swmansion.enriched.markdown.spans.ListMarkerAnchorSpan
 import com.swmansion.enriched.markdown.spans.OrderedListSpan
@@ -119,6 +120,7 @@ class ListItemRenderer(
 
     val plainAnchor =
       builder.getSpans(anchor, anchor + 1, CodeBlockSpan::class.java).isEmpty() &&
+        builder.getSpans(anchor, anchor + 1, BlockquoteSpan::class.java).isEmpty() &&
         builder.getSpans(anchor, anchor + 1, BaseListSpan::class.java).none { it.depth > depth }
 
     val codeBlocks = builder.getSpans(start, itemEnd, CodeBlockSpan::class.java)
@@ -127,15 +129,18 @@ class ListItemRenderer(
       if (block.listItem == null) block.listItem = markerSpan
     }
 
-    val codeBlockRanges =
-      codeBlocks
-        .map { builder.getSpanStart(it) to builder.getSpanEnd(it) }
-        .filter { it.first < it.second }
+    val blockquotes = builder.getSpans(start, itemEnd, BlockquoteSpan::class.java)
+
+    val excludedBlockRanges =
+      (
+        codeBlocks.map { builder.getSpanStart(it) to builder.getSpanEnd(it) } +
+          blockquotes.map { builder.getSpanStart(it) to builder.getSpanEnd(it) }
+      ).filter { it.first < it.second }
         .sortedBy { it.first }
 
     var pos = start
     var isFirstSegment = true
-    for ((cbStart, cbEnd) in codeBlockRanges) {
+    for ((cbStart, cbEnd) in excludedBlockRanges) {
       if (pos < cbStart) {
         builder.setSpan(
           if (isFirstSegment && plainAnchor) markerSpan else makeSpan(drawsMarker = false),
@@ -180,7 +185,8 @@ class ListItemRenderer(
     val excludedRanges =
       (
         builder.getSpans(itemStart, itemEnd, BaseListSpan::class.java).filter { it.depth > itemDepth } +
-          builder.getSpans(itemStart, itemEnd, CodeBlockSpan::class.java).toList()
+          builder.getSpans(itemStart, itemEnd, CodeBlockSpan::class.java).toList() +
+          builder.getSpans(itemStart, itemEnd, BlockquoteSpan::class.java).toList()
       ).map { builder.getSpanStart(it) to builder.getSpanEnd(it) }
         .sortedBy { it.first }
 

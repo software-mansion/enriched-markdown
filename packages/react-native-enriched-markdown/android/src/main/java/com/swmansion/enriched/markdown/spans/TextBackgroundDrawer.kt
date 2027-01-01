@@ -95,7 +95,18 @@ internal class TextBackgroundDrawer {
     // Called as the layout would call a LineBackgroundSpan: the line box across the full width.
     for (span in quotes) {
       forEachLine(layout, text, span, first, last) { line, lineStart, lineEnd, _, _ ->
-        span.drawBackground(canvas, 0, layout.width, layout.getLineTop(line), layout.getLineTop(line + 1), text, lineStart, lineEnd)
+        val rightToLeft = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT
+        span.drawBackground(
+          canvas,
+          0,
+          layout.width,
+          layout.getLineTop(line),
+          layout.getLineTop(line + 1),
+          text,
+          lineStart,
+          lineEnd,
+          rightToLeft,
+        )
       }
     }
     // A code block's box sits inside a quote's. It takes one side for all its lines, its first line's:

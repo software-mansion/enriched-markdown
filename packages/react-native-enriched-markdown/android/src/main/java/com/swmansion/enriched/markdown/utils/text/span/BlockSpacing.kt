@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.utils.text.span
 
 import android.text.SpannableStringBuilder
+import com.swmansion.enriched.markdown.spans.BlockquoteSpan
 import com.swmansion.enriched.markdown.spans.CodeBlockSpan
 import com.swmansion.enriched.markdown.spans.ImageSpan
 import com.swmansion.enriched.markdown.spans.LineHeightSpan
@@ -55,6 +56,27 @@ fun applyLinkPillLineHeight(
 }
 
 /**
+ * Returns `[start, end)` ranges of standalone single-`\n` [MarginBottomSpan] spacer
+ * lines inside `[start, end)`. A paragraph's line-terminating `\n` (preceded by a
+ * non-`\n` character) is excluded because it belongs to the content line itself.
+ */
+private fun singleNewlineSpacerRanges(
+  builder: SpannableStringBuilder,
+  start: Int,
+  end: Int,
+): List<Pair<Int, Int>> =
+  builder
+    .getSpans(start, end, MarginBottomSpan::class.java)
+    .map { builder.getSpanStart(it) to builder.getSpanEnd(it) }
+    .filter { (s, e) ->
+      s >= start &&
+        e <= end &&
+        e - s == 1 &&
+        builder[s] == '\n' &&
+        (s == 0 || builder[s - 1] == '\n')
+    }
+
+/**
  * Applies [LineHeightSpan] to [start]..[end] but skips ranges occupied by
  * block [ImageSpan]s (and their trailing '\n') and by [CodeBlockSpan]s —
  * both of these apply their own font-metric adjustments that a fixed
@@ -66,6 +88,7 @@ fun applyLineHeightSkippingImages(
   end: Int,
   lineHeight: Float,
   spanFlags: Int = SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
+  skipBlockquotes: Boolean = false,
 ) {
   val blockImageRanges =
     builder
@@ -78,7 +101,23 @@ fun applyLineHeightSkippingImages(
       .getSpans(start, end, CodeBlockSpan::class.java)
       .map { builder.getSpanStart(it) to builder.getSpanEnd(it) }
 
-  val excludedRanges = (blockImageRanges + codeBlockRanges).sortedBy { it.first }
+  val blockquoteRanges =
+    if (skipBlockquotes) {
+      builder
+        .getSpans(start, end, BlockquoteSpan::class.java)
+        .map { builder.getSpanStart(it) to builder.getSpanEnd(it) }
+    } else {
+      emptyList()
+    }
+
+  val spacerRanges =
+    if (skipBlockquotes) {
+      singleNewlineSpacerRanges(builder, start, end)
+    } else {
+      emptyList()
+    }
+
+  val excludedRanges = (blockImageRanges + codeBlockRanges + blockquoteRanges + spacerRanges).sortedBy { it.first }
 
   var pos = start
   for ((exStart, exEnd) in excludedRanges) {
@@ -129,6 +168,32 @@ fun applyMarginBottom(
   builder: SpannableStringBuilder,
   marginBottom: Float,
 ) {
+  if (marginBottom > 0 && builder.isNotEmpty() && builder.last() == '\n') {
+    val lastIdx = builder.length - 1
+    val isStandaloneSpacerLine = lastIdx == 0 || builder[lastIdx - 1] == '\n'
+    val insideOwnedBlock =
+      builder.getSpans(lastIdx, builder.length, BlockquoteSpan::class.java).isNotEmpty() ||
+        builder.getSpans(lastIdx, builder.length, CodeBlockSpan::class.java).isNotEmpty()
+    if (isStandaloneSpacerLine && !insideOwnedBlock) {
+      val existing =
+        builder
+          .getSpans(lastIdx, builder.length, MarginBottomSpan::class.java)
+          .firstOrNull { builder.getSpanStart(it) == lastIdx && builder.getSpanEnd(it) == builder.length }
+      if (existing != null) {
+        if (existing.marginBottom < marginBottom) {
+          builder.removeSpan(existing)
+          builder.setSpan(
+            MarginBottomSpan(marginBottom),
+            lastIdx,
+            builder.length,
+            SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE,
+          )
+        }
+        return
+      }
+    }
+  }
+
   val spacerStart = builder.length
   builder.append("\n")
   // Always create a MarginBottomSpan, even when marginBottom = 0.

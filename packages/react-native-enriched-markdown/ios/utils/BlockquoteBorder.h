@@ -7,6 +7,7 @@ NS_ASSUME_NONNULL_BEGIN
 extern NSString *const BlockquoteDepthAttributeName;
 extern NSString *const BlockquoteBackgroundColorAttributeName;
 extern NSString *const BlockquoteSpacerAttributeName;
+extern NSString *const BlockquoteIndentAttributeName;
 
 static inline CGFloat blockquoteIndentForDepth(NSInteger depth, CGFloat levelSpacing)
 {

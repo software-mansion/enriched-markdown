@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 __BEGIN_DECLS
 
 extern NSAttributedString *kNewlineAttributedString;
+extern NSString *const ENRMBlockSpacerAttributeName;
 
 NSLineBreakStrategy ENRMResolveLineBreakStrategy(NSString *_Nullable strategy);
 void ENRMApplyLineBreakStrategyToParagraphStyles(NSMutableAttributedString *output,

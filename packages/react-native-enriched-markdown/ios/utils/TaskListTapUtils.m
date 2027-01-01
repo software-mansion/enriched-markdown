@@ -1,4 +1,5 @@
 #import "TaskListTapUtils.h"
+#import "BlockquoteBorder.h"
 #import "ENRMSpoilerTapUtils.h"
 #import "ENRMUIKit.h"
 #import "LastElementUtils.h"
@@ -175,12 +176,18 @@ BOOL updateTaskListItemCheckedState(ENRMPlatformTextView *textView, NSInteger ta
                          if (depth && [depth integerValue] > nestingLevel)
                            return;
 
-                         // Skip code block ranges — preserve CodeBlockRenderer styles.
+                         // Skip code block and blockquote ranges — preserve their own styles.
                          NSNumber *isCodeBlock = [mutableText attribute:CodeBlockAttributeName
                                                                 atIndex:segmentRange.location
                                                          effectiveRange:nil];
-                         if ([isCodeBlock boolValue])
+                         if ([isCodeBlock boolValue]) {
                            return;
+                         }
+                         if ([mutableText attribute:BlockquoteDepthAttributeName
+                                            atIndex:segmentRange.location
+                                     effectiveRange:nil] != nil) {
+                           return;
+                         }
 
                          [mutableText addAttribute:TaskCheckedAttribute value:@(newChecked) range:segmentRange];
 

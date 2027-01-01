@@ -10,6 +10,7 @@
 #endif
 
 NSAttributedString *kNewlineAttributedString;
+NSString *const ENRMBlockSpacerAttributeName = @"ENRMBlockSpacer";
 static NSParagraphStyle *kBlockSpacerTemplate;
 static NSCharacterSet *kLetterCharacterSet;
 static NSCharacterSet *kNonBaseCharacterSet;
@@ -236,7 +237,7 @@ NSUInteger applyParagraphSpacingBefore(NSMutableAttributedString *output, NSRang
   NSMutableParagraphStyle *spacerStyle = [kBlockSpacerTemplate mutableCopy];
   spacerStyle.paragraphSpacing = MAX(0, extraGap - 1.0);
 
-  NSDictionary *attrs = @{NSParagraphStyleAttributeName : spacerStyle};
+  NSDictionary *attrs = @{NSParagraphStyleAttributeName : spacerStyle, ENRMBlockSpacerAttributeName : @YES};
   NSAttributedString *spacer = [[NSAttributedString alloc] initWithString:@"\n" attributes:attrs];
 
   [output insertAttributedString:spacer atIndex:range.location];
@@ -261,8 +262,11 @@ NSUInteger applyBlockSpacingBefore(NSMutableAttributedString *output, NSUInteger
   NSMutableParagraphStyle *spacerStyle = [kBlockSpacerTemplate mutableCopy];
   spacerStyle.paragraphSpacing = spacing;
 
-  NSAttributedString *spacer =
-      [[NSAttributedString alloc] initWithString:@"\n" attributes:@{NSParagraphStyleAttributeName : spacerStyle}];
+  NSAttributedString *spacer = [[NSAttributedString alloc] initWithString:@"\n"
+                                                               attributes:@{
+                                                                 NSParagraphStyleAttributeName : spacerStyle,
+                                                                 ENRMBlockSpacerAttributeName : @YES
+                                                               }];
 
   [output insertAttributedString:spacer atIndex:insertionPoint];
   return 1;
@@ -274,13 +278,28 @@ void applyBlockSpacingAfter(NSMutableAttributedString *output, CGFloat marginBot
     return;
   }
 
+  if (output.length > 0 && [[output attribute:ENRMBlockSpacerAttributeName
+                                      atIndex:output.length - 1
+                               effectiveRange:NULL] boolValue]) {
+    NSMutableParagraphStyle *prevStyle = getOrCreateParagraphStyle(output, output.length - 1);
+    if (prevStyle.paragraphSpacing < marginBottom) {
+      prevStyle.paragraphSpacing = marginBottom;
+      [output addAttribute:NSParagraphStyleAttributeName value:prevStyle range:NSMakeRange(output.length - 1, 1)];
+    }
+    return;
+  }
+
   NSUInteger spacerLocation = output.length;
   [output appendAttributedString:kNewlineAttributedString];
 
   NSMutableParagraphStyle *spacerStyle = [kBlockSpacerTemplate mutableCopy];
   spacerStyle.paragraphSpacing = marginBottom;
 
-  [output addAttribute:NSParagraphStyleAttributeName value:spacerStyle range:NSMakeRange(spacerLocation, 1)];
+  [output addAttributes:@{
+    NSParagraphStyleAttributeName : spacerStyle,
+    ENRMBlockSpacerAttributeName : @YES
+  }
+                  range:NSMakeRange(spacerLocation, 1)];
 }
 
 CGFloat ENRMLineHeightWithLinkPills(NSAttributedString *text, NSRange range, CGFloat lineHeight)
