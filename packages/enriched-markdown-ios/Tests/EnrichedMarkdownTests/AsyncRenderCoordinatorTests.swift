@@ -111,6 +111,8 @@ extension AsyncRenderCoordinatorTests {
             lastApply.fulfill()
         })
 
-        wait(for: [lastApply, secondRendered], timeout: 30)
+        wait(for: [lastApply], timeout: 30)
+        // Renders run in order, so the second would have run before the third.
+        wait(for: [secondRendered], timeout: 0.2)
     }
 }
