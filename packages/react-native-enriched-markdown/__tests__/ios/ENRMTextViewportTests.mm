@@ -1067,4 +1067,54 @@ static BOOL ENRMHasEmitter(UIView *overlay)
   }
 }
 
+- (void)testWideningATextWithInlineIconLinksShrinksItsMeasuredHeight
+{
+  StyleConfig *cfg = [[StyleConfig alloc] init];
+  [cfg setParagraphFontSize:15];
+  [cfg setParagraphLineHeight:22];
+  [cfg setParagraphMarginBottom:8];
+  [cfg setListStyleFontSize:15];
+  [cfg setListStyleLineHeight:22];
+  [cfg setListStyleMarginBottom:8];
+  [cfg setListStyleMarginLeft:24];
+  [cfg setListStyleGapWidth:12];
+  [cfg setListStyleBulletSize:6];
+
+  LinkVariantConfig *variant = [[LinkVariantConfig alloc] init];
+  variant.pattern = @"(?i)^https?://example\\.com/";
+  variant.color = [UIColor systemBlueColor];
+  variant.inlineIcon = [[LinkInlineIconConfig alloc] init];
+  variant.inlineIcon.iconUri = @"https://example.com/icon.png";
+  [cfg setLinkVariants:@[ variant ]];
+
+  NSString *md =
+      @"- **Conversation used:** [Dec 18, 2026](https://example.com/doc) (9:50 AM ET note asking to sort columns).";
+  MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:md
+                                                                    flags:[ENRMMd4cFlags defaultFlags]
+                                                                    isGFM:YES];
+  ENRMRenderResult *res = ENRMRenderASTNodes(ast.children, cfg, NO, YES, 0, NSLineBreakStrategyStandard, 0);
+
+  EnrichedMarkdownInternalText *segment = [[EnrichedMarkdownInternalText alloc] initWithConfig:cfg];
+  [segment applyAttributedText:res.attributedText context:res.context];
+  CGFloat initialHeight = [segment measureHeight:465];
+  segment.frame = CGRectMake(0, 0, 465, initialHeight);
+  [_scrollView addSubview:segment];
+  [segment layoutIfNeeded];
+
+  // Squeeze into a narrow column and refresh layout there (as happens when a split view temporarily
+  // narrows and grows taller), then widen back. TextKit 1 can keep the narrow height cached in
+  // NSLayoutManager's container usedRect even after all line fragments re-lay out at the wider width.
+  CGFloat narrowHeight = [segment measureHeight:85];
+  XCTAssertGreaterThan(narrowHeight, initialHeight * 3);
+  segment.frame = CGRectMake(0, 0, 85, narrowHeight);
+  [segment layoutIfNeeded];
+  [segment refreshAfterWindowAttach];
+
+  CGFloat widenedHeight = [segment measureHeight:422];
+  EnrichedMarkdownInternalText *fresh = [[EnrichedMarkdownInternalText alloc] initWithConfig:cfg];
+  [fresh applyAttributedText:res.attributedText context:res.context];
+  CGFloat freshWideHeight = [fresh measureHeight:422];
+  XCTAssertEqualWithAccuracy(widenedHeight, freshWideHeight, 1.0);
+}
+
 @end

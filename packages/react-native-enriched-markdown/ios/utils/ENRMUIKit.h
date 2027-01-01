@@ -298,6 +298,32 @@ typedef struct {
   CGRect extraLineFragmentRect;
 } ENRMTextLayoutResult;
 
+/// Reads the laid-out bounds after `ensureLayoutForTextContainer:`.
+/// On iOS, TextKit 1 can keep a stale narrow-width height in NSLayoutManager's cached container
+/// usedRect when a long UITextView with inline attachments widens after a layout refresh. Clamping
+/// to the last laid line fragment's bottom (plus any extraLineFragmentRect) keeps the measured
+/// height accurate without re-laying out.
+static inline ENRMTextLayoutResult ENRMReadLaidOutTextLayout(NSLayoutManager *layoutManager, NSTextContainer *container)
+{
+  ENRMTextLayoutResult result;
+  result.usedRect = [layoutManager usedRectForTextContainer:container];
+  result.extraLineFragmentRect = layoutManager.extraLineFragmentRect;
+  NSRange laidGlyphs = [layoutManager glyphRangeForTextContainer:container];
+  if (laidGlyphs.length > 0) {
+    CGRect lastLine = [layoutManager lineFragmentRectForGlyphAtIndex:NSMaxRange(laidGlyphs) - 1 effectiveRange:NULL];
+    if (!CGRectIsEmpty(lastLine)) {
+      CGFloat laidHeight = CGRectGetMaxY(lastLine) - result.usedRect.origin.y;
+      if (!CGRectIsEmpty(result.extraLineFragmentRect)) {
+        laidHeight += result.extraLineFragmentRect.size.height;
+      }
+      if (laidHeight > 0 && result.usedRect.size.height > laidHeight) {
+        result.usedRect.size.height = laidHeight;
+      }
+    }
+  }
+  return result;
+}
+
 /// Measures text layout in a text view for a given width.
 /// On macOS, temporarily disables widthTracksTextView so the container width
 /// can be set directly without being overridden by the view's frame.
@@ -308,9 +334,7 @@ static inline ENRMTextLayoutResult ENRMMeasureTextLayout(ENRMPlatformTextView *t
 #endif
   textView.textContainer.size = CGSizeMake(maxWidth, CGFLOAT_MAX);
   [textView.layoutManager ensureLayoutForTextContainer:textView.textContainer];
-  ENRMTextLayoutResult result;
-  result.usedRect = [textView.layoutManager usedRectForTextContainer:textView.textContainer];
-  result.extraLineFragmentRect = textView.layoutManager.extraLineFragmentRect;
+  ENRMTextLayoutResult result = ENRMReadLaidOutTextLayout(textView.layoutManager, textView.textContainer);
 #if TARGET_OS_OSX
   textView.textContainer.widthTracksTextView = YES;
 #endif
