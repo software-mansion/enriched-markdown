@@ -27,6 +27,7 @@ Markdown::Md4cFlags toCoreFlags(const EnrichedMarkdownParserMd4cFlags &flags) {
   core.hardSoftBreaks = flags.hardSoftBreaks;
   core.preserveBlankLines = flags.preserveBlankLines;
   core.admonitions = flags.admonitions;
+  core.spoilers = flags.spoilers;
   return core;
 }
 

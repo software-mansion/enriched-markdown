@@ -22,6 +22,7 @@ type Md4cFlagsStoryExtra = {
   latexMath: boolean;
   hardSoftBreaks: boolean;
   preserveBlankLines: boolean;
+  spoilers: boolean;
   flavor: MarkdownFlavor;
 };
 
@@ -36,6 +37,8 @@ text~subscript~
 ==highlight==
 
 $E = mc^2$
+
+||spoiler||
 
 Line one
 Line two
@@ -86,6 +89,10 @@ const argTypes = {
     description:
       'md4cFlags.preserveBlankLines — keep consecutive blank lines as extra empty lines instead of collapsing them.',
   },
+  spoilers: {
+    control: 'boolean',
+    description: 'md4cFlags.spoilers — ||text|| parsing.',
+  },
   ...githubFlavorArgTypes('LaTeX math requires flavor="github".'),
 };
 
@@ -103,6 +110,7 @@ export const Default: TextStory<Md4cFlagsStoryExtra> = {
     latexMath: true,
     hardSoftBreaks: false,
     preserveBlankLines: false,
+    spoilers: true,
     flavor: 'github',
   },
   argTypes,
@@ -115,6 +123,7 @@ export const Default: TextStory<Md4cFlagsStoryExtra> = {
     latexMath,
     hardSoftBreaks,
     preserveBlankLines,
+    spoilers,
     ...args
   }) => (
     <EnrichedMarkdownTextStory
@@ -130,6 +139,7 @@ export const Default: TextStory<Md4cFlagsStoryExtra> = {
         latexMath,
         hardSoftBreaks,
         preserveBlankLines,
+        spoilers,
       }}
     />
   ),

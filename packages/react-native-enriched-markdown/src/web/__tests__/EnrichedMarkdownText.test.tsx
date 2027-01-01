@@ -125,6 +125,22 @@ describe('once the WASM has loaded', () => {
     expect(container.querySelector('svg')!.style.flexShrink).toBe('0');
   });
 
+  it('keeps double bars as text when md4cFlags.spoilers is false', () => {
+    const markdown = 'Given ||x|| = 2, run make || make clean || echo failed.';
+    const render = (spoilers?: boolean) =>
+      act(() =>
+        root.render(
+          <EnrichedMarkdownText markdown={markdown} md4cFlags={{ spoilers }} />
+        )
+      );
+
+    render();
+    expect(container.querySelectorAll('.enrm-spoiler')).toHaveLength(2);
+    render(false);
+    expect(container.querySelectorAll('.enrm-spoiler')).toHaveLength(0);
+    expect(container.textContent).toBe(markdown);
+  });
+
   // Last: registering KaTeX is module state that later tests would see.
   it('re-renders mounted math when KaTeX is registered after mount', () => {
     const { registerKaTeX } = require('../katex') as typeof import('../katex');

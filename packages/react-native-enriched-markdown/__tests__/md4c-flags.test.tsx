@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { createRoot } from 'test-renderer';
 import type { Root, TestInstance } from 'test-renderer';
 import { EnrichedMarkdownText } from '../src/native/EnrichedMarkdownText';
+import type { Md4cFlags } from '../src/types/MarkdownStyle';
 
 jest.mock('../src/EnrichedMarkdownNativeComponent', () => ({
   __esModule: true,
@@ -132,3 +133,21 @@ it('keeps the md4cFlags prop stable when strikethrough toggles under github', ()
   };
   expect(render(true)).toBe(render(false));
 });
+
+it.each(['commonmark', 'github'] as const)(
+  'parses spoilers unless md4cFlags.spoilers is false (%s)',
+  (flavor) => {
+    const spoilersProp = (md4cFlags?: Md4cFlags) =>
+      renderNative(
+        <EnrichedMarkdownText
+          markdown="||x||"
+          flavor={flavor}
+          md4cFlags={md4cFlags}
+        />
+      ).props.md4cFlags.spoilers;
+
+    expect(spoilersProp()).toBe(true);
+    expect(spoilersProp({ underline: true })).toBe(true);
+    expect(spoilersProp({ spoilers: false })).toBe(false);
+  }
+);

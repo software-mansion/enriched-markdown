@@ -12,6 +12,7 @@
 @property (nonatomic, assign) BOOL hardSoftBreaks;
 @property (nonatomic, assign) BOOL preserveBlankLines;
 @property (nonatomic, assign) BOOL admonitions;
+@property (nonatomic, assign) BOOL spoilers;
 
 + (instancetype)defaultFlags;
 

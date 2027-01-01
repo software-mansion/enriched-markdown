@@ -58,6 +58,22 @@ int main() {
         "the flags are part of the key");
   check(store.parse("", flags, true)->ast == nullptr, "an empty document has no tree");
 
+  // Spoilers are on unless turned off; the option also separates cached trees.
+  for (bool gfm : {false, true}) {
+    auto spoiler = store.parse("||x||", {}, gfm);
+    check(spoiler->ast->children.at(0)->children.at(0)->type == Markdown::NodeType::Spoiler,
+          "double bars are a spoiler by default");
+    Markdown::Md4cFlags noSpoilers;
+    noSpoilers.spoilers = false;
+    auto literal = store.parse("||x||", noSpoilers, gfm)->ast->children.at(0);
+    std::string text;
+    for (const auto &child : literal->children) {
+      check(child->type == Markdown::NodeType::Text, "without spoilers double bars are text");
+      text += child->content;
+    }
+    check(text == "||x||", "without spoilers double bars keep their text (got [" + text + "])");
+  }
+
   // Strikethrough is an additive opt-in; the option also separates cached trees.
   for (bool gfm : {false, true}) {
     auto defaults = store.parse("~~struck~~", {}, gfm);

@@ -113,9 +113,10 @@ std::vector<Variant> variants() {
   flags.options.flags.hardSoftBreaks = true;
   flags.options.flags.preserveBlankLines = true;
   all.push_back(flags);
-  Variant plain{"commonmark, no math or admonitions", {}, false};
+  Variant plain{"commonmark, no math, admonitions or spoilers", {}, false};
   plain.options.flags.latexMath = false;
   plain.options.flags.admonitions = false;
+  plain.options.flags.spoilers = false;
   plain.options.flags.permissiveAutolinks = false;
   plain.options.flags.preserveBlankLines = true;
   all.push_back(plain);

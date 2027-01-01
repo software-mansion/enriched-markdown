@@ -11,6 +11,7 @@ export interface NativeMd4cFlags {
   hardSoftBreaks: boolean;
   preserveBlankLines: boolean;
   admonitions: boolean;
+  spoilers: boolean;
 }
 
 export interface NativeBlockSlot {

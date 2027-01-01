@@ -52,6 +52,7 @@ struct MeasurementCacheKey {
   bool md4cFlagsHardSoftBreaks;
   bool md4cFlagsPreserveBlankLines;
   bool md4cFlagsAdmonitions;
+  bool md4cFlagsSpoilers;
   size_t styleFingerprint;
   size_t linkPillContentFingerprint;
   // Overridden image sources change block image heights (maxHeight/aspectRatio sizing).
@@ -72,17 +73,17 @@ struct MeasurementCacheKey {
     return std::tie(markdown, maxWidth, allowTrailingMargin, allowFontScaling, maxFontSizeMultiplier,
                     md4cFlagsUnderline, md4cFlagsSuperscript, md4cFlagsSubscript, md4cFlagsStrikethrough,
                     md4cFlagsHighlight, md4cFlagsLatexMath, md4cFlagsHardSoftBreaks, md4cFlagsPreserveBlankLines,
-                    md4cFlagsAdmonitions, styleFingerprint, linkPillContentFingerprint, imageSourcesFingerprint,
-                    wrappedCodeBlocksFingerprint, fontScale, flavor, lineBreakStrategyIOS, writingDirection,
-                    numberOfLines, ellipsizeMode, linkRegexKey, inlineCodeLinkRegexKey) ==
+                    md4cFlagsAdmonitions, md4cFlagsSpoilers, styleFingerprint, linkPillContentFingerprint,
+                    imageSourcesFingerprint, wrappedCodeBlocksFingerprint, fontScale, flavor, lineBreakStrategyIOS,
+                    writingDirection, numberOfLines, ellipsizeMode, linkRegexKey, inlineCodeLinkRegexKey) ==
            std::tie(other.markdown, other.maxWidth, other.allowTrailingMargin, other.allowFontScaling,
                     other.maxFontSizeMultiplier, other.md4cFlagsUnderline, other.md4cFlagsSuperscript,
                     other.md4cFlagsSubscript, other.md4cFlagsStrikethrough, other.md4cFlagsHighlight,
                     other.md4cFlagsLatexMath, other.md4cFlagsHardSoftBreaks, other.md4cFlagsPreserveBlankLines,
-                    other.md4cFlagsAdmonitions, other.styleFingerprint, other.linkPillContentFingerprint,
-                    other.imageSourcesFingerprint, other.wrappedCodeBlocksFingerprint, other.fontScale, other.flavor,
-                    other.lineBreakStrategyIOS, other.writingDirection, other.numberOfLines, other.ellipsizeMode,
-                    other.linkRegexKey, other.inlineCodeLinkRegexKey);
+                    other.md4cFlagsAdmonitions, other.md4cFlagsSpoilers, other.styleFingerprint,
+                    other.linkPillContentFingerprint, other.imageSourcesFingerprint, other.wrappedCodeBlocksFingerprint,
+                    other.fontScale, other.flavor, other.lineBreakStrategyIOS, other.writingDirection,
+                    other.numberOfLines, other.ellipsizeMode, other.linkRegexKey, other.inlineCodeLinkRegexKey);
   }
 };
 
@@ -104,6 +105,7 @@ struct MeasurementCacheKeyHash {
     HashUtils::hash_one(h, key.md4cFlagsHardSoftBreaks);
     HashUtils::hash_one(h, key.md4cFlagsPreserveBlankLines);
     HashUtils::hash_one(h, key.md4cFlagsAdmonitions);
+    HashUtils::hash_one(h, key.md4cFlagsSpoilers);
     HashUtils::hash_one(h, key.styleFingerprint);
     HashUtils::hash_one(h, key.linkPillContentFingerprint);
     HashUtils::hash_one(h, key.imageSourcesFingerprint);
@@ -262,6 +264,7 @@ inline MeasurementCacheKey buildMeasurementCacheKey(const PropsType &props, CGFl
       .md4cFlagsHardSoftBreaks = props.md4cFlags.hardSoftBreaks,
       .md4cFlagsPreserveBlankLines = props.md4cFlags.preserveBlankLines,
       .md4cFlagsAdmonitions = props.md4cFlags.admonitions,
+      .md4cFlagsSpoilers = props.md4cFlags.spoilers,
       .styleFingerprint = computeStyleFingerprint(props.markdownStyle),
       .linkPillContentFingerprint = computeLinkPillContentFingerprint(props.linkPillContent),
       .imageSourcesFingerprint = ENRMImageSourcesFingerprintForProps(props),

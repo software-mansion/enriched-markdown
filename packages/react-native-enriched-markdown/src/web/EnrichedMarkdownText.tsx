@@ -106,6 +106,7 @@ export const EnrichedMarkdownText = ({
     hardSoftBreaks = false,
     preserveBlankLines = false,
     admonitions = true,
+    spoilers = true,
   } = md4cFlags;
 
   // A regex literal in JSX is a new object every render; re-parse only when its text changes.
@@ -151,6 +152,7 @@ export const EnrichedMarkdownText = ({
         hardSoftBreaks,
         preserveBlankLines,
         admonitions,
+        spoilers,
       });
       indexTaskItems(result);
       markInlineImages(result);
@@ -175,6 +177,7 @@ export const EnrichedMarkdownText = ({
     hardSoftBreaks,
     preserveBlankLines,
     admonitions,
+    spoilers,
     textLinkKey,
     inlineCodeLinkKey,
     collectEnabled,

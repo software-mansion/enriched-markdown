@@ -23,6 +23,7 @@ extern MarkdownASTNode *parseMarkdownWithCppParser(NSString *markdown, ENRMMd4cF
     _hardSoftBreaks = NO;
     _preserveBlankLines = NO;
     _admonitions = YES;
+    _spoilers = YES;
   }
   return self;
 }
@@ -44,6 +45,7 @@ extern MarkdownASTNode *parseMarkdownWithCppParser(NSString *markdown, ENRMMd4cF
   copy.hardSoftBreaks = self.hardSoftBreaks;
   copy.preserveBlankLines = self.preserveBlankLines;
   copy.admonitions = self.admonitions;
+  copy.spoilers = self.spoilers;
   return copy;
 }
 

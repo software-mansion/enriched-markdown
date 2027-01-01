@@ -198,6 +198,7 @@ const defaultMd4cFlags: Md4cFlags = {
   hardSoftBreaks: false,
   preserveBlankLines: false,
   admonitions: true,
+  spoilers: true,
 };
 
 export const EnrichedMarkdownText = ({
@@ -280,6 +281,7 @@ export const EnrichedMarkdownText = ({
   const highlight = md4cFlags.highlight ?? false;
   const hardSoftBreaks = md4cFlags.hardSoftBreaks ?? false;
   const preserveBlankLines = md4cFlags.preserveBlankLines ?? false;
+  const spoilers = md4cFlags.spoilers ?? true;
   // Admonitions are a GitHub-flavor feature; force them off in commonmark so
   // `> [!NOTE]` renders as a plain blockquote.
   const admonitions =
@@ -299,6 +301,7 @@ export const EnrichedMarkdownText = ({
       hardSoftBreaks,
       preserveBlankLines,
       admonitions,
+      spoilers,
     }),
     [
       underline,
@@ -310,6 +313,7 @@ export const EnrichedMarkdownText = ({
       hardSoftBreaks,
       preserveBlankLines,
       admonitions,
+      spoilers,
     ]
   );
 

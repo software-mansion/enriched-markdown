@@ -16,3 +16,10 @@ Wiki link [[Target Page]] and [[Target|Alias]].
 
 Delimiter runs longer than the extension takes: |||three||| and ===three===
 and +++three+++ and x^^2^^.
+
+Double bars that are no spoiler to GFM: given ||x|| = 2, the unit vector is x/2, and
+make || make clean || echo failed.
+
+| Left | Right |
+| --- | --- |
+| ||cell|| | x |

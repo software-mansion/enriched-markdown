@@ -12,7 +12,8 @@ type ParseFn = (
   hardSoftBreaks: number,
   preserveBlankLines: number,
   admonitions: number,
-  permissiveAutolinks: number
+  permissiveAutolinks: number,
+  spoilers: number
 ) => string;
 
 /**
@@ -58,6 +59,7 @@ function initializeParser(): Promise<ParseFn> {
         loadedModule = wasmModule;
         return wasmModule.cwrap('parseMarkdown', 'string', [
           'string',
+          'number',
           'number',
           'number',
           'number',
@@ -188,6 +190,7 @@ function runParser(
     preserveBlankLines = false,
     admonitions = true,
     permissiveAutolinks = true,
+    spoilers = true,
   }: WebMd4cFlags
 ): ASTNode {
   const result: unknown = JSON.parse(
@@ -201,7 +204,8 @@ function runParser(
       hardSoftBreaks ? 1 : 0,
       preserveBlankLines ? 1 : 0,
       admonitions ? 1 : 0,
-      permissiveAutolinks ? 1 : 0
+      permissiveAutolinks ? 1 : 0,
+      spoilers ? 1 : 0
     )
   );
 

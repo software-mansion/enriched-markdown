@@ -42,7 +42,7 @@ Markdown elements in `react-native-enriched-markdown` are organized into block a
 | Subscript | `~text~` | `subscript` | Parent block | Lowered text at a reduced font size (requires `md4cFlags={{ subscript: true }}`) |
 | Highlight | `==text==` | `highlight` | Parent block | Highlighted text (requires `md4cFlags={{ highlight: true }}`) |
 
-> **Note:** Spoiler syntax (`||text||`) is always enabled. Any double-pipe delimiters in your content will be parsed as spoilers — for example, `a || b || c` would render `b` as a spoiler span rather than plain text.
+> **Note:** Spoiler syntax (`||text||`) is enabled by default. Any double-pipe delimiters in your content will be parsed as spoilers — for example, `a || b || c` would render `b` as a spoiler span rather than plain text. Turn it off with `md4cFlags={{ spoilers: false }}`.
 
 > **Note:** Underscore syntax (`__text__`, `_text_`) works for bold/italic by default. Enable underline via `md4cFlags={{ underline: true }}` to treat `_text_` as underline instead of emphasis.
 
