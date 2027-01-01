@@ -94,7 +94,7 @@ rather than acting on an empty document.
 | `editable`                             |                                                                                                                             |
 | `autoFocus`                            | First mount only.                                                                                                           |
 | `spellCheck`                           | Read once, on first mount.                                                                                                  |
-| `style`                                | React `CSSProperties`, applied to the editor `<div>`. React Native shorthands such as `paddingHorizontal` do not apply. |
+| `style`                                | React `CSSProperties`, applied to the editor `<div>`. React Native shorthands such as `paddingHorizontal` do not apply. As in React Native, `borderWidth` alone draws a solid border. |
 | `className`                            | Added next to the editor's own class.                                                                                       |
 | `markdownStyle`                        | Everything except `linkVariants` - see [Styling](#styling).                                                                 |
 | `selectionColor`                       | Background of selected text. Without it the browser's own highlight is used.                                                |
