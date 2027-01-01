@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@_spi(UIKit) @testable import EnrichedMarkdown
+@testable import EnrichedMarkdown
 
 /// The UIKit view's sizing path, which the base branch of a comparison can't
 /// build: `benchmark.mjs` copies only `PerformanceBenchmarks.swift` into the

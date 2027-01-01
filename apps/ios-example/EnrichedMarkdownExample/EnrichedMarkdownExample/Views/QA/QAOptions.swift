@@ -9,8 +9,7 @@ import SwiftUI
 /// - `-QAPlugins on|off`: LaTeX and syntax highlighting (default: on).
 /// - `-QAWritingDirection firstStrong|natural|ltr|rtl` (default: firstStrong).
 /// - `-QARenderer swiftui|uikit`: which public entry point renders the
-///   fixture (default: swiftui). The UIKit view has no LaTeX or syntax
-///   highlighting yet, so compare it with `-QAPlugins off`.
+///   fixture (default: swiftui).
 ///
 /// Dynamic Type and the interface direction come from the system launch
 /// arguments instead (`-UIPreferredContentSizeCategoryName …`,
@@ -73,7 +72,8 @@ struct QAMarkdown: View {
                 markdown: markdown,
                 theme: theme,
                 options: allParsingOptions,
-                writingDirection: options.writingDirection
+                writingDirection: options.writingDirection,
+                pluginsEnabled: options.pluginsEnabled
             )
             .fixedSize(horizontal: false, vertical: true)
         }

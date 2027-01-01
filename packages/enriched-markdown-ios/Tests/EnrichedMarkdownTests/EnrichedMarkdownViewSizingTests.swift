@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@_spi(UIKit) @testable import EnrichedMarkdown
+@testable import EnrichedMarkdown
 
 @MainActor
 final class EnrichedMarkdownViewSizingTests: XCTestCase {
@@ -274,6 +274,25 @@ final class EnrichedMarkdownViewSizingTests: XCTestCase {
 
         XCTAssertGreaterThan(view.frame.height, before)
         XCTAssertEqual(view.frame.height, view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)).height, accuracy: 0.5)
+    }
+
+    /// Rendered by the run-loop flush before it has any width, a view has no
+    /// height to report. The host's first measurement is its baseline, so
+    /// applying it and laying out calls nothing back.
+    func testFlushRenderWithoutAWidthThenMeasureAndLayoutDoesNotCallBack() {
+        let view = EnrichedMarkdownView(markdown: ViewFixtures.medium)
+        var reported: [CGSize] = []
+        view.onContentSizeChange = { reported.append($0) }
+        spinRunLoop()
+        XCTAssertEqual(view.syncRenderCount, 1, "precondition: the flush rendered it on the main thread")
+        XCTAssertNil(view.inFlightInputs)
+
+        view.frame.size = view.sizeThatFits(CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        view.layoutIfNeeded()
+        spinRunLoop()
+
+        XCTAssertTrue(reported.isEmpty, "\(reported)")
+        XCTAssertEqual(view.renderCount, 1)
     }
 
     /// A host that applied the empty height of a cleared view, then set the

@@ -66,7 +66,17 @@ import UIKit
 /// change while dimmed still renders, with the dimmed tint, and undimming
 /// brings the real tint back. `Color.accentColor`
 /// is the app's accent colour and doesn't follow the view's tint.
-@_spi(UIKit)
+///
+/// ## LaTeX and syntax highlighting
+///
+/// `enableLaTeX(accessibilityLabel:)` (from `EnrichedMarkdownLaTeX`) and
+/// `enableSyntaxHighlighting()` (from `EnrichedMarkdownSyntaxHighlighting`)
+/// turn them on, like the `.markdownLaTeX` and `.markdownSyntaxHighlighting`
+/// modifiers. Their default themes sit directly above
+/// `MarkdownTheme.default`, below every layer in `themes`. A call that
+/// changes nothing renders nothing, so a bridge can call them on every
+/// update; only the closure form of `enableLaTeX(accessibilityLabel:)`
+/// always renders, since closures can't be compared.
 @MainActor
 public final class EnrichedMarkdownView: UIView {
     // MARK: Content
@@ -78,6 +88,8 @@ public final class EnrichedMarkdownView: UIView {
         set { setMarkdown(newValue) }
     }
 
+    /// The Markdown flavour and extensions to parse with, as passed to
+    /// `EnrichedMarkdownText(_:options:)`. A change renders again.
     public var parsingOptions: MarkdownParsingOptions = .commonMark {
         didSet { if parsingOptions != oldValue { setNeedsRender() } }
     }
@@ -109,18 +121,30 @@ public final class EnrichedMarkdownView: UIView {
         didSet { if usesDefaultTheme != oldValue { setNeedsRender() } }
     }
 
+    /// How each paragraph's direction is chosen, as
+    /// `markdownWritingDirection(_:)` sets it in SwiftUI. A change renders
+    /// again.
     public var writingDirection: MarkdownWritingDirection = .firstStrong {
         didSet { if writingDirection != oldValue { setNeedsRender() } }
     }
 
+    /// Whether code blocks wrap or scroll sideways, as
+    /// `markdownCodeBlockLayout(_:)` sets it in SwiftUI. A change renders
+    /// again.
     public var codeBlockLayout: MarkdownCodeBlockLayout = .wrapping {
         didSet { if codeBlockLayout != oldValue { setNeedsRender() } }
     }
 
+    /// The titles shown on admonitions (`> [!NOTE]` and the like), as
+    /// `markdownAdmonitionTitles(_:)` sets them in SwiftUI. A change renders
+    /// again.
     public var admonitionTitles: MarkdownAdmonitionTitles = .default {
         didSet { if admonitionTitles != oldValue { setNeedsRender() } }
     }
 
+    /// What covers a concealed spoiler until it is tapped, as
+    /// `markdownSpoilerOverlay(_:)` sets it in SwiftUI. Particles by default.
+    /// A change applies without a render.
     public var spoilerOverlay: any SpoilerOverlayProvider = ParticleSpoilerOverlayProvider() {
         didSet { textView.spoilerOverlayProvider = spoilerOverlay }
     }
@@ -134,10 +158,17 @@ public final class EnrichedMarkdownView: UIView {
         }
     }
 
+    /// HTTP headers sent with every remote image request (an authorization
+    /// token, say), as `markdownImageRequestHeaders(_:)` sets them in
+    /// SwiftUI. A change renders again.
     public var imageRequestHeaders: [String: String] = [:] {
         didSet { if imageRequestHeaders != oldValue { setNeedsRender() } }
     }
 
+    /// The VoiceOver labels for list bullets, ordered items and checked and
+    /// unchecked tasks, as `markdownAccessibilityLabels(_:)` sets them in
+    /// SwiftUI.
+    /// A change applies without a render.
     public var accessibilityLabels: MarkdownAccessibilityLabels = .default {
         didSet { textView.accessibilityLabels = accessibilityLabels }
     }
@@ -156,6 +187,8 @@ public final class EnrichedMarkdownView: UIView {
         didSet { textView.isSelectionEnabled = isSelectable }
     }
 
+    /// The edit menu's extra items (Copy as Markdown, with its label, and
+    /// Copy Image URL), as `markdownSelectionMenu(_:)` sets them in SwiftUI.
     public var selectionMenu = MarkdownSelectionMenu() {
         didSet { textViewDelegate.menuBuilder.config = selectionMenu }
     }
@@ -193,6 +226,26 @@ public final class EnrichedMarkdownView: UIView {
     /// that turned `selfSizingInvalidation` off calls
     /// `performBatchUpdates(nil)` or `invalidateLayout()` from here.
     public var onContentSizeChange: ((CGSize) -> Void)?
+
+    // MARK: Plugins
+
+    /// The optional modules' plugins, in the order they were enabled.
+    package internal(set) var renderPlugins: [any MarkdownRenderPlugin] = []
+
+    /// What each enabled plugin was configured with, by plugin type, so a
+    /// module can tell a repeat call from a change. A setting that can't be
+    /// compared (a closure) is a fresh `UUID`, equal to nothing else.
+    package internal(set) var renderPluginSettings: [ObjectIdentifier: AnyHashable] = [:]
+
+    /// Each enabled plugin's cap on the first-measurement sync limit, if it
+    /// set one; see `installRenderPlugin(_:settings:firstMeasureLimitBytes:)`.
+    var renderPluginFirstMeasureLimits: [ObjectIdentifier: Int] = [:]
+
+    /// `renderPluginIdentity` of the running render and of the shown one.
+    /// Render inputs compare plugins by type only, so these tell a new
+    /// setting for an enabled plugin apart, and a change back from none.
+    var inFlightPluginIdentity: RenderPluginIdentity?
+    var appliedPluginIdentity: RenderPluginIdentity?
 
     // MARK: Internal state
 
@@ -264,6 +317,9 @@ public final class EnrichedMarkdownView: UIView {
         setUp()
     }
 
+    /// A view showing `markdown`, parsed with `options`. Like setting the
+    /// properties, it renders nothing yet: the document renders when the
+    /// view is first measured or laid out, or on the next run loop turn.
     public convenience init(markdown: String, options: MarkdownParsingOptions = .commonMark) {
         self.init(frame: .zero)
         parsingOptions = options
@@ -276,6 +332,39 @@ public final class EnrichedMarkdownView: UIView {
     }
 
     // MARK: Sizing
+
+    /// Renders any pending change now, on the main thread, whatever the
+    /// document's size, and replaces a background render still in flight.
+    /// Afterwards `sizeThatFits(_:)` and `intrinsicContentSize` describe the
+    /// current `markdown`, and `onContentSizeChange` isn't called for it.
+    ///
+    /// Use it where the exact height is needed before the next run loop
+    /// turn: snapshot tests, drawing into an image or PDF, filling a height
+    /// cache. Don't call it for every chunk of streamed text or from
+    /// `tableView(_:cellForRowAt:)` while scrolling: the cost grows with the
+    /// document (a few milliseconds per kilobyte, more with LaTeX) and blocks
+    /// the main thread.
+    ///
+    /// Remote images still load later and can change the height;
+    /// `onContentSizeChange` reports that.
+    public func renderIfNeeded() {
+        if #available(iOS 17.0, *) {
+            updateTraitsIfNeeded()
+        }
+        guard needsRender || inFlightInputs != nil else { return }
+        renderPendingChange(.measurement, forcesSynchronous: true)
+        // The measurement trigger skipped the text view's own invalidation;
+        // a host under Auto Layout still has to measure the new text.
+        invalidateIntrinsicContentSize()
+        invalidateEnclosingCell()
+        if let width = layoutWidth {
+            knownHeight = shownHeight(forWidth: width)
+        } else {
+            // No width to measure at: whatever the host held was for the
+            // previous content, and its next measurement is the baseline.
+            knownHeight = nil
+        }
+    }
 
     override public func sizeThatFits(_ size: CGSize) -> CGSize {
         if #available(iOS 17.0, *) {

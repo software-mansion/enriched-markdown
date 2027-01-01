@@ -5,6 +5,12 @@ extension EnrichedMarkdownView {
     /// The spike's limit: half the largest table-heavy document that renders
     /// in under 4 ms on the simulator in a Release build. Tables are the
     /// slowest content per byte, so prose and code stay well inside it.
+    ///
+    /// Re-measured with LaTeX and highlighting on: tables still set it.
+    /// Warm, math renders and applies in about 0.6 ms at 424 bytes and
+    /// highlighted code in about 0.4 ms at 654. The first render after
+    /// launch pays a fixed one-time cost (about 18 ms for RaTeX, 6 ms for
+    /// the grammars) whatever the size, so a lower limit wouldn't avoid it.
     static let defaultSyncRenderThresholdBytes = 384
 
     /// A higher limit for the first measurement of an empty view, as in a
@@ -14,7 +20,9 @@ extension EnrichedMarkdownView {
     /// byte, render in about 2 µs a byte on the simulator, so this is a
     /// one-off main-thread cost of about 4 ms per empty cell at most. Above
     /// it, the first measurement is 0 and the height follows when the
-    /// render lands.
+    /// render lands. Plugins that cost more per byte lower it while enabled:
+    /// LaTeX with formulas that miss its cache takes about 6 µs a byte
+    /// (12 ms at 2 KB, Release, simulator), so it caps the limit at 640.
     static let defaultFirstMeasureSyncThresholdBytes = 2048
 
     /// What started a synchronous render.
@@ -105,7 +113,9 @@ extension EnrichedMarkdownView {
     func runningRenderIsStale(_ running: MarkdownRenderInputs) -> Bool {
         // Traits not yet delivered reach the trait handlers, which compare
         // again: resolving here must not deliver them.
-        resolvedInputs(updatingTraits: false) != running
+        // Plugin settings (a LaTeX label, say) live in the identity, not in
+        // the inputs, which compare plugins by type only.
+        renderPluginIdentity != inFlightPluginIdentity || resolvedInputs(updatingTraits: false) != running
     }
 
     /// A size check that ran while the render was in flight waited for it to
@@ -125,13 +135,16 @@ extension EnrichedMarkdownView {
             // reaches `traitCollection` only at the next layout pass.
             updateTraitsIfNeeded()
         }
-        let layers = (usesDefaultTheme ? [MarkdownTheme.default] : []) + themes
+        // Plugin defaults go directly above `MarkdownTheme.default`, so they
+        // never override an app theme, with or without the default.
+        var layers = (usesDefaultTheme ? [MarkdownTheme.default] : []) + themes
+        layers.insert(contentsOf: renderPlugins.compactMap(\.defaultTheme), at: usesDefaultTheme ? 1 : 0)
         return MarkdownRenderInputs(
             markdown: baseMarkdown,
             config: MarkdownStyleConfiguration.resolve(layers: layers, traitCollection: traitCollection),
             options: parsingOptions,
             imageRequestHeaders: imageRequestHeaders,
-            plugins: RenderPluginList(),
+            plugins: RenderPluginList(values: renderPlugins),
             writingDirection: writingDirection,
             layoutDirection: effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight,
             codeBlockLayout: codeBlockLayout,
@@ -142,9 +155,13 @@ extension EnrichedMarkdownView {
     /// Renders a pending change: on this thread when the document is small,
     /// in the background otherwise. Inputs equal to the running render's (or,
     /// with none running, the shown one's) start nothing.
-    func renderPendingChange(_ trigger: RenderTrigger) {
-        if !needsRender, trigger == .measurement, supersedesInFlightRenderForFirstMeasure() { return }
-        guard needsRender else { return }
+    ///
+    /// `forcesSynchronous` renders on this thread whatever the size, and
+    /// also replaces a background render still in flight
+    /// (`renderIfNeeded()`).
+    func renderPendingChange(_ trigger: RenderTrigger, forcesSynchronous: Bool = false) {
+        if !needsRender, !forcesSynchronous, trigger == .measurement, supersedesInFlightRenderForFirstMeasure() { return }
+        guard needsRender || (forcesSynchronous && inFlightInputs != nil) else { return }
         guard !baseMarkdown.isEmpty else {
             needsRender = false
             return
@@ -154,6 +171,7 @@ extension EnrichedMarkdownView {
         // handlers: with the change still pending they leave it to this
         // render instead of asking for another.
         let inputs = resolvedInputs()
+        let plugins = renderPluginIdentity
         needsRender = false
         if tintAdjustmentMode != .dimmed {
             dimmedResolution = nil
@@ -163,15 +181,21 @@ extension EnrichedMarkdownView {
             // was pending, so the snapshot must describe it.
             dimmedResolution = Resolution(inputs)
         }
-        if inputs == (inFlightInputs ?? lastAppliedInputs) { return }
-        if inFlightInputs != nil, inputs == lastAppliedInputs {
+        let isShown = inputs == lastAppliedInputs && plugins == appliedPluginIdentity
+        if let running = inFlightInputs {
+            if inputs == running, plugins == inFlightPluginIdentity, !forcesSynchronous { return }
+        } else if isShown {
+            return
+        }
+        if inFlightInputs != nil, isShown {
             // Changed back to what is shown: the running render is stale.
             dropRunningRender()
             return
         }
 
         inFlightInputs = inputs
-        if baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
+        inFlightPluginIdentity = plugins
+        if forcesSynchronous || baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
             syncRenderCount += 1
             renderTrigger = trigger
             controller.renderNow(inputs)
@@ -200,9 +224,12 @@ extension EnrichedMarkdownView {
 
     /// A measurement of an empty view gets the higher first-measurement
     /// limit; everything else the normal one.
+    /// Enabled plugins can lower the first-measurement limit, never the
+    /// normal one.
     private func syncThreshold(for trigger: RenderTrigger) -> Int {
         guard trigger == .measurement, controller.attributedText.length == 0 else { return syncRenderThresholdBytes }
-        return max(syncRenderThresholdBytes, firstMeasureSyncThresholdBytes)
+        let firstMeasure = renderPluginFirstMeasureLimits.values.reduce(firstMeasureSyncThresholdBytes, min)
+        return max(syncRenderThresholdBytes, firstMeasure)
     }
 
     // MARK: - Showing updates
@@ -215,6 +242,7 @@ extension EnrichedMarkdownView {
         case let .rendered(text, source):
             if let inputs = inFlightInputs {
                 lastAppliedInputs = inputs
+                appliedPluginIdentity = inFlightPluginIdentity
                 textView.styleConfig = inputs.config
             }
             inFlightInputs = nil

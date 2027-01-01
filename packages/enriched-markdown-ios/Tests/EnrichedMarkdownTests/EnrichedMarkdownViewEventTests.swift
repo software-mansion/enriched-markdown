@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@_spi(UIKit) @testable import EnrichedMarkdown
+@testable import EnrichedMarkdown
 
 @MainActor
 final class EnrichedMarkdownViewEventTests: XCTestCase {

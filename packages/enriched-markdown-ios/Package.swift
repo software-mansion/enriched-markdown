@@ -109,7 +109,8 @@ let package = Package(
         ),
         .testTarget(
             name: "EnrichedMarkdownLaTeXTests",
-            dependencies: ["EnrichedMarkdownLaTeX"],
+            // Highlighting too, to check both plugins on one view.
+            dependencies: ["EnrichedMarkdownLaTeX", "EnrichedMarkdownSyntaxHighlighting"],
             path: "Tests/EnrichedMarkdownLaTeXTests"
         ),
         .testTarget(

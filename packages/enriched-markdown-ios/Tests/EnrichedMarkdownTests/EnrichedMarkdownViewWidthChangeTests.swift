@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@_spi(UIKit) @testable import EnrichedMarkdown
+@testable import EnrichedMarkdown
 
 /// After a width change (a rotation) the view must look exactly as one laid
 /// out at the new width from the start: spoiler overlays over the re-wrapped
