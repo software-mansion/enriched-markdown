@@ -72,3 +72,47 @@ it('brings its rules into an iframe it renders into', () => {
     frame.contentDocument!.getElementById('enrm-list-markers')
   ).not.toBeNull();
 });
+
+it('keeps content after a nested list below that list', () => {
+  act(() =>
+    root.render(
+      <EnrichedMarkdownText
+        markdown={
+          '- [x] one\n\n  - nested\n\n  after\n\n  again\n\n  1. second\n- [ ] last'
+        }
+        markdownStyle={{ taskList: { checkedStrikethrough: true } }}
+      />
+    )
+  );
+
+  const item = container.querySelector<HTMLElement>('li')!;
+  expect(
+    Array.from(item.children, (child) => [
+      child.tagName,
+      (child as HTMLElement).style.textDecorationLine,
+      child.textContent,
+    ])
+  ).toEqual([
+    ['SPAN', 'line-through', 'one'],
+    ['UL', '', 'nested'],
+    ['SPAN', 'line-through', 'afteragain'],
+    ['OL', '', '1.99.second'],
+  ]);
+});
+
+it('keeps the marker on a nested list that opens the item', () => {
+  act(() =>
+    root.render(
+      <EnrichedMarkdownText
+        markdown={'1. - nested\n\n   ```\n   code\n   ```'}
+      />
+    )
+  );
+
+  const [marker, , nested, after] = Array.from(
+    container.querySelector('li')!.children
+  ) as HTMLElement[];
+  expect(marker!.style.top).toBe('0px');
+  expect(nested!.style.marginInlineStart).toBe('0');
+  expect(after!.textContent).toContain('code');
+});
