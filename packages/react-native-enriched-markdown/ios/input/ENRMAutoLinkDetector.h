@@ -24,6 +24,9 @@ typedef void (^ENRMAutoLinkCallback)(NSString *text, NSString *url, NSRange rang
 /// Set by the input view to bridge detections to JS event emission.
 @property (nonatomic, copy, nullable) ENRMAutoLinkCallback onLinkDetected;
 
+/// Whether the character at a location sits on a code line, which never links.
+@property (nonatomic, copy, nullable) BOOL (^isPlainTextAt)(NSUInteger location);
+
 /// Remove any auto-link marker attribute in the given range.
 /// Call when a manual link is applied over an auto-detected one.
 - (void)clearAutoLinkInRange:(NSRange)range;
