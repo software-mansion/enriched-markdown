@@ -23,6 +23,11 @@
 		A10000010000000000000082 /* QAOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000082 /* QAOptions.swift */; };
 		A10000010000000000000083 /* QASizingFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000083 /* QASizingFixture.swift */; };
 		A10000010000000000000085 /* QAUIKitMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000085 /* QAUIKitMarkdown.swift */; };
+		A10000010000000000000090 /* UIKitScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000090 /* UIKitScreen.swift */; };
+		A10000010000000000000091 /* UIKitDocumentViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000091 /* UIKitDocumentViewController.swift */; };
+		A10000010000000000000092 /* UIKitCellDocuments.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000092 /* UIKitCellDocuments.swift */; };
+		A10000010000000000000093 /* UIKitTableViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000093 /* UIKitTableViewController.swift */; };
+		A10000010000000000000094 /* UIKitCollectionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000094 /* UIKitCollectionViewController.swift */; };
 		A10000010000000000000084 /* QABehaviourFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000084 /* QABehaviourFixtures.swift */; };
 		A10000010000000000000060 /* CodeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000060 /* CodeScreen.swift */; };
 		A10000010000000000000061 /* EnrichedMarkdownSyntaxHighlighting in Frameworks */ = {isa = PBXBuildFile; productRef = A10000050000000000000003 /* EnrichedMarkdownSyntaxHighlighting */; };
@@ -65,6 +70,11 @@
 		A10000020000000000000083 /* QASizingFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QASizingFixture.swift; sourceTree = "<group>"; };
 		A10000020000000000000085 /* QAUIKitMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QAUIKitMarkdown.swift; sourceTree = "<group>"; };
 		A10000020000000000000084 /* QABehaviourFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QABehaviourFixtures.swift; sourceTree = "<group>"; };
+		A10000020000000000000090 /* UIKitScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitScreen.swift; sourceTree = "<group>"; };
+		A10000020000000000000091 /* UIKitDocumentViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitDocumentViewController.swift; sourceTree = "<group>"; };
+		A10000020000000000000092 /* UIKitCellDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitCellDocuments.swift; sourceTree = "<group>"; };
+		A10000020000000000000093 /* UIKitTableViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitTableViewController.swift; sourceTree = "<group>"; };
+		A10000020000000000000094 /* UIKitCollectionViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIKitCollectionViewController.swift; sourceTree = "<group>"; };
 		A10000020000000000000060 /* CodeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeScreen.swift; sourceTree = "<group>"; };
 		A10000020000000000000015 /* PlaygroundScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaygroundScreen.swift; sourceTree = "<group>"; };
 		A10000020000000000000016 /* ExampleMarkdownStyles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleMarkdownStyles.swift; sourceTree = "<group>"; };
@@ -173,6 +183,7 @@
 				A1000006000000000000000C /* Playground */,
 				A10000060000000000000080 /* QA */,
 				A1000006000000000000000D /* Text */,
+				A10000060000000000000090 /* UIKit */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -219,6 +230,18 @@
 				A10000020000000000000050 /* MathScreen.swift */,
 			);
 			path = Math;
+			sourceTree = "<group>";
+		};
+		A10000060000000000000090 /* UIKit */ = {
+			isa = PBXGroup;
+			children = (
+				A10000020000000000000092 /* UIKitCellDocuments.swift */,
+				A10000020000000000000094 /* UIKitCollectionViewController.swift */,
+				A10000020000000000000091 /* UIKitDocumentViewController.swift */,
+				A10000020000000000000090 /* UIKitScreen.swift */,
+				A10000020000000000000093 /* UIKitTableViewController.swift */,
+			);
+			path = UIKit;
 			sourceTree = "<group>";
 		};
 		A10000060000000000000080 /* QA */ = {
@@ -369,6 +392,11 @@
 				A10000010000000000000082 /* QAOptions.swift in Sources */,
 				A10000010000000000000083 /* QASizingFixture.swift in Sources */,
 				A10000010000000000000085 /* QAUIKitMarkdown.swift in Sources */,
+				A10000010000000000000090 /* UIKitScreen.swift in Sources */,
+				A10000010000000000000091 /* UIKitDocumentViewController.swift in Sources */,
+				A10000010000000000000092 /* UIKitCellDocuments.swift in Sources */,
+				A10000010000000000000093 /* UIKitTableViewController.swift in Sources */,
+				A10000010000000000000094 /* UIKitCollectionViewController.swift in Sources */,
 				A10000010000000000000084 /* QABehaviourFixtures.swift in Sources */,
 				A10000010000000000000011 /* ExampleRoute.swift in Sources */,
 				A10000010000000000000012 /* HomeScreen.swift in Sources */,

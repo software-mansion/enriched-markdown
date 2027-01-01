@@ -45,6 +45,13 @@ private let menuItems: [HomeMenuItem] = [
         accessibilityId: "home-block-links"
     ),
     HomeMenuItem(
+        route: .uikit,
+        label: "UIKit",
+        subtext: "EnrichedMarkdownView and self-sizing cells",
+        color: .tileIndigo,
+        accessibilityId: "home-block-uikit"
+    ),
+    HomeMenuItem(
         route: .input,
         label: "Input",
         subtext: "chat-style rich text input",

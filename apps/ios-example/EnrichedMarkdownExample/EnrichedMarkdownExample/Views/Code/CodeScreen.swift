@@ -2,7 +2,7 @@ import EnrichedMarkdown
 import EnrichedMarkdownSyntaxHighlighting
 import SwiftUI
 
-private let sampleCodeMarkdown = #"""
+let sampleCodeMarkdown = #"""
 # Syntax Highlighting
 
 A fence's info string picks the grammar.

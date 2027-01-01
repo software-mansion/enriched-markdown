@@ -2,7 +2,7 @@ import EnrichedMarkdown
 import EnrichedMarkdownLaTeX
 import SwiftUI
 
-private let sampleMathMarkdown = #"""
+let sampleMathMarkdown = #"""
 # LaTeX Math
 
 Inline math flows with the text: the roots of $ax^2 + bx + c = 0$ are

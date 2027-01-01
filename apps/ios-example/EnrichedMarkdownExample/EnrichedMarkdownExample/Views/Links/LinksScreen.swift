@@ -1,7 +1,7 @@
 import EnrichedMarkdown
 import SwiftUI
 
-private let sampleLinksMarkdown = """
+let sampleLinksMarkdown = """
 ## Mentions
 
 Ask [@alice](user://alice) or [@bob](user://bob) in [#forest-watch](channel://forest-watch), \
