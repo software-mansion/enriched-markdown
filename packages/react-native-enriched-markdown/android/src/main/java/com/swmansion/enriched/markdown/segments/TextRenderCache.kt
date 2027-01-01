@@ -197,6 +197,7 @@ class TextRenderCache {
     if (start > old.textLength || !old.resumable[from]) return null
 
     val tail = render(nodes.subList(from, nodes.size), old.blockTaskStarts[from])
+    if (tail.styledText.isEmpty()) return null
     return patched(
       old,
       start,

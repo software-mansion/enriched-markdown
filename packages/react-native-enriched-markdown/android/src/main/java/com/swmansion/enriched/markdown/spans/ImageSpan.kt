@@ -20,7 +20,6 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withSave
 import com.swmansion.enriched.markdown.EnrichedMarkdownText
-import com.swmansion.enriched.markdown.spoiler.spoilerTextAlpha
 import com.swmansion.enriched.markdown.styles.ImageSourceOverride
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.findEnrichedMarkdownAncestor
@@ -422,7 +421,7 @@ class ImageSpan(
   ) {
     // A spoiler conceals text through the paint, which a drawable ignores, so the image fades with
     // the text instead.
-    val visibility = (text as? Spanned)?.spoilerTextAlpha(start, end) ?: 1f
+    val visibility = objectVisibility(text, start, end)
     if (visibility <= 0f) return
     val drawable = getDrawable()
     val drawTop = if (isInline) y + inlineImageTop(paint, capBounds, height) else top.toFloat()

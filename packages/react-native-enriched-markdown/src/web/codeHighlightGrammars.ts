@@ -54,3 +54,6 @@ export const GRAMMAR_FOR_LANGUAGE = new Map<string, string>([
   ['yml', 'yaml'],
   ['zsh', 'bash'],
 ]);
+
+export const MAX_HIGHLIGHT_BYTES = 50 * 1024;
+export const MAX_HIGHLIGHT_LINES = 2000;

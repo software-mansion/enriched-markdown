@@ -21,6 +21,10 @@ const SAMPLE =
 
 const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
 
+const MARKDOWN_STYLE = {
+  taskList: { checkedStrikethrough: true },
+};
+
 type Instance = EnrichedMarkdownTextInputInstance;
 type IconName = React.ComponentProps<typeof MaterialIcons>['name'];
 type WebPressableState = PressableStateCallbackType & {
@@ -118,11 +122,25 @@ const GROUPS: Button[][] = [
       run: (i) => i.toggleOrderedList(),
     },
     {
+      key: 'task-list',
+      title: 'Task list',
+      icon: 'checklist',
+      active: (s) => !!s?.taskList.isActive,
+      run: (i) => i.toggleTaskList(),
+    },
+    {
       key: 'quote',
       title: 'Quote',
       icon: 'format-quote',
       active: (s) => !!s?.blockquote.isActive,
       run: (i) => i.toggleBlockquote(),
+    },
+    {
+      key: 'code-block',
+      title: 'Code block',
+      icon: 'code',
+      active: (s) => !!s?.codeBlock.isActive,
+      run: (i) => i.toggleCodeBlock(),
     },
     {
       key: 'outdent',
@@ -260,6 +278,7 @@ export function InputEditor() {
               ref={inputRef}
               placeholder="Write markdown…"
               style={editorStyle}
+              markdownStyle={MARKDOWN_STYLE}
               onChangeState={setState}
               onChangeHistoryState={setHistory}
               onChangeMarkdown={setMarkdown}

@@ -13,6 +13,8 @@ export const BLOCK_TYPES = [
   'unordered-list-item',
   'ordered-list-item',
   'blockquote',
+  'code-block',
+  'task-list-item',
 ] as const;
 
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -29,6 +31,7 @@ export const HEADING_BLOCK_TYPES = [
 export const LIST_ITEM_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
   'unordered-list-item',
   'ordered-list-item',
+  'task-list-item',
 ]);
 
 // Block types whose emptied line persists as a zero-length anchor (an emptied
@@ -37,21 +40,30 @@ export const ANCHORED_BLOCK_TYPES: ReadonlySet<BlockType> = new Set([
   ...HEADING_BLOCK_TYPES,
   ...LIST_ITEM_BLOCK_TYPES,
   'blockquote',
+  'code-block',
 ]);
 
 export function isListItem(block: BlockRange | null): block is BlockRange {
   return block !== null && LIST_ITEM_BLOCK_TYPES.has(block.type);
 }
 
+export function isTaskListItem(block: BlockRange | null): block is BlockRange {
+  return block !== null && block.type === 'task-list-item';
+}
+
 export function isBlockquote(block: BlockRange | null): block is BlockRange {
   return block !== null && block.type === 'blockquote';
+}
+
+export function isCodeBlock(block: BlockRange | null): block is BlockRange {
+  return block !== null && block.type === 'code-block';
 }
 
 // Enter carries these onto the new line; on an empty line it ends them.
 export function continuesOnNewline(
   block: BlockRange | null
 ): block is BlockRange {
-  return isListItem(block) || isBlockquote(block);
+  return isListItem(block) || isBlockquote(block) || isCodeBlock(block);
 }
 
 const HEADING_BLOCK_TYPES_SET: ReadonlySet<BlockType> = new Set(
@@ -76,17 +88,30 @@ export const LIST_INDENT_PER_DEPTH = 18;
 // `level` is a generic payload: headings keep the H-level (1-6), list items
 // their nesting depth. `ordinal` is the 1-based position of an ordered list
 // item among adjacent siblings at the same depth, recomputed by the store.
+// `language` is the word after a code block's opening fence. `checked` is
+// set on a ticked task list item.
 export interface BlockRange extends RangeBounds {
   type: BlockType;
   level: number;
   ordinal: number;
+  language?: string;
+  checked?: boolean;
 }
 
 export function createBlockRange(
   type: BlockType,
   start: number,
   end: number,
-  level = 0
+  level = 0,
+  language?: string,
+  checked = false
 ): BlockRange {
-  return { type, start, end, level, ordinal: 1 };
+  const block: BlockRange = { type, start, end, level, ordinal: 1 };
+  if (language !== undefined && language.length > 0) {
+    block.language = language;
+  }
+  if (checked && type === 'task-list-item') {
+    block.checked = true;
+  }
+  return block;
 }

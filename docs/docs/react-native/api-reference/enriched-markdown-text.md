@@ -302,7 +302,7 @@ Whether text can be selected. On web, `false` applies `user-select: none`. On iO
 
 ### `selectionColor`
 
-Color of the text selection highlight. On iOS this also tints the caret and selection handles (they share one tint). On macOS, only the selection background is affected. On Android, use [`selectionHandleColor`](#selectionhandlecolor) to override the handle color independently.
+Color of the text selection highlight. On web, without it the browser's own highlight is used. On iOS this also tints the caret and selection handles (they share one tint). On macOS, only the selection background is affected. On Android, use [`selectionHandleColor`](#selectionhandlecolor) to override the handle color independently.
 
 <PropInfo type="ColorValue" typeHref="https://reactnative.dev/docs/colors" />
 
@@ -387,8 +387,8 @@ type StreamingAnimation =
   - `'progressive'` **(default)** shows a trailing image paragraph, link paragraph or `<video>` block as soon as its syntax is complete (the closing `)` or `>`); until then the partial line is withheld instead of rendering as text. A bare URL on its own line can always grow, so it is withheld until the next line arrives.
   - `'hidden'` withholds the block until a blank line or another block follows it, like `tableMode: 'hidden'`, so it never appears before the content after it. Applies to native images and to blocks drawn by [`renderers`](#renderers) alike.
 - `animation` - how new content appears. Reduce Motion turns it off. See [Animations](/rich-text-formatting/markdown-streaming#animations).
-  - `'fade'` **(default)** fades each new word in over its own 200 ms (`duration` in milliseconds), and fades in new blocks and table rows and grows a block drawn by [`renderers`](#renderers) into place. `duration` applies to text only: blocks and table rows keep a 200 ms fade.
-  - `'gradient'` runs the last 20 characters (`length`) from their own color to transparent, following the end of the text. `startColor` replaces their own color, and `endColor` (transparent by default) is the newest character's color. Blocks fade in as with `'fade'`.
+  - `'fade'` **(default)** fades each new word in over its own 200 ms (`duration` in milliseconds), and fades in new blocks and table rows and grows a block drawn by [`renderers`](#renderers) into place. `duration` applies to text and the objects in it (images, inline math, `---` rules, link icons and pills): blocks and table rows keep a 200 ms fade.
+  - `'gradient'` runs the last 20 characters (`length`) from their own color to transparent, following the end of the text. `startColor` replaces their own color, and `endColor` (transparent by default) is the newest character's color. Blocks, images, inline math, `---` rules, link icons and pills fade in as with `'fade'`, over 200 ms.
   - `'none'` shows new content at once, as does a `duration` or `length` of 0.
 - `smooth` - reveals new text word by word at a steady pace instead of in the bursts it arrives in. The view shows the text revealed so far, so its layout, list items and blocks grow with the words. Each chunk spreads over the time until the next one, at most a second behind, and what is left shows within 200 ms when the stream ends. Works with every `animation`; with `'none'` words appear without fading. Reduce Motion keeps the pacing. Defaults to `false`. See [Smooth pacing](/rich-text-formatting/markdown-streaming#smooth-pacing).
 
@@ -824,7 +824,7 @@ interface LinkLongPressEvent {
 
 Callback fired when a rendered image is tapped or clicked. Read the image URL from `event.url` and its Markdown alt text from `event.altText` (`""` when the image has no alt text) - use it to open a lightbox or full-screen viewer.
 
-Fires for block and inline images, including images inside headings, lists, blockquotes, and GFM table cells. An image that is also a link (`[![alt](img)](dest)`) keeps link behavior and fires [`onLinkPress`](#onlinkpress) instead, so a single tap never fires both.
+Fires for block and inline images, including images inside headings, lists, blockquotes, and GFM table cells (except on macOS). An image that is also a link (`[![alt](img)](dest)`) keeps link behavior and fires [`onLinkPress`](#onlinkpress) instead, so a single tap never fires both.
 
 Setting this callback makes images interactive; leaving it unset keeps the default tap, text-selection, and long-press behavior unchanged. On web the image becomes focusable, exposes a button role for screen readers, and can be activated with Enter/Space, while the browser's right-click menu is preserved.
 

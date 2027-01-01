@@ -411,6 +411,68 @@ static NSString *ENRMParagraphs(NSUInteger count)
   XCTAssertFalse(tiles.firstObject.layer.needsDisplay);
 }
 
+static CGFloat ENRMStrongestAlpha(UIView *view)
+{
+  size_t width = view.bounds.size.width;
+  size_t height = ceil(view.bounds.size.height);
+  NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
+  CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+  CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, colorSpace,
+                                               kCGImageAlphaPremultipliedLast);
+  [view.layer renderInContext:context];
+  CGContextRelease(context);
+  CGColorSpaceRelease(colorSpace);
+  const uint8_t *bytes = (const uint8_t *)pixels.bytes;
+  uint8_t strongest = 0;
+  for (size_t i = 3; i < pixels.length; i += 4) {
+    strongest = MAX(strongest, bytes[i]);
+  }
+  return strongest / 255.0;
+}
+
+- (void)testAStreamingEffectFadesAnAttachment
+{
+  [_config setThematicBreakColor:UIColor.redColor];
+  [_config setThematicBreakHeight:8];
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:@"---" onScreen:YES];
+  ENRMMarkdownTextView *textView = (ENRMMarkdownTextView *)segment.textView;
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 1, 0.01);
+
+  const CFTimeInterval duration = 1000;
+  [textView.streamingEffects configureType:ENRMStreamingEffectFade
+                                  duration:duration
+                                    length:20
+                                startColor:nil
+                                  endColor:nil];
+  [textView.streamingEffects noteArrivalIn:textView.textStorage.string
+                                      from:0
+                                        to:textView.textStorage.length
+                                        at:CACurrentMediaTime() - duration * (1 - sqrt(0.5))];
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 0.5, 0.02);
+}
+
+- (void)testAGradientKeepsTheMarkerOfAnItemStartingWithAnAttachment
+{
+  [_config setListStyleBulletColor:UIColor.redColor];
+  [_config setListStyleBulletSize:12];
+  [_config setListStyleMarginLeft:24];
+  [_config setImageHeight:40];
+  [_config setInlineImageSize:40];
+  EnrichedMarkdownInternalText *segment = [self segmentWithMarkdown:@"- ![a](http://localhost/a.png)" onScreen:YES];
+  ENRMMarkdownTextView *textView = (ENRMMarkdownTextView *)segment.textView;
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 1, 0.01);
+  [textView.streamingEffects configureType:ENRMStreamingEffectGradient
+                                  duration:0.2
+                                    length:20
+                                startColor:nil
+                                  endColor:nil];
+  [textView.streamingEffects noteArrivalIn:textView.textStorage.string
+                                      from:0
+                                        to:textView.textStorage.length
+                                        at:CACurrentMediaTime() - 10];
+  XCTAssertEqualWithAccuracy(ENRMStrongestAlpha(textView), 1, 0.01);
+}
+
 - (void)testMeasurementAndAccessibilityCoverTheWholeText
 {
   NSString *markdown = ENRMParagraphs(200);

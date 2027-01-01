@@ -9,17 +9,9 @@
     ["> # h","# h"],
     ["> - x\n> - y","- x\n- y"],
     ["- a\n  > b","- a\n> b"],
-    ["> ```\n> code\n> ```","> code"],
     ["| a | b |\n| - | - |\n| 1 | 2 |","ab12"],
     ["---",""],
     ["a\n\n---\n\nb","a\n\n\n\nb"],
-    ["`inline code`","inline code"],
-    ["```\ncode\n```","code"],
-    ["```js\nconst a = 1;\n```","const a = 1;"],
-    ["```\ncode\n```\nafter","code\nafter"],
-    ["~~~\nt\n~~~","t"],
-    ["a\n\n```\nx\ny\n```\n\nb","a\n\nx\ny\n\nb"],
-    ["```\n-  x\n```","\\-  x"],
-    ["```\n#  x\n  indented\n```","\\#  x\n  indented"]
+    ["`inline code`","inline code"]
   ]
 }

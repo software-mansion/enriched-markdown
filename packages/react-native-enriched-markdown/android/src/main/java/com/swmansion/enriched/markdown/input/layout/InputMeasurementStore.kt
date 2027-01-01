@@ -8,7 +8,9 @@ import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.common.ReactConstants
 import com.facebook.react.uimanager.PixelUtil
+import com.facebook.react.views.text.ReactTypefaceUtils
 import com.facebook.react.views.text.TextAttributes
 import com.facebook.yoga.YogaMeasureMode
 import com.facebook.yoga.YogaMeasureOutput
@@ -16,7 +18,6 @@ import com.swmansion.enriched.markdown.input.copy
 import com.swmansion.enriched.markdown.input.formatting.InputFormatter
 import com.swmansion.enriched.markdown.input.formatting.InputParser
 import com.swmansion.enriched.markdown.input.model.BlockRange
-import com.swmansion.enriched.markdown.input.model.StyleType
 import com.swmansion.enriched.markdown.input.spans.applyBodyLineHeightSpan
 import com.swmansion.enriched.markdown.input.spans.bodyLineMinimumFontMetrics
 import com.swmansion.enriched.markdown.utils.input.MarkdownStyleParser
@@ -191,17 +192,21 @@ object InputMeasurementStore {
     val formatter = InputFormatter(context.resources.displayMetrics.density)
     formatter.bodyTextAttributes = textAttributes
     props?.getMap("markdownStyle")?.let { markdownStyleMap ->
-      formatter.updateStyle(MarkdownStyleParser.parse(markdownStyleMap))
+      formatter.updateStyle(MarkdownStyleParser.parse(markdownStyleMap, context.assets))
     }
 
+    val fontFamily = props?.getString("fontFamily")?.ifEmpty { null }
+    val fontWeight = ReactTypefaceUtils.parseFontWeight(props?.getString("fontWeight"))
     val paint =
       TextPaint().apply {
         textSize = textAttributes.effectiveFontSize.toFloat()
         isAntiAlias = true
+        typeface = ReactTypefaceUtils.applyStyles(null, ReactConstants.UNSET, fontWeight, fontFamily, context.assets)
       }
 
     val text = SpannableStringBuilder(parseResult.plainText)
-    formatter.applyFormatting(text, parseResult.formattingRanges.filter { it.type == StyleType.IMAGE })
+    // Every style, because bold text is wider and can take more lines.
+    formatter.applyFormatting(text, parseResult.formattingRanges)
 
     return measure(
       width,

@@ -212,9 +212,10 @@ struct MathOpener {
 std::vector<MathOpener> unclosedMath(RepairContext &ctx, std::string_view text, size_t end, bool inlineDollar,
                                      bool displayDollar) {
   std::vector<MathOpener> openers;
+  const std::string_view masked = ctx.maskedText();
   size_t i = mathScopeStart(ctx, text);
   while (i < end) {
-    if (text[i] != '$' || isEscaped(text, i) || ctx.code().inside(i)) {
+    if (masked[i] != '$' || isEscaped(text, i) || ctx.code().inside(i)) {
       ++i;
       continue;
     }
@@ -222,7 +223,7 @@ std::vector<MathOpener> unclosedMath(RepairContext &ctx, std::string_view text, 
     if ((run.length == 1 && inlineDollar) || (run.length == 2 && displayDollar)) {
       if (run.canClose && !openers.empty() && openers.back().length == run.length) {
         openers.clear();
-      } else if (run.canOpen) {
+      } else if (run.canOpen && !run.currency) {
         openers.push_back({i, run.length});
       }
     }

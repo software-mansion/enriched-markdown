@@ -4,13 +4,14 @@
 // first use.
 //
 // Run from the repo root: node packages/core/cpp/wasm/build-highlight.mjs
-// Needs emscripten and the grammar packages installed.
+// Needs Emscripten 7.0.1 and the grammar packages installed. CI rebuilds with
+// that version and fails when the output differs from the committed files.
 //
 // Output, committed like md4c.js:
 //   web-highlight/highlighter.js         main module, wasm inlined
 //   web-highlight/<grammar>.js           one side module each, base64
 //   web-highlight/package.json           marks the chunks as ES modules
-//   src/web/codeHighlightGrammars.ts     lazy loaders, one import() each
+//   src/web/codeHighlightGrammars.ts     lazy loaders, one import() each, and the size limits
 //
 // The chunks sit outside src/ and lib/, which both ship, so the package carries
 // one copy. The loaders import them by package name, which resolves from src/
@@ -31,9 +32,18 @@ const packageDir = path.join(repoRoot, 'packages/react-native-enriched-markdown'
 const packageName = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')).name;
 const webDir = path.join(packageDir, 'src/web');
 const outDir = path.join(packageDir, 'web-highlight');
+const EMSCRIPTEN_VERSION = '7.0.1';
 
 function fail(message) {
   throw new Error(message);
+}
+
+function checkEmscripten() {
+  const result = spawnSync('emcc', ['--version'], { encoding: 'utf8' });
+  const version = /\) (\d+\.\d+\.\d+)/.exec(result.stdout ?? '')?.[1];
+  if (version !== EMSCRIPTEN_VERSION) {
+    fail(`needs Emscripten ${EMSCRIPTEN_VERSION}, found ${version ?? 'none'}. Output from another version does not match the committed files.`);
+  }
 }
 
 function run(command, args) {
@@ -104,7 +114,7 @@ function buildMain(work, libcImports) {
     '-c', path.join(runtime, 'src/lib.c'), '-o', runtimeObject,
   ]);
   const out = path.join(work, 'highlighter.js');
-  const exported = ['_registerGrammar', '_highlight', '_maxHighlightBytes', '_malloc', '_free',
+  const exported = ['_registerGrammar', '_highlight', '_malloc', '_free',
     ...libcImports.map((name) => `_${name}`)];
   run('em++', [
     path.join(here, 'highlight_wasm.cpp'),
@@ -120,7 +130,7 @@ function buildMain(work, libcImports) {
     `-sEXPORTED_FUNCTIONS=${JSON.stringify([...new Set(exported)])}`,
     `-sEXPORTED_RUNTIME_METHODS=${JSON.stringify(['FS', 'loadDynamicLibrary', 'stringToNewUTF8', 'HEAPU32'])}`,
     '-sSINGLE_FILE=1', '-sENVIRONMENT=web', '-sMODULARIZE=1',
-    '-sEXPORT_NAME=createHighlighterModule', '-sALLOW_MEMORY_GROWTH=1',
+    '-sEXPORT_NAME=createHighlighterModule', '-sALLOW_MEMORY_GROWTH=1', '-sMAXIMUM_MEMORY=512MB',
     // No eval() or new Function: pages with a CSP without 'unsafe-eval' load it.
     '-sDYNAMIC_EXECUTION=0',
     '-o', out,
@@ -145,10 +155,20 @@ function languageTable(grammars) {
   return rows.filter(([, , id]) => built.has(id)).map(([, language, id]) => [language, id]);
 }
 
+function highlightLimits() {
+  const source = fs.readFileSync(path.join(highlightDir, 'CodeBlockHighlighter.hpp'), 'utf8');
+  return ['kMaxHighlightBytes', 'kMaxHighlightLines'].map((name) => {
+    const value = new RegExp(`constexpr size_t ${name} = ([\\du* ]+);`).exec(source)?.[1];
+    if (!value) fail(`${name} not found in CodeBlockHighlighter.hpp; update highlightLimits().`);
+    return value.replace(/u\b/g, '');
+  });
+}
+
 async function renderLoaders(grammars, target) {
   const languages = languageTable(grammars)
     .map(([language, id]) => `  ['${language}', '${id}'],`)
     .join('\n');
+  const [maxBytes, maxLines] = highlightLimits();
   const entries = grammars
     .map(({ id }) => {
       const key = /^[A-Za-z_$][\w$]*$/.test(id) ? id : `'${id}'`;
@@ -162,13 +182,16 @@ async function renderLoaders(grammars, target) {
     'export const GRAMMAR_LOADERS: Record<string, () => Promise<{ default: string }>> = {\n' +
     `${entries}\n};\n\n` +
     '/** Lowercase fence language → grammar id, as `Markdown::canonicalGrammarId`. */\n' +
-    `export const GRAMMAR_FOR_LANGUAGE = new Map<string, string>([\n${languages}\n]);\n`;
+    `export const GRAMMAR_FOR_LANGUAGE = new Map<string, string>([\n${languages}\n]);\n\n` +
+    `export const MAX_HIGHLIGHT_BYTES = ${maxBytes};\n` +
+    `export const MAX_HIGHLIGHT_LINES = ${maxLines};\n`;
   const prettier = await import('prettier');
   const options = await prettier.resolveConfig(target);
   return prettier.format(source, { ...options, filepath: target });
 }
 
 async function main() {
+  checkEmscripten();
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const defaults = Object.entries(manifest.grammars).filter(([, spec]) => spec.default);
   run('node', [path.join(repoRoot, 'vendor/vendor-grammars.mjs')]);

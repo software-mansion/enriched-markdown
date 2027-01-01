@@ -1,5 +1,7 @@
 package com.swmansion.enriched.markdown.input.model
 
+import android.graphics.Typeface
+
 data class InputFormatterStyle(
   val boldColor: Int?,
   val italicColor: Int?,
@@ -22,6 +24,21 @@ data class InputFormatterStyle(
   val blockquoteBorderWidth: Float = 0f,
   val blockquoteGapWidth: Float = 0f,
   val blockquoteColor: Int? = null,
+  val codeBlockColor: Int? = null,
+  val codeBlockBackgroundColor: Int = 0,
+  val codeBlockBorderColor: Int = 0,
+  val codeBlockBorderWidth: Float = 0f,
+  val codeBlockBorderRadius: Float = 0f,
+  val codeBlockPadding: Float = 0f,
+  val codeBlockTypeface: Typeface? = null,
+  val codeBlockFontSizePx: Float? = null,
+  val taskListCheckedColor: Int = 0,
+  val taskListBorderColor: Int = 0,
+  val taskListCheckmarkColor: Int = 0,
+  val taskListCheckboxSize: Float = 0f,
+  val taskListCheckboxBorderRadius: Float = 0f,
+  val taskListCheckedTextColor: Int? = null,
+  val taskListCheckedStrikethrough: Boolean = false,
   val inlineImageSize: Float = 20f,
 ) {
   /**

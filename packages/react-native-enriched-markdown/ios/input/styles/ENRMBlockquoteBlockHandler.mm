@@ -25,19 +25,7 @@
 
 - (void)applyToTextStorage:(NSTextStorage *)textStorage range:(NSRange)range style:(ENRMInputFormatterStyle *)style
 {
-  RCTUIColor *quoteColor = style.blockquoteColor;
-  if (quoteColor == nil) {
-    return;
-  }
-  RCTUIColor *baseColor = style.baseTextColor;
-  [textStorage enumerateAttribute:NSForegroundColorAttributeName
-                          inRange:range
-                          options:0
-                       usingBlock:^(id value, NSRange run, BOOL *stop) {
-                         if (value == nil || [value isEqual:baseColor]) {
-                           [textStorage addAttribute:NSForegroundColorAttributeName value:quoteColor range:run];
-                         }
-                       }];
+  ENRMRecolorBaseText(textStorage, range, style.blockquoteColor, style.baseTextColor);
 }
 
 @end

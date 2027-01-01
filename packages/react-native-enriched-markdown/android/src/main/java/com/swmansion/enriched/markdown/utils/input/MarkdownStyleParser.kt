@@ -1,5 +1,6 @@
 package com.swmansion.enriched.markdown.utils.input
 
+import android.content.res.AssetManager
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.common.ReactConstants
 import com.facebook.react.uimanager.PixelUtil
@@ -7,19 +8,26 @@ import com.facebook.react.views.text.ReactTypefaceUtils
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.InputHeadingStyle
 import com.swmansion.enriched.markdown.input.model.InputLinkVariantStyle
+import com.swmansion.enriched.markdown.utils.common.getBooleanOrDefault
 import com.swmansion.enriched.markdown.utils.common.getFloatOrDefault
 import com.swmansion.enriched.markdown.utils.common.getIntOrDefault
+import com.swmansion.enriched.markdown.utils.common.getStringOrDefault
 
 object MarkdownStyleParser {
   private const val DEFAULT_INLINE_IMAGE_SIZE = 20f
 
-  fun parse(map: ReadableMap): InputFormatterStyle {
+  fun parse(
+    map: ReadableMap,
+    assets: AssetManager,
+  ): InputFormatterStyle {
     val strongMap = map.getMap("strong")
     val emMap = map.getMap("em")
     val linkMap = map.getMap("link")
     val spoilerMap = map.getMap("spoiler")
     val listMap = map.getMap("list")
     val blockquoteMap = map.getMap("blockquote")
+    val codeBlockMap = map.getMap("codeBlock")
+    val taskListMap = map.getMap("taskList")
 
     return InputFormatterStyle(
       boldColor = if (strongMap?.hasKey("color") == true) strongMap.getInt("color") else null,
@@ -37,6 +45,26 @@ object MarkdownStyleParser {
       blockquoteBorderWidth = blockquoteMap.getFloatOrDefault("borderWidth", 0f),
       blockquoteGapWidth = blockquoteMap.getFloatOrDefault("gapWidth", 0f),
       blockquoteColor = if (blockquoteMap?.hasKey("color") == true) blockquoteMap.getInt("color") else null,
+      codeBlockColor = if (codeBlockMap?.hasKey("color") == true) codeBlockMap.getInt("color") else null,
+      codeBlockBackgroundColor = codeBlockMap.getIntOrDefault("backgroundColor", 0),
+      codeBlockBorderColor = codeBlockMap.getIntOrDefault("borderColor", 0),
+      codeBlockBorderWidth = codeBlockMap.getFloatOrDefault("borderWidth", 0f),
+      codeBlockBorderRadius = codeBlockMap.getFloatOrDefault("borderRadius", 0f),
+      codeBlockPadding = codeBlockMap.getFloatOrDefault("padding", 0f),
+      codeBlockTypeface =
+        codeBlockMap.getStringOrDefault("fontFamily", "").takeIf { it.isNotEmpty() }?.let { fontFamily ->
+          ReactTypefaceUtils.applyStyles(null, ReactConstants.UNSET, ReactConstants.UNSET, fontFamily, assets)
+        },
+      codeBlockFontSizePx =
+        if (codeBlockMap?.hasKey("fontSize") == true) PixelUtil.toPixelFromSP(codeBlockMap.getDouble("fontSize")) else null,
+      taskListCheckedColor = taskListMap.getIntOrDefault("checkedColor", 0),
+      taskListBorderColor = taskListMap.getIntOrDefault("borderColor", 0),
+      taskListCheckmarkColor = taskListMap.getIntOrDefault("checkmarkColor", 0),
+      taskListCheckboxSize = taskListMap.getFloatOrDefault("checkboxSize", 0f),
+      taskListCheckboxBorderRadius = taskListMap.getFloatOrDefault("checkboxBorderRadius", 0f),
+      taskListCheckedTextColor =
+        if (taskListMap?.hasKey("checkedTextColor") == true) taskListMap.getInt("checkedTextColor") else null,
+      taskListCheckedStrikethrough = taskListMap.getBooleanOrDefault("checkedStrikethrough", false),
       inlineImageSize = map.getMap("inlineImage").getFloatOrDefault("size", DEFAULT_INLINE_IMAGE_SIZE),
     )
   }

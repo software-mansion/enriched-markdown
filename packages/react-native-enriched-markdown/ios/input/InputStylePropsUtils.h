@@ -209,6 +209,74 @@ BOOL applyInputStyleProps(ENRMInputFormatterStyle *style, const InputProps &newP
     changed = YES;
   }
 
+  const auto &newCode = newProps.markdownStyle.codeBlock;
+  const auto &oldCode = oldProps.markdownStyle.codeBlock;
+  if (newCode.color != oldCode.color) {
+    style.codeBlockColor = RCTUIColorFromSharedColor(newCode.color);
+    changed = YES;
+  }
+  if (newCode.backgroundColor != oldCode.backgroundColor) {
+    style.codeBlockBackgroundColor = RCTUIColorFromSharedColor(newCode.backgroundColor);
+    changed = YES;
+  }
+  if (newCode.borderColor != oldCode.borderColor) {
+    style.codeBlockBorderColor = RCTUIColorFromSharedColor(newCode.borderColor);
+    changed = YES;
+  }
+  if (newCode.borderWidth != oldCode.borderWidth) {
+    style.codeBlockBorderWidth = newCode.borderWidth;
+    changed = YES;
+  }
+  if (newCode.borderRadius != oldCode.borderRadius) {
+    style.codeBlockBorderRadius = newCode.borderRadius;
+    changed = YES;
+  }
+  if (newCode.padding != oldCode.padding) {
+    style.codeBlockPadding = newCode.padding;
+    changed = YES;
+  }
+  if (newCode.fontFamily != oldCode.fontFamily) {
+    style.codeBlockFontFamily =
+        newCode.fontFamily.empty() ? nil : [NSString stringWithUTF8String:newCode.fontFamily.c_str()];
+    changed = YES;
+  }
+  if (newCode.fontSize != oldCode.fontSize) {
+    style.codeBlockFontSize = newCode.fontSize;
+    changed = YES;
+  }
+
+  const auto &newTask = newProps.markdownStyle.taskList;
+  const auto &oldTask = oldProps.markdownStyle.taskList;
+  if (newTask.checkedColor != oldTask.checkedColor) {
+    style.taskListCheckedColor = RCTUIColorFromSharedColor(newTask.checkedColor);
+    changed = YES;
+  }
+  if (newTask.borderColor != oldTask.borderColor) {
+    style.taskListBorderColor = RCTUIColorFromSharedColor(newTask.borderColor);
+    changed = YES;
+  }
+  if (newTask.checkmarkColor != oldTask.checkmarkColor) {
+    style.taskListCheckmarkColor = RCTUIColorFromSharedColor(newTask.checkmarkColor);
+    changed = YES;
+  }
+  if (newTask.checkboxSize != oldTask.checkboxSize) {
+    style.taskListCheckboxSize = newTask.checkboxSize;
+    changed = YES;
+  }
+  if (newTask.checkboxBorderRadius != oldTask.checkboxBorderRadius) {
+    style.taskListCheckboxBorderRadius = newTask.checkboxBorderRadius;
+    changed = YES;
+  }
+  if (newTask.checkedTextColor != oldTask.checkedTextColor) {
+    style.taskListCheckedTextColor =
+        isColorMeaningful(newTask.checkedTextColor) ? RCTUIColorFromSharedColor(newTask.checkedTextColor) : nil;
+    changed = YES;
+  }
+  if (newTask.checkedStrikethrough != oldTask.checkedStrikethrough) {
+    style.taskListCheckedStrikethrough = newTask.checkedStrikethrough;
+    changed = YES;
+  }
+
   if (newProps.markdownStyle.inlineImage.size != oldProps.markdownStyle.inlineImage.size) {
     style.inlineImageSize = newProps.markdownStyle.inlineImage.size;
     changed = YES;

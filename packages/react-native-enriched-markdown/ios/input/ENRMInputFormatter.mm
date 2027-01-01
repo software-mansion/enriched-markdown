@@ -2,6 +2,7 @@
 #import "ENRMBlockHandler.h"
 #import "ENRMBlockquoteBlockHandler.h"
 #import "ENRMBoldStyleHandler.h"
+#import "ENRMCodeBlockBlockHandler.h"
 #import "ENRMHeadingBlockHandler.h"
 #import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
@@ -11,6 +12,7 @@
 #import "ENRMSpoilerStyleHandler.h"
 #import "ENRMStrikethroughStyleHandler.h"
 #import "ENRMStyleHandler.h"
+#import "ENRMTaskListBlockHandler.h"
 #import "ENRMUnderlineStyleHandler.h"
 #import "ENRMUnorderedListBlockHandler.h"
 #import "ParagraphStyleUtils.h"
@@ -94,6 +96,8 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     blockMap[@(ENRMInputBlockTypeUnorderedListItem)] = [[ENRMUnorderedListBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeOrderedListItem)] = [[ENRMOrderedListBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeBlockquote)] = [[ENRMBlockquoteBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeCodeBlock)] = [[ENRMCodeBlockBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeTaskListItem)] = [[ENRMTaskListBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;
@@ -308,6 +312,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     [textStorage removeAttribute:ENRMBlockTypeAttributeName range:range];
     [textStorage removeAttribute:ENRMBlockLevelAttributeName range:range];
     [textStorage removeAttribute:ENRMBlockOrdinalAttributeName range:range];
+    [textStorage removeAttribute:ENRMBlockCheckedAttributeName range:range];
     [textStorage removeAttribute:NSParagraphStyleAttributeName range:range];
     [textStorage removeAttribute:NSBaselineOffsetAttributeName range:range];
   }
@@ -366,6 +371,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     attributes[ENRMBlockTypeAttributeName] = @(blockRange.type);
     attributes[ENRMBlockLevelAttributeName] = @(blockRange.level);
     attributes[ENRMBlockOrdinalAttributeName] = @(blockRange.ordinal);
+    attributes[ENRMBlockCheckedAttributeName] = @(blockRange.checked);
 
     // For a zero-length anchor on an empty line, stamp onto the line terminator
     // so the paragraph style (heading font size, list indent) takes effect.

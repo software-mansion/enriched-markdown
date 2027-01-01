@@ -150,6 +150,10 @@ library needs nothing on top of it: its web build does not import
 The inlined WebAssembly parser described above decodes and compiles once, on the
 first render. There is nothing to configure.
 
+On a page with a Content Security Policy, `script-src` needs
+`'wasm-unsafe-eval'` to compile the parser and the
+[code highlighter](#code-highlighting-wasm). `'unsafe-eval'` is not needed.
+
 ### Code highlighting (WASM)
 
 Code blocks are syntax-highlighted by the native highlighter compiled to
@@ -158,6 +162,9 @@ loaded the first time a block needs them - see
 [Code-block highlighting](/rich-text-formatting/code-highlighting#web). That
 relies on your bundler splitting dynamic `import()` into chunks, which Vite,
 webpack, Rollup, Metro and esbuild with `--splitting` do with no configuration.
+To load no highlighter, or only some grammars, call
+[`configureCodeHighlight`](/rich-text-formatting/code-highlighting#web) once at
+startup.
 
 The chunks are imported as `react-native-enriched-markdown/web-highlight/<name>.js`.
 If your bundler aliases the package name to a file, alias only the exact name
@@ -305,7 +312,7 @@ All core `EnrichedMarkdownText` features are supported on web, including:
 - `onLinkPress`, `onLinkLongPress` (mapped to the `contextmenu` event), `onImagePress`, `onTaskListItemPress`, `onCodeBlockPress`, `onLatexError` and `onCopyPress`
 - Modified link clicks - a Cmd/Ctrl/Shift/Alt-click on a relative link or an `http`, `https`, `mailto`, `tel` or `sms` link is left to the browser (new tab, new window) and does not fire `onLinkPress`. Links with other schemes, such as custom mentions, still fire `onLinkPress`
 - `onCodeBlockPress` - makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role; it does not fire while code text is selected
-- Code-block header - every code block has a header bar with the language name and a copy button. There is no `flavor` to set. The button starts copying the block's code as plain text and fires [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress) right away, without waiting for the clipboard write to finish. It dims while pressed, and it is disabled while a block that is still streaming in has no closing fence. Copying goes through `navigator.clipboard`, which needs a secure context (HTTPS or `localhost`): elsewhere `onCopyPress` still fires but nothing reaches the clipboard. A code block replaced through `renderers` has no header
+- Code-block header - every code block has a header bar with the language name and a copy button. There is no `flavor` to set. The button starts copying the block's code as plain text and fires [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress) right away, without waiting for the clipboard write to finish. Once the write succeeds, the copy icon turns into a checkmark for 1.5 seconds. The button dims while pressed, and it is disabled while a block that is still streaming in has no closing fence. Copying goes through `navigator.clipboard`, which needs a secure context (HTTPS or `localhost`): elsewhere `onCopyPress` still fires but nothing reaches the clipboard. A code block replaced through `renderers` has no header
 - Code-block line wrap toggle - a button next to the copy button wraps that block's long lines at the block width instead of scrolling them, and a second click goes back to scrolling. The state belongs to the block's position in the document. It survives appended Markdown and a ticked task checkbox, and resets when anything else in an earlier line changes. [`enableCodeBlockWrapToggle={false}`](/react-native/api-reference/enriched-markdown-text#enablecodeblockwraptoggle) hides the toggle. Its labels default to `"Wrap lines"` and `"Disable line wrap"`, and [`accessibilityLabels.codeBlock`](/react-native/api-reference/enriched-markdown-text#accessibilitylabels) translates them
 - `onImagePress` - makes rendered images focusable and keyboard-activatable (Enter/Space) with a button role; the browser's right-click menu is preserved
 - [`renderers`](/react-native/guides/custom-block-renderers) - React replacements for standalone images, standalone links, `<video>` blocks and code blocks, with the same block ids and placements as native; the element replaces the block in the DOM and keeps its spacing

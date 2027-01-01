@@ -70,6 +70,7 @@ import java.util.EnumSet
 import java.util.WeakHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.ceil
 
 class EnrichedMarkdown(
@@ -944,6 +945,7 @@ class EnrichedMarkdown(
     val forceHeight = DirtyFlag.FORCE_HEIGHT in flags
     val remeasure = DirtyFlag.REMEASURE in flags
 
+    val firstRender = segmentViews.isEmpty()
     val topologyChanged = applySegments(renderedSegments, reset)
     streamEnding = false
     // The last text settles too once everything shown is finished: the next block is held back.
@@ -972,7 +974,12 @@ class EnrichedMarkdown(
       layoutSegments()
       val heightAfter = computeSegmentsTotalHeight()
 
-      if (forceHeight || topologyChanged || heightBefore != heightAfter) {
+      // The first render usually fits the height the shadow node measured for this view. Another
+      // measurement would parse and lay out the whole document again for the same result.
+      // Yoga rounds to whole pixels, hence the tolerance.
+      val alreadyFits = firstRender && abs(height - heightAfter) <= 1
+
+      if (!alreadyFits && (forceHeight || topologyChanged || heightBefore != heightAfter)) {
         MeasurementStore.invalidate(id)
         requestLayout()
         stateWrapper?.let {

@@ -99,6 +99,28 @@ class BlockquoteInputTest {
     assertBodyTextSizeAfterAnEmptyHeadingBecomes { view.toggleUnorderedList() }
   }
 
+  @Test
+  fun usesTheHeadingTextSizeWhenAnEmptyQuoteBecomesAHeading() {
+    assertHeadingTextSizeAfterAnEmptyLineBecomesAHeading { view.toggleBlockquote() }
+  }
+
+  @Test
+  fun usesTheHeadingTextSizeWhenAnEmptyListItemBecomesAHeading() {
+    assertHeadingTextSizeAfterAnEmptyLineBecomesAHeading { view.toggleUnorderedList() }
+  }
+
+  private fun assertHeadingTextSizeAfterAnEmptyLineBecomesAHeading(toggle: () -> Unit) {
+    view.setMarkdownStyleFromProps(style(headingFontSizePx = HEADING_SIZE))
+    toggle()
+    assertEquals(ZWSP.toString(), view.text.toString())
+
+    view.toggleHeading(1)
+
+    assertEquals("", view.text.toString())
+    assertEquals(HEADING_SIZE, view.paint.textSize)
+    assertEquals("# ", markdown())
+  }
+
   private fun assertBodyTextSizeAfterAnEmptyHeadingBecomes(toggle: () -> Unit) {
     view.setMarkdownStyleFromProps(style(headingFontSizePx = HEADING_SIZE))
     val bodySize = view.paint.textSize

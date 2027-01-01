@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -37,10 +38,11 @@ namespace Markdown {
 
 // Bounds the synchronous main-thread parse against pathological inputs. Typical
 // blocks parse in sub-millisecond to low-millisecond time, code past these caps
-// (UTF-8 bytes, lines) gets no tokens and renders plain instead of risking a
-// frame hang.
+// (UTF-8 bytes, lines, parse and query time) gets no tokens and renders plain
+// instead of risking a frame hang.
 constexpr size_t kMaxHighlightBytes = 50u * 1024u;
 constexpr size_t kMaxHighlightLines = 2000u;
+constexpr std::chrono::milliseconds kHighlightTimeBudget{100};
 
 enum class HighlightTokenType : uint8_t {
   Keyword = 0,

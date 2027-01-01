@@ -94,7 +94,9 @@ class RendererFactory(
 
   fun flushDeferredSpans(builder: SpannableStringBuilder) {
     for (deferred in deferredSpans) {
-      builder.setSpan(deferred.span, deferred.start, deferred.end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
+      val end = minOf(deferred.end, builder.length)
+      if (deferred.start >= end) continue
+      builder.setSpan(deferred.span, deferred.start, end, SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE)
     }
     deferredSpans.clear()
     afterRenderActions.forEach { it(builder) }

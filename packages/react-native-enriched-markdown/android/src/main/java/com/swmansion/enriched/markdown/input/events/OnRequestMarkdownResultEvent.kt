@@ -18,6 +18,8 @@ class OnRequestMarkdownResultEvent(
       putString("markdown", markdown)
     }
 
+  override fun canCoalesce(): Boolean = false
+
   companion object {
     const val EVENT_NAME = "onRequestMarkdownResult"
   }

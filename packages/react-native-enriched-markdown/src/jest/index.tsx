@@ -40,6 +40,7 @@ export {
 } from '../accessibilityLabelDefaults';
 export { createMarkdownStream } from '../markdownStream';
 export { registerKaTeX } from '../native/registerKaTeX';
+export { configureCodeHighlight } from '../native/configureCodeHighlight';
 export { DEFAULT_ADMONITION_TITLES } from '../admonitionDefaults';
 
 type AnyFn = (...args: any[]) => any;
@@ -73,6 +74,7 @@ export const EnrichedMarkdownTextInput = ({
   markdownStyle: _markdownStyle,
   cursorColor: _cursorColor,
   selectionColor: _selectionColor,
+  selectionHandleColor: _selectionHandleColor,
   autoCapitalize: _autoCapitalize,
   onChangeSelection: _onChangeSelection,
   onChangeState: _onChangeState,
@@ -126,6 +128,9 @@ export const EnrichedMarkdownTextInput = ({
       toggleUnorderedList: spy(() => {}),
       toggleOrderedList: spy(() => {}),
       toggleBlockquote: spy(() => {}),
+      toggleCodeBlock: spy(() => {}),
+      toggleTaskList: spy(() => {}),
+      toggleTaskListItemChecked: spy(() => {}),
       indentList: spy(() => {}),
       outdentList: spy(() => {}),
       setLink: spy((_url: string) => {}),
