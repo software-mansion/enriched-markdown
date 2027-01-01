@@ -85,19 +85,19 @@ Only the formula label is localizable, as a template or a lambda on `LatexMathPl
 
 The React Native package's `accessibilityLabels` defaults. The standalone iOS SDK's are listed under [`.markdownAccessibilityLabels`](/ios/api-reference/enriched-markdown-text#markdownaccessibilitylabels).
 
-| Field                                             | Default                               | Platform      |
-| ------------------------------------------------- | ------------------------------------- | ------------- |
-| `list.bulletPoint`                                | `"Bullet point"`                      | iOS + Android |
-| `list.nestedBulletPoint`                          | `"Nested bullet point"`               | iOS + Android |
-| `list.orderedItem`                                | `"List item {n}"`                     | iOS + Android |
-| `list.nestedOrderedItem`                          | `"Nested list item {n}"`              | iOS + Android |
-| `blockquote.quote`                                | `"Blockquote"`                        | iOS + Android |
-| `blockquote.nestedQuote`                          | `"Nested blockquote"`                 | iOS + Android |
-| `table.row`                                       | `"Row {n}: {content}"`                | iOS + Android |
-| `math.equation`                                   | `"Math: {speech}"`                    | iOS + Android |
-| `codeBlock.wrap`                                  | `"Wrap lines"`                        | iOS + Android |
-| `codeBlock.unwrap`                                | `"Disable line wrap"`                 | iOS + Android |
-| `rotor.headings` / `rotor.links` / `rotor.images` | `"Headings"` / `"Links"` / `"Images"` | iOS only      |
+| Field                                             | Default                               | Platform            |
+| ------------------------------------------------- | ------------------------------------- | ------------------- |
+| `list.bulletPoint`                                | `"Bullet point"`                      | iOS + Android       |
+| `list.nestedBulletPoint`                          | `"Nested bullet point"`               | iOS + Android       |
+| `list.orderedItem`                                | `"List item {n}"`                     | iOS + Android       |
+| `list.nestedOrderedItem`                          | `"Nested list item {n}"`              | iOS + Android       |
+| `blockquote.quote`                                | `"Blockquote"`                        | iOS + Android       |
+| `blockquote.nestedQuote`                          | `"Nested blockquote"`                 | iOS + Android       |
+| `table.row`                                       | `"Row {n}: {content}"`                | iOS + Android       |
+| `math.equation`                                   | `"Math: {speech}"`                    | iOS + Android       |
+| `codeBlock.wrap`                                  | `"Wrap lines"`                        | iOS + Android + Web |
+| `codeBlock.unwrap`                                | `"Disable line wrap"`                 | iOS + Android + Web |
+| `rotor.headings` / `rotor.links` / `rotor.images` | `"Headings"` / `"Links"` / `"Images"` | iOS only            |
 
 Placeholders: `{n}` (1-based index), `{content}` (comma-joined cell texts), `{speech}` (the formula read in English), `{latex}` (equation source). Preserve placeholder names exactly in translations. Defaults use the no-plural cardinal form so a single template works in every language.
 
@@ -181,7 +181,7 @@ Neither prop applies on web - both are stripped, and the web renderer emits abso
 
 ## Accessibility on web
 
-The React Native package's web renderer is semantic HTML, so screen readers get real structure with no configuration: `<h1>`-`<h6>`, `<a>`, `<img alt>`, `<blockquote>`, `<ul>`/`<ol>`, a full `<table>`, `<pre><code>`, and a real `<input type="checkbox">` for task items. None of the native plumbing on this page applies - `accessibilityLabels` is stripped, the labels web emits are hard-coded English, and there is no rotor.
+The React Native package's web renderer is semantic HTML, so screen readers get real structure with no configuration: `<h1>`-`<h6>`, `<a>`, `<img alt>`, `<blockquote>`, `<ul>`/`<ol>`, a full `<table>`, `<pre><code>`, and a real `<input type="checkbox">` for task items. Almost none of the native plumbing on this page applies. `accessibilityLabels` only translates the code-block wrap toggle (`codeBlock.wrap` and `codeBlock.unwrap`), the other labels web emits are hard-coded English, and there is no rotor.
 
 Four sharp edges are worth knowing:
 

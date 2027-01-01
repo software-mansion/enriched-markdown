@@ -45,7 +45,11 @@ export function defaultMarkdownStyle(isDark: boolean): MarkdownStyle {
     // harsh. The web renderer always draws a 1px border, so borderColor must be
     // set explicitly (an unset value falls back to a contrasting color).
     code: { color: codeText, backgroundColor: codeBg, borderColor: codeBorder },
-    codeBlock: { color: text, backgroundColor: codeBg, borderRadius: 8 },
+    codeBlock: {
+      color: isDark ? text : '#e2e8f0',
+      backgroundColor: isDark ? codeBg : '#1e293b',
+      borderRadius: 8,
+    },
     blockquote: {
       color: text,
       borderColor: accent,
@@ -121,6 +125,23 @@ function buildInputMarkdownStyle(isDark: boolean): MarkdownTextInputStyle {
     h4: { color: text },
     h5: { color: text },
     h6: { color: muted },
+    blockquote: {
+      color: text,
+      borderColor: accent,
+      borderWidth: 4,
+      gapWidth: 12,
+    },
+    codeBlock: {
+      color: text,
+      backgroundColor: isDark ? '#2a3147' : '#eceef5',
+      borderColor: isDark ? '#3a4360' : '#d7dbe8',
+    },
+    taskList: {
+      checkedColor: accent,
+      checkedTextColor: muted,
+      checkedStrikethrough: true,
+      borderColor: muted,
+    },
   };
 }
 

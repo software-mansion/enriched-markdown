@@ -78,7 +78,7 @@ export interface AccessibilityLabels {
 
   /**
    * Labels for the fenced code block header's line wrap toggle
-   * (`enableCodeBlockWrapToggle`). iOS + Android.
+   * (`enableCodeBlockWrapToggle`). iOS + Android + web.
    */
   codeBlock?: {
     /**

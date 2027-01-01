@@ -3,6 +3,7 @@ package com.swmansion.enriched.markdown.spans
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.style.ReplacementSpan
+import com.swmansion.enriched.markdown.spoiler.colorWithAlpha
 
 class ThematicBreakSpan(
   private val lineColor: Int,
@@ -40,7 +41,9 @@ class ThematicBreakSpan(
     bottom: Int,
     paint: Paint,
   ) {
-    paint.withStyle(lineColor, lineHeight) {
+    val visibility = objectVisibility(text, start, end)
+    if (visibility <= 0f) return
+    paint.withStyle(colorWithAlpha(lineColor, visibility), lineHeight) {
       val lineY = top + marginTop + (lineHeight / 2f)
 
       canvas.drawLine(0f, lineY, canvas.width.toFloat(), lineY, paint)

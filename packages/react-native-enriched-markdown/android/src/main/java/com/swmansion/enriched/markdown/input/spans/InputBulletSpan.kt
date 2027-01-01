@@ -7,6 +7,10 @@ import android.text.Spanned
 import android.text.style.LeadingMarginSpan
 import com.swmansion.enriched.markdown.input.formatting.MarkdownSpan
 
+internal const val LIST_INDENT_PER_DEPTH_DP = 18f
+internal const val LIST_MARKER_WIDTH_DP = 18f
+internal const val LIST_MARKER_GAP_DP = 4f
+
 /**
  * Bullet list item span: reserves a per-depth leading margin and draws the marker
  * glyph (dot / ring / square, capped at square for depth 2+) on the item's first line.
@@ -18,8 +22,8 @@ class InputBulletSpan(
   density: Float,
 ) : LeadingMarginSpan,
   MarkdownSpan {
-  private val indentPerDepth = INDENT_PER_DEPTH_DP * density
-  private val markerWidth = MARKER_WIDTH_DP * density
+  private val indentPerDepth = LIST_INDENT_PER_DEPTH_DP * density
+  private val markerWidth = LIST_MARKER_WIDTH_DP * density
 
   override fun getLeadingMargin(first: Boolean): Int = (depth * indentPerDepth + markerWidth).toInt()
 
@@ -73,8 +77,6 @@ class InputBulletSpan(
   }
 
   companion object {
-    private const val INDENT_PER_DEPTH_DP = 18f
-    private const val MARKER_WIDTH_DP = 18f
     private const val BULLET_SIZE_RATIO = 0.3f
     private const val MIN_BULLET_PX = 4f
     private const val RING_STROKE_RATIO = 0.15f

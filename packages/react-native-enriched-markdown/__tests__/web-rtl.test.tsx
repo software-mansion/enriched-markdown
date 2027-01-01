@@ -94,7 +94,7 @@ describe('web renderer direction', () => {
     // first-strong scan (quote border / list marker on the wrong side).
     // A paragraph with no letters inherits instead of resolving to LTR.
     expect(out.match(/dir="auto"/g)).toHaveLength(5);
-    expect(out).toMatch(/<pre[^>]*dir="ltr"/);
+    expect(out).toMatch(/<div[^>]*dir="ltr">.*<pre/);
   });
 
   it('lets only the outermost block of a nested one resolve', () => {
@@ -102,7 +102,7 @@ describe('web renderer direction', () => {
     expect(out.match(/dir="auto"/g)).toEqual(['dir="auto"']);
     expect(out).toMatch(/^<blockquote[^>]*dir="auto"/);
     // Code is skipped by the quote's scan.
-    expect(out).toMatch(/<pre[^>]*dir="ltr"/);
+    expect(out).toMatch(/<div[^>]*dir="ltr">.*<pre/);
   });
 
   it('gives the outer block a direction when it opens with a nested one', () => {

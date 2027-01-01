@@ -100,9 +100,9 @@ export interface EnrichedMarkdownTextInputProps
    * Converts markdown block prefixes typed at the start of a paragraph into
    * blocks, the way Notion, Bear and Obsidian do: `#`–`######` + space becomes
    * a heading, `-`/`*`/`+` + space a bullet item, `1.` (or `1)`) + space a
-   * numbered item. The prefix and its space are removed from the text.
-   * `true` enables all three; pass a {@link MarkdownShortcutsConfig} to enable
-   * a subset. Off by default so apps that treat `#` or `-` as literal text
+   * numbered item, `>` + space a quote, three backticks + space a code block,
+   * `[ ]` (or `[x]`) + space a task item. The prefix and its space are removed
+   * from the text. `true` enables all six; pass a {@link MarkdownShortcutsConfig} to enable a subset. Off by default so apps that treat `#` or `-` as literal text
    * (tags, dashes) see no change.
    * @default false
    */
@@ -111,6 +111,13 @@ export interface EnrichedMarkdownTextInputProps
   multiline?: boolean;
   cursorColor?: ColorValue;
   selectionColor?: ColorValue;
+  /**
+   * Color of the selection handles (drag anchors).
+   * No-op on API levels below 29.
+   *
+   * @platform android
+   */
+  selectionHandleColor?: ColorValue;
   markdownStyle?: MarkdownTextInputStyle;
   style?: StyleProp<TextStyle>;
   onChangeText?: (text: string) => void;
@@ -197,6 +204,7 @@ export const EnrichedMarkdownTextInput = ({
   multiline = true,
   cursorColor,
   selectionColor,
+  selectionHandleColor,
   onChangeText,
   onChangeMarkdown,
   onChangeSelection,
@@ -396,6 +404,9 @@ export const EnrichedMarkdownTextInput = ({
         heading,
         unorderedList,
         orderedList,
+        blockquote,
+        codeBlock,
+        taskList,
       } = e.nativeEvent;
       onChangeState?.({
         bold,
@@ -407,6 +418,9 @@ export const EnrichedMarkdownTextInput = ({
         heading: { ...heading, level: toHeadingLevel(heading.level) },
         unorderedList,
         orderedList,
+        blockquote,
+        codeBlock,
+        taskList,
       });
     },
     [onChangeState]
@@ -576,11 +590,18 @@ export const EnrichedMarkdownTextInput = ({
       toggleHeading: (level) => Commands.toggleHeading(commandRef, level),
       toggleUnorderedList: () => Commands.toggleUnorderedList(commandRef),
       toggleOrderedList: () => Commands.toggleOrderedList(commandRef),
+      toggleBlockquote: () => Commands.toggleBlockquote(commandRef),
+      toggleCodeBlock: () => Commands.toggleCodeBlock(commandRef),
+      toggleTaskList: () => Commands.toggleTaskList(commandRef),
+      toggleTaskListItemChecked: () =>
+        Commands.toggleTaskListItemChecked(commandRef),
       indentList: () => Commands.indentList(commandRef),
       outdentList: () => Commands.outdentList(commandRef),
       setLink: (url) => Commands.setLink(commandRef, url),
       insertLink: (text, url) => Commands.insertLink(commandRef, text, url),
       insertText: (text) => Commands.insertText(commandRef, text),
+      insertImage: (url, alt = '') =>
+        Commands.insertImage(commandRef, url, alt),
       insertMention: (displayText, url) =>
         Commands.insertMention(commandRef, displayText, url),
       startMention: (indicator) => Commands.startMention(commandRef, indicator),
@@ -622,6 +643,7 @@ export const EnrichedMarkdownTextInput = ({
       multiline={multiline}
       cursorColor={cursorColor}
       selectionColor={selectionColor}
+      selectionHandleColor={selectionHandleColor}
       isOnChangeMarkdownSet={onChangeMarkdown !== undefined}
       onChangeText={handleChangeText as NativeProps['onChangeText']}
       onChangeMarkdown={handleChangeMarkdown as NativeProps['onChangeMarkdown']}

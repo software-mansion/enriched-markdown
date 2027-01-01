@@ -81,6 +81,8 @@ While a block's closing fence (```` ``` ````) has not arrived, its content is st
 | `'progressive'` (default) | The code streams in line-by-line; with `flavor="github"` its header (language label + copy button) is visible but non-interactive — copying is disabled until the block completes. Syntax highlighting is deferred so it applies once when the closing fence arrives instead of flickering per token. |
 | `'hidden'` | The entire code block is hidden until its closing fence arrives, then it appears complete (the same all-or-nothing behavior block math uses). |
 
+Web has no `streamingConfig`; a code block streaming in through `stream` there shows its text as it grows and is highlighted once its closing fence arrives or the stream ends.
+
 ### Images, Videos and Links (`mediaMode`)
 
 | Mode | Behavior |
@@ -95,10 +97,10 @@ An unterminated `$$` block math is always withheld until its closing `$$` arrive
 | Value | Behavior |
 |---|---|
 | `'fade'` (default) | Each new word fades in over its own 200 ms; new blocks and table rows fade in. |
-| `'gradient'` | The last 20 characters run from their own color to transparent, following the end of the text as it grows, and settle to their own colors over 200 ms when the stream ends. |
+| `'gradient'` | The last 20 characters run from their own color to transparent, following the end of the text as it grows, and settle to their own colors over 200 ms when the stream ends. Images, inline math, `---` rules, link icons and pills fade in over 200 ms instead. |
 | `'none'` | Nothing animates; the incomplete-block handling above still applies. |
 
-A preset with its options: `{ type: 'fade', duration }` sets the text's fade in milliseconds (blocks and table rows keep 200 ms); `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and the colors at its start and end.
+A preset with its options: `{ type: 'fade', duration }` sets the fade of text, images, inline math, `---` rules, link icons and pills in milliseconds (blocks and table rows keep 200 ms); `{ type: 'gradient', length, startColor, endColor }` sets how many characters it covers and the colors at its start and end.
 
 ```tsx
 <EnrichedMarkdownText
