@@ -62,6 +62,7 @@ const argTypes = {
     step: 1,
   }),
   headerFontFamily: fontFamilyControl('markdownStyle.table.headerFontFamily'),
+  headerFontWeight: fontWeightControl('markdownStyle.table.headerFontWeight'),
   headerBackgroundColor: {
     control: 'color',
     description: 'markdownStyle.table.headerBackgroundColor',
@@ -146,6 +147,27 @@ export const Centered: TextStory<TableStyleControls> = {
       <EnrichedMarkdownTextStory
         title="Table Alignment"
         description="markdownStyle.table.align positions tables that are narrower than the container. Tables that overflow and scroll ignore it and start at the table's beginning."
+        {...rest}
+        style={{ table: toTableStyle(controls) }}
+      />
+    );
+  },
+};
+
+export const HeaderFontWeight: TextStory<TableStyleControls> = {
+  args: {
+    markdown: NARROW_MARKDOWN,
+    flavor: 'github',
+    ...tableStyledDefaults,
+    headerFontWeight: '500',
+  },
+  argTypes,
+  render: (args) => {
+    const { controls, rest } = splitStyleControls(args, tableStyledDefaults);
+    return (
+      <EnrichedMarkdownTextStory
+        title="Table Header Font Weight"
+        description="markdownStyle.table.headerFontWeight sets the weight of the header cells, which are bold when it is unset."
         {...rest}
         style={{ table: toTableStyle(controls) }}
       />

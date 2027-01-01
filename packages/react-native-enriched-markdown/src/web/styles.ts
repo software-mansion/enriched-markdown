@@ -892,7 +892,9 @@ function tableHeaderCellStyle(
     fontFamily:
       normalizeFontFamily(table.headerFontFamily) ??
       normalizeFontFamily(table.fontFamily),
-    fontWeight: 'bold',
+    fontWeight: table.headerFontWeight
+      ? normalizeFontWeight(table.headerFontWeight)
+      : 'bold',
     padding: `${table.cellPaddingVertical}px ${table.cellPaddingHorizontal}px`,
     border: `${table.borderWidth}px solid ${table.borderColor}`,
     textAlign: resolveColumnAlign(align),
