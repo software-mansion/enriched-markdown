@@ -218,7 +218,8 @@ static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutoma
 
 + (NSString *)normalizeUrl:(NSString *)url
 {
-  if ([url hasPrefix:@"http://"] || [url hasPrefix:@"https://"]) {
+  NSString *lowercased = url.lowercaseString;
+  if ([lowercased hasPrefix:@"http://"] || [lowercased hasPrefix:@"https://"]) {
     return url;
   }
   return [@"https://" stringByAppendingString:url];

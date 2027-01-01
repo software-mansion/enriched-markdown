@@ -1,0 +1,23 @@
+appId: swmansion.enriched.markdown.example
+tags:
+  - input
+  - inline
+  - link
+---
+# Keyboards capitalize the first letter of a sentence, so a typed URL can start
+# with "Https://". It already has a scheme and must not get a second one.
+- launchApp:
+    clearState: true
+
+- runFlow:
+    file: '../../../../subflows/move_to_playground.yaml'
+
+- tapOn:
+    id: focus-button
+
+- inputText: 'Https://example.com '
+
+- tapOn:
+    id: get-markdown-button
+
+- assertVisible: '\[Https://example\.com\]\(Https://example\.com\)\s*'
