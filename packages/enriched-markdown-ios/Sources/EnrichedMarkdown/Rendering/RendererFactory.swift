@@ -8,8 +8,18 @@ final class RendererFactory {
     private let layoutDirection: UIUserInterfaceLayoutDirection
     private let codeBlockLayout: MarkdownCodeBlockLayout
     private let admonitionTitles: MarkdownAdmonitionTitles
+    /// Renderers hold the factory strongly to render their children, so
+    /// this cache and `cachedChildrenOnlyRenderer` form a retain cycle until
+    /// `releaseRenderers()` breaks it at the end of a render.
     private var cache: [NodeType: NodeRenderer] = [:]
-    private lazy var childrenOnlyRenderer = ChildrenOnlyRenderer(factory: self)
+    private var cachedChildrenOnlyRenderer: ChildrenOnlyRenderer?
+
+    private var childrenOnlyRenderer: ChildrenOnlyRenderer {
+        if let cachedChildrenOnlyRenderer { return cachedChildrenOnlyRenderer }
+        let renderer = ChildrenOnlyRenderer(factory: self)
+        cachedChildrenOnlyRenderer = renderer
+        return renderer
+    }
 
     init(
         config: MarkdownStyleConfiguration,
@@ -37,6 +47,14 @@ final class RendererFactory {
         let renderer = createRenderer(for: type)
         cache[type] = renderer
         return renderer
+    }
+
+    /// Drops the cached renderers, breaking their cycle with the factory so
+    /// it (with its config and plugins) is freed after the render. A later
+    /// call creates them again.
+    func releaseRenderers() {
+        cache.removeAll()
+        cachedChildrenOnlyRenderer = nil
     }
 
     /// Resolves paragraph directions; run on the document and on every

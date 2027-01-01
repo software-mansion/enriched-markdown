@@ -33,6 +33,7 @@ final class AttributedRenderer {
     }
 
     func renderRoot(_ root: MarkdownASTNode) -> NSMutableAttributedString {
+        defer { factory.releaseRenderers() }
         let context = RenderContext()
         let output = NSMutableAttributedString()
 
