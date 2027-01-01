@@ -13,7 +13,7 @@ import com.swmansion.enriched.markdown.input.model.FormattingRange
 object MarkdownSerializer {
   private const val TAG = "MarkdownSerializer"
   private const val FORMATTING_STRIDE = 3
-  private const val BLOCK_STRIDE = 5
+  private const val BLOCK_STRIDE = 6
 
   init {
     try {
@@ -26,14 +26,17 @@ object MarkdownSerializer {
 
   /**
    * [formatting] is `(type, start, end)` per range and [blocks] is
-   * `(type, start, end, level, ordinal)` per range; [urls] runs parallel to [formatting].
+   * `(type, start, end, level, ordinal, checked)` per range; [urls] and [alts] run parallel to
+   * [formatting] and [languages] runs parallel to [blocks].
    * Returns null on any failure.
    */
   private external fun nativeSerialize(
     text: String,
     formatting: IntArray,
     urls: Array<String?>,
+    alts: Array<String?>,
     blocks: IntArray,
+    languages: Array<String?>,
   ): String?
 
   /**
@@ -82,6 +85,7 @@ object MarkdownSerializer {
 
     val formatting = IntArray(ranges.size * FORMATTING_STRIDE)
     val urls = arrayOfNulls<String>(ranges.size)
+    val alts = arrayOfNulls<String>(ranges.size)
     var formattingCount = 0
     for (range in ranges) {
       val start = shifted(range.start)
@@ -93,10 +97,12 @@ object MarkdownSerializer {
       formatting[base + 1] = start
       formatting[base + 2] = end
       urls[formattingCount] = range.url
+      alts[formattingCount] = range.alt
       formattingCount++
     }
 
     val blocks = IntArray(blockRanges.size * BLOCK_STRIDE)
+    val languages = arrayOfNulls<String>(blockRanges.size)
     for ((i, block) in blockRanges.withIndex()) {
       val base = i * BLOCK_STRIDE
       blocks[base] = block.type.ordinal
@@ -104,6 +110,8 @@ object MarkdownSerializer {
       blocks[base + 2] = shifted(block.end)
       blocks[base + 3] = block.level
       blocks[base + 4] = block.ordinal
+      blocks[base + 5] = if (block.checked) 1 else 0
+      languages[i] = block.language.ifEmpty { null }
     }
 
     return try {
@@ -111,7 +119,9 @@ object MarkdownSerializer {
         plainText,
         formatting.copyOf(formattingCount * FORMATTING_STRIDE),
         urls.copyOf(formattingCount),
+        alts.copyOf(formattingCount),
         blocks,
+        languages,
       )
     } catch (e: UnsatisfiedLinkError) {
       Log.e(TAG, "Native input serializer unavailable", e)

@@ -12,11 +12,11 @@ interface BaseBlockStyle {
   lineHeight?: number;
 }
 
-interface ParagraphStyle extends BaseBlockStyle {
+export interface ParagraphStyle extends BaseBlockStyle {
   textAlign?: TextAlign;
 }
 
-interface HeadingStyle extends BaseBlockStyle {
+export interface HeadingStyle extends BaseBlockStyle {
   textAlign?: TextAlign;
 }
 
@@ -50,7 +50,7 @@ export interface AdmonitionsStyle {
   caution?: AdmonitionColors;
 }
 
-interface BlockquoteStyle extends BaseBlockStyle {
+export interface BlockquoteStyle extends BaseBlockStyle {
   borderColor?: string;
   borderWidth?: number;
   gapWidth?: number;
@@ -60,7 +60,7 @@ interface BlockquoteStyle extends BaseBlockStyle {
   admonitions?: AdmonitionsStyle;
 }
 
-interface ListStyle extends BaseBlockStyle {
+export interface ListStyle extends BaseBlockStyle {
   bulletColor?: string;
   bulletSize?: number;
   /**
@@ -85,10 +85,12 @@ interface ListStyle extends BaseBlockStyle {
  * Per-token syntax highlight colors for fenced code blocks, keyed on the
  * tree-sitter highlight token types. Any key omitted falls back to the default
  * palette (Operator/Punctuation/Variable/Embedded inherit the code block's
- * base `color`). Colors only take visible effect when the optional syntax
+ * base `color`). The default palette is made for a dark code block. On iOS
+ * and Android, colors only take visible effect when the optional syntax
  * highlighting module is compiled in; otherwise code blocks render uncolored.
+ * Web always highlights its default languages.
  */
-interface CodeBlockSyntaxColors {
+export interface CodeBlockSyntaxColors {
   keyword?: string;
   /** Color for operator tokens (e.g. `+`, `=>`). */
   operator?: string;
@@ -106,7 +108,7 @@ interface CodeBlockSyntaxColors {
   embedded?: string;
 }
 
-interface CodeBlockStyle extends BaseBlockStyle {
+export interface CodeBlockStyle extends BaseBlockStyle {
   backgroundColor?: string;
   borderColor?: string;
   borderRadius?: number;
@@ -169,7 +171,7 @@ export interface LinkPillStyle {
   maxWidth?: number;
 }
 
-interface StrongStyle {
+export interface StrongStyle {
   fontFamily?: string;
   /**
    * Controls whether bold is applied on top of the custom fontFamily.
@@ -180,7 +182,7 @@ interface StrongStyle {
   color?: string;
 }
 
-interface EmphasisStyle {
+export interface EmphasisStyle {
   fontFamily?: string;
   /**
    * Controls whether italic is applied on top of the custom fontFamily.
@@ -191,7 +193,7 @@ interface EmphasisStyle {
   color?: string;
 }
 
-interface StrikethroughStyle {
+export interface StrikethroughStyle {
   /**
    * Color of the strikethrough line.
    * @platform iOS, web
@@ -199,7 +201,7 @@ interface StrikethroughStyle {
   color?: string;
 }
 
-interface UnderlineStyle {
+export interface UnderlineStyle {
   /**
    * Color of the underline.
    * @platform iOS, web
@@ -207,7 +209,7 @@ interface UnderlineStyle {
   color?: string;
 }
 
-interface CodeStyle {
+export interface CodeStyle {
   fontFamily?: string;
   fontSize?: number;
   color?: string;
@@ -215,7 +217,7 @@ interface CodeStyle {
   borderColor?: string;
 }
 
-interface ImageStyle {
+export interface ImageStyle {
   height?: number;
   /**
    * Maximum height the image is fitted into, preserving aspect ratio. When set,
@@ -242,7 +244,7 @@ interface ImageStyle {
   marginBottom?: number;
 }
 
-interface VideoStyle {
+export interface VideoStyle {
   marginTop?: number;
   marginBottom?: number;
   borderRadius?: number;
@@ -250,18 +252,18 @@ interface VideoStyle {
   backgroundColor?: string;
 }
 
-interface InlineImageStyle {
+export interface InlineImageStyle {
   size?: number;
 }
 
-interface ThematicBreakStyle {
+export interface ThematicBreakStyle {
   color?: string;
   height?: number;
   marginTop?: number;
   marginBottom?: number;
 }
 
-interface TableStyle extends BaseBlockStyle {
+export interface TableStyle extends BaseBlockStyle {
   headerFontFamily?: string;
   headerBackgroundColor?: string;
   headerTextColor?: string;
@@ -284,7 +286,7 @@ interface TableStyle extends BaseBlockStyle {
   align?: 'left' | 'center' | 'right';
 }
 
-interface TaskListStyle {
+export interface TaskListStyle {
   checkedColor?: string;
   borderColor?: string;
   checkboxSize?: number;
@@ -294,7 +296,7 @@ interface TaskListStyle {
   checkedStrikethrough?: boolean;
 }
 
-interface MathStyle {
+export interface MathStyle {
   fontSize?: number;
   color?: string;
   backgroundColor?: string;
@@ -304,11 +306,11 @@ interface MathStyle {
   textAlign?: 'left' | 'center' | 'right';
 }
 
-interface InlineMathStyle {
+export interface InlineMathStyle {
   color?: string;
 }
 
-interface SpoilerParticlesStyle {
+export interface SpoilerParticlesStyle {
   /**
    * Number of particles per 100x100pt area.
    * Higher values = denser, more opaque concealment.
@@ -322,7 +324,7 @@ interface SpoilerParticlesStyle {
   speed?: number;
 }
 
-interface SpoilerSolidStyle {
+export interface SpoilerSolidStyle {
   /**
    * Corner radius of the solid spoiler overlay rectangles.
    * @default 4
@@ -330,7 +332,7 @@ interface SpoilerSolidStyle {
   borderRadius?: number;
 }
 
-interface SpoilerStyle {
+export interface SpoilerStyle {
   /** Color used by all presets for the spoiler overlay. */
   color?: string;
   /** Particle-preset tuning (only applies when spoilerOverlay='particles'). */
@@ -339,7 +341,7 @@ interface SpoilerStyle {
   solid?: SpoilerSolidStyle;
 }
 
-interface SuperscriptStyle {
+export interface SuperscriptStyle {
   /**
    * Font size as a fraction of the surrounding text size.
    * @default 0.75
@@ -353,7 +355,7 @@ interface SuperscriptStyle {
   baselineOffsetScale?: number;
 }
 
-interface SubscriptStyle {
+export interface SubscriptStyle {
   /**
    * Font size as a fraction of the surrounding text size.
    * @default 0.75
@@ -367,7 +369,7 @@ interface SubscriptStyle {
   baselineOffsetScale?: number;
 }
 
-interface HighlightStyle {
+export interface HighlightStyle {
   /**
    * Text color inside the highlight span.
    * Inherits the surrounding block color when omitted.

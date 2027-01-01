@@ -260,7 +260,7 @@ bool isSpaceOrTab(char ch) {
 }
 
 // The index just past a title that opens at `i` with `open` (`"`, `'` or `(`),
-// or npos while its closing character has not arrived.
+// npos while its closing character has not arrived, or kInvalid.
 size_t titleEnd(std::string_view text, size_t i, char open) {
   char close = open == '(' ? ')' : open;
   for (i++; i < text.size(); i++) {
@@ -270,6 +270,8 @@ size_t titleEnd(std::string_view text, size_t i, char open) {
     }
     if (text[i] == close)
       return i + 1;
+    if (text[i] == '(' && close == ')')
+      return kInvalid;
   }
   return std::string_view::npos;
 }
@@ -284,7 +286,9 @@ size_t destinationEnd(std::string_view text, size_t openParen) {
     i++;
   if (i < n && text[i] == '<') {
     for (i++; i < n && text[i] != '>'; i++) {
-      if (text[i] == '\\')
+      if (text[i] == '<' || text[i] == '\n')
+        return kInvalid;
+      if (text[i] == '\\' && i + 1 < n && text[i + 1] != '\n')
         i++;
     }
     if (i >= n)
@@ -294,7 +298,7 @@ size_t destinationEnd(std::string_view text, size_t openParen) {
     size_t depth = 0;
     while (i < n) {
       char ch = text[i];
-      if (ch == '\\') {
+      if (ch == '\\' && i + 1 < n && !isSpaceOrTab(text[i + 1]) && text[i + 1] != '\n') {
         i += 2;
         continue;
       }
@@ -304,8 +308,12 @@ size_t destinationEnd(std::string_view text, size_t openParen) {
         depth++;
       else if (ch == ')')
         depth--;
+      if (depth > 32)
+        return kInvalid;
       i++;
     }
+    if (i < n && depth > 0)
+      return kInvalid;
   }
   if (i >= n)
     return npos; // still typing the destination
@@ -320,8 +328,8 @@ size_t destinationEnd(std::string_view text, size_t openParen) {
   if (i == afterDestination || (text[i] != '"' && text[i] != '\'' && text[i] != '('))
     return kInvalid;
   i = titleEnd(text, i, text[i]);
-  if (i == npos)
-    return npos; // `[a](u "t` still typing the title
+  if (i == npos || i == kInvalid)
+    return i; // `[a](u "t` still typing the title
   while (i < n && (isSpaceOrTab(text[i]) || text[i] == '\n'))
     i++;
   if (i >= n)

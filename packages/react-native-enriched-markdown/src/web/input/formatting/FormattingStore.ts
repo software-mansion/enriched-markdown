@@ -1,11 +1,16 @@
 import { adjustRangesForEdit } from './RangeEditAdjustment';
 import { sortedInsertionIndex } from './rangeStoreUtils';
-import type { FormattingRange, InputStyleType } from '../model/inlineStyles';
+import {
+  isPendingStyle,
+  type FormattingRange,
+  type InputStyleType,
+} from '../model/inlineStyles';
 import type { RangeBounds } from '../model/rangeBounds';
 
 // Invariants: ranges sorted by `start`; same-type ranges never overlap or
 // touch, except links with different urls, which may touch (adjacent
-// `[a](x)[b](y)` must stay separate). Edit paths keep them so, and imports
+// `[a](x)[b](y)` must stay separate), and images, which each cover their one
+// placeholder character and never merge. Edit paths keep them so, and imports
 // arrive normalized (`normalizeFormattingRanges`); `setRanges` only sorts.
 export class FormattingStore {
   private ranges: FormattingRange[] = [];
@@ -106,6 +111,11 @@ export class FormattingStore {
 
   // The merged range takes the new range's `url`.
   addRange(newRange: FormattingRange): void {
+    if (newRange.type === 'image') {
+      this.revision++;
+      this.insertSorted({ ...newRange });
+      return;
+    }
     let mergedStart = newRange.start;
     let mergedEnd = newRange.end;
 
@@ -246,7 +256,7 @@ export class FormattingStore {
   }
 
   // Shifts/clips ranges to follow a text edit; styles inherit replacement
-  // text (autocorrect keeps them), links never do.
+  // text (autocorrect keeps them), links and images never do.
   adjustForEdit(
     editLocation: number,
     deletedLength: number,
@@ -257,7 +267,7 @@ export class FormattingStore {
       editLocation,
       deletedLength,
       insertedLength,
-      (range) => range.type !== 'link'
+      (range) => isPendingStyle(range.type)
     );
     this.revision++;
     this.coalesceAdjacentSameTypeRanges();
@@ -285,7 +295,11 @@ export class FormattingStore {
         this.ranges[next]!.start <= current.end
       ) {
         const candidate = this.ranges[next]!;
-        if (candidate.type === current.type && candidate.url === current.url) {
+        if (
+          candidate.type === current.type &&
+          candidate.url === current.url &&
+          current.type !== 'image'
+        ) {
           current.end = Math.max(current.end, candidate.end);
           this.ranges.splice(next, 1);
         } else {

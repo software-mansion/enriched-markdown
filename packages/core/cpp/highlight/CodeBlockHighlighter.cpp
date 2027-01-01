@@ -31,6 +31,7 @@ size_t highlightQueriesCompiled() {
 #include <tree_sitter/api.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <future>
 #include <memory>
@@ -42,12 +43,6 @@ size_t highlightQueriesCompiled() {
 namespace Markdown {
 
 namespace {
-
-// Bounds the synchronous main-thread parse against pathological inputs. Typical
-// blocks parse in sub-millisecond to low-millisecond time; anything past these
-// caps falls back to plain rendering instead of risking a frame hang.
-constexpr size_t kMaxBytes = 50u * 1024u;
-constexpr size_t kMaxLines = 2000u;
 
 // tree-sitter highlight capture names, flattened to their leading dotted
 // prefix. The longest matching prefix wins, so "variable.member" resolves to
@@ -242,6 +237,21 @@ std::vector<uint32_t> buildUtf16PrefixMap(const std::string &code) {
 using ParserPtr = std::unique_ptr<TSParser, decltype(&ts_parser_delete)>;
 using TreePtr = std::unique_ptr<TSTree, decltype(&ts_tree_delete)>;
 using CursorPtr = std::unique_ptr<TSQueryCursor, decltype(&ts_query_cursor_delete)>;
+using Clock = std::chrono::steady_clock;
+
+template <typename State> bool pastDeadline(State *state) {
+  return Clock::now() >= *static_cast<const Clock::time_point *>(state->payload);
+}
+
+const char *readSource(void *payload, uint32_t byte, TSPoint, uint32_t *length) {
+  const std::string_view &source = *static_cast<const std::string_view *>(payload);
+  if (byte >= source.size()) {
+    *length = 0;
+    return "";
+  }
+  *length = static_cast<uint32_t>(source.size() - byte);
+  return source.data() + byte;
+}
 
 } // namespace
 
@@ -265,12 +275,12 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       return {};
     }
 
-    if (code.size() > kMaxBytes) {
+    if (code.size() > kMaxHighlightBytes) {
       return {};
     }
     size_t lines = 1;
     for (char c : code) {
-      if (c == '\n' && ++lines > kMaxLines) {
+      if (c == '\n' && ++lines > kMaxHighlightLines) {
         return {};
       }
     }
@@ -290,7 +300,11 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     }
     const HighlightQuery &q = *highlightQuery;
 
-    TreePtr tree(ts_parser_parse_string(parser.get(), nullptr, code.c_str(), static_cast<uint32_t>(code.size())),
+    std::string_view source(code);
+    Clock::time_point deadline = Clock::now() + kHighlightTimeBudget;
+    TreePtr tree(ts_parser_parse_with_options(parser.get(), nullptr,
+                                              TSInput{&source, readSource, TSInputEncodingUTF8, nullptr},
+                                              TSParseOptions{&deadline, pastDeadline<TSParseState>}),
                  ts_tree_delete);
     if (!tree) {
       return {};
@@ -300,7 +314,8 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     if (!cursor) {
       return {};
     }
-    ts_query_cursor_exec(cursor.get(), q.query.get(), ts_tree_root_node(tree.get()));
+    const TSQueryCursorOptions cursorOptions{&deadline, pastDeadline<TSQueryCursorState>};
+    ts_query_cursor_exec_with_options(cursor.get(), q.query.get(), ts_tree_root_node(tree.get()), &cursorOptions);
 
     struct Capture {
       TSNode node;
@@ -310,12 +325,19 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
     std::vector<Capture> all;
     TSQueryMatch match;
     uint32_t index = 0;
+    uint32_t captureCount = 0;
     while (ts_query_cursor_next_capture(cursor.get(), &match, &index)) {
+      if (++captureCount % 64 == 0 && Clock::now() >= deadline) {
+        return {};
+      }
       if (!highlight::satisfiesPredicates(q.predicates[match.pattern_index].text, match, code)) {
         ts_query_cursor_remove_match(cursor.get(), match.id);
         continue;
       }
       all.push_back({match.captures[index].node, match.captures[index].index, match.pattern_index});
+    }
+    if (Clock::now() >= deadline) {
+      return {};
     }
 
     // Per node, as in tree-sitter-highlight: locals track scopes and definitions,
@@ -332,7 +354,6 @@ std::vector<HighlightToken> highlightCode(const std::string &code, const std::st
       HighlightTokenType type;
     };
     std::vector<Span> captures;
-    const std::string_view source(code);
 
     for (size_t i = 0; i < all.size();) {
       const TSNode node = all[i].node;

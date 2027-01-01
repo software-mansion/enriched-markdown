@@ -66,6 +66,7 @@ export default defineConfig([
       'apps/web-example/dist/',
       // Emscripten-generated WASM glue — not human-authored
       'packages/react-native-enriched-markdown/src/web/wasm/md4c.js',
+      'packages/react-native-enriched-markdown/web-highlight/*.js',
       // Standalone ESM postinstall script — not part of the library source
       'packages/react-native-enriched-markdown/postinstall.mjs',
       // Docusaurus site is a standalone yarn project with its own linting

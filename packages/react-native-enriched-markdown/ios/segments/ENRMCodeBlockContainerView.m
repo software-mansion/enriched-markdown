@@ -10,6 +10,7 @@
 #import "PasteboardUtils.h"
 #if TARGET_OS_OSX
 #import "ENRMMenuAction.h"
+#import <QuartzCore/QuartzCore.h>
 #endif
 
 // Block segment view for fenced code blocks (see SegmentRenderer.m):
@@ -34,6 +35,14 @@ static const CGFloat kENRMHeaderLabelScale = 0.85;
 static const CGFloat kENRMHeaderIconScale = 0.72;
 static const CGFloat kENRMHeaderSecondaryAlpha = 0.6;
 static const CGFloat kENRMHeaderDividerAlpha = 0.2;
+// Apple's minimum touch target. On iOS each header button takes touches in a
+// square this size, larger than its icon.
+static const CGFloat kENRMHeaderButtonMinTouchSize = 44;
+static NSString *const kENRMCopySymbolName = @"doc.on.doc";
+static NSString *const kENRMCopiedSymbolName = @"checkmark";
+static const NSTimeInterval kENRMCopyFeedbackDuration = 1.5;
+static const CGFloat kENRMHeaderPressedAlpha = 0.2;
+static const NSTimeInterval kENRMHeaderFadeDuration = 0.4;
 
 // Height geometry and code-run construction shared by the instance layout path
 // and the view-free measureHeightForCodeBlockNode:, so the two cannot drift.
@@ -68,6 +77,15 @@ static NSFont *ENRMCodeBlockHeaderFont(StyleConfig *config)
 static CGFloat ENRMCodeBlockHeaderLabelLineHeight(NSFont *headerFont)
 {
   return ceil(UIFontLineHeight(headerFont));
+}
+
+static NSImage *ENRMCodeBlockHeaderSymbol(NSString *symbolName, StyleConfig *config)
+{
+  NSImageSymbolConfiguration *symbolConfig =
+      [NSImageSymbolConfiguration configurationWithPointSize:[config codeBlockFont].pointSize * kENRMHeaderIconScale
+                                                      weight:NSFontWeightRegular];
+  return [[NSImage imageWithSystemSymbolName:symbolName
+                    accessibilityDescription:nil] imageWithSymbolConfiguration:symbolConfig];
 }
 #endif
 
@@ -464,6 +482,61 @@ static const CGFloat kENRMCodeOverdraw = 64;
 }
 
 @end
+
+// A header button whose touches come from a square the container sets, in the
+// container's coordinates, so a small icon is still easy to hit.
+@interface ENRMCodeBlockHeaderButton : UIButton
+@property (nonatomic, assign) CGRect touchArea;
+@end
+
+@implementation ENRMCodeBlockHeaderButton
+
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event
+{
+  if (CGRectIsEmpty(_touchArea) || self.superview == nil) {
+    return [super pointInside:point withEvent:event];
+  }
+  return CGRectContainsPoint(_touchArea, [self convertPoint:point toView:self.superview]);
+}
+
+@end
+#endif
+
+#if TARGET_OS_OSX
+@interface ENRMCodeBlockHeaderButton : NSButton
+- (void)fadeIn;
+@end
+
+@implementation ENRMCodeBlockHeaderButton
+
+- (void)mouseDown:(NSEvent *)event
+{
+  if (!self.enabled) {
+    [super mouseDown:event];
+    return;
+  }
+  [self.layer removeAnimationForKey:@"fadeIn"];
+  self.alphaValue = kENRMHeaderPressedAlpha;
+  [super mouseDown:event];
+  [self fadeIn];
+  self.alphaValue = 1;
+}
+
+- (void)fadeIn
+{
+  if (ENRMShouldReduceMotion()) {
+    return;
+  }
+  CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+  fade.fromValue = @(kENRMHeaderPressedAlpha);
+  fade.toValue = @1;
+  fade.duration = kENRMHeaderFadeDuration;
+  fade.fillMode = kCAFillModeBackwards;
+  fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+  [self.layer addAnimation:fade forKey:@"fadeIn"];
+}
+
+@end
 #endif
 
 #if !TARGET_OS_OSX
@@ -489,16 +562,19 @@ static const CGFloat kENRMCodeOverdraw = 64;
   CGFloat _wrappedHeightWidth;
 #if !TARGET_OS_OSX
   UIFont *_headerFont;
-  UIButton *_copyButton;
-  UIButton *_wrapButton;
+  ENRMCodeBlockHeaderButton *_copyButton;
+  ENRMCodeBlockHeaderButton *_wrapButton;
   UITapGestureRecognizer *_tapRecognizer;
   UIView *_fillView;
   ENRMCodeBlockHeaderLabelView *_labelView;
   UIView *_dividerView;
 #else
   NSFont *_headerFont;
-  NSButton *_copyButton;
+  ENRMCodeBlockHeaderButton *_copyButton;
 #endif
+  BOOL _showingCopyFeedback;
+  // Bumped on every show and reset so a stale restore timer does nothing.
+  NSUInteger _copyFeedbackGeneration;
 }
 
 - (void)setPending:(BOOL)pending
@@ -509,6 +585,9 @@ static const CGFloat kENRMCodeOverdraw = 64;
   _pending = pending;
   // Header stays visible while streaming; only copying is held back.
   _copyButton.enabled = !pending;
+  if (pending) {
+    [self resetCopyFeedback];
+  }
   // The reconciler can reuse an unchanged block without re-applying the node, so
   // re-derive here to pick up highlighting once the block closes.
   [self rebuildAttributedCode];
@@ -543,10 +622,8 @@ static const CGFloat kENRMCodeOverdraw = 64;
     UIContextMenuInteraction *contextMenu = [[UIContextMenuInteraction alloc] initWithDelegate:self];
     [self addInteraction:contextMenu];
 
-    _copyButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    UIImageSymbolConfiguration *symbolConfig = ENRMCodeBlockHeaderSymbolConfiguration(config);
-    [_copyButton setImage:[UIImage systemImageNamed:@"doc.on.doc" withConfiguration:symbolConfig]
-                 forState:UIControlStateNormal];
+    _copyButton = [ENRMCodeBlockHeaderButton buttonWithType:UIButtonTypeSystem];
+    [self setCopyButtonSymbol:kENRMCopySymbolName];
     _copyButton.tintColor = [[config codeBlockColor] colorWithAlphaComponent:kENRMHeaderSecondaryAlpha];
     [_copyButton addTarget:self action:@selector(copyCodeToPasteboard) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_copyButton];
@@ -555,12 +632,9 @@ static const CGFloat kENRMCodeOverdraw = 64;
     _tapRecognizer.delegate = self;
     [self addGestureRecognizer:_tapRecognizer];
 #else
-    NSImageSymbolConfiguration *symbolConfig =
-        [NSImageSymbolConfiguration configurationWithPointSize:[config codeBlockFont].pointSize * kENRMHeaderIconScale
-                                                        weight:NSFontWeightRegular];
-    NSImage *copyImage = [[NSImage imageWithSystemSymbolName:@"doc.on.doc"
-                                    accessibilityDescription:nil] imageWithSymbolConfiguration:symbolConfig];
-    _copyButton = [NSButton buttonWithImage:copyImage target:self action:@selector(copyCodeToPasteboard)];
+    _copyButton = [ENRMCodeBlockHeaderButton buttonWithImage:ENRMCodeBlockHeaderSymbol(kENRMCopySymbolName, config)
+                                                      target:self
+                                                      action:@selector(copyCodeToPasteboard)];
     _copyButton.bordered = NO;
     _copyButton.contentTintColor = [[config codeBlockColor] colorWithAlphaComponent:kENRMHeaderSecondaryAlpha];
     [self addSubview:_copyButton];
@@ -685,9 +759,14 @@ static const CGFloat kENRMCodeOverdraw = 64;
 - (CGRect)languageLabelRect
 {
   CGFloat inset = [self contentInset];
+#if !TARGET_OS_OSX
+  CGFloat headerButtonsLeft = CGRectGetMinX([self headerButtonTouchArea:_showsWrapButton ? 1 : 0]);
+  CGFloat labelMaxWidth = MAX(headerButtonsLeft - inset, 0);
+#else
   CGFloat headerH = [self headerHeight];
   CGFloat headerButtonsWidth = _showsWrapButton ? headerH * 2 : headerH;
   CGFloat labelMaxWidth = MAX(self.bounds.size.width - inset * 2 - headerButtonsWidth, 0);
+#endif
   return CGRectMake(inset, [self headerCenterY] - _languageLabelSize.height / 2,
                     MIN(_languageLabelSize.width, labelMaxWidth), _languageLabelSize.height);
 }
@@ -731,19 +810,45 @@ static const CGFloat kENRMCodeOverdraw = 64;
   return ([self headerHeight] + [self contentInset] / 2) / 2;
 }
 
-- (void)layoutHeaderButton
+// The copy icon's middle: the icon's right edge sits at the content inset.
+- (CGFloat)copyIconCenterX
 {
   CGFloat headerH = [self headerHeight];
   CGFloat iconWidth = _copyButton.intrinsicContentSize.width;
   if (iconWidth <= 0 || iconWidth > headerH) {
     iconWidth = headerH;
   }
-  CGFloat iconSlack = (headerH - iconWidth) / 2;
-  CGFloat buttonLeft = MAX(self.bounds.size.width - [self contentInset] - headerH + iconSlack, 0);
-  CGFloat buttonTop = MAX([self headerCenterY] - headerH / 2, 0);
-  _copyButton.frame = CGRectMake(buttonLeft, buttonTop, headerH, headerH);
+  return self.bounds.size.width - [self contentInset] - iconWidth / 2;
+}
+
 #if !TARGET_OS_OSX
-  _wrapButton.frame = CGRectMake(MAX(buttonLeft - headerH, 0), buttonTop, headerH, headerH);
+// The square that takes a header button's touches, counted leftwards from Copy
+// (0). It is at least 44pt, centered on the header and on the copy icon, and
+// stays inside the block; it may reach below the header, over the code's top
+// padding, but ends where the code starts. A block too narrow for every square
+// at full width shares the room, so the squares never overlap.
+- (CGRect)headerButtonTouchArea:(NSInteger)index
+{
+  CGFloat size = MAX([self headerHeight], kENRMHeaderButtonMinTouchSize);
+  CGFloat copyRight = MAX(MIN(self.bounds.size.width, [self copyIconCenterX] + size / 2), 0);
+  CGFloat width = MIN(size, copyRight / (_showsWrapButton ? 2 : 1));
+  CGFloat top = MAX([self headerCenterY] - size / 2, 0);
+  CGFloat bottom = MIN(top + size, [self headerHeight] + [self contentInset]);
+  return CGRectMake(copyRight - width * (index + 1), top, width, bottom - top);
+}
+#endif
+
+- (void)layoutHeaderButton
+{
+  CGFloat headerH = [self headerHeight];
+  CGFloat buttonTop = MAX([self headerCenterY] - headerH / 2, 0);
+  _copyButton.frame = CGRectMake(MAX([self copyIconCenterX] - headerH / 2, 0), buttonTop, headerH, headerH);
+#if !TARGET_OS_OSX
+  // The copy icon keeps its place; the wrap icon moves to the middle of its square.
+  _copyButton.touchArea = [self headerButtonTouchArea:0];
+  CGRect wrapArea = [self headerButtonTouchArea:1];
+  _wrapButton.touchArea = wrapArea;
+  _wrapButton.frame = CGRectMake(CGRectGetMidX(wrapArea) - headerH / 2, buttonTop, headerH, headerH);
 #endif
 }
 
@@ -755,7 +860,7 @@ static const CGFloat kENRMCodeOverdraw = 64;
   }
   _showsWrapButton = showsWrapButton;
   if (showsWrapButton && !_wrapButton) {
-    _wrapButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    _wrapButton = [ENRMCodeBlockHeaderButton buttonWithType:UIButtonTypeSystem];
     [_wrapButton setImage:[UIImage systemImageNamed:@"text.alignleft"
                                   withConfiguration:ENRMCodeBlockHeaderSymbolConfiguration(_config)]
                  forState:UIControlStateNormal];
@@ -868,11 +973,15 @@ static const CGFloat kENRMCodeOverdraw = 64;
 
 - (void)applyCodeBlockNode:(MarkdownASTNode *)node
 {
-  _cachedCode = ENRMCodeBlockExtractCode(node);
-  _fenceChar = ENRMCodeBlockFenceChar(node);
-
+  NSString *newCode = ENRMCodeBlockExtractCode(node);
   NSString *newLanguage = ENRMCodeBlockLanguage(node);
   BOOL languageChanged = newLanguage != _cachedLanguage && ![newLanguage isEqualToString:_cachedLanguage];
+  if (languageChanged || ![newCode isEqualToString:_cachedCode]) {
+    [self resetCopyFeedback];
+  }
+  _cachedCode = newCode;
+  _fenceChar = ENRMCodeBlockFenceChar(node);
+
   if (languageChanged) {
     _cachedLanguage = newLanguage;
     _displayLanguage = ENRMCodeBlockDisplayLanguageName(newLanguage);
@@ -1019,10 +1128,91 @@ static const CGFloat kENRMCodeOverdraw = 64;
 - (void)copyCodeToPasteboard
 {
   copyStringToPasteboard(_cachedCode);
+  [self showCopyFeedback];
   if (self.onCopyPress) {
     self.onCopyPress(_cachedCode ?: @"", _cachedLanguage ?: @"");
   }
 }
+
+- (void)setCopyButtonSymbol:(NSString *)symbolName
+{
+#if !TARGET_OS_OSX
+  [_copyButton setImage:[UIImage systemImageNamed:symbolName
+                                withConfiguration:ENRMCodeBlockHeaderSymbolConfiguration(_config)]
+               forState:UIControlStateNormal];
+#else
+  _copyButton.image = ENRMCodeBlockHeaderSymbol(symbolName, _config);
+#endif
+}
+
+- (void)showCopyFeedback
+{
+  _showingCopyFeedback = YES;
+  NSUInteger generation = ++_copyFeedbackGeneration;
+  [self setCopyButtonSymbol:kENRMCopiedSymbolName];
+  __weak ENRMCodeBlockContainerView *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kENRMCopyFeedbackDuration * NSEC_PER_SEC)),
+                 dispatch_get_main_queue(), ^{ [weakSelf endCopyFeedback:generation]; });
+}
+
+- (void)endCopyFeedback:(NSUInteger)generation
+{
+  if (generation == _copyFeedbackGeneration) {
+    [self resetCopyFeedback];
+    [self fadeInCopyButton];
+  }
+}
+
+- (void)fadeInCopyButton
+{
+  if (ENRMShouldReduceMotion()) {
+    return;
+  }
+#if !TARGET_OS_OSX
+  UIButton *copyButton = _copyButton;
+  if (copyButton.highlighted) {
+    return;
+  }
+  copyButton.alpha = kENRMHeaderPressedAlpha;
+  [UIView animateWithDuration:kENRMHeaderFadeDuration
+                        delay:0
+                      options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                   animations:^{ copyButton.alpha = 1; }
+                   completion:nil];
+#else
+  if (_copyButton.alphaValue == 1) {
+    [_copyButton fadeIn];
+  }
+#endif
+}
+
+- (void)resetCopyFeedback
+{
+  if (!_showingCopyFeedback) {
+    return;
+  }
+  _showingCopyFeedback = NO;
+  _copyFeedbackGeneration++;
+  [self setCopyButtonSymbol:kENRMCopySymbolName];
+}
+
+#if !TARGET_OS_OSX
+- (void)willMoveToWindow:(UIWindow *)newWindow
+{
+  [super willMoveToWindow:newWindow];
+  if (newWindow == nil) {
+    [self resetCopyFeedback];
+  }
+}
+#else
+- (void)viewWillMoveToWindow:(NSWindow *)newWindow
+{
+  [super viewWillMoveToWindow:newWindow];
+  if (newWindow == nil) {
+    [self resetCopyFeedback];
+  }
+}
+#endif
 
 - (void)copyMarkdownToPasteboard
 {

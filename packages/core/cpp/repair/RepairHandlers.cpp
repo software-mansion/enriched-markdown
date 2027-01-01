@@ -3,6 +3,7 @@
 // setext-heading-handler.ts, link-image-handler.ts, inline-code-handler.ts,
 // strikethrough-handler.ts and katex-handler.ts. Emphasis lives in
 // RepairEmphasis.cpp.
+#include "BlockKinds.hpp"
 #include "RepairInternal.hpp"
 #include <algorithm>
 
@@ -199,68 +200,6 @@ void setextHeadings(RepairContext &ctx) {
 
 namespace {
 
-bool isSpaceOrTabOrNewline(char c) {
-  return c == ' ' || c == '\t' || c == '\n';
-}
-
-// Whether the `(destination "title")` opening at `openParen` is still being
-// typed; a destination followed by other text is prose. Agrees with
-// InlineSyntax::destinationEnd on what closes a destination.
-bool destinationIsOpen(std::string_view text, size_t openParen) {
-  const size_t n = text.size();
-  size_t i = openParen + 1;
-  while (i < n && (text[i] == ' ' || text[i] == '\t')) {
-    ++i;
-  }
-  if (i < n && text[i] == '<') {
-    for (++i; i < n && text[i] != '>'; ++i) {
-      if (text[i] == '\\') {
-        ++i;
-      }
-    }
-    if (i >= n) {
-      return true;
-    }
-    ++i;
-  } else {
-    size_t depth = 0;
-    while (i < n) {
-      const char c = text[i];
-      if (c == '\\') {
-        i += 2;
-        continue;
-      }
-      if (isSpaceOrTabOrNewline(c) || (c == ')' && depth == 0)) {
-        break;
-      }
-      depth += c == '(' ? 1 : 0;
-      depth -= c == ')' ? 1 : 0;
-      ++i;
-    }
-  }
-  const size_t afterDestination = i;
-  while (i < n && isSpaceOrTabOrNewline(text[i])) {
-    ++i;
-  }
-  if (i >= n) {
-    return true;
-  }
-  if (text[i] == ')' || i == afterDestination || (text[i] != '"' && text[i] != '\'' && text[i] != '(')) {
-    return false; // closed, or prose that is no link
-  }
-  const char close = text[i] == '(' ? ')' : text[i];
-  for (++i; i < n && text[i] != close; ++i) {
-    if (text[i] == '\\') {
-      ++i;
-    }
-  }
-  if (i >= n) {
-    return true;
-  }
-  for (++i; i < n && isSpaceOrTabOrNewline(text[i]); ++i) {}
-  return i >= n;
-}
-
 // findFirstIncompleteBracket(): in text-only mode the bracket to drop is the
 // first unmatched `[` in the last block that can still close, skipping
 // complete links.
@@ -287,6 +226,59 @@ size_t findFirstIncompleteBracket(RepairContext &ctx, size_t maxPos) {
 
 } // namespace
 
+// RepairContext::maskedText(): a copy of the text where `x` replaces every
+// byte but newlines between the `[` and the `)` of a finished link or image.
+// A link counts only when the parser would read it: within one block and with
+// a destination InlineSyntax::destinationEnd() accepts.
+std::string maskLinks(RepairContext &ctx) {
+  std::string masked(ctx.text());
+  const std::string_view text = ctx.textBeforeClosers();
+  if (text.find("](") == npos) {
+    return masked;
+  }
+  const CodeLookup &code = ctx.code();
+  std::vector<size_t> brackets;
+  std::vector<std::pair<size_t, size_t>> ranges;
+  size_t lastLink = 0;
+  size_t blockEnd = 0;
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (i >= blockEnd) {
+      brackets.clear();
+      blockEnd = nextBlockStart(text, i);
+    }
+    if (text[i] == '\\') {
+      ++i;
+    } else if (text[i] == '[' && !code.inside(i)) {
+      brackets.push_back(i);
+    } else if (text[i] == ']' && !code.inside(i) && !brackets.empty()) {
+      const size_t open = brackets.back();
+      brackets.pop_back();
+      const bool isImage = isImageBang(text, open);
+      if (i + 1 >= text.size() || text[i + 1] != '(' || (!isImage && open < lastLink)) {
+        continue;
+      }
+      const size_t end = InlineSyntax::destinationEnd(text.substr(0, blockEnd), i + 1);
+      if (end == npos || end == InlineSyntax::kInvalid || code.inside(end)) {
+        continue;
+      }
+      while (!ranges.empty() && ranges.back().first > open) {
+        ranges.pop_back();
+      }
+      ranges.emplace_back(open, end);
+      if (!isImage) {
+        lastLink = open;
+      }
+      i = end;
+    }
+  }
+  for (const auto &[open, end] : ranges) {
+    std::replace_if(
+        masked.begin() + static_cast<std::ptrdiff_t>(open + 1), masked.begin() + static_cast<std::ptrdiff_t>(end),
+        [](char c) { return c != '\n'; }, 'x');
+  }
+  return masked;
+}
+
 // Incomplete images are removed (nothing sensible to show); incomplete links
 // keep their text and get a placeholder URL, or lose their brackets in
 // text-only mode.
@@ -296,7 +288,7 @@ void links(RepairContext &ctx, LinkMode mode) {
   // handleIncompleteUrl(): [text](partial-url
   const size_t lastParen = text.rfind("](");
   if (lastParen != npos && !isEscaped(text, lastParen) && !ctx.code().inside(lastParen) &&
-      destinationIsOpen(text, lastParen + 1)) {
+      InlineSyntax::destinationEnd(text, lastParen + 1) == npos) {
     const size_t open = findMatchingOpeningBracket(text, lastParen);
     if (open != npos && !ctx.code().inside(open) && ctx.openerCanStillClose(open)) {
       const bool isImage = isImageBang(text, open);
@@ -369,7 +361,7 @@ void inlineCode(RepairContext &ctx) {
 
 // /(~~)([^~]*?)$/ plus the half-closed /(~~)([^~]+)~$/ case
 void strikethrough(RepairContext &ctx) {
-  const std::string_view text = ctx.text();
+  const std::string_view text = ctx.maskedText();
   const size_t markerIndex = text.rfind("~~");
   if (const auto content = matchTrailingMarker(text, "~~", '~', false)) {
     if (content->empty() || isWhitespaceOrMarkersOnly(*content) || ctx.insideAnyCode(markerIndex)) {

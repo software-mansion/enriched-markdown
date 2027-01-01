@@ -11,6 +11,7 @@ typedef NS_ENUM(NSInteger, ENRMInputStyleType) {
   ENRMInputStyleTypeStrikethrough,
   ENRMInputStyleTypeLink,
   ENRMInputStyleTypeSpoiler,
+  ENRMInputStyleTypeImage,
 };
 
 NS_ASSUME_NONNULL_END

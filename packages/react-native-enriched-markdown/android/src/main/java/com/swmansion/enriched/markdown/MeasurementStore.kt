@@ -380,6 +380,9 @@ object MeasurementStore {
     changedFrom: Int,
     trailingMarginBottomPx: Float,
     renderedMarkdown: String,
+    // Keeps the layout's text for measuring at other widths, as [store] keeps the text it measures.
+    // A streaming view's text changes on with every patch.
+    keepsText: Boolean = false,
   ): Boolean? {
     val cached = data[id] ?: return null
     val last = lastMeasured[id]
@@ -412,7 +415,14 @@ object MeasurementStore {
         PixelUtil.toDIPFromPixel(ceil(widths.lastOrNull() ?: 0f)),
         PixelUtil.toDIPFromPixel(height) + PixelUtil.toDIPFromPixel(trailingMarginBottomPx),
       )
-    data[id] = cached.copy(cachedWidth = width, cachedSize = newSize, spannable = null)
+    data[id] =
+      if (keepsText) {
+        val keptText = layout.text.takeUnless { isAdoptedText(it) || drawsFromLayoutState(it) }
+        val paintParams = PaintParams(layout.paint.typeface ?: Typeface.DEFAULT, layout.paint.textSize)
+        cached.copy(cachedWidth = width, cachedSize = newSize, spannable = keptText, paintParams = paintParams)
+      } else {
+        cached.copy(cachedWidth = width, cachedSize = newSize, spannable = null)
+      }
     if (last != null) lastMeasured.replace(id, last, Measured(width, newSize))
     laidOutSizes[id] =
       if (hugs) {
@@ -603,6 +613,8 @@ object MeasurementStore {
   }
 
   private fun resolveMaxLines(viewId: Int?): Int = viewId?.let { numberOfLinesByViewId[it] } ?: 0
+
+  internal fun hasLineLimit(viewId: Int): Boolean = resolveMaxLines(viewId) > 0
 
   private fun resolveEllipsize(viewId: Int?): TruncateAt? =
     EllipsizeUtils.resolveTruncateAt(viewId?.let { ellipsizeModeByViewId[it] } ?: EllipsizeUtils.DEFAULT_MODE)

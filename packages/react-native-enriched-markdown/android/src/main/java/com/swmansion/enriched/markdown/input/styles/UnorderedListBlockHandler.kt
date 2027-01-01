@@ -23,14 +23,7 @@ class UnorderedListBlockHandler(
     blockRange: BlockRange,
     style: InputFormatterStyle,
     bodyTextAttributes: TextAttributes,
-  ): List<Any> {
-    val spans = mutableListOf<Any>(InputBulletSpan(blockRange.level, density))
-    val spacingPx = (style.listItemSpacing * density).toInt()
-    if (spacingPx > 0) {
-      spans.add(InputListItemSpacingSpan(spacingPx))
-    }
-    return spans
-  }
+  ): List<Any> = listItemSpans(InputBulletSpan(blockRange.level, density), style, density)
 
   override fun spanClasses(): List<Class<*>> = listOf(InputBulletSpan::class.java, InputListItemSpacingSpan::class.java)
 }

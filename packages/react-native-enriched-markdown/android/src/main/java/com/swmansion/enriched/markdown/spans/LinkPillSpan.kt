@@ -20,7 +20,6 @@ import android.text.style.ReplacementSpan
 import android.view.View
 import android.widget.TextView
 import com.swmansion.enriched.markdown.EnrichedMarkdownText
-import com.swmansion.enriched.markdown.spoiler.spoilerTextAlpha
 import com.swmansion.enriched.markdown.styles.LinkPillContent
 import com.swmansion.enriched.markdown.styles.LinkPillStyle
 import com.swmansion.enriched.markdown.styles.LinkVariantEntry
@@ -297,7 +296,7 @@ class LinkPillSpan(
   ) {
     // A spoiler conceals text through the paint, which a replacement span's paint never gets, and
     // a pill under it would outline the hidden link: it fades in with the text instead.
-    val visibility = (text as? Spanned)?.spoilerTextAlpha(start, end) ?: 1f
+    val visibility = objectVisibility(text, start, end)
     if (visibility <= 0f) return
     if (!startsPill(text, start)) return
 

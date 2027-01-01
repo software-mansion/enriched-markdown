@@ -4,7 +4,7 @@ export interface KaTeXInstance {
     options?: {
       displayMode?: boolean;
       throwOnError?: boolean;
-      trust?: boolean;
+      trust?: boolean | ((context: { command: string }) => boolean);
       output?: 'html' | 'mathml' | 'htmlAndMathml';
     }
   ): string;

@@ -3,6 +3,8 @@ export { EnrichedMarkdownTextInput } from './EnrichedMarkdownTextInput.web';
 export { createMarkdownStream } from './markdownStream';
 export { registerKaTeX } from './web/katex';
 export type { KaTeXInstance } from './web/katex';
+export { configureCodeHighlight } from './web/codeHighlight';
+export type { CodeHighlightConfig } from './web/codeHighlight';
 export type { MarkdownStream } from './markdownStream';
 export type {
   CaretRect,
@@ -55,6 +57,34 @@ export type {
   LinkVariantStyle,
   LinkPillStyle,
   LinkInlineIconStyle,
+  ParagraphStyle,
+  HeadingStyle as TextHeadingStyle,
+  AdmonitionColors,
+  AdmonitionsStyle,
+  BlockquoteStyle,
+  ListStyle,
+  CodeBlockSyntaxColors,
+  CodeBlockStyle,
+  LinkStyle,
+  StrongStyle,
+  EmphasisStyle,
+  StrikethroughStyle,
+  UnderlineStyle,
+  CodeStyle,
+  ImageStyle as MarkdownImageStyle,
+  VideoStyle,
+  InlineImageStyle,
+  ThematicBreakStyle,
+  TableStyle,
+  TaskListStyle,
+  MathStyle,
+  InlineMathStyle,
+  SpoilerParticlesStyle,
+  SpoilerSolidStyle,
+  SpoilerStyle,
+  SuperscriptStyle,
+  SubscriptStyle,
+  HighlightStyle,
 } from './types/MarkdownStyle';
 export type { LinkPillContent } from './types/linkPill';
 export type { LinkRecognition } from './types/linkRecognition';

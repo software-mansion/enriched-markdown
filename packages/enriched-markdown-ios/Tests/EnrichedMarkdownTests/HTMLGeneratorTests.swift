@@ -397,6 +397,23 @@ final class MarkdownTextViewCopyTests: XCTestCase {
         XCTAssertFalse(html?.contains("dir=") == true)
     }
 
+    func testCopiedHTMLDeclaresItsEncoding() throws {
+        for text in ["Zażółć 한글", "مرحبا"] {
+            let textView = makeTextView(markdown: text)
+            textView.selectedRange = NSRange(location: 0, length: textView.attributedText.length)
+
+            textView.copy(nil)
+
+            let html = try XCTUnwrap(pasteboard.items.first?["public.html"] as? String)
+            let pasted = try NSAttributedString(
+                data: Data(html.utf8),
+                options: [.documentType: NSAttributedString.DocumentType.html],
+                documentAttributes: nil
+            )
+            XCTAssertEqual(pasted.string.trimmingCharacters(in: .whitespacesAndNewlines), text)
+        }
+    }
+
     func testCopyWithEmptySelectionWritesNoFlavors() {
         let textView = makeTextView(markdown: "plain")
         textView.selectedRange = NSRange(location: 0, length: 0)

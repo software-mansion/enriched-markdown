@@ -363,7 +363,7 @@ TEST_CASE("a gradient from a color to an opaque color runs between the two") {
   CharacterLook oldest = fx.lookAt(6, 5.0);
   CHECK(oldest.tint.r == doctest::Approx(0.25));
   CHECK(oldest.tint.b == doctest::Approx(0.75));
-  CHECK(fx.lookAt(5, 5.0).tint.b == doctest::Approx(1));
+  CHECK(fx.lookAt(5, 5.0).tintAmount == 0);
 }
 
 TEST_CASE("a tinted gradient settles to the characters' own colors") {
@@ -423,4 +423,42 @@ TEST_CASE("text that shrinks drops the words past its end") {
   auto range = fx.animatedRange(1.05);
   REQUIRE(range);
   CHECK(range->start + range->length == 4);
+}
+
+TEST_CASE("an object fades in with its word") {
+  auto fx = effects(fade());
+  std::u16string text;
+  append(fx, text, u"one \uFFFC", 1.0);
+  CHECK(fx.lookAt(4, 1.1).objectOpacity == doctest::Approx(0.75));
+  CHECK(fx.lookAt(4, 1.1).objectOpacity == fx.lookAt(4, 1.1).opacity);
+}
+
+TEST_CASE("an object at the end of a gradient fades in over time and stays") {
+  auto fx = effects(gradient(4));
+  std::u16string text;
+  append(fx, text, u"one two ", 1.0);
+  append(fx, text, u"\uFFFC", 2.0);
+  CHECK(fx.lookAt(8, 2.0).objectOpacity == doctest::Approx(0));
+  CHECK(fx.lookAt(8, 2.1).objectOpacity == doctest::Approx(0.75));
+  CHECK(fx.changesOverTime(2.19));
+  CHECK(fx.lookAt(8, 2.3).objectOpacity == 1);
+  CHECK(fx.lookAt(8, 2.3).opacity == doctest::Approx(0));
+  CHECK_FALSE(fx.changesOverTime(2.3));
+}
+
+TEST_CASE("an object the gradient has passed still fades in to the end") {
+  auto config = gradient(4);
+  config.startColor = EffectColor{1, 0, 0, 1};
+  auto fx = effects(config);
+  std::u16string text;
+  append(fx, text, u"one ", 1.0);
+  append(fx, text, u"\uFFFC and much more text", 2.0);
+  auto range = fx.animatedRange(2.1);
+  REQUIRE(range);
+  CHECK(range->start == 4);
+  CHECK(fx.lookAt(4, 2.1).objectOpacity == doctest::Approx(0.75));
+  CHECK(fx.lookAt(7, 2.1).tintAmount == 0);
+  range = fx.animatedRange(2.5);
+  REQUIRE(range);
+  CHECK(range->start == text.size() - 4);
 }
