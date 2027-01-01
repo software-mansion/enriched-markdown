@@ -443,6 +443,13 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
    */
   dir?: 'ltr' | 'rtl' | 'auto';
   /**
+   * Extra `rel` tokens appended to the default `noopener noreferrer` on rendered
+   * links. Pass a space-separated string (e.g. `'ugc nofollow'`) or a function
+   * returning tokens per URL (`undefined` keeps the default).
+   * @platform web
+   */
+  linkRel?: string | ((url: string) => string | undefined);
+  /**
    * Sets the text break strategy on Android (API 23+).
    * - `'simple'`: no hyphenation, minimal line-break work.
    * - `'highQuality'` (default): full paragraph optimization with hyphenation.
