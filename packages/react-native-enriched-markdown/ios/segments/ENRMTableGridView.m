@@ -111,6 +111,31 @@
   return _menuProvider ? _menuProvider() : [super menuForEvent:event];
 }
 
+// The lines between cells, where the cell strokes would put them, filled as one path: a translucent borderColor
+// is then blended once where two lines cross, not once per cell edge.
+- (void)drawInnerBorders
+{
+  if (_borderWidth <= 0)
+    return;
+
+  CGFloat halfWidth = _borderWidth / 2;
+  NSSize size = self.bounds.size;
+  NSBezierPath *lines = [NSBezierPath bezierPath];
+  lines.windingRule = NSWindingRuleNonZero;
+  CGFloat x = 0;
+  for (NSUInteger c = 0; c + 1 < _columnWidths.count; c++) {
+    x += [_columnWidths[c] doubleValue];
+    [lines appendBezierPathWithRect:NSMakeRect(x - halfWidth, 0, _borderWidth, size.height)];
+  }
+  CGFloat y = 0;
+  for (NSUInteger r = 0; r + 1 < _rowHeights.count; r++) {
+    y += [_rowHeights[r] doubleValue];
+    [lines appendBezierPathWithRect:NSMakeRect(0, y - halfWidth, size.width, _borderWidth)];
+  }
+  [_borderColor setFill];
+  [lines fill];
+}
+
 - (void)drawRect:(NSRect)dirtyRect
 {
   if (!_tableRows.count || !_columnWidths.count || !_rowHeights.count)
@@ -137,10 +162,12 @@
       [rowData.backgroundColor setFill];
       NSRectFill(cellRect);
 
-      [_borderColor setStroke];
-      NSBezierPath *border = [NSBezierPath bezierPathWithRect:cellRect];
-      border.lineWidth = _borderWidth;
-      [border stroke];
+      if (!self.hidesOuterBorder) {
+        [_borderColor setStroke];
+        NSBezierPath *border = [NSBezierPath bezierPathWithRect:cellRect];
+        border.lineWidth = _borderWidth;
+        [border stroke];
+      }
 
       NSAttributedString *text = rowData.cellTexts[c];
       if (text.length > 0) {
@@ -156,8 +183,10 @@
     yOffset += rowHeight;
   }
 
-  // The rounded clip cuts the square cell strokes; draw the arcs.
-  if (outline && _borderWidth > 0) {
+  if (self.hidesOuterBorder) {
+    [self drawInnerBorders];
+  } else if (outline && _borderWidth > 0) {
+    // The rounded clip cuts the square cell strokes; draw the arcs.
     [_borderColor setStroke];
     outline.lineWidth = _borderWidth;
     [outline stroke];

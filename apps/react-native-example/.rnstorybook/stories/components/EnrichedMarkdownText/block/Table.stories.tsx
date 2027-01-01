@@ -92,6 +92,10 @@ const argTypes = {
     max: 16,
     step: 1,
   }),
+  outerBorder: {
+    control: 'boolean',
+    description: 'markdownStyle.table.outerBorder',
+  },
   cellPaddingHorizontal: numberControl(
     'markdownStyle.table.cellPaddingHorizontal',
     { min: 4, max: 24, step: 2 }
@@ -146,6 +150,27 @@ export const Centered: TextStory<TableStyleControls> = {
       <EnrichedMarkdownTextStory
         title="Table Alignment"
         description="markdownStyle.table.align positions tables that are narrower than the container. Tables that overflow and scroll ignore it and start at the table's beginning."
+        {...rest}
+        style={{ table: toTableStyle(controls) }}
+      />
+    );
+  },
+};
+
+export const WithoutOuterBorder: TextStory<TableStyleControls> = {
+  args: {
+    markdown: MARKDOWN,
+    flavor: 'github',
+    ...tableStyledDefaults,
+    outerBorder: false,
+  },
+  argTypes,
+  render: (args) => {
+    const { controls, rest } = splitStyleControls(args, tableStyledDefaults);
+    return (
+      <EnrichedMarkdownTextStory
+        title="Table Without Outer Border"
+        description="markdownStyle.table.outerBorder: false draws only the lines between cells, for a table inside a container that has its own border."
         {...rest}
         style={{ table: toTableStyle(controls) }}
       />

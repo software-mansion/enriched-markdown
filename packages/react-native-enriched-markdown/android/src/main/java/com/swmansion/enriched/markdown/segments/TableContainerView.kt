@@ -461,6 +461,8 @@ class TableContainerView(
 
     var yOffset = 0f
     var bodyRowIndex = 0
+    val cellLefts = sortedSetOf<Int>()
+    val rowTops = sortedSetOf<Int>()
 
     rows.forEachIndexed { rowIndex, row ->
       val rowHeight = rowHeights[rowIndex]
@@ -495,7 +497,7 @@ class TableContainerView(
               // Defensive: the row colour follows the position, so it changes only if a body row
               // became a header row.
               if (previous.rowBackground != rowBg) {
-                it.configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth)
+                it.configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth, strokesBorder = tableStyle.outerBorder)
                 it.invalidate()
               }
               if (previous.data === data) {
@@ -506,7 +508,7 @@ class TableContainerView(
             }
           } else {
             CellBackgroundView(context).apply {
-              configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth)
+              configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth, strokesBorder = tableStyle.outerBorder)
               setOnLongClickListener { view -> showContextMenu(view) }
               importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
@@ -527,10 +529,12 @@ class TableContainerView(
         }
 
         placedCells.add(PlacedCell(cellBg, rowIndex, col, data, rowBg))
+        cellLefts.add(ceil(cellX).toInt())
         if (reused == null && col < row.size) addTextToCell(cellBg, row[col], columnWidth, rowHeight)
         if (!isRtl) xOffset += columnWidth
       }
 
+      rowTops.add(ceil(yOffset).toInt())
       placeRowAccessibilityOverlay(
         row,
         rowIndex,
@@ -543,6 +547,8 @@ class TableContainerView(
       if (!isHeaderRow) bodyRowIndex++
       yOffset += rowHeight
     }
+    // The first column and row have no line before them.
+    if (!tableStyle.outerBorder) gridContainer.setInnerBorders(cellLefts.drop(1), rowTops.drop(1))
     gridContainer.layoutParams = LayoutParams(ceil(totalTableWidth).toInt(), ceil(totalTableHeight).toInt())
   }
 
@@ -1168,9 +1174,14 @@ class TableContainerView(
     context: Context,
   ) : FrameLayout(context) {
     private var radius = 0f
+    private var drawsOuterBorder = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = Path()
     private val rect = RectF()
+    private var innerColumnLefts = emptyList<Int>()
+    private var innerRowTops = emptyList<Int>()
+    private val innerBorders = Path()
+    private val innerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     init {
       layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -1182,8 +1193,37 @@ class TableContainerView(
       style: TableStyle,
     ) {
       radius = style.borderRadius
+      drawsOuterBorder = style.outerBorder
       paint.color = style.borderColor
       paint.strokeWidth = style.borderWidth
+      innerBorderPaint.color = style.borderColor
+      innerColumnLefts = emptyList()
+      innerRowTops = emptyList()
+    }
+
+    /**
+     * The lines between cells, where the cell strokes would put them, filled as one path: a translucent borderColor
+     * is then blended once where two lines cross, not once per cell edge.
+     */
+    fun setInnerBorders(
+      columnLefts: List<Int>,
+      rowTops: List<Int>,
+    ) {
+      innerColumnLefts = columnLefts
+      innerRowTops = rowTops
+    }
+
+    private fun drawInnerBorders(canvas: Canvas) {
+      val lineWidth = paint.strokeWidth
+      if (lineWidth <= 0f) return
+      innerBorders.reset()
+      innerColumnLefts.forEach { left ->
+        innerBorders.addRect(left.toFloat(), 0f, left + lineWidth, height.toFloat(), Path.Direction.CW)
+      }
+      innerRowTops.forEach { top ->
+        innerBorders.addRect(0f, top.toFloat(), width.toFloat(), top + lineWidth, Path.Direction.CW)
+      }
+      canvas.drawPath(innerBorders, innerBorderPaint)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -1196,13 +1236,16 @@ class TableContainerView(
         canvas.save()
         canvas.clipPath(path)
         super.dispatchDraw(canvas)
+        if (!drawsOuterBorder) drawInnerBorders(canvas)
         canvas.restore()
-        val halfStroke = paint.strokeWidth / 2
-        rect.inset(halfStroke, halfStroke)
-        canvas.drawRoundRect(rect, radius, radius, paint)
+        if (drawsOuterBorder) {
+          val halfStroke = paint.strokeWidth / 2
+          rect.inset(halfStroke, halfStroke)
+          canvas.drawRoundRect(rect, radius, radius, paint)
+        }
       } else {
         super.dispatchDraw(canvas)
-        canvas.drawRect(rect, paint)
+        if (drawsOuterBorder) canvas.drawRect(rect, paint) else drawInnerBorders(canvas)
       }
     }
   }
@@ -1212,20 +1255,23 @@ class TableContainerView(
   ) : FrameLayout(context) {
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private var strokesBorder = true
 
     fun configure(
       backgroundColor: Int,
       borderColor: Int,
       borderWidth: Float,
+      strokesBorder: Boolean = true,
     ) {
       backgroundPaint.color = backgroundColor
       borderPaint.color = borderColor
       borderPaint.strokeWidth = borderWidth
+      this.strokesBorder = strokesBorder
     }
 
     override fun dispatchDraw(canvas: Canvas) {
       canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), backgroundPaint)
-      if (borderPaint.strokeWidth > 0f) {
+      if (strokesBorder && borderPaint.strokeWidth > 0f) {
         val halfStroke = borderPaint.strokeWidth / 2
         canvas.drawRect(halfStroke, halfStroke, width.toFloat() - halfStroke, height.toFloat() - halfStroke, borderPaint)
       }

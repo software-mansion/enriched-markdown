@@ -109,6 +109,7 @@ export function toBlockquoteStyle(
     gapWidth: controls.gapWidth,
     backgroundColor: controls.backgroundColor,
     borderRadius: controls.borderRadius,
+    outerBorder: controls.outerBorder,
     padding: controls.padding,
   };
 }

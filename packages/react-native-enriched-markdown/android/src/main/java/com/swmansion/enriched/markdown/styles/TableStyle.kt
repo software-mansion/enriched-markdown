@@ -21,6 +21,7 @@ data class TableStyle(
   val cellPaddingHorizontal: Float,
   val cellPaddingVertical: Float,
   val horizontalOverflow: Float,
+  val outerBorder: Boolean,
   val align: String,
 ) : BaseBlockStyle {
   companion object {
@@ -47,6 +48,7 @@ data class TableStyle(
       val cellPaddingHorizontal = parser.toPixelFromDIP(map.getDouble("cellPaddingHorizontal").toFloat())
       val cellPaddingVertical = parser.toPixelFromDIP(map.getDouble("cellPaddingVertical").toFloat())
       val horizontalOverflow = parser.toPixelFromDIP(map.getDouble("horizontalOverflow").toFloat())
+      val outerBorder = parser.parseBoolean(map, "outerBorder", true)
       val align = parser.parseString(map, "align")
 
       return TableStyle(
@@ -68,6 +70,7 @@ data class TableStyle(
         cellPaddingHorizontal = cellPaddingHorizontal,
         cellPaddingVertical = cellPaddingVertical,
         horizontalOverflow = horizontalOverflow,
+        outerBorder = outerBorder,
         align = align,
       )
     }

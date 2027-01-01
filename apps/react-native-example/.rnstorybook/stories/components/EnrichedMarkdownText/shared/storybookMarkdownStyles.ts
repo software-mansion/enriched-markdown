@@ -225,6 +225,7 @@ export type TableStyleControls = {
   borderColor: string;
   borderWidth: number;
   borderRadius: number;
+  outerBorder: boolean;
   cellPaddingHorizontal: number;
   cellPaddingVertical: number;
   horizontalOverflow: number;
@@ -247,6 +248,7 @@ export const tableStyledDefaults: TableStyleControls = {
   borderColor: '#c7d2fe',
   borderWidth: 1,
   borderRadius: 8,
+  outerBorder: true,
   cellPaddingHorizontal: 12,
   cellPaddingVertical: 8,
   horizontalOverflow: 0,
