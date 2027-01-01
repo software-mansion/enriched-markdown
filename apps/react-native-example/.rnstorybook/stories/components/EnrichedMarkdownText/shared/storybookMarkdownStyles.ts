@@ -228,6 +228,8 @@ export type TableStyleControls = {
   cellPaddingHorizontal: number;
   cellPaddingVertical: number;
   horizontalOverflow: number;
+  minColumnWidth: number;
+  maxColumnWidth: number;
   align: TableAlign | '';
 };
 
@@ -250,6 +252,8 @@ export const tableStyledDefaults: TableStyleControls = {
   cellPaddingHorizontal: 12,
   cellPaddingVertical: 8,
   horizontalOverflow: 0,
+  minColumnWidth: 60,
+  maxColumnWidth: 300,
   align: '',
 };
 

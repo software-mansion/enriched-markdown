@@ -1139,6 +1139,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.table.minColumnWidth != oldStyle.table.minColumnWidth) {
+    [config setTableMinColumnWidth:newStyle.table.minColumnWidth];
+    changed = YES;
+  }
+
+  if (newStyle.table.maxColumnWidth != oldStyle.table.maxColumnWidth) {
+    [config setTableMaxColumnWidth:newStyle.table.maxColumnWidth];
+    changed = YES;
+  }
+
   if (newStyle.table.align != oldStyle.table.align) {
     [config setTableAlign:@(newStyle.table.align.c_str())];
     changed = YES;

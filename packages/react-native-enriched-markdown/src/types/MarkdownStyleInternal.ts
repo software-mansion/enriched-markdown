@@ -203,6 +203,8 @@ interface TableStyleInternal extends BaseBlockStyleInternal {
   cellPaddingHorizontal: number;
   cellPaddingVertical: number;
   horizontalOverflow: number;
+  minColumnWidth: number;
+  maxColumnWidth: number;
   align: TableAlign;
 }
 

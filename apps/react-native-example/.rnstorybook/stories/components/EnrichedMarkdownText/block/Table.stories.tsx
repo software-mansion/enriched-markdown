@@ -105,6 +105,16 @@ const argTypes = {
     max: 48,
     step: 2,
   }),
+  minColumnWidth: numberControl('markdownStyle.table.minColumnWidth', {
+    min: 0,
+    max: 200,
+    step: 10,
+  }),
+  maxColumnWidth: numberControl('markdownStyle.table.maxColumnWidth', {
+    min: 40,
+    max: 400,
+    step: 10,
+  }),
   align: tableAlignControl(
     "markdownStyle.table.align ('' = unset, legacy full-width table on web)"
   ),
@@ -146,6 +156,28 @@ export const Centered: TextStory<TableStyleControls> = {
       <EnrichedMarkdownTextStory
         title="Table Alignment"
         description="markdownStyle.table.align positions tables that are narrower than the container. Tables that overflow and scroll ignore it and start at the table's beginning."
+        {...rest}
+        style={{ table: toTableStyle(controls) }}
+      />
+    );
+  },
+};
+
+export const ColumnWidthLimits: TextStory<TableStyleControls> = {
+  args: {
+    markdown: MARKDOWN,
+    flavor: 'github',
+    ...tableStyledDefaults,
+    minColumnWidth: 100,
+    maxColumnWidth: 120,
+  },
+  argTypes,
+  render: (args) => {
+    const { controls, rest } = splitStyleControls(args, tableStyledDefaults);
+    return (
+      <EnrichedMarkdownTextStory
+        title="Table Column Widths"
+        description="markdownStyle.table.minColumnWidth sets the narrowest a column can be, cell padding included. markdownStyle.table.maxColumnWidth sets how wide a column's content grows before it wraps, cell padding not included."
         {...rest}
         style={{ table: toTableStyle(controls) }}
       />

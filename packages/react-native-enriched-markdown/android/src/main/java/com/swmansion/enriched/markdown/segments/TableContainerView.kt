@@ -1042,8 +1042,7 @@ class TableContainerView(
       measures: List<List<CellMeasure>>? = null,
     ): Pair<List<Float>, List<Float>> {
       val style = config.tableStyle
-      val density = context.resources.displayMetrics.density
-      val (minColumnWidth, maxColumnWidth) = 60f * density to 300f * density
+      val (minColumnWidth, maxColumnWidth) = style.minColumnWidth to style.maxColumnWidth
       val (horizontalPadding, verticalPadding) = style.cellPaddingHorizontal * 2 to style.cellPaddingVertical * 2
       val paint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
