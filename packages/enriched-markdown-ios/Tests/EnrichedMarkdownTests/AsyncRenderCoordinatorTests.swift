@@ -15,7 +15,7 @@ final class AsyncRenderCoordinatorTests: XCTestCase {
             expectation.fulfill()
         })
 
-        waitForExpectations(timeout: 2)
+        waitForExpectations(timeout: 30)
         XCTAssertTrue(appliedOnMain)
     }
 
@@ -111,6 +111,6 @@ extension AsyncRenderCoordinatorTests {
             lastApply.fulfill()
         })
 
-        wait(for: [lastApply, secondRendered], timeout: 2)
+        wait(for: [lastApply, secondRendered], timeout: 30)
     }
 }

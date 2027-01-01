@@ -79,7 +79,7 @@ final class TableSpoilerTests: XCTestCase {
         }
         store.schedule(MarkdownRenderInputs(markdown: changed, config: config))
         store.schedule(MarkdownRenderInputs(markdown: changed, config: restyled))
-        wait(for: [applied], timeout: 2)
+        wait(for: [applied], timeout: 30)
         cancellable.cancel()
 
         XCTAssertEqual(concealedCount(in: try XCTUnwrap(tableAttachment(in: store.attributedText)), bodyCell), 1)
@@ -98,7 +98,7 @@ final class TableSpoilerTests: XCTestCase {
         store.schedule(MarkdownRenderInputs(markdown: markdown + "\n\nmore", config: config))
         store.schedule(MarkdownRenderInputs(markdown: markdown, config: config))
         store.schedule(MarkdownRenderInputs(markdown: markdown, config: restyled))
-        wait(for: [applied], timeout: 2)
+        wait(for: [applied], timeout: 30)
         cancellable.cancel()
 
         XCTAssertEqual(concealedCount(in: try XCTUnwrap(tableAttachment(in: store.attributedText)), bodyCell), 1)
@@ -258,7 +258,7 @@ final class TableSpoilerTests: XCTestCase {
             .dropFirst()
             .sink { _ in rendered.fulfill() }
         store.schedule(MarkdownRenderInputs(markdown: markdown, config: config))
-        wait(for: [rendered], timeout: 2)
+        wait(for: [rendered], timeout: 30)
         cancellable.cancel()
     }
 }

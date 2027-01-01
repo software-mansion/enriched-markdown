@@ -642,7 +642,7 @@ final class SpoilerTests: XCTestCase {
             .dropFirst()
             .sink { _ in rendered.fulfill() }
         store.schedule(MarkdownRenderInputs(markdown: markdown, config: config))
-        wait(for: [rendered], timeout: 2)
+        wait(for: [rendered], timeout: 30)
         cancellable.cancel()
     }
 

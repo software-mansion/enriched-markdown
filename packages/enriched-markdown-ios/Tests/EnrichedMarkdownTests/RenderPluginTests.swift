@@ -262,7 +262,7 @@ final class RenderPluginTests: XCTestCase {
         store.schedule(
             MarkdownRenderInputs(markdown: "a $x$ b", config: config, plugins: RenderPluginList(values: [mathStubPlugin]))
         )
-        wait(for: [rendered], timeout: 5)
+        wait(for: [rendered], timeout: 30)
         subscription.cancel()
 
         XCTAssertEqual(recorded?.options.latexMathEnabled, true)

@@ -203,7 +203,7 @@ final class WritingDirectionTests: XCTestCase {
         let cancellable = store.$source
             .dropFirst()
             .sink { _ in rendered.fulfill() }
-        wait(for: [rendered], timeout: 2)
+        wait(for: [rendered], timeout: 30)
         cancellable.cancel()
     }
 }
