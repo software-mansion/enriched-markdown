@@ -18,6 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// the one-block-per-paragraph invariant (paragraph starts are unique).
 - (nullable ENRMBlockRange *)blockStartingAtLocation:(NSUInteger)location;
 
+- (BOOL)isTableRowStartingAtLocation:(NSUInteger)location;
+
 - (void)setRanges:(NSArray<ENRMBlockRange *> *)ranges;
 - (void)clearAll;
 
@@ -30,6 +32,8 @@ NS_ASSUME_NONNULL_BEGIN
                inText:(NSString *)text;
 
 - (void)removeBlock:(ENRMBlockRange *)block;
+
+- (void)setBlock:(ENRMBlockRange *)block forParagraphRange:(NSRange)range inText:(NSString *)text;
 
 - (void)setBlockType:(ENRMInputBlockType)type
                 level:(NSInteger)level

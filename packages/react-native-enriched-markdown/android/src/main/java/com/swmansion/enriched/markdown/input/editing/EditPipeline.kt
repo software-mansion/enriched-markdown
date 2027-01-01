@@ -88,7 +88,7 @@ class EditPipeline(
     // exactly once over the final text/ranges — otherwise a pre-ZWSP and
     // post-ZWSP span would both land on the empty line ("double bullet" bug).
     val anchorChanged = host.syncEmptyListAnchor(restamp = false, anchorLineStart = emptyItemLineStart)
-    val touchedNewline = anchorChanged || convertedShortcut || editTouchedNewline(context)
+    val touchedNewline = context.movedLines || anchorChanged || convertedShortcut || editTouchedNewline(context)
 
     applyInlineFormatting()
     applyBlockFormatting(touchedNewline, context.editStart, context.insertedLength)

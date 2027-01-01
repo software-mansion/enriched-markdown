@@ -21,7 +21,8 @@ namespace {
 // is. Ranges are packed as ints: (type, start, end) for formatting and
 // (type, start, end, level, ordinal, checked) for blocks, with link and image URLs and image
 // alt texts in arrays that run parallel to the formatting ranges (null where a range
-// has none), and code block languages in an array that runs parallel to the blocks.
+// has none), and code block languages in an array that runs parallel to the blocks. A table
+// row has its column alignments in that slot.
 constexpr jsize kFormattingStride = 3;
 constexpr jsize kBlockStride = 6;
 
@@ -129,8 +130,10 @@ JNIEXPORT jobjectArray JNICALL Java_com_swmansion_enriched_markdown_input_format
       }
     }
     for (size_t i = 0; i < parsed.blockRanges.size(); i++) {
-      const std::u16string &language = parsed.blockRanges[i].language;
-      if (!language.empty() && !setString(env, languages, static_cast<jsize>(i), language)) {
+      const Markdown::Input::BlockRange &block = parsed.blockRanges[i];
+      const std::u16string &word =
+          block.type == Markdown::Input::BlockType::TableRow ? block.alignments : block.language;
+      if (!word.empty() && !setString(env, languages, static_cast<jsize>(i), word)) {
         env->ExceptionClear();
         return nullptr;
       }
@@ -195,7 +198,7 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
       for (jsize i = 0; i < count; i++) {
         jint type = data[i * kBlockStride];
         if (type < static_cast<jint>(Markdown::Input::BlockType::Paragraph) ||
-            type > static_cast<jint>(Markdown::Input::BlockType::TaskListItem))
+            type > static_cast<jint>(Markdown::Input::BlockType::TableRow))
           continue;
         Markdown::Input::BlockRange block;
         block.type = static_cast<Markdown::Input::BlockType>(type);
@@ -205,7 +208,8 @@ JNIEXPORT jstring JNICALL Java_com_swmansion_enriched_markdown_input_formatting_
         block.ordinal = static_cast<uint32_t>(nonNegative(data[i * kBlockStride + 4]));
         block.checked = data[i * kBlockStride + 5] != 0;
         if (i < languageCount)
-          block.language = utf16Element(env, languages, i);
+          (block.type == Markdown::Input::BlockType::TableRow ? block.alignments : block.language) =
+              utf16Element(env, languages, i);
         blockRanges.push_back(std::move(block));
       }
     }

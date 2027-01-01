@@ -8,6 +8,7 @@ import {
   compareBoundaryEvents,
   type BoundaryEvent,
 } from '../model/boundaryEvents';
+import { cellCount } from '../model/tables';
 import { clamp, firstIndexReachingTarget } from '../utils';
 import { isDev } from '../../../utils/isDev';
 
@@ -157,7 +158,50 @@ export interface ParagraphProjection {
   readonly level: number;
   readonly ordinal: number;
   readonly checked: boolean;
+  // A table row's column alignments, how many columns its table has, and how
+  // many cells the row has itself: one with fewer is drawn with empty cells
+  // after them. '' and 0 on any other line.
+  readonly alignments: string;
+  readonly columns: number;
+  readonly cells: number;
   readonly runs: readonly StyleRun[];
+}
+
+function alignmentsOf(block: BlockRange | undefined): string {
+  return block?.type === 'table-row' ? (block.alignments ?? '') : '';
+}
+
+function cellsOf(blockType: BlockType, text: string): number {
+  return blockType === 'table-row' ? cellCount(text) : 0;
+}
+
+// Sets `columns` on every line: the widest row of each table, 0 elsewhere.
+// A line that already has the right number keeps its object.
+function withTableColumns(paragraphs: ParagraphProjection[]): void {
+  let index = 0;
+  while (index < paragraphs.length) {
+    if (paragraphs[index]!.blockType !== 'table-row') {
+      if (paragraphs[index]!.columns !== 0) {
+        paragraphs[index] = { ...paragraphs[index]!, columns: 0 };
+      }
+      index++;
+      continue;
+    }
+    const first = index;
+    let columns = 0;
+    while (
+      index < paragraphs.length &&
+      paragraphs[index]!.blockType === 'table-row'
+    ) {
+      columns = Math.max(columns, paragraphs[index]!.cells);
+      index++;
+    }
+    for (let row = first; row < index; row++) {
+      if (paragraphs[row]!.columns !== columns) {
+        paragraphs[row] = { ...paragraphs[row]!, columns };
+      }
+    }
+  }
 }
 
 // Both arrays are fresh per projection and never mutated after it.
@@ -233,10 +277,14 @@ export function projectParagraphs(
       level: block?.level ?? 0,
       ordinal: block?.ordinal ?? 1,
       checked: block?.checked === true,
+      alignments: alignmentsOf(block),
+      columns: 0,
+      cells: cellsOf(block?.type ?? 'paragraph', line),
       runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
     });
     lineStart = lineEnd + 1;
   }
+  withTableColumns(paragraphs);
   return { paragraphs, lineStarts };
 }
 
@@ -366,6 +414,7 @@ export class ParagraphProjector {
       const level = block?.level ?? 0;
       const ordinal = block?.ordinal ?? 1;
       const checked = block?.checked === true;
+      const alignments = alignmentsOf(block);
 
       const kept = this.paragraphs[i];
       if (kept != null) {
@@ -373,9 +422,21 @@ export class ParagraphProjector {
           kept.blockType === blockType &&
           kept.level === level &&
           kept.ordinal === ordinal &&
-          kept.checked === checked
+          kept.checked === checked &&
+          kept.alignments === alignments
             ? kept
-            : { ...kept, blockType, level, ordinal, checked };
+            : {
+                ...kept,
+                blockType,
+                level,
+                ordinal,
+                checked,
+                alignments,
+                cells:
+                  kept.blockType === blockType
+                    ? kept.cells
+                    : cellsOf(blockType, kept.text),
+              };
         continue;
       }
 
@@ -389,16 +450,21 @@ export class ParagraphProjector {
         }
         nextRange++;
       }
+      const line = text.slice(lineStart, lineEnd);
       paragraphs[i] = {
-        text: text.slice(lineStart, lineEnd),
+        text: line,
         blockType,
         level,
         ordinal,
         checked,
+        alignments,
+        columns: 0,
+        cells: cellsOf(blockType, line),
         runs: computeStyleRuns(activeRanges, lineStart, lineEnd),
       };
     }
 
+    withTableColumns(paragraphs);
     this.paragraphs = paragraphs;
     return { paragraphs, lineStarts: this.lineStarts };
   }

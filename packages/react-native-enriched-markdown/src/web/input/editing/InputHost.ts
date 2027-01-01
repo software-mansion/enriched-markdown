@@ -2,8 +2,10 @@ import {
   BlockStore,
   lineAtPosition,
   linesTouching,
+  type BlockWriter,
 } from '../formatting/BlockStore';
 import { FormattingStore } from '../formatting/FormattingStore';
+import { MAX_TABLE_SIZE } from '../../../tableAlignment';
 import {
   parseToPlainTextAndRanges,
   type ParseResult,
@@ -13,18 +15,25 @@ import { isInputCoreLoaded } from '../formatting/inputCore';
 import { loadParser } from '../../parseMarkdown';
 import type { RangeBounds } from '../model/rangeBounds';
 import type { TextEdit } from '../model/textEdit';
-import { DomRenderer, isImageRun } from '../render/DomRenderer';
+import {
+  DomRenderer,
+  isImageRun,
+  isTableCell,
+  TIGHT_TABLES_ATTRIBUTE,
+} from '../render/DomRenderer';
 import {
   computeStyleRuns,
   ParagraphProjector,
 } from '../render/InputProjection';
 import { ENRM_INPUT_CLASS, injectInputStyles } from '../render/inputStyles';
 import {
+  blockWord,
   continuesOnNewline,
   createBlockRange,
   isBlockquote,
   isCodeBlock,
   isListItem,
+  isTableRow,
   LIST_INDENT_PER_DEPTH,
   type BlockRange,
   type BlockType,
@@ -34,6 +43,20 @@ import {
   IMAGE_PLACEHOLDER,
   type PendingStyleType,
 } from '../model/inlineStyles';
+import {
+  alignmentCode,
+  alignmentsForColumns,
+  cellAt,
+  cellByIndex,
+  cellCount,
+  emptyRowText,
+  isEmptyRow,
+  lastCell,
+  TABLE_CELL_SEPARATOR,
+  withoutCellBreaks,
+  type TableAlignment,
+  type TableCell,
+} from '../model/tables';
 import { BlockEditCoordinator } from './BlockEditCoordinator';
 import {
   EditHistory,
@@ -75,6 +98,47 @@ import {
 // Natives use a private pasteboard type; on the web `text/markdown` is the
 // standard one, so other editors can read it too.
 const MARKDOWN_MIME_TYPE = 'text/markdown';
+
+// The table around a position: its row lines from the top, and the row and
+// cell holding the position. `alignments` has one character per column.
+interface TableAtPosition {
+  rows: RangeBounds[];
+  rowIndex: number;
+  cell: TableCell;
+  columns: number;
+  alignments: string;
+}
+
+// Edits in order, each against the text the one before it left, then the block
+// writes of `finish`, which returns where the caret goes.
+interface TableEdit {
+  edits: TextEdit[];
+  caret?: number;
+  finish?: (blocks: BlockWriter) => number;
+}
+
+function isTableWithin({ rows, rowIndex }: TableAtPosition, end: number) {
+  return rowIndex === 0 && rows[rows.length - 1]!.end <= end;
+}
+
+function writeBlock(
+  blocks: BlockWriter,
+  lineStart: number,
+  block: BlockRange | null
+): void {
+  if (block === null) {
+    blocks.removeBlock(lineStart, lineStart);
+  } else {
+    blocks.setBlock(
+      block.type,
+      block.level,
+      lineStart,
+      lineStart,
+      blockWord(block),
+      block.checked
+    );
+  }
+}
 
 // A paste is an event: nothing awaits its parse to take a failure.
 function reportPasteError(error: unknown): void {
@@ -125,7 +189,10 @@ export class InputHost {
   private readonly mapper: SelectionMapper;
   // The only attributes teardown removes. `data-empty` is listed from the
   // start because `render` toggles it rather than setting it.
-  private readonly ownedAttributes: string[] = ['data-empty'];
+  private readonly ownedAttributes: string[] = [
+    'data-empty',
+    TIGHT_TABLES_ATTRIBUTE,
+  ];
   private readonly rootListeners: ListenerEntry<HTMLElementEventMap>[];
   private readonly documentListeners: ListenerEntry<DocumentEventMap>[];
 
@@ -145,6 +212,7 @@ export class InputHost {
   private pendingNativeEdit: { edit: NativeEdit; runCount: number } | null =
     null;
   private destroyed = false;
+  private resizeObserver: ResizeObserver | undefined;
   private attached = false;
   // Lets an import still parsing tell that a later one has overtaken it. Only
   // imports count: a user edit cannot race an import, because the editor is
@@ -303,6 +371,13 @@ export class InputHost {
     for (const [type, listener] of this.documentListeners) {
       root.ownerDocument.addEventListener(type, listener as EventListener);
     }
+    if (typeof ResizeObserver !== 'undefined') {
+      // A frame later: the fit can change the height of the observed root.
+      this.resizeObserver = new ResizeObserver(() =>
+        requestAnimationFrame(() => this.renderer.fitTablesToWidth())
+      );
+      this.resizeObserver.observe(root);
+    }
     this.attached = true;
   }
 
@@ -314,6 +389,7 @@ export class InputHost {
     for (const [type, listener] of this.documentListeners) {
       root.ownerDocument.removeEventListener(type, listener as EventListener);
     }
+    this.resizeObserver?.disconnect();
     this.attached = false;
   }
 
@@ -557,6 +633,137 @@ export class InputHost {
     this.command(() => this.toggleTaskItemsChecked(this.selection));
   }
 
+  // Below the line with the caret, or in its place when that line is an
+  // empty paragraph. The first row is the header.
+  insertTable(rows: number, columns: number): void {
+    this.command(() => {
+      const { start } = this.selection;
+      if (this.tableAt(start) !== null) {
+        return;
+      }
+      const rowCount = clamp(Math.trunc(rows) || 1, 1, MAX_TABLE_SIZE);
+      const columnCount = clamp(Math.trunc(columns) || 1, 1, MAX_TABLE_SIZE);
+      const line = lineAtPosition(start, this.text);
+      const replacesLine =
+        this.isEmptyParagraph(line) && !this.isTableRowAt(line.start - 1);
+      const rowText = emptyRowText(columnCount);
+      const tableText = new Array<string>(rowCount).fill(rowText).join('\n');
+      const insertedText =
+        (replacesLine ? '' : '\n') +
+        tableText +
+        (this.isTableRowAt(line.end + 1) ? '\n' : '');
+      const first = replacesLine ? line.start : line.end + 1;
+      const alignments = alignmentsForColumns('', columnCount);
+      this.changeTable(
+        insertedText.length === 0
+          ? []
+          : [{ editStart: line.end, deletedText: '', insertedText }],
+        (blocks) => {
+          for (let row = 0; row < rowCount; row++) {
+            const rowStart = first + row * (rowText.length + 1);
+            blocks.setBlock('table-row', 0, rowStart, rowStart, alignments);
+          }
+          return first;
+        }
+      );
+    });
+  }
+
+  insertTableRow(): void {
+    this.tableCommand((table) => this.addTableRowBelow(table));
+  }
+
+  insertTableColumn(): void {
+    this.tableCommand((table) => {
+      const column = table.cell.index;
+      const first = table.rows[0]!.start;
+      const edits: TextEdit[] = [];
+      for (let index = table.rows.length - 1; index >= 0; index--) {
+        const row = table.rows[index]!;
+        const cell = cellByIndex(this.text, row, column);
+        edits.push({
+          editStart: cell?.end ?? row.end,
+          deletedText: '',
+          insertedText: TABLE_CELL_SEPARATOR.repeat(
+            cell === null
+              ? column + 2 - cellCount(this.text, row.start, row.end)
+              : 1
+          ),
+        });
+      }
+      const alignments =
+        table.alignments.slice(0, column + 1) +
+        alignmentCode('none') +
+        table.alignments.slice(column + 1);
+      this.changeTable(edits, (blocks) => {
+        const rows = this.tableAt(first)?.rows ?? [];
+        this.writeAlignments(blocks, rows, alignments);
+        return this.caretInRow(rows[table.rowIndex], column + 1, first);
+      });
+    });
+  }
+
+  removeTableRow(): void {
+    this.tableCommand((table) => {
+      if (table.rows.length === 1) {
+        this.removeTable(table);
+      } else {
+        this.removeTableRowAt(table, table.rowIndex, table.cell.index);
+      }
+    });
+  }
+
+  removeTableColumn(): void {
+    this.tableCommand((table) => {
+      if (table.columns === 1) {
+        this.removeTable(table);
+        return;
+      }
+      const column = table.cell.index;
+      const first = table.rows[0]!.start;
+      const edits: TextEdit[] = [];
+      for (let index = table.rows.length - 1; index >= 0; index--) {
+        const row = table.rows[index]!;
+        const cell = cellByIndex(this.text, row, column);
+        if (cell === null) {
+          continue;
+        }
+        const cells = cellCount(this.text, row.start, row.end);
+        const from =
+          cells > 1 && column === cells - 1 ? cell.start - 1 : cell.start;
+        const to = cells > 1 && column < cells - 1 ? cell.end + 1 : cell.end;
+        edits.push(...this.deletionOf(from, to));
+      }
+      const alignments =
+        table.alignments.slice(0, column) + table.alignments.slice(column + 1);
+      this.changeTable(edits, (blocks) => {
+        const rows = this.tableAt(first)?.rows ?? [];
+        this.writeAlignments(blocks, rows, alignments);
+        return this.caretInRow(rows[table.rowIndex], column, first);
+      });
+    });
+  }
+
+  setTableColumnAlignment(alignment: TableAlignment): void {
+    this.tableCommand((table) => {
+      const column = table.cell.index;
+      const code = alignmentCode(alignment);
+      if (table.alignments[column] === code) {
+        return;
+      }
+      const alignments =
+        table.alignments.slice(0, column) +
+        code +
+        table.alignments.slice(column + 1);
+      this.editBlocks(() => {
+        this.blockStore.edit(this.text, (blocks) =>
+          this.writeAlignments(blocks, table.rows, alignments)
+        );
+        return true;
+      });
+    });
+  }
+
   toggleBold(): void {
     this.toggleInlineStyle('strong');
   }
@@ -578,11 +785,14 @@ export class InputHost {
   }
 
   toggleHeading(level: number): void {
-    this.command(() =>
+    this.command(() => {
+      if (this.isInTableRowsOnly()) {
+        return;
+      }
       this.editBlocks(() =>
         this.blockCoordinator.toggleHeading(level, this.selection, this.text)
-      )
-    );
+      );
+    });
   }
 
   undo(): void {
@@ -895,10 +1105,10 @@ export class InputHost {
   // Tab never reaches beforeinput (the browser moves focus). The history
   // shortcuts do as `historyUndo`/`historyRedo`, but not cancelably in every
   // engine, so they are taken here before the browser undoes anything itself.
-  // On a list line Tab / Shift+Tab change the depth; elsewhere Tab types a
-  // tab character, and Shift+Tab is left to the browser, so focus can always
-  // move backwards out of the editor. A modified Tab (Ctrl/Cmd/Alt) is never
-  // taken.
+  // On a list line Tab / Shift+Tab change the depth and in a table they move
+  // between cells; elsewhere Tab types a tab character, and Shift+Tab is left
+  // to the browser, so focus can always move backwards out of the editor. A
+  // modified Tab (Ctrl/Cmd/Alt) is never taken.
   private handleTab(event: KeyboardEvent): void {
     if (
       event.defaultPrevented ||
@@ -910,6 +1120,18 @@ export class InputHost {
     }
     this.settleNativeEdit();
     this.syncSelectionFromDom();
+    const table = this.tableAt(this.selection.start);
+    if (table !== null) {
+      // From the first cell Shift+Tab is the browser's, so focus can leave.
+      if (event.shiftKey && table.rowIndex === 0 && table.cell.index === 0) {
+        return;
+      }
+      event.preventDefault();
+      if (this.pendingImports === 0) {
+        this.command(() => this.moveInTable(event.shiftKey ? -1 : 1, false));
+      }
+      return;
+    }
     const onList = isListItem(
       this.blockStore.blockAt(this.selection.start, this.text)
     );
@@ -929,12 +1151,266 @@ export class InputHost {
     }
   }
 
+  // The arrow keys are the browser's, except where a table is involved: its
+  // rows lay out as a table without a table element around them, which no
+  // engine walks well. Firefox does not step back into one at all, and the
+  // others take Up and Down through the cells in reading order. Left and
+  // Right across a cell or row edge, and Up and Down from or into a row, are
+  // moved here instead.
+  private handleArrow(event: KeyboardEvent): void {
+    if (
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      this.pendingImports > 0 ||
+      !this.hasTableRows()
+    ) {
+      return;
+    }
+    this.settleNativeEdit();
+    this.syncSelectionFromDom();
+    const { start, end } = this.selection;
+    if (start !== end && !event.shiftKey) {
+      return;
+    }
+    const focus = this.selectionBackward ? start : end;
+    const target =
+      event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+        ? this.horizontalTableStep(focus, event.key === 'ArrowRight')
+        : event.key === 'ArrowUp' || event.key === 'ArrowDown'
+          ? this.verticalTableStep(focus, event.key === 'ArrowDown')
+          : null;
+    if (target === null) {
+      return;
+    }
+    event.preventDefault();
+    this.moveFocusTo(target, event.shiftKey);
+  }
+
+  // Backspace at the start of a table cell and Delete at its end, taken on
+  // the key: WebKit raises no `beforeinput` for a deletion it would not
+  // perform itself, and it performs none across cells.
+  private handleDeleteKeyInTable(event: KeyboardEvent): void {
+    if (
+      event.defaultPrevented ||
+      this.pendingImports > 0 ||
+      !this.hasTableRows()
+    ) {
+      return;
+    }
+    this.settleNativeEdit();
+    this.syncSelectionFromDom();
+    const { start, end } = this.selection;
+    const table = start === end ? this.tableAt(start) : null;
+    if (table === null) {
+      return;
+    }
+    if (event.key === 'Backspace' && start === table.cell.start) {
+      event.preventDefault();
+      this.command(() => {
+        const current = this.tableAt(this.selection.start);
+        if (current !== null) {
+          this.leaveCellBackward(current);
+        }
+      });
+    } else if (event.key === 'Delete' && start === table.cell.end) {
+      event.preventDefault();
+    }
+  }
+
+  // Whether deleting the line break before (-1) or after (1) `caret` would
+  // run a table row and other text, or two tables, together. An empty
+  // paragraph with a table on one side only can still be deleted.
+  private staysOutOfTable(caret: number, direction: 1 | -1): boolean {
+    const line = lineAtPosition(caret, this.text);
+    const atEdge = direction < 0 ? caret === line.start : caret === line.end;
+    const beside = caret + direction;
+    if (!atEdge || beside < 0 || beside > this.text.length) {
+      return false;
+    }
+    return (
+      this.isTableRowAt(beside) &&
+      (!this.isEmptyParagraph(line) || this.isTableRowAt(caret - direction))
+    );
+  }
+
+  private isEmptyParagraph({ start, end }: RangeBounds): boolean {
+    return start === end && this.blockStore.blockStartingAt(start) === null;
+  }
+
+  private hasTableRows(): boolean {
+    return this.blockStore.allRanges.some(isTableRow);
+  }
+
+  private isTableRowAt(position: number): boolean {
+    return (
+      position >= 0 &&
+      position <= this.text.length &&
+      isTableRow(this.blockStore.blockAt(position, this.text))
+    );
+  }
+
+  // One position over a cell or line edge with a table row on either side
+  // of it; null for any other step.
+  private horizontalTableStep(
+    focus: number,
+    towardsRight: boolean
+  ): number | null {
+    const line = this.renderer.lineElement(this.mapper.lineIndexAt(focus));
+    const forward =
+      line === undefined ? towardsRight : towardsRight !== isRightToLeft(line);
+    const target = forward ? focus + 1 : focus - 1;
+    if (target < 0 || target > this.text.length) {
+      return null;
+    }
+    const crossed = this.text[Math.min(focus, target)];
+    if (crossed !== TABLE_CELL_SEPARATOR && crossed !== '\n') {
+      return null;
+    }
+    return this.isTableRowAt(focus) || this.isTableRowAt(target)
+      ? target
+      : null;
+  }
+
+  // The position above or below `focus` when that leaves or enters a table
+  // row: in the line there, under the caret. Null when the caret has another
+  // line to go to inside its own cell or paragraph, or no table is involved.
+  private verticalTableStep(focus: number, down: boolean): number | null {
+    const text = this.text;
+    const line = lineAtPosition(focus, text);
+    if (down ? line.end >= text.length : line.start === 0) {
+      return null;
+    }
+    const targetLine = lineAtPosition(
+      down ? line.end + 1 : line.start - 1,
+      text
+    );
+    const fromRow = this.isTableRowAt(focus);
+    const toRow = this.isTableRowAt(targetLine.start);
+    if (!fromRow && !toRow) {
+      return null;
+    }
+    const caret = this.caretBoxAtOffset(focus);
+    const hasLayout = caret !== null && !isZeroBox(caret);
+    if (hasLayout && !this.isOnEdgeLine(focus, caret, down)) {
+      return null;
+    }
+    const column = fromRow ? cellAt(text, line, focus).index : 0;
+    const fallback = toRow
+      ? (cellByIndex(text, targetLine, column) ?? lastCell(text, targetLine))
+          .end
+      : down
+        ? targetLine.start
+        : targetLine.end;
+    if (!hasLayout) {
+      return fallback;
+    }
+    const element = this.renderer.lineElement(
+      this.mapper.lineIndexAt(targetLine.start)
+    );
+    const under =
+      element === undefined
+        ? null
+        : this.offsetUnder(element, caret.left, down);
+    return under !== null &&
+      under >= targetLine.start &&
+      under <= targetLine.end
+      ? under
+      : fallback;
+  }
+
+  // Whether the caret is on the last (or first) line of text of its table
+  // cell, or of its line outside a table.
+  private isOnEdgeLine(focus: number, caret: CaretBox, down: boolean): boolean {
+    const position = this.mapper.domPositionFromModelOffset(focus);
+    const line = this.renderer.lineElement(this.mapper.lineIndexAt(focus));
+    if (position === null || line === undefined) {
+      return true;
+    }
+    let container: Element = line;
+    for (
+      let node: Node | null = position.node;
+      node !== null && node !== line;
+      node = node.parentNode
+    ) {
+      if (isTableCell(node)) {
+        container = node;
+        break;
+      }
+    }
+    const content = contentBox(container);
+    return down
+      ? content.bottom - (caret.top + caret.height) < content.lineHeight / 2
+      : caret.top - content.top < content.lineHeight / 2;
+  }
+
+  // The model offset at `x` on the first line of text of `line` (the last
+  // when coming up from below); in a table row that is inside the cell under
+  // `x`. Null where the browser cannot tell.
+  private offsetUnder(
+    line: HTMLElement,
+    x: number,
+    firstLine: boolean
+  ): number | null {
+    let target: Element = line;
+    if (line.dataset.block === 'table-row') {
+      const cells = [...line.children].filter(isTableCell);
+      const distances = cells.map((cell) => {
+        const { left, right } = cell.getBoundingClientRect();
+        return Math.max(left - x, x - right, 0);
+      });
+      const hit = cells[distances.indexOf(Math.min(...distances))];
+      if (hit === undefined) {
+        return null;
+      }
+      target = hit;
+    }
+    const content = contentBox(target);
+    const point = positionFromPoint(
+      this.root.ownerDocument,
+      clamp(x, content.left + 1, content.right - 1),
+      firstLine
+        ? content.top + content.lineHeight / 2
+        : content.bottom - content.lineHeight / 2
+    );
+    return point === null
+      ? null
+      : this.mapper.modelOffsetFromDom(point.node, point.offset);
+  }
+
+  private moveFocusTo(offset: number, extend: boolean): void {
+    if (!extend) {
+      this.moveCaretTo(offset);
+      return;
+    }
+    const anchor = this.selectionBackward
+      ? this.selection.end
+      : this.selection.start;
+    this.selection = {
+      start: Math.min(anchor, offset),
+      end: Math.max(anchor, offset),
+    };
+    this.selectionBackward = offset < anchor;
+    this.session.scoped('formatting', () => this.writeSelectionToDom());
+    this.resetTypingAfterSelectionMove();
+    this.emitSelectionMoved();
+  }
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (!this.editable || event.isComposing || this.session.isComposing) {
       return;
     }
     if (event.key === 'Tab') {
       this.handleTab(event);
+      return;
+    }
+    if (event.key.startsWith('Arrow')) {
+      this.handleArrow(event);
+      return;
+    }
+    if (event.key === 'Backspace' || event.key === 'Delete') {
+      this.handleDeleteKeyInTable(event);
       return;
     }
     const apple = isApplePlatform(
@@ -1246,12 +1722,19 @@ export class InputHost {
       start >= block.start &&
       end <= block.end &&
       end - start < block.end - block.start;
+    // Part of a table row copies as its text, not as a row of its own.
+    const clipRow = (row: BlockRange) =>
+      start <= row.start &&
+      end >= row.end &&
+      (row.start < end || end === this.text.length)
+        ? [{ ...row, start: row.start - start, end: row.end - start }]
+        : [];
     return serializeOrPlainText(
       this.text.slice(start, end),
       this.formattingStore.allRanges.flatMap(clip),
       this.blockStore.allRanges
         .filter((block) => !isPartOfCodeLine(block))
-        .flatMap(clip)
+        .flatMap((block) => (isTableRow(block) ? clipRow(block) : clip(block)))
     );
   }
 
@@ -1425,15 +1908,25 @@ export class InputHost {
       this.exitEmptyBlockAt(this.selection.start);
       return;
     }
+    const before = this.text;
     this.applyEdit(edit, {
       caret: caret === null ? undefined : caret,
       render,
       kind,
     });
+    // A table can refuse the edit, and then the page still shows it.
+    if (render && this.text === before) {
+      this.renderer.invalidate();
+      this.render();
+    }
   }
 
   private insertNewline(): void {
     const { start, end } = this.selection;
+    if (this.tableAt(start) !== null) {
+      this.moveInTable(1, true);
+      return;
+    }
     if (start === end && this.exitEmptyBlockAt(start)) {
       return;
     }
@@ -1490,7 +1983,420 @@ export class InputHost {
     return false;
   }
 
+  private isInTableRowsOnly(): boolean {
+    return this.blockCoordinator.touchesOnlyTableRows(
+      this.selection,
+      this.text
+    );
+  }
+
+  private tableCommand(run: (table: TableAtPosition) => void): void {
+    this.command(() => {
+      const table = this.tableAt(this.selection.start);
+      if (table !== null) {
+        run(table);
+      }
+    });
+  }
+
+  private tableAt(position: number): TableAtPosition | null {
+    const text = this.text;
+    const line = lineAtPosition(position, text);
+    const block = this.blockStore.blockStartingAt(line.start);
+    if (!isTableRow(block)) {
+      return null;
+    }
+    const isRowAt = (lineStart: number) =>
+      isTableRow(this.blockStore.blockStartingAt(lineStart));
+    const above: RangeBounds[] = [];
+    for (let row = line; row.start > 0; ) {
+      row = lineAtPosition(row.start - 1, text);
+      if (!isRowAt(row.start)) {
+        break;
+      }
+      above.push(row);
+    }
+    const rows = above.reverse();
+    const rowIndex = rows.length;
+    rows.push(line);
+    for (let row = line; row.end < text.length; ) {
+      row = lineAtPosition(row.end + 1, text);
+      if (!isRowAt(row.start)) {
+        break;
+      }
+      rows.push(row);
+    }
+    let columns = 0;
+    for (const row of rows) {
+      columns = Math.max(columns, cellCount(text, row.start, row.end));
+    }
+    return {
+      rows,
+      rowIndex,
+      cell: cellAt(text, line, position),
+      columns,
+      alignments: alignmentsForColumns(block.alignments, columns),
+    };
+  }
+
+  // Return and Tab go to the next cell and Shift+Tab to the one before,
+  // through the rows. Past the last cell they add a row. Return in a last row
+  // with nothing in it ends the table there instead, from any of its cells.
+  private moveInTable(direction: 1 | -1, endsOnEmptyRow: boolean): void {
+    const table = this.tableAt(this.selection.start);
+    if (table === null) {
+      return;
+    }
+    if (direction < 0) {
+      this.stepBackInTable(table);
+      return;
+    }
+    const { rows, rowIndex, cell } = table;
+    const row = rows[rowIndex]!;
+    if (
+      endsOnEmptyRow &&
+      rowIndex === rows.length - 1 &&
+      isEmptyRow(this.text, row)
+    ) {
+      this.leaveEmptyRow(row);
+      return;
+    }
+    const next = cellByIndex(this.text, row, cell.index + 1);
+    if (next !== null) {
+      this.moveCaretTo(next.end);
+      return;
+    }
+    const below = rows[rowIndex + 1];
+    if (below !== undefined) {
+      this.moveCaretTo(cellAt(this.text, below, below.start).end);
+    } else {
+      this.addTableRowBelow(table);
+    }
+  }
+
+  // Backspace at the start of a cell goes to the end of the cell before it
+  // and removes nothing, except a row with nothing in it.
+  private leaveCellBackward(table: TableAtPosition): void {
+    const { rows, rowIndex, cell } = table;
+    const row = rows[rowIndex]!;
+    if (cell.index > 0 || !isEmptyRow(this.text, row)) {
+      this.stepBackInTable(table);
+    } else if (rows.length === 1) {
+      this.leaveEmptyRow(row);
+    } else {
+      this.removeTableRowAt(table, rowIndex - 1, table.columns, rowIndex === 0);
+    }
+  }
+
+  // To the end of the cell before, through the rows.
+  private stepBackInTable({ rows, rowIndex, cell }: TableAtPosition): void {
+    if (cell.index > 0) {
+      this.moveCaretTo(cell.start - 1);
+    } else if (rowIndex > 0) {
+      this.moveCaretTo(rows[rowIndex - 1]!.end);
+    }
+  }
+
+  // The lines of `range` become one empty paragraph.
+  private leaveEmptyRow({ start, end }: RangeBounds): void {
+    this.changeTable(this.deletionOf(start, end), (blocks) => {
+      blocks.removeBlock(start, start);
+      return start;
+    });
+  }
+
+  private deletionOf(from: number, to: number): TextEdit[] {
+    return to > from ? [this.deletion(from, to)] : [];
+  }
+
+  private addTableRowBelow(table: TableAtPosition): void {
+    const row = table.rows[table.rowIndex]!;
+    const rowStart = row.end + 1;
+    this.changeTable(
+      [
+        {
+          editStart: row.end,
+          deletedText: '',
+          insertedText: `\n${emptyRowText(table.columns)}`,
+        },
+      ],
+      (blocks) => {
+        blocks.setBlock('table-row', 0, rowStart, rowStart, table.alignments);
+        return rowStart;
+      }
+    );
+  }
+
+  // Removes the row of the caret. Leaves the caret at the end of cell
+  // `caretColumn` of the row that ends up at `caretRow`, or of that row's
+  // last cell when it has fewer. With `atRowStart` it goes to the start of
+  // that row instead.
+  private removeTableRowAt(
+    table: TableAtPosition,
+    caretRow: number,
+    caretColumn: number,
+    atRowStart = false
+  ): void {
+    const row = table.rows[table.rowIndex]!;
+    const first = table.rows[0]!.start;
+    const takesLineBreakAfter = row.end < this.text.length;
+    const from = takesLineBreakAfter ? row.start : Math.max(row.start - 1, 0);
+    const to = takesLineBreakAfter ? row.end + 1 : row.end;
+    // Deleting a block up to its end leaves its anchor where the deletion
+    // began, which here is the end of the line above: that line keeps what
+    // it was.
+    const above =
+      takesLineBreakAfter || row.start === 0
+        ? null
+        : lineAtPosition(row.start - 1, this.text);
+    const kept = above === null ? null : this.copyOfBlockAt(above.start);
+    this.changeTable(this.deletionOf(from, to), (blocks) => {
+      if (above !== null) {
+        writeBlock(blocks, above.start, kept);
+      }
+      const rows = this.tableAt(Math.min(first, this.text.length))?.rows ?? [];
+      const landing = rows[Math.min(Math.max(caretRow, 0), rows.length - 1)];
+      return atRowStart && landing !== undefined
+        ? landing.start
+        : this.caretInRow(landing, caretColumn, from);
+    });
+  }
+
+  // Leaves one empty paragraph where the table was.
+  private removeTable({ rows }: TableAtPosition): void {
+    this.leaveEmptyRow({
+      start: rows[0]!.start,
+      end: rows[rows.length - 1]!.end,
+    });
+  }
+
+  private writeAlignments(
+    blocks: BlockWriter,
+    rows: readonly RangeBounds[],
+    alignments: string
+  ): void {
+    for (const row of rows) {
+      blocks.setBlock('table-row', 0, row.start, row.start, alignments);
+    }
+  }
+
+  // The end of cell `column` of `row`, or of its last cell when it has
+  // fewer.
+  private caretInRow(
+    row: RangeBounds | undefined,
+    column: number,
+    fallback: number
+  ): number {
+    if (row === undefined) {
+      return Math.min(fallback, this.text.length);
+    }
+    return (cellByIndex(this.text, row, column) ?? lastCell(this.text, row))
+      .end;
+  }
+
+  // A table command as one undo step: `edits` in order, each against the
+  // text the one before it left, then the block writes of `finish`, which
+  // returns where the caret goes.
+  private changeTable(
+    edits: readonly TextEdit[],
+    finish: (blocks: BlockWriter) => number
+  ): void {
+    if (edits.length === 0) {
+      this.recordFormatting();
+    }
+    this.applyModelEdits(edits, 'other', false);
+    this.finishTableEdit(finish);
+    this.typing.resetForSelectionChange(this.selection);
+    this.projector.invalidate();
+    if (edits.length > 0) {
+      this.renderEdit();
+      return;
+    }
+    this.render();
+    this.scrollCaretIntoView();
+    this.emitSelection();
+    this.emitFormattingChanged();
+  }
+
+  private moveCaretTo(offset: number): void {
+    this.selection = { start: offset, end: offset };
+    this.selectionBackward = false;
+    this.session.scoped('formatting', () => this.writeSelectionToDom());
+    this.resetTypingAfterSelectionMove();
+    this.scrollCaretIntoView();
+    this.emitSelectionMoved();
+  }
+
+  private copyOfBlockAt(lineStart: number): BlockRange | null {
+    const block = this.blockStore.blockStartingAt(lineStart);
+    return block === null ? null : { ...block };
+  }
+
+  // `edit` made to keep table rows apart from each other and from any other
+  // line. A row selected from its start, or to its end, with the line break
+  // beside it goes as a whole; any other row loses only the text of its
+  // cells. Two tables keep an empty line between them.
+  private tableEditFor(edit: TextEdit): TableEdit {
+    const { editStart: start, insertedText } = edit;
+    const end = start + edit.deletedText.length;
+    const first = lineAtPosition(start, this.text);
+    const last = lineAtPosition(end, this.text);
+    const firstTable = this.tableAt(start);
+    const lastTable = this.tableAt(end);
+    if (
+      first.start === last.start ||
+      (lastTable === null &&
+        !linesTouching({ start, end }, this.text).some((line) =>
+          this.isTableRowAt(line.start)
+        )) ||
+      this.isBreakOfEmptyLine(edit, first, last)
+    ) {
+      return firstTable !== null && first.start === last.start
+        ? {
+            edits: this.cellEdits(edit),
+            caret: start + withoutCellBreaks(insertedText).length,
+          }
+        : { edits: [edit] };
+    }
+
+    const dropsFirstRow =
+      firstTable !== null &&
+      start === first.start &&
+      (insertedText.length === 0 || isTableWithin(firstTable, end));
+    const keepsFirstRow = firstTable !== null && !dropsFirstRow;
+    const dropsLastRow = lastTable !== null && end === last.end;
+    const keepsLastRow = lastTable !== null && !dropsLastRow;
+    const dropsFirstLine = dropsFirstRow && insertedText.length === 0;
+    const rowAbove = dropsFirstLine
+      ? firstTable.rows[firstTable.rowIndex - 1]
+      : undefined;
+    const rowBelow = dropsLastRow
+      ? lastTable.rows[lastTable.rowIndex + 1]
+      : undefined;
+    const joinsTables =
+      (keepsFirstRow || rowAbove !== undefined) &&
+      (keepsLastRow || rowBelow !== undefined) &&
+      firstTable!.rows[0]!.start !== lastTable!.rows[0]!.start;
+
+    let from = keepsFirstRow ? first.end : start;
+    let to = keepsLastRow ? last.start : end;
+    let caret =
+      start +
+      (keepsFirstRow ? withoutCellBreaks(insertedText) : insertedText).length;
+    let lineBreaks = joinsTables ? 1 : 0;
+    const blocksBelow: (BlockRange | null)[] = joinsTables ? [null] : [];
+    let head: RangeBounds | undefined = dropsFirstLine ? undefined : first;
+    if (!dropsLastRow) {
+      lineBreaks += !dropsFirstLine && (keepsFirstRow || keepsLastRow) ? 1 : 0;
+      if (dropsFirstLine || lineBreaks > 0) {
+        const isEmptied = !keepsLastRow && end === last.end;
+        blocksBelow.push(isEmptied ? null : this.copyOfBlockAt(last.start));
+      }
+    } else if (joinsTables) {
+      lineBreaks = dropsFirstLine ? 0 : 1;
+    } else if (dropsFirstLine && rowBelow !== undefined) {
+      to = rowBelow.start;
+    } else if (dropsFirstLine && rowAbove !== undefined) {
+      from = rowAbove.end;
+      caret = rowAbove.end;
+      head = rowAbove;
+    } else if (dropsFirstLine) {
+      blocksBelow.push(null);
+    }
+    if (this.isTableRowAt(last.end + 1)) {
+      blocksBelow.push(this.copyOfBlockAt(last.end + 1));
+    }
+
+    const headBlock =
+      head === undefined || dropsFirstRow === (head === first)
+        ? null
+        : this.copyOfBlockAt(head.start);
+    return {
+      edits: [
+        ...(keepsLastRow ? this.cellEdits(this.deletion(last.start, end)) : []),
+        {
+          editStart: from,
+          deletedText: this.text.slice(from, to),
+          insertedText:
+            (keepsFirstRow ? '' : insertedText) + '\n'.repeat(lineBreaks),
+        },
+        ...(keepsFirstRow
+          ? this.cellEdits({
+              editStart: start,
+              deletedText: this.text.slice(start, first.end),
+              insertedText,
+            })
+          : []),
+      ].filter((one) => one.deletedText !== one.insertedText),
+      finish: (blocks) => {
+        if (head !== undefined) {
+          writeBlock(blocks, head.start, headBlock);
+        }
+        let lineStart =
+          head === undefined ? start : lineAtPosition(caret, this.text).end + 1;
+        for (const block of blocksBelow) {
+          writeBlock(blocks, lineStart, block);
+          lineStart = lineAtPosition(lineStart, this.text).end + 1;
+        }
+        return caret;
+      },
+    };
+  }
+
+  // Whether `edit` only takes out an empty line, with a table on one side of it
+  // at most.
+  private isBreakOfEmptyLine(
+    { deletedText, insertedText }: TextEdit,
+    first: RangeBounds,
+    last: RangeBounds
+  ): boolean {
+    const empty = [first, last].find((line) => this.isEmptyParagraph(line));
+    return (
+      deletedText === '\n' &&
+      insertedText.length === 0 &&
+      empty !== undefined &&
+      !(this.isTableRowAt(empty.start - 1) && this.isTableRowAt(empty.end + 1))
+    );
+  }
+
+  private deletion(from: number, to: number): TextEdit {
+    return {
+      editStart: from,
+      deletedText: this.text.slice(from, to),
+      insertedText: '',
+    };
+  }
+
+  // An edit inside one table row: text going in loses its tabs and line
+  // breaks, and a deletion across cells empties them without joining them,
+  // as one edit per cell, last one first.
+  private cellEdits(edit: TextEdit): TextEdit[] {
+    const { editStart, deletedText } = edit;
+    const insertedText = withoutCellBreaks(edit.insertedText);
+    const edits: TextEdit[] = [];
+    const parts = deletedText.split(TABLE_CELL_SEPARATOR);
+    let end = editStart + deletedText.length;
+    for (let index = parts.length - 1; index > 0; index--) {
+      const part = parts[index]!;
+      if (part.length > 0) {
+        edits.push({
+          editStart: end - part.length,
+          deletedText: part,
+          insertedText: '',
+        });
+      }
+      end -= part.length + 1;
+    }
+    if (parts[0]!.length > 0 || insertedText.length > 0) {
+      edits.push({ editStart, deletedText: parts[0]!, insertedText });
+    }
+    return edits;
+  }
+
   private changeListDepthBy(delta: number): void {
+    if (this.isInTableRowsOnly()) {
+      return;
+    }
     this.editBlocks(() =>
       this.blockCoordinator.changeListDepthBy(delta, this.selection, this.text)
     );
@@ -1513,6 +2419,9 @@ export class InputHost {
   }
 
   private toggleListType(type: BlockType): void {
+    if (this.isInTableRowsOnly()) {
+      return;
+    }
     // Also reached from Enter and Backspace, which never run mid-composition.
     this.recordFormatting();
     this.session.scoped('processing', () =>
@@ -1523,6 +2432,9 @@ export class InputHost {
   }
 
   private toggleBlock(type: BlockType, level: number): void {
+    if (this.isInTableRowsOnly()) {
+      return;
+    }
     this.recordFormatting();
     const { start, end } = this.selection;
     const hasCodeLine = this.session.scoped('processing', () => {
@@ -1615,7 +2527,7 @@ export class InputHost {
       this.command(() => this.insertCode(source));
       return;
     }
-    if (source === '\n') {
+    if (source === '\n' && !this.isTableRowAt(this.selection.start)) {
       this.command(() => this.insertNewline());
       return;
     }
@@ -1661,39 +2573,94 @@ export class InputHost {
     if (plainText.length === 0 && start === end) {
       return;
     }
-    const atLineStart = start === 0 || this.text.charCodeAt(start - 1) === 10;
-    this.applyModelEdit(
-      {
-        editStart: start,
-        deletedText: this.text.slice(start, end),
-        insertedText: plainText,
-      },
-      'other',
-      undefined,
-      false
+    const line = lineAtPosition(start, this.text);
+    const lastLine = lineAtPosition(end, this.text);
+    const table = this.tableAt(start);
+    const intoCell =
+      table !== null &&
+      (start > line.start || end <= line.end || !isTableWithin(table, end));
+    const startsInRow = blockRanges.some(
+      (block) => isTableRow(block) && block.start === 0
     );
+    const endsInRow = blockRanges.some(
+      (block) => isTableRow(block) && block.end === plainText.length
+    );
+    const breakBefore =
+      !intoCell &&
+      startsInRow &&
+      (start > line.start || this.isTableRowAt(line.start - 1));
+    const breakAfter =
+      !intoCell &&
+      endsInRow &&
+      (end < lastLine.end || this.isTableRowAt(lastLine.end + 1));
+    const rowBelow =
+      breakAfter && end === lastLine.end
+        ? this.copyOfBlockAt(lastLine.end + 1)
+        : null;
+    const contentStart = start + (breakBefore ? 1 : 0);
+    const atLineStart = breakBefore || start === line.start;
+    const insertedText =
+      (breakBefore ? '\n' : '') + plainText + (breakAfter ? '\n' : '');
+    const restyles =
+      start !== end && this.text.slice(start, end) === insertedText;
+    const before = restyles ? this.stylesAndBlocks() : '';
+    if (restyles) {
+      this.recordFormatting();
+      this.session.scoped('processing', () => {
+        for (const type of new Set(
+          this.formattingStore.allRanges.map((range) => range.type)
+        )) {
+          this.formattingStore.removeType(type, start, end);
+        }
+      });
+    } else if (
+      !this.applyKeepingRows(
+        {
+          editStart: start,
+          deletedText: this.text.slice(start, end),
+          insertedText,
+        },
+        'other',
+        false
+      )
+    ) {
+      return;
+    }
+    if (breakAfter) {
+      const caret = contentStart + plainText.length;
+      this.selection = { start: caret, end: caret };
+      this.history.moveCaret(caret);
+    }
     this.session.scoped('processing', () => {
       for (const range of formattingRanges) {
         this.formattingStore.addRange({
           ...range,
-          start: range.start + start,
-          end: range.end + start,
+          start: range.start + contentStart,
+          end: range.end + contentStart,
         });
       }
       // A block on the first inserted line only applies when that line
       // starts there; inserted mid-line, the line keeps its own block.
-      const blocks = blockRanges.filter(
-        (block) => block.start > 0 || atLineStart
-      );
+      const blocks = intoCell
+        ? []
+        : blockRanges.filter((block) => block.start > 0 || atLineStart);
       if (blocks.length > 0) {
         this.blockStore.edit(this.text, (writer) => {
+          if (breakBefore && start === line.start) {
+            writer.removeBlock(start, start);
+          }
+          if (rowBelow !== null) {
+            const gap = contentStart + plainText.length + 1;
+            writer.removeBlock(gap, gap);
+            writeBlock(writer, gap + 1, rowBelow);
+          }
           for (const block of blocks) {
             writer.setBlock(
               block.type,
               block.level,
-              block.start + start,
-              block.start + start,
-              block.language,
+              block.start + contentStart,
+              block.start + contentStart,
+              blockWord(block),
               block.checked
             );
           }
@@ -1702,11 +2669,29 @@ export class InputHost {
       this.pipeline.clearStylesOnCodeLines(
         this.text,
         start,
-        lineAtPosition(start + plainText.length, this.text).end
+        lineAtPosition(contentStart + plainText.length, this.text).end
       );
     });
+    if (restyles && this.stylesAndBlocks() === before) {
+      this.history.discardFormatting();
+      this.moveCaretTo(end);
+      return;
+    }
+    if (restyles) {
+      this.selection = { start: end, end };
+      this.selectionBackward = false;
+      this.history.moveCaret(end);
+      this.typing.resetForSelectionChange(this.selection);
+    }
     this.projector.invalidate();
     this.renderEdit();
+  }
+
+  private stylesAndBlocks(): string {
+    return JSON.stringify([
+      this.formattingStore.allRanges,
+      this.blockStore.allRanges,
+    ]);
   }
 
   private replaceSelection(insertedText: string): void {
@@ -1781,17 +2766,33 @@ export class InputHost {
       this.replaceSelection('');
       return;
     }
+    const table = this.tableAt(start);
+    if (table !== null && start === table.cell.start) {
+      this.leaveCellBackward(table);
+      return;
+    }
     if (this.leaveBlockAtLineStart(start) || start === 0) {
       return;
     }
-    if (this.deleteLinkAt(start - 1) || this.deleteTargetRange(event, kind)) {
+    if (table === null && this.staysOutOfTable(start, -1)) {
+      this.moveCaretTo(start - 1);
+      return;
+    }
+    const cell = table?.cell ?? null;
+    if (
+      this.deleteLinkAt(start - 1) ||
+      this.deleteTargetRange(event, kind, cell)
+    ) {
       return;
     }
     const from =
       fallback < start
         ? fallback
         : start - graphemeLengthBefore(this.text, start);
-    this.deleteRange({ start: from, end: start }, kind);
+    this.deleteRange(
+      { start: Math.max(from, cell?.start ?? 0), end: start },
+      kind
+    );
   }
 
   private deleteForwardTo(
@@ -1804,23 +2805,41 @@ export class InputHost {
       this.replaceSelection('');
       return;
     }
-    if (end >= this.text.length) {
+    // Delete at the end of a cell does nothing: the cells stay apart.
+    const cell = this.tableAt(end)?.cell ?? null;
+    if (
+      end >= this.text.length ||
+      end === cell?.end ||
+      (cell === null && this.staysOutOfTable(end, 1))
+    ) {
       return;
     }
-    if (this.deleteLinkAt(end) || this.deleteTargetRange(event, kind)) {
+    if (this.deleteLinkAt(end) || this.deleteTargetRange(event, kind, cell)) {
       return;
     }
     const to =
       fallback > end ? fallback : end + graphemeLengthAfter(this.text, end);
-    this.deleteRange({ start: end, end: to }, kind);
+    this.deleteRange(
+      { start: end, end: Math.min(to, cell?.end ?? this.text.length) },
+      kind
+    );
   }
 
-  private deleteTargetRange(event: InputEvent, kind: EditKind): boolean {
+  // `within` keeps the deletion inside a table cell.
+  private deleteTargetRange(
+    event: InputEvent,
+    kind: EditKind,
+    within: RangeBounds | null = null
+  ): boolean {
     const target = this.modelRangeFromTargetRanges(event);
     if (target === null || target.start >= target.end) {
       return false;
     }
-    this.deleteRange(target, kind);
+    const start = Math.max(target.start, within?.start ?? target.start);
+    const end = Math.min(target.end, within?.end ?? target.end);
+    if (start < end) {
+      this.deleteRange({ start, end }, kind);
+    }
     return true;
   }
 
@@ -1862,12 +2881,52 @@ export class InputHost {
       kind = 'other',
     }: { caret?: number; render?: boolean; kind?: EditKind } = {}
   ): void {
-    this.applyModelEdit(edit, kind, caret);
+    if (!this.applyKeepingRows(edit, kind, true, caret)) {
+      return;
+    }
     if (render) {
       this.renderEdit();
     } else {
       this.emitTextEdited();
     }
+  }
+
+  // Applies `edit` as `tableEditFor` plans it. False when nothing is left to
+  // change but the caret.
+  private applyKeepingRows(
+    edit: TextEdit,
+    kind: EditKind,
+    withPendingStyles: boolean,
+    caret?: number
+  ): boolean {
+    const { edits, finish, ...plan } = this.tableEditFor(edit);
+    if (edits.length === 0) {
+      this.moveCaretTo(edit.editStart);
+      return false;
+    }
+    this.applyModelEdits(
+      edits,
+      kind,
+      withPendingStyles,
+      finish === undefined ? (caret ?? plan.caret) : undefined
+    );
+    if (finish !== undefined) {
+      this.finishTableEdit(finish);
+      this.projector.invalidate();
+    }
+    return true;
+  }
+
+  private finishTableEdit(finish: (blocks: BlockWriter) => number): void {
+    this.session.scoped('processing', () => {
+      let caret = 0;
+      this.blockStore.edit(this.text, (blocks) => {
+        caret = finish(blocks);
+      });
+      this.selection = { start: caret, end: caret };
+      this.selectionBackward = false;
+      this.history.moveCaret(caret);
+    });
   }
 
   private renderEdit(): void {
@@ -1879,13 +2938,33 @@ export class InputHost {
     this.emitTextEdited();
   }
 
+  // The edits as one undo step, each against the text the one before it
+  // left. `caret` is where the last one lands.
+  private applyModelEdits(
+    edits: readonly TextEdit[],
+    kind: EditKind,
+    withPendingStyles: boolean,
+    caret?: number
+  ): void {
+    edits.forEach((edit, index) =>
+      this.applyModelEdit(
+        edit,
+        kind,
+        index === edits.length - 1 ? caret : undefined,
+        withPendingStyles,
+        index > 0
+      )
+    );
+  }
+
   // Text, stores and caret only; no DOM, no events. The one place text
   // changes, and so the one place it is recorded.
   private applyModelEdit(
     edit: TextEdit,
     kind: EditKind,
     caret?: number,
-    withPendingStyles = true
+    withPendingStyles = true,
+    joinsLastStep = false
   ): void {
     const { editStart, deletedText, insertedText } = edit;
     const text =
@@ -1896,7 +2975,11 @@ export class InputHost {
       text,
       clamp(caret ?? editStart + insertedText.length, 0, text.length)
     );
-    this.history.record(edit, kind, this.captureSnapshot, landing);
+    if (joinsLastStep) {
+      this.history.append(edit, landing);
+    } else {
+      this.history.record(edit, kind, this.captureSnapshot, landing);
+    }
     this.session.scoped('processing', () => {
       this.text = text;
       this.pipeline.processTextChange(this.text, {
@@ -2213,6 +3296,64 @@ function caretBoxAt(document: Document, position: DomPosition): CaretBox {
     }
   }
   return rect;
+}
+
+// The box the text of a line or table cell takes, and the height of one line of
+// it. A cell is as tall as its row, whatever its own text needs.
+function contentBox(element: Element): {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  lineHeight: number;
+} {
+  const box = element.getBoundingClientRect();
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+  const edge = (side: 'Top' | 'Bottom' | 'Left' | 'Right') =>
+    (parseFloat(style?.[`padding${side}`] ?? '') || 0) +
+    (parseFloat(style?.[`border${side}Width`] ?? '') || 0);
+  const top = box.top + edge('Top');
+  const lineHeight =
+    parseFloat(style?.lineHeight ?? '') || box.bottom - edge('Bottom') - top;
+  const text = element.ownerDocument.createRange();
+  text.selectNodeContents(element);
+  const rects = [...(text.getClientRects?.() ?? [])];
+  return {
+    left: box.left + edge('Left'),
+    right: box.right - edge('Right'),
+    top,
+    bottom: Math.max(top + lineHeight, ...rects.map((rect) => rect.bottom)),
+    lineHeight,
+  };
+}
+
+// `caretPositionFromPoint` is the standard and `caretRangeFromPoint` what
+// WebKit has; neither exists in every DOM.
+function positionFromPoint(
+  document: Document,
+  x: number,
+  y: number
+): DomPosition | null {
+  const source = document as Document & {
+    caretPositionFromPoint?: (
+      x: number,
+      y: number
+    ) => { offsetNode: Node; offset: number } | null;
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+  };
+  if (typeof source.caretPositionFromPoint === 'function') {
+    const position = source.caretPositionFromPoint(x, y);
+    return position === null
+      ? null
+      : { node: position.offsetNode, offset: position.offset };
+  }
+  if (typeof source.caretRangeFromPoint === 'function') {
+    const range = source.caretRangeFromPoint(x, y);
+    return range === null
+      ? null
+      : { node: range.startContainer, offset: range.startOffset };
+  }
+  return null;
 }
 
 function isRightToLeft(element: Element): boolean {

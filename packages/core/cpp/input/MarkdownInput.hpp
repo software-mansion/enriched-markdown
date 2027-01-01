@@ -39,7 +39,11 @@ enum class BlockType : uint8_t {
   Blockquote = 9,
   CodeBlock = 10,
   TaskListItem = 11,
+  TableRow = 12,
 };
+
+// What separates two cells in a table row's line.
+inline constexpr char16_t kTableCellSeparator = u'\t';
 
 // Deepest list nesting a block can carry (0-based).
 inline constexpr uint8_t kMaxListDepth = 5;
@@ -57,6 +61,9 @@ struct FormattingRange {
 // `language`: the word after a code block's opening fence. Adjacent code lines
 // are one block, which takes the first language set on them.
 // `checked`: whether a task list item is ticked.
+// `alignments`: one character per column of a table row's table: 'l', 'c', 'r',
+// or '-' for none. Adjacent table rows are one table. Its first row is the
+// header, and it takes the first alignments set on its rows.
 struct BlockRange {
   BlockType type = BlockType::Paragraph;
   uint32_t start = 0;
@@ -65,6 +72,7 @@ struct BlockRange {
   uint32_t ordinal = 1;
   std::u16string language;
   bool checked = false;
+  std::u16string alignments;
 };
 
 struct ParseResult {
@@ -79,7 +87,7 @@ struct ParseOptions {
 };
 
 // Markdown to plain text and ranges. Unclosed delimiters stay literal; syntax
-// the input can't model (inline code, tables, rules) keeps only its content.
+// the input can't model (inline code, rules) keeps only its content.
 // On failure, returns the markdown as plain text.
 ParseResult parse(std::u16string_view markdown, const ParseOptions &options = {});
 

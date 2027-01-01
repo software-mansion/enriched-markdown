@@ -54,6 +54,9 @@
     if (!block.language.empty()) {
       blockRange.language = ENRMInputCoreBridge::toNSString(block.language);
     }
+    if (!block.alignments.empty()) {
+      blockRange.alignments = ENRMInputCoreBridge::toNSString(block.alignments);
+    }
     [blockRanges addObject:blockRange];
   }
 

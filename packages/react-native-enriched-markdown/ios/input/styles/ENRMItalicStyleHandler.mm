@@ -23,7 +23,8 @@
                                       style:(ENRMInputFormatterStyle *)style
 {
   if (style.italicColor) {
-    [storage addAttribute:NSForegroundColorAttributeName value:style.italicColor range:range];
+    [storage addAttributes:@{NSForegroundColorAttributeName : style.italicColor, ENRMInlineColorAttributeName : @YES}
+                     range:range];
   }
 }
 

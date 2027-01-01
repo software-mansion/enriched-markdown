@@ -23,7 +23,8 @@
                                       style:(ENRMInputFormatterStyle *)style
 {
   if (style.spoilerColor) {
-    [storage addAttribute:NSForegroundColorAttributeName value:style.spoilerColor range:range];
+    [storage addAttributes:@{NSForegroundColorAttributeName : style.spoilerColor, ENRMInlineColorAttributeName : @YES}
+                     range:range];
   }
   if (style.spoilerBackgroundColor) {
     [storage addAttribute:NSBackgroundColorAttributeName value:style.spoilerBackgroundColor range:range];

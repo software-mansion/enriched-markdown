@@ -24,6 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, assign) BOOL checked;
 
+@property (nonatomic, copy, nullable) NSString *alignments;
+
 + (instancetype)rangeWithType:(ENRMInputBlockType)type range:(NSRange)range;
 + (instancetype)rangeWithType:(ENRMInputBlockType)type range:(NSRange)range level:(NSInteger)level;
 

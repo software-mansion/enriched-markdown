@@ -10,6 +10,7 @@ import {
 import {
   type EnrichedMarkdownTextInputInstance,
   type StyleState,
+  type TableColumnAlignment,
 } from 'react-native-enriched-markdown';
 import { LinkModal } from './LinkModal';
 import BoldIcon from '../assets/icons/format_bold_24dp.svg';
@@ -77,6 +78,27 @@ const LINK_ICON = (
 
 const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 const SAMPLE_IMAGE_URL = 'https://picsum.photos/id/30/40/40';
+
+const TABLE_ACTIONS = [
+  { key: 'row-add', label: '+R', action: 'insertTableRow' },
+  { key: 'column-add', label: '+C', action: 'insertTableColumn' },
+  { key: 'row-remove', label: '−R', action: 'removeTableRow' },
+  { key: 'column-remove', label: '−C', action: 'removeTableColumn' },
+] as const;
+
+const NEXT_ALIGNMENT: Record<TableColumnAlignment, TableColumnAlignment> = {
+  none: 'left',
+  left: 'center',
+  center: 'right',
+  right: 'none',
+};
+
+const ALIGNMENT_LABELS: Record<TableColumnAlignment, string> = {
+  none: '≡',
+  left: '≡L',
+  center: '≡C',
+  right: '≡R',
+};
 
 export function FormattingToolbar({
   state,
@@ -242,6 +264,43 @@ export function FormattingToolbar({
         >
           <Text style={styles.headingButtonText}>▣</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.toolbarButton,
+            state?.table.isActive && styles.toolbarButtonActive,
+          ]}
+          onPress={() => inputRef.current?.insertTable()}
+          testID="toolbar-table"
+        >
+          <Text style={styles.headingButtonText}>▦</Text>
+        </TouchableOpacity>
+        {state?.table.isActive && (
+          <>
+            {TABLE_ACTIONS.map(({ key, label, action }) => (
+              <TouchableOpacity
+                key={key}
+                style={styles.toolbarButton}
+                onPress={() => inputRef.current?.[action]()}
+                testID={`toolbar-table-${key}`}
+              >
+                <Text style={styles.headingButtonText}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={styles.toolbarButton}
+              onPress={() =>
+                inputRef.current?.setTableColumnAlignment(
+                  NEXT_ALIGNMENT[state.table.alignment]
+                )
+              }
+              testID="toolbar-table-align"
+            >
+              <Text style={styles.headingButtonText}>
+                {ALIGNMENT_LABELS[state.table.alignment]}
+              </Text>
+            </TouchableOpacity>
+          </>
+        )}
       </ScrollView>
       <LinkModal
         visible={linkModalVisible}

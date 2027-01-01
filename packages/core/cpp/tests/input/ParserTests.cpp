@@ -38,13 +38,17 @@ std::string utf8(std::u16string_view s) {
 
 // One line per range, e.g. "ul:0-5/0" and "strong:6-10".
 std::string describe(const std::vector<BlockRange> &blocks) {
-  static const char *const names[] = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "quote", "code", "task"};
+  static const char *const names[] = {"p",  "h1", "h2",    "h3",   "h4",   "h5", "h6",
+                                      "ul", "ol", "quote", "code", "task", "row"};
   std::ostringstream out;
   for (const BlockRange &b : blocks) {
     out << names[static_cast<int>(b.type)] << (b.checked ? "[x]" : "") << ":" << b.start << "-" << b.end << "/"
         << int(b.level);
     if (!b.language.empty()) {
       out << "(" << utf8(b.language) << ")";
+    }
+    if (!b.alignments.empty()) {
+      out << "(" << utf8(b.alignments) << ")";
     }
     out << " ";
   }
@@ -259,16 +263,18 @@ TEST_CASE("parse: escapes and entities decode to text") {
   CHECK(textOf("## Use \\#") == "Use #");
 }
 
-TEST_CASE("whitespace stand-ins: the first two rare spaces the markdown leaves free") {
+TEST_CASE("whitespace stand-ins: the first rare spaces the markdown leaves free") {
   auto standIns = chooseWhitespaceStandIns(u"plain text");
   REQUIRE(standIns);
   CHECK(standIns->tab == 0x1680);
   CHECK(standIns->space == 0x2000);
+  CHECK(standIns->guard == 0x2001);
 
   standIns = chooseWhitespaceStandIns(u"a\u1680 b\u2001");
   REQUIRE(standIns);
   CHECK(standIns->tab == 0x2000);
   CHECK(standIns->space == 0x2006);
+  CHECK(standIns->guard == 0x202F);
 
   // A numeric reference decodes to its character, so it takes it too; a named
   // entity or a malformed reference does not.
@@ -283,6 +289,13 @@ TEST_CASE("whitespace stand-ins: the first two rare spaces the markdown leaves f
   REQUIRE(standIns);
   CHECK(standIns->tab == 0x2006);
   CHECK(standIns->space == 0x202F);
+  CHECK(standIns->guard == 0);
+}
+
+TEST_CASE("parse: rare spaces in the text leave an indent alone") {
+  CHECK(textOf("\xE2\x80\x80 x\n\n- a\n\n  b") == "\xE2\x80\x80 x\n\na\n\n  b");
+  CHECK(textOf("\xE1\x9A\x80\xE2\x80\x80\xE2\x80\x81\xE3\x80\x80\n  foo\n\n- a\n\n  b") ==
+        "\xE1\x9A\x80\xE2\x80\x80\xE2\x80\x81\xE3\x80\x80\n  foo\n\na\n\n  b");
 }
 
 TEST_CASE("parse: with every stand-in taken, the markdown parses as given") {
@@ -347,7 +360,6 @@ TEST_CASE("parse: blank lines are empty lines") {
 }
 
 TEST_CASE("parse: syntax the input has no model for loses its markers") {
-  CHECK(textOf("| a | b |\n| - | - |\n| 1 | 2 |") == "ab12");
   CHECK(textOf("---") == "");
   CHECK(textOf("a\n\n---\n\nb") == "a\n\n\n\nb");
   CHECK(textOf("`inline code`") == "inline code");
@@ -424,6 +436,177 @@ TEST_CASE("parse: an empty line keeps two code blocks in a row apart") {
     CHECK(describe(result.blockRanges) == "code:0-1/0 code:3-4/0 ");
   }
   CHECK(textOf("```\na\n```\n\n```\nb\n```") == "a\n\nb");
+}
+
+TEST_CASE("parse: a table is a row on each line, its cells divided by tabs") {
+  const ParseResult result = parseUtf8("| a | b |\n| --- | --- |\n| 1 | 2 |");
+  CHECK(utf8(result.plainText) == "a\tb\n1\t2");
+  CHECK(describe(result.blockRanges) == "row:0-3/0(--) row:4-7/0(--) ");
+
+  CHECK(utf8(parseUtf8("a | b\n-|-\n1 | 2").plainText) == "a\tb\n1\t2");
+  CHECK(describe(parseUtf8("| a |\n|-|").blockRanges) == "row:0-1/0(-) ");
+}
+
+TEST_CASE("parse: every row of a table carries the alignment of its columns") {
+  const ParseResult result = parseUtf8("| a | b | c | d |\n| :-- | :-: | --: | --- |\n| 1 | 2 | 3 | 4 |");
+  CHECK(describe(result.blockRanges) == "row:0-7/0(lcr-) row:8-15/0(lcr-) ");
+}
+
+TEST_CASE("parse: a cell keeps its styles and loses the whitespace at its edges") {
+  ParseResult result = parseUtf8("| **a** b | [c](u) |\n|-|-|");
+  CHECK(utf8(result.plainText) == "a b\tc");
+  CHECK(describe(result.formattingRanges) == "strong:0-1 link:4-5(u) ");
+
+  // md4c keeps the spaces inside the link; the next import would not.
+  result = parseUtf8("| x |   [  a ](u) |\n|-|-|");
+  CHECK(utf8(result.plainText) == "x\ta");
+  CHECK(describe(result.formattingRanges) == "link:2-3(u) ");
+}
+
+TEST_CASE("parse: an escaped pipe is text, and a tab in a cell is a space") {
+  CHECK(utf8(parseUtf8("| a \\| b | c\td |\n|-|-|").plainText) == "a | b\tc d");
+}
+
+TEST_CASE("parse: a row has as many cells as the header") {
+  CHECK(utf8(parseUtf8("| a | b |\n|-|-|\n| 1 |\n| 2 | 3 | 4 |").plainText) == "a\tb\n1\t\n2\t3");
+}
+
+TEST_CASE("parse: an empty row of a one-column table is a zero-length row") {
+  const ParseResult result = parseUtf8("| a |\n|-|\n|  |\n| b |");
+  CHECK(utf8(result.plainText) == "a\n\nb");
+  CHECK(describe(result.blockRanges) == "row:0-1/0(-) row:2-2/0(-) row:3-4/0(-) ");
+}
+
+TEST_CASE("parse: one blank line between a table and the text next to it only separates them") {
+  CHECK(textOf("a\n\n| b |\n|-|\n\nc") == "a\nb\nc");
+  CHECK(textOf("a\n\n\n| b |\n|-|\n\n\nc") == "a\n\nb\n\nc");
+  CHECK(textOf("# h\n| b |\n|-|\n> q") == "h\nb\nq");
+  CHECK(describe(parseUtf8("a\n\n| b |\n|-|\n\nc").blockRanges) == "row:2-3/0(-) ");
+}
+
+TEST_CASE("parse: the blank lines between two tables are all kept") {
+  CHECK(textOf("| a |\n|-|\n\n| b |\n|-|") == "a\n\nb");
+  CHECK(textOf("| a |\n|-|\n\n\n| b |\n|-|") == "a\n\n\nb");
+
+  // md4c always reports a blank line between two tables.
+  const auto table = [] {
+    return node(NodeType::Table, {node(NodeType::TableHead,
+                                       {node(NodeType::TableRow, {node(NodeType::TableHeaderCell, {text("a")})})})});
+  };
+  CHECK(utf8(fromAst(node(NodeType::Document, {table(), table()})).plainText) == "a\n\na");
+}
+
+TEST_CASE("parse: a table takes its lines from the quote or list item it is in") {
+  ParseResult result = parseUtf8("> | a |\n> |-|\n> | 1 |");
+  CHECK(utf8(result.plainText) == "a\n1");
+  CHECK(describe(result.blockRanges) == "row:0-1/0(-) row:2-3/0(-) ");
+
+  result = parseUtf8("- | a |\n  |-|\n- next");
+  CHECK(utf8(result.plainText) == "a\nnext");
+  CHECK(describe(result.blockRanges) == "row:0-1/0(-) ul:2-6/0 ");
+}
+
+TEST_CASE("parse: an indented table is still a table") {
+  const ParseResult result = parseUtf8("  | a | b |\n  |---|---|\n  | 1 | 2 |");
+  CHECK(utf8(result.plainText) == "a\tb\n1\t2");
+  CHECK(describe(result.blockRanges) == "row:0-3/0(--) row:4-7/0(--) ");
+}
+
+TEST_CASE("parse: a table in a list item is indented from the item's text") {
+  for (const char *markdown : {
+           "- i\n\n    | a |\n    |-|",
+           "- i\n\n\t| a |\n\t|-|",
+           "10. i\n\n       | a |\n       |-|",
+           "- [ ] i\n\n    | a |\n    |-|",
+           "> - i\n>\n>     | a |\n>     |-|",
+           "- i\nlazy\n\n    | a |\n    |-|",
+           "- i\n\n  text\n\n    | a |\n    |-|",
+           "- i\n\n    # h\n    | a |\n    |-|",
+           "- i\n  - j\n\n      | a |\n      |-|",
+           "- i\r\n\r\n    | a |\r\n    |-|\r\n",
+       }) {
+    INFO(markdown);
+    CHECK(describe(parseUtf8(markdown).blockRanges).find("row:") != std::string::npos);
+  }
+  for (const char *markdown : {
+           "    | a |\n    |-|",
+           "\t| a |\n\t|-|",
+           "- i\n\n      | a |\n      |-|",
+           "- i\n\ntext\n\n    | a |\n    |-|",
+           "- i\n\n# h\n\n    | a |\n    |-|",
+           "> - i\n\n    | a |\n    |-|",
+           "text\n2. i\n\n    | a |\n    |-|",
+       }) {
+    INFO(markdown);
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(describe(result.blockRanges).find("row:") == std::string::npos);
+    CHECK(result.plainText.find(u"| a |\n") != std::u16string::npos);
+  }
+}
+
+TEST_CASE("parse: a table's rows keep the indent of their list item") {
+  const ParseResult result =
+      parseUtf8("- i\n\n  text\n\n     | a | b |\n     |-|-|\n     | 1 | 2 |\n     | 3 | 4 |\n- j");
+  CHECK(utf8(result.plainText) == "i\n\n  text\na\tb\n1\t2\n3\t4\nj");
+}
+
+TEST_CASE("parse: a table on a task item's line is text, so its checkbox is kept") {
+  for (const char *markdown : {"- [x] | a |\n  |-|", "- [x] | a |\n      |-|"}) {
+    INFO(markdown);
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(utf8(result.plainText).rfind("| a |\n", 0) == 0);
+    CHECK(describe(result.blockRanges).rfind("task[x]:0-5/0 ", 0) == 0);
+  }
+}
+
+TEST_CASE("parse: a line right under a table is one more row") {
+  CHECK(utf8(parseUtf8("| a | b |\n|-|-|\n  plain\n\nafter").plainText) == "a\tb\nplain\t\nafter");
+}
+
+TEST_CASE("parse: a header and a delimiter row with different cell counts are text") {
+  for (const char *markdown :
+       {"| a | b |\n|-|\n| 1 | 2 |", "a\n|-|-|\nb", "a | b\r\n|-|\r\nc", "- a | b\n  |-|", "| a \\| b |\n|-|-|"}) {
+    INFO(markdown);
+    const ParseResult result = parseUtf8(markdown);
+    CHECK(result.plainText.find(u'\t') == std::u16string::npos);
+    CHECK(result.plainText.find(u"|-|") != std::u16string::npos);
+  }
+  CHECK(textOf("| `a|b` | c |\n|-|-|") == "a|b\tc");
+  CHECK(textOf("a | b\n:-:|-\nc | d") == "a\tb\nc\td");
+}
+
+TEST_CASE("parse: with no guard free, different cell counts are still text") {
+  const std::string taken = "\n\n\xE1\x9A\x80\xE2\x80\x80\xE2\x80\x81\xE3\x80\x80";
+  for (const std::string markdown : {"| a | b |\n|-|", "a\n|-|-|\nb", "> | a | b |\n> :-|"}) {
+    INFO(markdown);
+    const ParseResult result = parseUtf8(markdown + taken);
+    CHECK(result.plainText.find(u'\t') == std::u16string::npos);
+    CHECK(result.blockRanges.empty() == (markdown[0] != '>'));
+    CHECK(result.plainText.find(u'\\') == std::u16string::npos);
+  }
+  CHECK(utf8(parseUtf8("| a | b |\n|-|" + taken).plainText).rfind("| a | b |\n|-|", 0) == 0);
+  CHECK(utf8(parseUtf8("| a | b |\n|-|-|" + taken).plainText).rfind("a\tb", 0) == 0);
+}
+
+TEST_CASE("parse: a reference in the header doesn't change its cell count") {
+  for (const char *reference : {"&#57344;", "&#xE000;", "&#xe000;"}) {
+    INFO(reference);
+    const std::string header = std::string("| a") + reference + " | b |";
+    CHECK(utf8(parseUtf8(header + "\n|-|").plainText).find('\t') == std::string::npos);
+    CHECK(utf8(parseUtf8(header + "\n|-|-|").plainText) == "a\xEE\x80\x80\tb");
+  }
+}
+
+TEST_CASE("parse: a table ends where another block starts") {
+  CHECK(textOf("| a |\n|-|\n> q\n   x") == "a\nq\n   x");
+  CHECK(textOf("| a |\n|-|\n---\n   x") == "a\n\n   x");
+  CHECK(textOf("- | a |\n  |-|\n   x\n\n   y") == "a\nx\n   y");
+}
+
+TEST_CASE("parse: a table right under a paragraph is text") {
+  const ParseResult result = parseUtf8("text\n| a |\n|-|");
+  CHECK(utf8(result.plainText) == "text\n| a |\n|-|");
+  CHECK(result.blockRanges.empty());
 }
 
 TEST_CASE("parse: a task item is a list item with its checkbox") {
@@ -658,6 +841,15 @@ TEST_CASE("normalizeBlockRanges: a block spanning lines is copied onto each, at 
 TEST_CASE("normalizeBlockRanges: a zero-length anchor stays on its empty line") {
   const auto result = normalizeBlockRanges(u"a\n\nb", {block(BlockType::UnorderedListItem, 2, 2)});
   CHECK(describe(result) == "ul:2-2/0 ");
+}
+
+TEST_CASE("normalizeBlockRanges: a table row wins a line over every other block") {
+  BlockRange row = block(BlockType::TableRow, 0, 3);
+  row.alignments = u"lr";
+  for (BlockType other : {BlockType::CodeBlock, BlockType::UnorderedListItem, BlockType::H1, BlockType::Blockquote}) {
+    CHECK(describe(normalizeBlockRanges(u"a\tb", {block(other, 0, 3), row})) == "row:0-3/0(lr) ");
+    CHECK(describe(normalizeBlockRanges(u"a\tb", {row, block(other, 0, 3)})) == "row:0-3/0(lr) ");
+  }
 }
 
 TEST_CASE("normalizeBlockRanges: a code block wins a line over every other block") {

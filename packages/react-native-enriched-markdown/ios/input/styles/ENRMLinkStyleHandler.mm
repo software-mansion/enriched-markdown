@@ -39,7 +39,8 @@ static ENRMInputLinkVariantStyle *ENRMResolveInputLinkVariant(ENRMInputFormatter
   RCTUIColor *backgroundColor = variant ? variant.backgroundColor : style.linkBackgroundColor;
 
   if (linkColor != nil) {
-    [storage addAttribute:NSForegroundColorAttributeName value:linkColor range:range];
+    [storage addAttributes:@{NSForegroundColorAttributeName : linkColor, ENRMInlineColorAttributeName : @YES}
+                     range:range];
   }
   if (linkUnderline) {
     [storage addAttribute:NSUnderlineStyleAttributeName value:@(NSUnderlineStyleSingle) range:range];

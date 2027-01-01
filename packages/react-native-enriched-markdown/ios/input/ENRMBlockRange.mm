@@ -26,6 +26,7 @@
   copy.ordinal = _ordinal;
   copy.language = _language;
   copy.checked = _checked;
+  copy.alignments = _alignments;
   return copy;
 }
 

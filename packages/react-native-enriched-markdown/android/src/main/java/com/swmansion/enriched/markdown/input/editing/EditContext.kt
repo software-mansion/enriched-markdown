@@ -16,4 +16,5 @@ data class EditContext(
   val preEditSelectionEnd: Int,
   val pendingStyles: Set<StyleType>,
   val pendingStyleRemovals: Set<StyleType>,
+  val movedLines: Boolean = false,
 )

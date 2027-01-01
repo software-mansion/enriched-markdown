@@ -5,6 +5,15 @@ This file tracks breaking changes and how to migrate for each. Entries are newes
 
 ## Unreleased
 
+### EnrichedMarkdownTextInput supports tables
+
+- `StyleState` has a new required member, `table`, and `EnrichedMarkdownTextInputInstance` has six new required
+  methods: `insertTable()`, `insertTableRow()`, `insertTableColumn()`, `removeTableRow()`, `removeTableColumn()` and
+  `setTableColumnAlignment()`.
+- In the text from `onChangeText`, the cells of a table row are separated by a tab character.
+
+**Migrate:** if you build a `StyleState` or a ref object yourself, for example in a test mock, add the new members.
+
 ### EnrichedMarkdownTextInput supports task lists
 
 - `StyleState` has a new required member, `taskList`, and `EnrichedMarkdownTextInputInstance` has two new required
@@ -89,8 +98,10 @@ What changes in how markdown is read:
     256 bytes. Inside a quote or list item it loses the quote or list.
   - A quote stays a quote, one level deep. It loses its alert type, and a heading or list item inside it loses
     the quote (`> [!NOTE]` above `> x` loads as `> x`).
-  - A table loses its markers and the text of its cells runs together (`| a | b |` above `| 1 | 2 |` loads as
-    `ab12`).
+  - A table stays a table. Inside a quote or list item it loses the quote or list. Spaces at the start and end of
+    a cell are dropped, and HTML in a cell, such as `<br>`, stays as text and is saved escaped. A line of text right
+    under a table, with no empty line between them, loads as a row of it. A quote, a list item or a rule there
+    ends the table instead.
   - An image stays an image. It loses its title (`![logo](a.png "Home")` loads as `![logo](a.png)`).
   - An HTML block is dropped. HTML inside a line stays as text.
   - A task list item stays a task list item and keeps its tick. A numbered one loses its number, and the numbered

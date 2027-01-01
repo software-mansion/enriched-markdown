@@ -90,6 +90,21 @@ export interface MarkdownTextInputStyle {
     /** Strikes through the text of a ticked item. @default false */
     checkedStrikethrough?: boolean;
   };
+  /** Tables: the grid lines, the header row and the space inside a cell. */
+  table?: {
+    /** @default '#E5E7EB' */
+    borderColor?: string;
+    /** @default 1 */
+    borderWidth?: number;
+    /** @default '#F3F4F6' */
+    headerBackgroundColor?: string;
+    /** Defaults to the text color. */
+    headerTextColor?: string;
+    /** @default 12 */
+    cellPaddingHorizontal?: number;
+    /** @default 8 */
+    cellPaddingVertical?: number;
+  };
   /** Images, drawn in the line of text. */
   inlineImage?: {
     /** Width and height of the box an image is fitted into. @default 20 */

@@ -47,14 +47,16 @@ static inline void ENRMRecolorBaseText(NSTextStorage *textStorage, NSRange range
   if (color == nil) {
     return;
   }
-  [textStorage enumerateAttribute:NSForegroundColorAttributeName
-                          inRange:range
-                          options:0
-                       usingBlock:^(id value, NSRange run, BOOL *stop) {
-                         if (value == nil || [value isEqual:baseColor]) {
-                           [textStorage addAttribute:NSForegroundColorAttributeName value:color range:run];
-                         }
-                       }];
+  [textStorage
+      enumerateAttributesInRange:range
+                         options:0
+                      usingBlock:^(NSDictionary<NSAttributedStringKey, id> *attributes, NSRange run, BOOL *stop) {
+                        RCTUIColor *current = attributes[NSForegroundColorAttributeName];
+                        BOOL isBaseColor = current == nil || [current isEqual:baseColor];
+                        if (isBaseColor && attributes[ENRMInlineColorAttributeName] == nil) {
+                          [textStorage addAttribute:NSForegroundColorAttributeName value:color range:run];
+                        }
+                      }];
 }
 
 NS_ASSUME_NONNULL_END

@@ -6,16 +6,20 @@
 #import "ENRMHeadingBlockHandler.h"
 #import "ENRMImageStyleHandler.h"
 #import "ENRMInputBlockType.h"
+#import "ENRMInputTableLayout.h"
 #import "ENRMItalicStyleHandler.h"
 #import "ENRMLinkStyleHandler.h"
 #import "ENRMOrderedListBlockHandler.h"
 #import "ENRMSpoilerStyleHandler.h"
 #import "ENRMStrikethroughStyleHandler.h"
 #import "ENRMStyleHandler.h"
+#import "ENRMTableRowBlockHandler.h"
 #import "ENRMTaskListBlockHandler.h"
 #import "ENRMUnderlineStyleHandler.h"
 #import "ENRMUnorderedListBlockHandler.h"
 #import "ParagraphStyleUtils.h"
+
+NSAttributedStringKey const ENRMInlineColorAttributeName = @"ENRMInlineColor";
 
 /// Sets `key` to `value` only on sub-runs whose value differs, recording each
 /// written range in `changed` so the caller can invalidate just what changed.
@@ -43,8 +47,8 @@ static void ENRMSetAttributeIfChanged(NSMutableAttributedString *storage, NSAttr
 }
 
 /// Removes `key` only where present, recording cleared ranges in `changed`.
-static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
-                                         NSMutableIndexSet *changed)
+void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSAttributedStringKey key, NSRange range,
+                                  NSMutableIndexSet *changed)
 {
   if (range.length == 0) {
     return;
@@ -64,6 +68,8 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     [changed addIndexesInRange:subRange];
   }
 }
+
+static const CGFloat kENRMUnboundedTableWidth = 100000;
 
 @implementation ENRMInputFormatter {
   NSDictionary<NSNumber *, id<ENRMStyleHandler>> *_styleHandlers;
@@ -98,6 +104,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     blockMap[@(ENRMInputBlockTypeBlockquote)] = [[ENRMBlockquoteBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeCodeBlock)] = [[ENRMCodeBlockBlockHandler alloc] init];
     blockMap[@(ENRMInputBlockTypeTaskListItem)] = [[ENRMTaskListBlockHandler alloc] init];
+    blockMap[@(ENRMInputBlockTypeTableRow)] = [[ENRMTableRowBlockHandler alloc] init];
     _blockHandlers = [blockMap copy];
   }
   return self;
@@ -151,6 +158,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
 
   // Reset to base; fonts are resolved per trait run below.
   ENRMSetAttributeIfChanged(textStorage, NSForegroundColorAttributeName, style.baseTextColor, scopeRange, changed);
+  ENRMRemoveAttributeIfPresent(textStorage, ENRMInlineColorAttributeName, scopeRange, nil);
   ENRMRemoveAttributeIfPresent(textStorage, NSUnderlineStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSStrikethroughStyleAttributeName, scopeRange, changed);
   ENRMRemoveAttributeIfPresent(textStorage, NSBackgroundColorAttributeName, scopeRange, changed);
@@ -315,6 +323,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     [textStorage removeAttribute:ENRMBlockCheckedAttributeName range:range];
     [textStorage removeAttribute:NSParagraphStyleAttributeName range:range];
     [textStorage removeAttribute:NSBaselineOffsetAttributeName range:range];
+    [textStorage removeAttribute:ENRMTableRowLayoutAttributeName range:range];
   }
 
   NSString *string = textStorage.string;
@@ -325,7 +334,7 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
     // stamped on the line terminator like a heading anchor, so its marker or bar
     // and indent show wherever the caret is. An empty last line has no
     // terminator; updateEmptyBulletMarker draws that one.
-    BOOL isLineAnchor = blockRange.range.length == 0 && ENRMBlockTypeIsIndented(blockRange.type) &&
+    BOOL isLineAnchor = blockRange.range.length == 0 && ENRMBlockTypeAnchorsOnLineBreak(blockRange.type) &&
                         location < textLength && [string characterAtIndex:location] == '\n' &&
                         (location == 0 || [string characterAtIndex:location - 1] == '\n');
     BOOL isAnchor = isHeadingAnchor || isLineAnchor;
@@ -403,9 +412,22 @@ static void ENRMRemoveAttributeIfPresent(NSMutableAttributedString *storage, NSA
   // (indent, heading override) are reconciled.
   [self applyBaseLineHeight:style.baseLineHeight toNonHeadingParagraphsInTextStorage:textStorage range:scopeRange];
 
+  [ENRMInputTableLayout applyToTextStorage:textStorage
+                               blockRanges:blockRanges
+                                     style:style
+                                     scope:scopeRange
+                            availableWidth:[ENRMInputFormatter tableWidthForTextView:textView]];
+
   [textStorage endEditing];
 
   ENRMSetNeedsDisplay(textView);
+}
+
++ (CGFloat)tableWidthForTextView:(ENRMPlatformTextView *)textView
+{
+  NSTextContainer *container = textView.textContainer;
+  CGFloat availableWidth = container.size.width - 2 * container.lineFragmentPadding;
+  return availableWidth < kENRMUnboundedTableWidth ? availableWidth : 0;
 }
 
 /// Body line height on every paragraph that is not a heading. Lists share this

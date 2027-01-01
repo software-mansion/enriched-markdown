@@ -23,7 +23,8 @@
                                       style:(ENRMInputFormatterStyle *)style
 {
   if (style.boldColor) {
-    [storage addAttribute:NSForegroundColorAttributeName value:style.boldColor range:range];
+    [storage addAttributes:@{NSForegroundColorAttributeName : style.boldColor, ENRMInlineColorAttributeName : @YES}
+                     range:range];
   }
 }
 

@@ -239,11 +239,10 @@ object InputMeasurementStore {
     val hasText = !text.isNullOrEmpty()
     val spannable = SpannableStringBuilder(if (hasText) text else hint ?: "")
     applyBodyLineHeightSpan(spannable, textAttributes)
-    if (hasText) {
-      formatter.applyBlockFormatting(spannable, blockRanges)
-    }
-
     val widthPx = maxWidth.toInt().coerceAtLeast(0)
+    if (hasText) {
+      formatter.measuring(paint, widthPx).applyBlockFormatting(spannable, blockRanges)
+    }
 
     val builder =
       StaticLayout.Builder

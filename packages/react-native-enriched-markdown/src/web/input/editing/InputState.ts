@@ -1,6 +1,11 @@
-import type { BlockStore } from '../formatting/BlockStore';
+import { lineAtPosition, type BlockStore } from '../formatting/BlockStore';
 import type { FormattingStore } from '../formatting/FormattingStore';
-import { isHeading, isTaskListItem } from '../model/blocks';
+import { isHeading, isTableRow, isTaskListItem } from '../model/blocks';
+import {
+  alignmentFromCode,
+  cellAt,
+  type TableAlignment,
+} from '../model/tables';
 import type { FormattingRange } from '../model/inlineStyles';
 import type { RangeBounds } from '../model/rangeBounds';
 import type { TypingAttributesController } from './TypingAttributesController';
@@ -18,6 +23,12 @@ export interface InputState {
   blockquote: { isActive: boolean };
   codeBlock: { isActive: boolean };
   taskList: { isActive: boolean; depth: number; checked: boolean };
+  table: {
+    isActive: boolean;
+    row: number;
+    column: number;
+    alignment: TableAlignment;
+  };
 }
 
 // The link the state describes: the one covering the selection's first
@@ -92,6 +103,9 @@ export function buildInputState(
   const ordered = block?.type === 'ordered-list-item';
   const blockquote = block?.type === 'blockquote';
   const task = isTaskListItem(block);
+  const column = isTableRow(block)
+    ? cellAt(text, lineAtPosition(selection.start, text), selection.start).index
+    : 0;
   return {
     ...inlineStates(formattingStore, typing, selection, text),
     heading: { isActive: headingLevel > 0, level: headingLevel },
@@ -103,6 +117,14 @@ export function buildInputState(
       isActive: task,
       depth: task ? block.level : 0,
       checked: block?.checked === true,
+    },
+    table: {
+      isActive: isTableRow(block),
+      row: isTableRow(block) ? block.ordinal - 1 : 0,
+      column,
+      alignment: isTableRow(block)
+        ? alignmentFromCode(block.alignments?.[column])
+        : 'none',
     },
   };
 }
@@ -122,6 +144,7 @@ const INPUT_STATE_KEYS = Object.keys({
   blockquote: true,
   codeBlock: true,
   taskList: true,
+  table: true,
 } satisfies Record<keyof InputState, true>) as (keyof InputState)[];
 
 export function sameInputState(a: InputState, b: InputState): boolean {

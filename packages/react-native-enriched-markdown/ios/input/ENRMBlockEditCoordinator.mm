@@ -31,6 +31,28 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
   }
 }
 
+static void ENRMEnumerateSelectedLinesOutsideTables(NSRange selection, NSString *text, ENRMBlockStore *blockStore,
+                                                    void (^visit)(NSRange line))
+{
+  ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
+    if (![blockStore isTableRowStartingAtLocation:line.location]) {
+      visit(line);
+    }
+  });
+}
+
+static NSUInteger ENRMFirstLineOutsideTables(NSRange selection, NSString *text, ENRMBlockStore *blockStore,
+                                             NSUInteger fallback)
+{
+  __block NSUInteger first = NSNotFound;
+  ENRMEnumerateSelectedLinesOutsideTables(selection, text, blockStore, ^(NSRange line) {
+    if (first == NSNotFound) {
+      first = line.location;
+    }
+  });
+  return first == NSNotFound ? fallback : first;
+}
+
 @implementation ENRMBlockEditCoordinator {
   ENRMBlockStore *_blockStore;
 }
@@ -177,16 +199,16 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
 {
   NSRange paragraphRange = [text paragraphRangeForRange:selection];
 
-  ENRMBlockRange *current = [_blockStore blockStartingAtLocation:paragraphRange.location];
+  ENRMBlockRange *current = [_blockStore
+      blockStartingAtLocation:ENRMFirstLineOutsideTables(selection, text, _blockStore, paragraphRange.location)];
   BOOL alreadyActive = current != nil && current.type == type;
 
   if (alreadyActive) {
-    [_blockStore removeBlockInParagraphRange:paragraphRange inText:text];
-    if (ENRMSelectionReachesEmptyLastLine(selection, text)) {
-      [_blockStore removeBlockInParagraphRange:NSMakeRange(text.length, 0) inText:text];
-    }
+    ENRMEnumerateSelectedLinesOutsideTables(selection, text, _blockStore, ^(NSRange line) {
+      [self->_blockStore removeBlockInParagraphRange:line inText:text];
+    });
   } else {
-    ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
+    ENRMEnumerateSelectedLinesOutsideTables(selection, text, _blockStore, ^(NSRange line) {
       NSInteger lineLevel = level;
       if (ENRMBlockTypeIsListItem(type)) {
         ENRMBlockRange *existing = [self listBlockAtPosition:line.location inText:text];
@@ -217,10 +239,13 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
         selectionRange:(NSRange)selection
                 inText:(NSString *)text
 {
+  if ([_blockStore isTableRowStartingAtLocation:[text paragraphRangeForRange:NSMakeRange(cursorPos, 0)].location]) {
+    cursorPos = ENRMFirstLineOutsideTables(selection, text, _blockStore, cursorPos);
+  }
   ENRMBlockRange *cursorBlock = [self listBlockAtPosition:cursorPos inText:text];
   BOOL turningOff = cursorBlock != nil && cursorBlock.type == type;
 
-  ENRMEnumerateSelectedLines(selection, text, ^(NSRange line) {
+  ENRMEnumerateSelectedLinesOutsideTables(selection, text, _blockStore, ^(NSRange line) {
     if (turningOff) {
       [self->_blockStore removeBlockInParagraphRange:line inText:text];
     } else {
@@ -257,7 +282,8 @@ static void ENRMEnumerateSelectedLines(NSRange selection, NSString *text, void (
 {
   ENRMBlockRange *cursorBlock = [self listBlockAtPosition:cursorPos inText:text];
   if (cursorBlock == nil) {
-    if (delta > 0 && [self headingLevelAtPosition:cursorPos inText:text] == 0) {
+    BOOL isTableRow = [self blockAtPosition:cursorPos inText:text].type == ENRMInputBlockTypeTableRow;
+    if (delta > 0 && !isTableRow && [self headingLevelAtPosition:cursorPos inText:text] == 0) {
       [self toggleListType:ENRMInputBlockTypeUnorderedListItem
             cursorPosition:cursorPos
             selectionRange:selection

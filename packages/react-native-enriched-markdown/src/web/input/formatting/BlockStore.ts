@@ -1,5 +1,6 @@
 import {
   ANCHORED_BLOCK_TYPES,
+  blockWord,
   createBlockRange,
   LIST_ITEM_BLOCK_TYPES,
   MAX_LIST_DEPTH,
@@ -78,7 +79,7 @@ export function linesTouching(
 // is, stays untouched), or `null` for a plain paragraph.
 export type LineBlock = Pick<
   BlockRange,
-  'type' | 'level' | 'language' | 'checked'
+  'type' | 'level' | 'language' | 'checked' | 'alignments'
 > | null;
 
 // The writes available inside `BlockStore.edit`, all against the text that
@@ -89,7 +90,7 @@ export interface BlockWriter {
     level: number,
     paragraphStart: number,
     paragraphEnd: number,
-    language?: string,
+    word?: string,
     checked?: boolean
   ): void;
   removeBlock(paragraphStart: number, paragraphEnd: number): void;
@@ -130,6 +131,7 @@ export class BlockStore {
   setRanges(newRanges: BlockRange[]): void {
     this.ranges = [...newRanges].sort((a, b) => a.start - b.start);
     this.recomputeListMetadata();
+    this.recomputeTableMetadata();
   }
 
   clearAll(): void {
@@ -164,7 +166,7 @@ export class BlockStore {
     level: number,
     paragraphStart: number,
     paragraphEnd: number,
-    language?: string,
+    word?: string,
     checked?: boolean
   ): void {
     const { start, end } = paragraphBounds(paragraphStart, paragraphEnd, text);
@@ -176,7 +178,7 @@ export class BlockStore {
       this.ranges.splice(
         from,
         to - from,
-        createBlockRange(type, start, end, level, language, checked)
+        createBlockRange(type, start, end, level, word, checked)
       );
     } else {
       this.ranges.splice(from, to - from);
@@ -230,7 +232,7 @@ export class BlockStore {
             line.start,
             line.end,
             block.level,
-            block.language,
+            blockWord(block),
             block.checked
           )
         );
@@ -291,6 +293,40 @@ export class BlockStore {
     });
 
     this.recomputeListMetadata();
+    this.recomputeTableMetadata();
+  }
+
+  // Numbers the rows of each table (adjacent row lines) and gives them all
+  // the alignments of the first row that has any, the one the serializer
+  // writes.
+  private recomputeTableMetadata(): void {
+    const ranges = this.ranges;
+    let index = 0;
+    while (index < ranges.length) {
+      if (ranges[index]!.type !== 'table-row') {
+        index++;
+        continue;
+      }
+      const first = index;
+      let alignments: string | undefined;
+      while (
+        index < ranges.length &&
+        ranges[index]!.type === 'table-row' &&
+        (index === first || ranges[index]!.start === ranges[index - 1]!.end + 1)
+      ) {
+        alignments ??= ranges[index]!.alignments;
+        index++;
+      }
+      for (let row = first; row < index; row++) {
+        const range = ranges[row]!;
+        range.ordinal = row - first + 1;
+        if (alignments === undefined) {
+          delete range.alignments;
+        } else {
+          range.alignments = alignments;
+        }
+      }
+    }
   }
 
   // Clamps list depths to valid ancestry (an item nests at most one level

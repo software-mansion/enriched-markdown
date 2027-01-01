@@ -84,14 +84,22 @@
   for (ENRMBlockRange *blockRange in _blockStore.allRanges) {
     NSUInteger rangeStart = blockRange.range.location;
     NSUInteger rangeEnd = NSMaxRange(blockRange.range);
-    BOOL isBeforeSelection = rangeStart < selection.location && rangeEnd <= selection.location;
-    if (isBeforeSelection || rangeStart >= selEnd) {
-      continue;
-    }
-    BOOL isPartOfTheLine =
-        selection.location >= rangeStart && selEnd <= rangeEnd && selection.length < blockRange.range.length;
-    if (blockRange.type == ENRMInputBlockTypeCodeBlock && isPartOfTheLine) {
-      continue;
+    if (blockRange.type == ENRMInputBlockTypeTableRow) {
+      BOOL coversRow =
+          rangeStart >= selection.location && rangeEnd <= selEnd && (rangeStart < selEnd || selEnd == fullText.length);
+      if (!coversRow) {
+        continue;
+      }
+    } else {
+      BOOL isBeforeSelection = rangeStart < selection.location && rangeEnd <= selection.location;
+      if (isBeforeSelection || rangeStart >= selEnd) {
+        continue;
+      }
+      BOOL isPartOfTheLine =
+          selection.location >= rangeStart && selEnd <= rangeEnd && selection.length < blockRange.range.length;
+      if (blockRange.type == ENRMInputBlockTypeCodeBlock && isPartOfTheLine) {
+        continue;
+      }
     }
     NSUInteger clippedStart = MAX(rangeStart, selection.location);
     NSUInteger clippedEnd = MIN(rangeEnd, selEnd);
