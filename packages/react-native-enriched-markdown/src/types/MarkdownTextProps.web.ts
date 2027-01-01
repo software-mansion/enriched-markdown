@@ -52,6 +52,20 @@ export interface EnrichedMarkdownTextProps extends Omit<
    */
   containerStyle?: CSSProperties;
   /**
+   * Maximum number of lines across the whole document. Only positive integers
+   * limit the text. Omit this prop or set it to `0` to show all lines.
+   * @default 0
+   * @platform ios, android, web
+   */
+  numberOfLines?: number;
+  /**
+   * Web always uses a trailing ellipsis when `numberOfLines` truncates text.
+   * The other modes are accepted for compatibility with native callers.
+   * @default 'tail'
+   * @platform ios, android, web
+   */
+  ellipsizeMode?: 'head' | 'middle' | 'tail' | 'clip';
+  /**
    * MD4C parser flags configuration.
    * Controls how the markdown parser interprets certain syntax.
    * @platform ios, android, web

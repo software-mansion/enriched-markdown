@@ -26,6 +26,7 @@ Most `EnrichedMarkdownText` features are supported on web (see [Not supported on
 - `onCodeBlockPress` — makes fenced code blocks clickable and keyboard-activatable (Enter/Space) with a button role, receiving the block's `code` and `language`; clicking while code text is selected does not fire
 - `enableTaskListItemToggle` — set to `false` to render task list checkboxes read-only (the click is fully inert: no toggle, no `onTaskListItemPress`). The checkbox keeps its normal appearance, marked `readOnly` / `aria-disabled` and pointer-inert rather than `disabled`, matching iOS and Android
 - `admonitionTitles` — localized or renamed admonition header titles, as on native
+- Set `numberOfLines` to a positive integer to limit the visible lines across the whole document. Omit it or set it to `0` to show all lines. Web always uses a trailing ellipsis, even when `ellipsizeMode` is `'head'`, `'middle'` or `'clip'`.
 - `allowTrailingMargin`, `containerStyle`, `selectable`, `selectionColor`, `md4cFlags` (`underline`, `superscript`, `subscript`, `strikethrough`, `latexMath`, `highlight`, `hardSoftBreaks`, `preserveBlankLines`, `admonitions`; `strikethrough` is accepted but has no effect, because web always parses GFM)
 - `stream` from `createMarkdownStream()`: the view renders the text appended so far (without the native streaming filter or fade)
 - RTL and mixed-direction (bidi) content, resolved per block as on native — see [RTL Support](RTL.md)
@@ -64,7 +65,6 @@ warnings.
 | `allowFontScaling` / `maxFontSizeMultiplier` | React Native text scaling props. Browsers handle font scaling natively via OS accessibility settings. |
 | `streaming`, `streamingAnimation` | Native-only streaming handling and fade-in. Not yet implemented on web. |
 | `streamingConfig` | Native-only streaming configuration. Not yet implemented on web. |
-| `numberOfLines` / `ellipsizeMode` | Native text truncation. Not yet implemented on web. |
 | `contextMenuItems` | Not supported - browsers don't allow extending the native context menu. |
 | `selectionMenuConfig` | Not supported - native-only built-in selection menu actions. |
 | `selectionHandleColor` | Android-only - desktop browsers don't render selection handles. |

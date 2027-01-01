@@ -50,8 +50,6 @@ export const NATIVE_ONLY_PROP_NAMES: Record<NativeOnlyPropName, true> = {
   textBreakStrategy: true,
   lineBreakStrategyIOS: true,
   writingDirection: true,
-  numberOfLines: true,
-  ellipsizeMode: true,
 };
 
 const NATIVE_ONLY_PROPS = new Set<string>(Object.keys(NATIVE_ONLY_PROP_NAMES));
