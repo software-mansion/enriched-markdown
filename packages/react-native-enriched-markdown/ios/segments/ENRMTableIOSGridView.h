@@ -29,6 +29,8 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
 
 @interface ENRMTableIOSRowData : NSObject
 @property (nonatomic, strong) NSArray<NSAttributedString *> *cellTexts;
+/// Per cell, how far above its text rect the text is drawn to center it in its lines.
+@property (nonatomic, strong) NSArray<NSNumber *> *cellTextShifts;
 @property (nonatomic, strong) UIColor *backgroundColor;
 @end
 

@@ -167,8 +167,7 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
     CGFloat rowHeight = [self->_rowHeights[r] doubleValue];
     CGFloat inset = self->_borderWidth;
     *cellRect = CGRectMake(x + inset, y + inset, [shownWidths[c] doubleValue] - inset, rowHeight - inset);
-    return CGRectMake(x + self->_horizontalCellPadding + shift, y + self->_verticalCellPadding,
-                      laidOutWidth - self->_horizontalCellPadding * 2, rowHeight - self->_verticalCellPadding * 2);
+    return [self textRectForRow:self->_tableRows[r] column:c x:x + shift y:y width:laidOutWidth height:rowHeight];
   }];
 }
 
@@ -250,6 +249,20 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
 
 #pragma mark - Drawing
 
+// Where a cell's text is drawn. `x` is the cell's left edge plus any shift while columns widen, and `width` is the
+// width the text was laid out for. The text sits `cellTextShifts` above its padded rect to centre it in its lines.
+- (CGRect)textRectForRow:(ENRMTableIOSRowData *)rowData
+                  column:(NSUInteger)column
+                       x:(CGFloat)x
+                       y:(CGFloat)y
+                   width:(CGFloat)width
+                  height:(CGFloat)height
+{
+  CGFloat shift = column < rowData.cellTextShifts.count ? [rowData.cellTextShifts[column] doubleValue] : 0;
+  return CGRectMake(x + _horizontalCellPadding, y + _verticalCellPadding - shift, width - _horizontalCellPadding * 2,
+                    height - _verticalCellPadding * 2);
+}
+
 - (void)drawRect:(CGRect)dirtyRect
 {
   if (!_tableRows.count || !_columnWidths.count || !_rowHeights.count)
@@ -279,7 +292,6 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
     NSUInteger colCount = MIN(rowData.cellTexts.count, _columnWidths.count);
     for (NSUInteger c = 0; c < colCount; c++) {
       CGFloat columnWidth = [shownWidths[c] doubleValue];
-      CGFloat textWidth = [_columnWidths[c] doubleValue] - _horizontalCellPadding * 2;
       CGRect cellRect = CGRectMake(xOffset, yOffset, columnWidth + _borderWidth, rowHeight + _borderWidth);
 
       [rowData.backgroundColor setFill];
@@ -294,8 +306,12 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
       if (text.length > 0) {
         // While the column is narrower than laid out, text keeps its side: trailing text its trailing edge.
         CGFloat shift = (columnWidth - [_columnWidths[c] doubleValue]) * ENRMTableTextAnchor(text);
-        CGRect textRect = CGRectMake(xOffset + _horizontalCellPadding + shift, yOffset + _verticalCellPadding,
-                                     textWidth, rowHeight - _verticalCellPadding * 2);
+        CGRect textRect = [self textRectForRow:rowData
+                                        column:c
+                                             x:xOffset + shift
+                                             y:yOffset
+                                         width:[_columnWidths[c] doubleValue]
+                                        height:rowHeight];
         if (widthsAnimate) {
           CGContextSaveGState(context);
           CGContextClipToRect(context, CGRectInset(cellRect, _borderWidth, _borderWidth));
@@ -332,7 +348,8 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
           rowHeight:(out CGFloat *)outRowH
           colOrigin:(out CGFloat *)outColX
            colWidth:(out CGFloat *)outColW
-           cellText:(out NSAttributedString *__autoreleasing *)outText
+            rowData:(out ENRMTableIOSRowData *__autoreleasing *)outRowData
+             column:(out NSUInteger *)outColumn
 {
   CGFloat rowY = 0;
   for (NSUInteger r = 0; r < _tableRows.count; r++) {
@@ -349,7 +366,8 @@ static CGFloat ENRMTableTextAnchor(NSAttributedString *text)
           *outRowH = rh;
           *outColX = colX;
           *outColW = cw;
-          *outText = rowData.cellTexts[c];
+          *outRowData = rowData;
+          *outColumn = c;
           return YES;
         }
         colX += cw;
@@ -414,16 +432,22 @@ static ENRMTableIOSItemHit *itemInAttributedString(NSAttributedString *text, CGR
 - (ENRMTableIOSItemHit *)itemAtPoint:(CGPoint)point
 {
   CGFloat rowY, rowH, colX, colW;
-  NSAttributedString *text;
-  if (![self cellAtPoint:point rowOrigin:&rowY rowHeight:&rowH colOrigin:&colX colWidth:&colW cellText:&text])
+  ENRMTableIOSRowData *rowData;
+  NSUInteger column;
+  if (![self cellAtPoint:point
+               rowOrigin:&rowY
+               rowHeight:&rowH
+               colOrigin:&colX
+                colWidth:&colW
+                 rowData:&rowData
+                  column:&column])
     return nil;
 
-  CGRect textRect = CGRectMake(colX + _horizontalCellPadding, rowY + _verticalCellPadding,
-                               colW - _horizontalCellPadding * 2, rowH - _verticalCellPadding * 2);
+  CGRect textRect = [self textRectForRow:rowData column:column x:colX y:rowY width:colW height:rowH];
   if (!CGRectContainsPoint(textRect, point))
     return nil;
 
-  return itemInAttributedString(text, textRect, point);
+  return itemInAttributedString(rowData.cellTexts[column], textRect, point);
 }
 
 - (ENRMTableIOSItemHit *)linkAtPoint:(CGPoint)point
