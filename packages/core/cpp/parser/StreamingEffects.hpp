@@ -30,6 +30,7 @@ struct CharacterLook {
   EffectColor tint;
   float tintAmount = 0;
   float opacity = 1;
+  float objectOpacity = 1;
 };
 
 struct CharacterRange {
@@ -75,6 +76,9 @@ private:
     double time;
   };
 
+  double arrivalFade() const;
+  float arrivalOpacity(size_t index, double time) const;
+  size_t gradientStart(double time) const;
   void prune(double time);
   const Unit *unitAt(size_t index) const;
   // Where the gradient ends at `time`: it follows the end of the text at a steady speed instead of

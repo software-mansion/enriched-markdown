@@ -40,7 +40,7 @@ class ParagraphRenderer(
       factory.renderChildren(node, builder, onLinkPress, onLinkLongPress)
       if (builder.length > start) {
         val marginTop = if (node.containsBlockImage()) config.style.imageStyle.marginTop else style.marginTop
-        applyMarginTop(builder, start, marginTop)
+        if (applyMarginTop(builder, start, marginTop)) factory.shiftDeferredSpans(start, 1)
         val marginBottom = if (node.containsBlockImage()) config.style.imageStyle.marginBottom else style.marginBottom
         applyMarginBottom(builder, marginBottom)
       }
@@ -55,7 +55,7 @@ class ParagraphRenderer(
     }
 
     if (builder.length > start) {
-      builder.applySpans(node, style, start)
+      builder.applySpans(node, style, start, factory)
     }
   }
 
@@ -63,6 +63,7 @@ class ParagraphRenderer(
     node: MarkdownASTNode,
     style: ParagraphStyle,
     start: Int,
+    factory: RendererFactory,
   ) {
     val end = length
 
@@ -82,7 +83,7 @@ class ParagraphRenderer(
     }
 
     val marginTop = if (node.containsBlockImage()) config.style.imageStyle.marginTop else style.marginTop
-    applyMarginTop(this, start, marginTop)
+    if (applyMarginTop(this, start, marginTop)) factory.shiftDeferredSpans(start, 1)
 
     val marginBottom = if (node.containsBlockImage()) config.style.imageStyle.marginBottom else style.marginBottom
     applyMarginBottom(this, marginBottom)

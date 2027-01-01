@@ -45,7 +45,7 @@ In `commonmark` these stay literal by default - `~~text~~` renders as tildes and
 | Feature | What you get |
 |---|---|
 | **Tables** | Column alignment, rich text in cells, header styling, horizontal scrolling |
-| **Code blocks** | A block component with a header bar, language label and copy button, plus [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress) |
+| **Code blocks** | A block component with a header bar, language label and copy button (it shows a checkmark for a moment after a copy), plus [`onCopyPress`](/react-native/api-reference/enriched-markdown-text#oncopypress) |
 | **Block math** | `$$...$$` as a standalone, scrollable display equation rather than an inline attachment |
 | **Videos** | The `<video>` player (the tag itself is parsed in both flavors) |
 | **Blockquote containers** | Blockquotes and admonitions as real container views, with a block context menu |
@@ -70,7 +70,7 @@ The flavor does more than toggle syntax - it also decides how the document is la
 As a rule of thumb, reach for `commonmark` when the content is mostly prose and seamless selection matters most, and `github` when you need tables, rich code blocks, or block-level interactions.
 
 :::note
-The prop has no effect on the web build, which always parses the GFM extensions - its renderer builds a DOM tree, so it has none of the single-text-run constraints that make the flavor meaningful on iOS and Android. See [Web support](/react-native/guides/web-support).
+The prop has no effect on the web build, which always parses the GFM extensions and always gives code blocks the header bar and copy button - its renderer builds a DOM tree, so it has none of the single-text-run constraints that make the flavor meaningful on iOS and Android. See [Web support](/react-native/guides/web-support).
 :::
 
 ## Beyond flavors: individual parser extensions
@@ -110,7 +110,7 @@ Mapping the rich text features back to the three layers above - what each one ne
 - **Admonitions** - the `admonitions` flag (on by default) **and** `flavor="github"`.
 - [**LaTeX math**](/rich-text-formatting/latex-math) - the `latexMath` flag (on by default); block equations also need `flavor="github"`. Rendering additionally needs the native math engine, which the `enableMath` [build flag](/react-native/guides/native-assets#optional-features) includes by default.
 - [**Editor-style text**](/rich-text-formatting/editor-style-text) - the `hardSoftBreaks` and `preserveBlankLines` flags.
-- [**Code-block highlighting**](/rich-text-formatting/code-highlighting) - automatic for language-tagged fenced blocks, independent of the flavor, as long as the `enableCodeHighlight` [build flag](/react-native/guides/native-assets#optional-features) is on (it is by default). The header and copy button do need `flavor="github"`.
+- [**Code-block highlighting**](/rich-text-formatting/code-highlighting) - automatic for language-tagged fenced blocks, independent of the flavor, as long as the `enableCodeHighlight` [build flag](/react-native/guides/native-assets#optional-features) is on (it is by default, web highlights its [default languages](/rich-text-formatting/code-highlighting#web) unless `configureCodeHighlight` turns it off). On iOS and Android the header and copy button need `flavor="github"`. Web always shows them.
 - [**Mentions**](/rich-text-formatting/mentions) - not a parser feature at all; ordinary links with custom URL schemes.
 - [**Markdown streaming**](/rich-text-formatting/markdown-streaming) - the [`streaming`](/react-native/api-reference/enriched-markdown-text#streaming) prop (off by default), tuned by [`streamingConfig`](/react-native/api-reference/enriched-markdown-text#streamingconfig), in both flavors.
 

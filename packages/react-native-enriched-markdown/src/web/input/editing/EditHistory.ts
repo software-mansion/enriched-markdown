@@ -1,9 +1,7 @@
 import {
+  BLOCK_TYPES,
   createBlockRange,
-  HEADING_BLOCK_TYPES,
-  LIST_ITEM_BLOCK_TYPES,
   type BlockRange,
-  type BlockType,
 } from '../model/blocks';
 import {
   createFormattingRange,
@@ -28,11 +26,13 @@ export interface ModelSnapshot {
 interface PackedSnapshot {
   // [type, start, end] per range.
   formatting: Int32Array;
-  // Link urls by range index; most ranges have none.
+  // Link and image urls by range index; most ranges have none.
   urls: Map<number, string> | null;
-  // [type, start, end, level] per range. `ordinal` is left out: the store
-  // recomputes it on the way back in.
+  alts: Map<number, string> | null;
+  // [type, start, end, level, checked] per range. `ordinal` is left out: the
+  // store recomputes it on the way back in.
   blocks: Int32Array;
+  languages: Map<number, string> | null;
   selection: RangeBounds;
   backward: boolean;
 }
@@ -68,16 +68,11 @@ export interface HistoryState {
 export const GROUP_INTERVAL_MS = 500;
 export const MAX_HISTORY_DEPTH = 100;
 
-const BLOCK_TYPES: readonly BlockType[] = [
-  'paragraph',
-  ...HEADING_BLOCK_TYPES,
-  ...LIST_ITEM_BLOCK_TYPES,
-];
-
 function pack(snapshot: ModelSnapshot): PackedSnapshot {
   const { formatting, blocks } = snapshot;
   const packedFormatting = new Int32Array(formatting.length * 3);
   let urls: Map<number, string> | null = null;
+  let alts: Map<number, string> | null = null;
   formatting.forEach((range, i) => {
     packedFormatting[i * 3] = INPUT_STYLE_TYPES.indexOf(range.type);
     packedFormatting[i * 3 + 1] = range.start;
@@ -86,18 +81,30 @@ function pack(snapshot: ModelSnapshot): PackedSnapshot {
       urls ??= new Map();
       urls.set(i, range.url);
     }
+    if (range.alt !== undefined) {
+      alts ??= new Map();
+      alts.set(i, range.alt);
+    }
   });
-  const packedBlocks = new Int32Array(blocks.length * 4);
+  const packedBlocks = new Int32Array(blocks.length * 5);
+  let languages: Map<number, string> | null = null;
   blocks.forEach((range, i) => {
-    packedBlocks[i * 4] = BLOCK_TYPES.indexOf(range.type);
-    packedBlocks[i * 4 + 1] = range.start;
-    packedBlocks[i * 4 + 2] = range.end;
-    packedBlocks[i * 4 + 3] = range.level;
+    packedBlocks[i * 5] = BLOCK_TYPES.indexOf(range.type);
+    packedBlocks[i * 5 + 1] = range.start;
+    packedBlocks[i * 5 + 2] = range.end;
+    packedBlocks[i * 5 + 3] = range.level;
+    packedBlocks[i * 5 + 4] = range.checked === true ? 1 : 0;
+    if (range.language !== undefined) {
+      languages ??= new Map();
+      languages.set(i, range.language);
+    }
   });
   return {
     formatting: packedFormatting,
     urls,
+    alts,
     blocks: packedBlocks,
+    languages,
     selection: { ...snapshot.selection },
     backward: snapshot.backward,
   };
@@ -111,18 +118,21 @@ function unpack(packed: PackedSnapshot): ModelSnapshot {
         INPUT_STYLE_TYPES[packed.formatting[i * 3]!]!,
         packed.formatting[i * 3 + 1]!,
         packed.formatting[i * 3 + 2]!,
-        packed.urls?.get(i)
+        packed.urls?.get(i),
+        packed.alts?.get(i)
       )
     );
   }
   const blocks: BlockRange[] = [];
-  for (let i = 0; i < packed.blocks.length / 4; i++) {
+  for (let i = 0; i < packed.blocks.length / 5; i++) {
     blocks.push(
       createBlockRange(
-        BLOCK_TYPES[packed.blocks[i * 4]!]!,
-        packed.blocks[i * 4 + 1]!,
-        packed.blocks[i * 4 + 2]!,
-        packed.blocks[i * 4 + 3]!
+        BLOCK_TYPES[packed.blocks[i * 5]!]!,
+        packed.blocks[i * 5 + 1]!,
+        packed.blocks[i * 5 + 2]!,
+        packed.blocks[i * 5 + 3]!,
+        packed.languages?.get(i),
+        packed.blocks[i * 5 + 4] === 1
       )
     );
   }
@@ -150,8 +160,11 @@ export class EditHistory {
   private open = false;
   // What `recordFormatting` cleared, held until something else is recorded,
   // so a command that turns out to change nothing can be taken back whole.
-  private discardable: { entry: HistoryEntry; redo: HistoryEntry[] } | null =
-    null;
+  private discardable: {
+    entry: HistoryEntry;
+    redo: HistoryEntry[];
+    evicted: HistoryEntry | undefined;
+  } | null = null;
 
   constructor(
     now: () => number = () => performance.now(),
@@ -212,9 +225,9 @@ export class EditHistory {
       lastAt: this.now(),
       caret: 0,
     };
-    this.discardable = { entry, redo: this.redoStack };
+    const redo = this.redoStack;
     this.redoStack = [];
-    this.push(entry);
+    this.discardable = { entry, redo, evicted: this.push(entry) };
     this.open = false;
   }
 
@@ -230,6 +243,9 @@ export class EditHistory {
       return;
     }
     this.undoStack.pop();
+    if (discardable.evicted !== undefined) {
+      this.undoStack.unshift(discardable.evicted);
+    }
     this.redoStack = discardable.redo;
   }
 
@@ -271,11 +287,11 @@ export class EditHistory {
     this.discardable = null;
   }
 
-  private push(entry: HistoryEntry): void {
+  private push(entry: HistoryEntry): HistoryEntry | undefined {
     this.undoStack.push(entry);
-    if (this.undoStack.length > this.maxDepth) {
-      this.undoStack.shift();
-    }
+    return this.undoStack.length > this.maxDepth
+      ? this.undoStack.shift()
+      : undefined;
   }
 }
 

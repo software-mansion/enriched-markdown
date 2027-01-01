@@ -423,6 +423,66 @@ describe('the imperative handle', () => {
     await expect(handle.getMarkdown()).resolves.toBe('1. item');
   });
 
+  it('forwards the quote command to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('quote');
+      handle.toggleBlockquote();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('> quote');
+  });
+
+  it('forwards the code block command to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('code');
+      handle.toggleCodeBlock();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('```\ncode\n```');
+  });
+
+  it('forwards the task list commands to the host', async () => {
+    const { ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertText('task');
+      handle.toggleTaskList();
+      handle.toggleTaskListItemChecked();
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe('- [x] task');
+  });
+
+  it('forwards insertImage to the host, with an empty alt by default', async () => {
+    const { editor, ref } = mount();
+    const handle = ref.current!;
+
+    await act(async () => {
+      handle.insertImage('https://x.dev/a.png', 'cat');
+      handle.insertImage('https://x.dev/b.png');
+    });
+
+    await expect(handle.getMarkdown()).resolves.toBe(
+      '![cat](https://x.dev/a.png)![](https://x.dev/b.png)'
+    );
+    expect(editor.querySelectorAll('img')).toHaveLength(2);
+  });
+
+  it('passes the inline image size to the stylesheet', () => {
+    const { editor } = mount({ markdownStyle: { inlineImage: { size: 32 } } });
+
+    expect(editor.style.getPropertyValue('--enrm-inline-image-size')).toBe(
+      '32px'
+    );
+  });
+
   it('forwards focus and blur to the host', () => {
     const { editor, ref } = mount();
 
@@ -479,6 +539,23 @@ describe('onChangeState', () => {
 
     expect(onChangeState).toHaveBeenLastCalledWith(
       expect.objectContaining({ heading: { isActive: true, level: 3 } })
+    );
+  });
+
+  it('reports the task item at the caret with its checkbox', async () => {
+    const onChangeState = jest.fn();
+    const { ref } = mount({ onChangeState });
+
+    await act(async () => {
+      ref.current!.insertText('task');
+      ref.current!.toggleTaskList();
+      ref.current!.toggleTaskListItemChecked();
+    });
+
+    expect(onChangeState).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        taskList: { isActive: true, depth: 0, checked: true },
+      })
     );
   });
 });
@@ -792,6 +869,31 @@ describe('markdownStyle', () => {
         spoiler: { backgroundColor: 'rgb(3, 3, 3)' },
         h1: { fontSize: 60, color: 'rgb(4, 4, 4)' },
         list: { itemSpacing: 6 },
+        blockquote: {
+          borderColor: 'rgb(5, 5, 5)',
+          borderWidth: 4,
+          gapWidth: 10,
+          color: 'rgb(6, 6, 6)',
+        },
+        codeBlock: {
+          color: 'rgb(7, 7, 7)',
+          backgroundColor: 'rgb(8, 8, 8)',
+          borderColor: 'rgb(9, 9, 9)',
+          borderWidth: 2,
+          borderRadius: 3,
+          padding: 5,
+          fontFamily: 'Courier',
+          fontSize: 12,
+        },
+        taskList: {
+          checkedColor: 'rgb(10, 10, 10)',
+          borderColor: 'rgb(11, 11, 11)',
+          checkmarkColor: 'rgb(12, 12, 12)',
+          checkboxSize: 18,
+          checkboxBorderRadius: 4,
+          checkedTextColor: 'rgb(13, 13, 13)',
+          checkedStrikethrough: true,
+        },
       },
     });
 
@@ -805,6 +907,25 @@ describe('markdownStyle', () => {
     expect(read('--enrm-h1-line-height')).toBe('76px');
     expect(read('--enrm-h1-color')).toBe('rgb(4, 4, 4)');
     expect(read('--enrm-list-item-spacing')).toBe('6px');
+    expect(read('--enrm-blockquote-border-color')).toBe('rgb(5, 5, 5)');
+    expect(read('--enrm-blockquote-border-width')).toBe('4px');
+    expect(read('--enrm-blockquote-gap-width')).toBe('10px');
+    expect(read('--enrm-blockquote-color')).toBe('rgb(6, 6, 6)');
+    expect(read('--enrm-code-block-color')).toBe('rgb(7, 7, 7)');
+    expect(read('--enrm-code-block-bg')).toBe('rgb(8, 8, 8)');
+    expect(read('--enrm-code-block-border-color')).toBe('rgb(9, 9, 9)');
+    expect(read('--enrm-code-block-border-width')).toBe('2px');
+    expect(read('--enrm-code-block-border-radius')).toBe('3px');
+    expect(read('--enrm-code-block-padding')).toBe('5px');
+    expect(read('--enrm-code-block-font-family')).toBe('Courier');
+    expect(read('--enrm-code-block-font-size')).toBe('12px');
+    expect(read('--enrm-task-checked-color')).toBe('rgb(10, 10, 10)');
+    expect(read('--enrm-task-border-color')).toBe('rgb(11, 11, 11)');
+    expect(read('--enrm-task-checkmark-color')).toBe('rgb(12, 12, 12)');
+    expect(read('--enrm-task-checkbox-size')).toBe('18px');
+    expect(read('--enrm-task-checkbox-border-radius')).toBe('4px');
+    expect(read('--enrm-task-checked-text-color')).toBe('rgb(13, 13, 13)');
+    expect(read('--enrm-task-checked-decoration')).toBe('line-through');
     expect(editor.hasAttribute('markdownstyle')).toBe(false);
   });
 

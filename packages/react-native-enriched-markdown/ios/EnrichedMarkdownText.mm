@@ -825,6 +825,7 @@ typedef NS_OPTIONS(NSUInteger, ENRMDirtyFlags) {
   if (applyMarkdownStyleToConfig(_config, newViewProps.markdownStyle, oldViewProps.markdownStyle)) {
     _forceHeightUpdateOnNextRender = YES;
     _dirtyFlags |= ENRMDirtyRender;
+    _textRenderCacheEpoch++;
   }
 
   if (ENRMImageRequestHeadersChanged(oldViewProps.imageRequestHeaders, newViewProps.imageRequestHeaders)) {

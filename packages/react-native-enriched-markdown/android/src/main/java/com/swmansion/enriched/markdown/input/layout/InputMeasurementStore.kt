@@ -8,7 +8,9 @@ import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.common.ReactConstants
 import com.facebook.react.uimanager.PixelUtil
+import com.facebook.react.views.text.ReactTypefaceUtils
 import com.facebook.react.views.text.TextAttributes
 import com.facebook.yoga.YogaMeasureMode
 import com.facebook.yoga.YogaMeasureOutput
@@ -190,19 +192,26 @@ object InputMeasurementStore {
     val formatter = InputFormatter(context.resources.displayMetrics.density)
     formatter.bodyTextAttributes = textAttributes
     props?.getMap("markdownStyle")?.let { markdownStyleMap ->
-      formatter.updateStyle(MarkdownStyleParser.parse(markdownStyleMap))
+      formatter.updateStyle(MarkdownStyleParser.parse(markdownStyleMap, context.assets))
     }
 
+    val fontFamily = props?.getString("fontFamily")?.ifEmpty { null }
+    val fontWeight = ReactTypefaceUtils.parseFontWeight(props?.getString("fontWeight"))
     val paint =
       TextPaint().apply {
         textSize = textAttributes.effectiveFontSize.toFloat()
         isAntiAlias = true
+        typeface = ReactTypefaceUtils.applyStyles(null, ReactConstants.UNSET, fontWeight, fontFamily, context.assets)
       }
+
+    val text = SpannableStringBuilder(parseResult.plainText)
+    // Every style, because bold text is wider and can take more lines.
+    formatter.applyFormatting(text, parseResult.formattingRanges)
 
     return measure(
       width,
       MeasurementInput(
-        text = parseResult.plainText,
+        text = text,
         hint = props?.getString("placeholder"),
         textAttributes = textAttributes,
         paint = paint,

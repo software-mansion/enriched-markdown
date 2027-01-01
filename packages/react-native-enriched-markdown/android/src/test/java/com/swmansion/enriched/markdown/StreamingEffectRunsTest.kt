@@ -28,14 +28,15 @@ class StreamingEffectRunsTest {
     StreamingEffectRuns().split(
       text,
       range,
-      { start, count, _, tintAmounts, opacities ->
+      { start, count, _, tintAmounts, opacities, objectOpacities ->
         looksAsked.add(start until start + count)
         for (i in 0 until count) {
           tintAmounts[i] = 0f
           opacities[i] = opacityAt(start + i)
+          objectOpacities[i] = 1f
         }
       },
-    ) { start, end, _, _, opacity -> result.add(Run(start, end, opacity)) }
+    ) { start, end, _, _, opacity, _ -> result.add(Run(start, end, opacity)) }
     return result
   }
 

@@ -30,9 +30,12 @@ const RULES: ReadonlyArray<readonly [id: string, css: string]> = [
       `.${ENRM_TEXT_CLASS} [${ENRM_LIST_ATTR}] > li::marker { color: CanvasText; } ` +
       `.${ENRM_TEXT_CLASS} [${ENRM_LIST_MARKER_ATTR}] { visibility: hidden; } }`,
   ],
+  // Only for a text given a selectionColor, as in the input: with the variable
+  // unset, the rule would leave the selection transparent instead of the
+  // browser's own highlight.
   [
     'enrm-selection-style',
-    `.${ENRM_TEXT_CLASS} ::selection { background-color: var(${ENRM_SELECTION_BG_VAR}); }`,
+    `.${ENRM_TEXT_CLASS}[data-selection-color] ::selection { background-color: var(${ENRM_SELECTION_BG_VAR}); }`,
   ],
   // Trim the trailing margin of a quote's last block so it doesn't add space
   // above the box's bottom padding, mirroring native. !important overrides the

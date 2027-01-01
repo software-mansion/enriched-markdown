@@ -30,6 +30,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (nullable NSString *)serializeSelectedRange:(NSRange)selection inText:(NSString *)fullText;
 
+- (NSString *)plainTextWithImageAltsInRange:(NSRange)range ofText:(NSString *)fullText;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -167,6 +167,18 @@ class TextRenderCacheTest {
   }
 
   @Test
+  fun aLastNodeThatNowRendersNothingLeavesTheTextOfAFullRender() {
+    val finished = blocks.map { it.last() }
+    val cache = TextRenderCache()
+    var shown = render(finished + paragraph(text("1")), cache).styledText as SpannableStringBuilder
+    val emptied = finished + paragraph()
+    val next = render(emptied, cache)
+    val patch = next.patch
+    if (patch != null) shown.replaceTail(patch.start, patch.tail) else shown = next.styledText as SpannableStringBuilder
+    assertEquals(describe(render(emptied, null).styledText!!), describe(shown))
+  }
+
+  @Test
   fun anUnchangedSegmentIsHandedOverAsItWas() {
     val cache = TextRenderCache()
     val first = render(states.last(), cache)
