@@ -172,6 +172,8 @@ int main(int argc, char **argv) {
   StreamingOptions noSpoilers;
   noSpoilers.flags.spoilers = false;
   expect("make || make clean", "make || make clean", "without spoilers double bars are text", noSpoilers);
+  expect("make ||", "make", "a spoiler opener waits for its text");
+  expect("make ||", "make ||", "without spoilers trailing double bars show", noSpoilers);
   expect("Para\n- ", "Para\n", "a lone list marker waits");
   expect("Para\n#", "Para\n", "a lone heading marker waits");
   expect("Approx ~5 and ~10", "Approx ~5 and ~10", "the parser decides what a single tilde means");

@@ -250,7 +250,7 @@ Only takes effect with [`flavor="github"`](#flavor). Under `flavor="commonmark"`
 
 When `true`, parses `||text||` as a spoiler, concealed until the reader taps it. This flag is **on by default**, under either [`flavor`](#flavor).
 
-Spoilers are in neither CommonMark nor GFM, so text written for either can lose words to them: any two `||` in a paragraph form a spoiler, as in `make || make clean || echo failed`. Set the flag to `false` to keep double bars as plain text. Inside a table row each `|` then separates cells, as in GFM.
+Spoilers are in neither CommonMark nor GFM, so text written for either can lose words to them: any two `||` in a paragraph, outside inline code, form a spoiler, as in `make || make clean || echo failed`. Set the flag to `false` to keep double bars as plain text. Inside a table row each `|` then separates cells, as in GFM.
 
 <PropInfo type="boolean" default="true" />
 

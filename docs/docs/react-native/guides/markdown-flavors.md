@@ -57,7 +57,7 @@ In `commonmark` these stay literal by default - `~~text~~` renders as tildes and
 - A text selection cannot span two segments, and the selection offsets handed to [`contextMenuItems`](/react-native/api-reference/enriched-markdown-text#contextmenuitems) are relative to the segment, not the whole string.
 
 :::note
-Bare-URL autolinking and spoilers (`||text||`) are always on, independent of the flavor, and `<video>` is promoted in both flavors even though only `github` renders a player. See [LaTeX math](/rich-text-formatting/latex-math) for the math details.
+Bare-URL autolinking is always on and spoilers (`||text||`) are on by default, both independent of the flavor, and `<video>` is promoted in both flavors even though only `github` renders a player. See [LaTeX math](/rich-text-formatting/latex-math) for the math details.
 :::
 
 ## More than extensions: how the flavor renders

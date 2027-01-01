@@ -49,6 +49,15 @@ TEST_CASE("withhold: a delimiter with nothing after it waits") {
   CHECK(repair("Hello **", RepairOptions()) == "Hello **");
 }
 
+TEST_CASE("withhold: double bars are text with spoilers off") {
+  RepairOptions o = withholding();
+  o.spoilers = false;
+  CHECK(repair("Hello ||", o) == "Hello ||");
+  CHECK(repair("Hello || **", o) == "Hello ||");
+  CHECK(repair("Hello **", o) == "Hello");
+  CHECK(repair("Hello ==", o) == "Hello");
+}
+
 TEST_CASE("withhold: a last line that is only a block marker") {
   CHECK(repair("Paragraph\n-") == "Paragraph\n");
   CHECK(repair("Paragraph\n--") == "Paragraph\n");
