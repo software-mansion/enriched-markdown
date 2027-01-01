@@ -50,10 +50,14 @@ import ToggleSpoilerSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import ToggleHeadingSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleHeading';
 import ToggleUnorderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleUnorderedList';
 import ToggleOrderedListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleOrderedList';
+import ToggleBlockquoteSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleBlockquote';
+import ToggleCodeBlockSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleCodeBlock';
+import ToggleTaskListSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/ToggleTaskList';
 import IndentOutdentSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/IndentOutdent';
 import SetLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/SetLink';
 import InsertLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertLink';
 import RemoveLinkSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/RemoveLink';
+import InsertImageSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/InsertImage';
 import StartMentionSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text-input/StartMention';
 
 # EnrichedMarkdownTextInput
@@ -190,9 +194,9 @@ Whether the input accepts multiple lines.
 
 ### `markdownShortcuts`
 
-Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item - and the prefix plus its space is removed from the text.
+Converts Markdown block prefixes typed at the start of a paragraph into real blocks, the way Notion, Bear and Obsidian do. Typing `## ` turns the line into a heading, `- ` into a bullet item, `1. ` into a numbered item, `> ` into a quote, ```` ``` ```` and a space into a code block, `[ ] `, `[] `, `[x] ` or `[X] ` into a task item - and the prefix plus its space is removed from the text. The task prefixes also work after `- `, and at the start of a bullet or numbered item.
 
-`true` enables all three. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
+`true` enables all six. Pass a `MarkdownShortcutsConfig` to enable a subset; an omitted key is **off**, so `{ heading: true }` enables headings and nothing else.
 
 <PropInfo type="boolean | MarkdownShortcutsConfig" default="false" />
 
@@ -201,6 +205,9 @@ interface MarkdownShortcutsConfig {
   heading?: boolean; // `#` through `######` + space
   unorderedList?: boolean; // `-`, `*` or `+` + space
   orderedList?: boolean; // `1.` or `1)` + space
+  blockquote?: boolean; // `>` + space
+  codeBlock?: boolean; // ``` + space
+  taskList?: boolean; // `[ ]`, `[]`, `[x]` or `[X]` + space
 }
 ```
 
@@ -238,11 +245,17 @@ On **iOS** there is no separate caret color: both props map to the text view's s
 
 ### `selectionColor`
 
-Color of the text selection highlight. On Android and macOS it affects only the selection background. On iOS it shares a single tint with the caret and selection handles, so it also sets the caret color and takes precedence over [`cursorColor`](#cursorcolor).
+Color of the text selection highlight. On Android and macOS it affects only the selection background. On Android, use [`selectionHandleColor`](#selectionhandlecolor) to color the handles. On iOS it shares a single tint with the caret and selection handles, so it also sets the caret color and takes precedence over [`cursorColor`](#cursorcolor).
 
 <PropInfo type="ColorValue" typeHref="https://reactnative.dev/docs/colors" />
 
 <LivePreview src={SelectionColorSrc} />
+
+### `selectionHandleColor` <AndroidBadge /> {#selectionhandlecolor}
+
+Color of the selection handles: the drag anchors at both ends of a selection and the single handle under the caret. No-op on Android API levels below 29. On iOS the handles share a single tint with the caret and selection highlight, so set [`selectionColor`](#selectioncolor) there.
+
+<PropInfo type="ColorValue" typeHref="https://reactnative.dev/docs/colors" />
 
 ### `style`
 
@@ -258,7 +271,7 @@ The input uses the regular `style` prop directly, just like a native `TextInput`
 
 ### `markdownStyle`
 
-Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, and list item spacing. Every field is optional and falls back to a default that matches the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
+Overrides for how formatted text is painted inside the input. Its type, `MarkdownTextInputStyle`, is a subset of the renderer's `MarkdownStyle` - the editor styles inline formatting, links, spoilers, headings, list item spacing, task list checkboxes, quotes, code blocks, and the size of images. Every field is optional. The defaults match the read-only [`EnrichedMarkdownText`](/react-native/api-reference/enriched-markdown-text) renderer, so content looks the same in the editor and a rendered preview. Task lists differ in one way: ticked text keeps the input's text color, while the renderer draws it black. See [Editor styles](/react-native/api-reference/style-properties#editor-styles) for the full list of styleable properties.
 
 <PropInfo type="MarkdownTextInputStyle" default="{}" />
 
@@ -431,7 +444,7 @@ Fires when the selection changes. Useful when applying [links](#setlinkurl-strin
 
 ### `onChangeState`
 
-Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
+Fires when the active style state changes. Each style reports `isActive`; `heading` additionally carries the cursor paragraph's `level`, and the list styles their nesting `depth`. `taskList` also carries `checked`, whether the task item at the start of the selection is ticked. `level` is a `HeadingLevel` (`1` to `6`) and is only meaningful while `heading.isActive` is true - it is never `0`, so test `isActive` rather than comparing the level.
 
 <PropInfo type="(state: StyleState) => void" />
 
@@ -450,6 +463,9 @@ interface StyleState {
   // `isActive` is true (it is 0 when the cursor is not in a list).
   unorderedList: { isActive: boolean; depth: number };
   orderedList: { isActive: boolean; depth: number };
+  blockquote: { isActive: boolean };
+  codeBlock: { isActive: boolean };
+  taskList: { isActive: boolean; depth: number; checked: boolean };
 }
 ```
 
@@ -604,7 +620,7 @@ Returns the input's current content as a Markdown string. The result is a promis
 
 ### `insertText(text: string)`
 
-Parses `text` as Markdown and inserts it at the cursor, replacing the selection if there is one. Leading and trailing newlines are preserved, so wrap block content in newlines to keep it on its own lines - `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. An empty string is a no-op.
+Parses `text` as Markdown and inserts it at the cursor, replacing the selection if there is one. In a code block the text is inserted as it is, without parsing. Leading and trailing newlines are preserved, so wrap block content in newlines to keep it on its own lines - `insertText('\n- item\n')` in the middle of `test` yields `te`, a `- item` bullet, and `st` on separate lines. An empty string is a no-op.
 
 <LivePreview src={InsertTextSrc} />
 
@@ -682,6 +698,34 @@ Same as above for numbered items. Numbering derives from each item's position am
 
 <LivePreview src={ToggleOrderedListSrc} />
 
+### `toggleBlockquote()`
+
+Turns every paragraph the selection touches into quote lines, or back into regular paragraphs. A heading or list item on those lines becomes a quote line. Return continues the quote; Return on an empty quote line ends it.
+
+<LivePreview src={ToggleBlockquoteSrc} />
+
+### `toggleCodeBlock()`
+
+Turns every paragraph the selection touches into code lines, or back into regular paragraphs. A heading, list item or quote line on those lines becomes a code line. Code lines next to each other are saved as one fenced code block.
+
+Return continues the code block; Return on an empty last line ends it. Code is plain text: inline styles are removed from the lines, and pasted text is inserted as it is. The language after the opening fence is kept when Markdown is loaded and saved, up to 256 bytes. A longer one is dropped. On iOS and Android the keyboard does not capitalize or autocorrect code lines.
+
+<LivePreview src={ToggleCodeBlockSrc} />
+
+### `toggleTaskList()`
+
+Turns every paragraph the selection touches into task items, or back into regular paragraphs. A bullet or numbered item becomes a task item at the same depth, and a heading, quote or code line becomes one at depth 0. New items are unticked.
+
+A task item is a list item: Return, Backspace and Tab work as they do for bullets, and the item Return adds starts unticked. Tapping a checkbox ticks or unticks its item without moving the caret. A numbered task item (`1. [ ] a`) loads as a task item and is saved as `- [ ] a`, and numbered items below it start again from 1.
+
+A tick is reported through [`onChangeMarkdown`](#onchangemarkdown). [`onChangeText`](#onchangetext) does not fire, because the text stays the same.
+
+<LivePreview src={ToggleTaskListSrc} />
+
+### `toggleTaskListItemChecked()`
+
+Ticks or unticks the task items the selection touches. If the first of them is unticked, all of them are ticked; otherwise all are unticked. Other lines are left alone, and with no task item in the selection it does nothing. The [`toggleTaskList()` example](#toggletasklist) above includes a tick button.
+
 ### `indentList()`
 
 Nests the current item one level deeper, up to a maximum depth of 5. On a non-list paragraph it starts a bullet list. Equivalent to **Tab** on a hardware keyboard.
@@ -693,7 +737,7 @@ Nests the current item one level deeper, up to a maximum depth of 5. On a non-li
 Lifts the current item out one level. Outdenting a depth-0 item removes the bullet. Equivalent to **Shift+Tab**. The [`indentList()` example](#indentlist) above includes an outdent button.
 
 :::note
-Pressing **Return** inside an item starts a new item at the same depth; pressing it on an empty item exits the list. **Backspace** at the start of an item outdents it. List items are single-line: Markdown imported with multi-paragraph (loose) items keeps only each item's first line as a list item.
+Pressing **Return** inside an item starts a new item at the same depth; pressing it on an empty item exits the list. **Backspace** at the start of an item outdents it. List items are single-line: Markdown imported with multi-paragraph (loose) items keeps only each item's first line as a list item. An indented line below an item is saved as part of that item.
 :::
 
 ### `undo()` <WebBadge /> {#undo}
@@ -721,6 +765,14 @@ Inserts a new link with the given text and URL at the cursor. Useful when there 
 Removes the link from the current selection.
 
 <LivePreview src={RemoveLinkSrc} unavailable unavailableReason={nativeOnly} />
+
+### `insertImage(url: string, alt?: string)`
+
+Inserts an image at the cursor, replacing the selection if there is one. The image takes one character in the input, is drawn inline, and is saved as `![alt](url)`. `alt` defaults to an empty string.
+
+Images in the Markdown passed to `defaultValue`, `setValue()` and `insertText()` load the same way. Backspace removes an image. Set the size of the box an image is drawn in with [`markdownStyle.inlineImage.size`](/react-native/api-reference/style-properties#editor-styles).
+
+<LivePreview src={InsertImageSrc} />
 
 ### `startMention(indicator: string)`
 

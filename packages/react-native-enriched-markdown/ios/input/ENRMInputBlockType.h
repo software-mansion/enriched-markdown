@@ -21,12 +21,22 @@ typedef NS_ENUM(NSInteger, ENRMInputBlockType) {
   ENRMInputBlockTypeHeading6 = 6,
   ENRMInputBlockTypeUnorderedListItem = 7,
   ENRMInputBlockTypeOrderedListItem = 8,
+  ENRMInputBlockTypeBlockquote = 9,
+  ENRMInputBlockTypeCodeBlock = 10,
+  ENRMInputBlockTypeTaskListItem = 11,
 };
 
 /// Whether the type is a list item (nesting depth rides in the range's level).
 static inline BOOL ENRMBlockTypeIsListItem(ENRMInputBlockType type)
 {
-  return type == ENRMInputBlockTypeUnorderedListItem || type == ENRMInputBlockTypeOrderedListItem;
+  return type == ENRMInputBlockTypeUnorderedListItem || type == ENRMInputBlockTypeOrderedListItem ||
+         type == ENRMInputBlockTypeTaskListItem;
+}
+
+/// Whether the type indents its lines: list items, quotes and code lines.
+static inline BOOL ENRMBlockTypeIsIndented(ENRMInputBlockType type)
+{
+  return ENRMBlockTypeIsListItem(type) || type == ENRMInputBlockTypeBlockquote || type == ENRMInputBlockTypeCodeBlock;
 }
 
 /// Maximum bullet-list nesting depth (0-based). Depth is carried as the block's
@@ -40,6 +50,7 @@ static const NSInteger kENRMMaxListDepth = 5;
 /// the marker is centered kENRMListBulletGap before the text.
 static const CGFloat kENRMListIndentPerDepth = 18.0;
 static const CGFloat kENRMListBulletGap = 9.0;
+static const CGFloat kENRMListCheckboxGap = 4.0;
 
 /// Maps a heading level (1-6) to its ENRMInputBlockType. Levels outside 1-6 are
 /// clamped into range. The contiguous Heading1..Heading6 enum values make this a
@@ -69,7 +80,7 @@ static inline NSInteger ENRMHeadingLevelForBlockType(ENRMInputBlockType type)
 /// reverting to a plain paragraph.
 static inline BOOL ENRMBlockTypePersistsWhenEmpty(ENRMInputBlockType type)
 {
-  return (type >= ENRMInputBlockTypeHeading1 && type <= ENRMInputBlockTypeHeading6) || ENRMBlockTypeIsListItem(type);
+  return (type >= ENRMInputBlockTypeHeading1 && type <= ENRMInputBlockTypeHeading6) || ENRMBlockTypeIsIndented(type);
 }
 
 /// NSAttributedString attribute carrying the ENRMInputBlockType (boxed NSNumber)
@@ -87,5 +98,17 @@ extern NSAttributedStringKey const ENRMBlockLevelAttributeName;
 /// (boxed NSNumber) so the layout manager can draw its number. Applied and
 /// stripped alongside ENRMBlockTypeAttributeName.
 extern NSAttributedStringKey const ENRMBlockOrdinalAttributeName;
+
+extern NSAttributedStringKey const ENRMBlockCheckedAttributeName;
+
+/// Whether the character at `index` sits on a code line.
+static inline BOOL ENRMIsCodeLineAtIndex(NSAttributedString *text, NSUInteger index)
+{
+  if (index >= text.length) {
+    return NO;
+  }
+  NSNumber *type = [text attribute:ENRMBlockTypeAttributeName atIndex:index effectiveRange:NULL];
+  return type != nil && type.integerValue == ENRMInputBlockTypeCodeBlock;
+}
 
 NS_ASSUME_NONNULL_END

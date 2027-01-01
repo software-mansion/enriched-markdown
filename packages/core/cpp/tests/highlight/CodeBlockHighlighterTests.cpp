@@ -2,6 +2,7 @@
 
 #include "CodeBlockHighlighter.hpp"
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <thread>
@@ -167,4 +168,25 @@ TEST_CASE("languages prepared and highlighted from several threads at once highl
     CHECK_FALSE(results[i].empty());
     CHECK(sameTokens(results[i], highlightCode(sample.second, sample.first)));
   }
+}
+
+TEST_CASE("code that takes longer than the time budget to highlight gets no tokens") {
+  std::string ambiguous;
+  for (int i = 0; i < 25000; ++i) {
+    ambiguous += "a?";
+  }
+  CHECK(highlightCode(ambiguous, "bash").empty());
+
+  CHECK(highlightCode("[1," + std::string(50000, '[') + "1", "json").empty());
+  CHECK(highlightCode("[1," + std::string(100, '[') + "1", "json").size() == 2);
+}
+
+TEST_CASE("a query that matches on every node stops at the time budget") {
+  std::string nested;
+  for (int i = 0; i < 25000; ++i) {
+    nested += "![";
+  }
+  const auto start = std::chrono::steady_clock::now();
+  CHECK(highlightCode(nested, "rust").empty());
+  CHECK(std::chrono::steady_clock::now() - start < 10 * Markdown::kHighlightTimeBudget);
 }

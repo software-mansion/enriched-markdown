@@ -134,6 +134,42 @@ class LinkIconSpanTest {
     assertEquals(Color.RED, bitmap.getPixel((FONT_SIZE / 2).toInt(), iconCentre.toInt()))
   }
 
+  @Test
+  fun aStreamingEffectFadesTheIconAndItsWordOnce() {
+    val rendered = renderLink(text("Thread title")) as Spannable
+    val icon = iconSpan(rendered)!!
+    val start = rendered.getSpanStart(icon)
+    val end = rendered.getSpanEnd(icon)
+    rendered.setSpan(
+      StreamingEffectSpan(Color.BLACK, tintAmount = 0f, opacity = 0.5f, objectOpacity = 0.25f),
+      start,
+      end,
+      Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+    )
+    var wordAlpha = 0
+    val bitmap = Bitmap.createBitmap(200, 40, Bitmap.Config.ARGB_8888)
+    val canvas =
+      object : Canvas(bitmap) {
+        override fun drawText(
+          text: CharSequence,
+          start: Int,
+          end: Int,
+          x: Float,
+          y: Float,
+          paint: Paint,
+        ) {
+          wordAlpha = paint.alpha
+        }
+      }
+    val paint = TextPaint().apply { textSize = FONT_SIZE }
+    icon.draw(canvas, rendered, start, end, 0f, 0, 30, 40, paint)
+
+    val metrics = paint.fontMetrics
+    val iconCentre = 30 + (metrics.ascent + metrics.descent) / 2
+    assertEquals(127f, wordAlpha.toFloat(), 1f)
+    assertEquals(64f, Color.alpha(bitmap.getPixel((FONT_SIZE / 2).toInt(), iconCentre.toInt())).toFloat(), 1f)
+  }
+
   // A replacement span gets no background from its line, so the icon's word draws the variant's own,
   // and none when the variant has none, whatever an earlier run left on the line's paint.
   @Test

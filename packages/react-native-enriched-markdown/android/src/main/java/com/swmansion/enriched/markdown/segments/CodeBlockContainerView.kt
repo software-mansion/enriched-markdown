@@ -1,5 +1,6 @@
 package com.swmansion.enriched.markdown.segments
 
+import android.animation.ObjectAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,6 +12,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.text.Layout
 import android.text.SpannableString
 import android.text.StaticLayout
@@ -20,6 +23,7 @@ import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.appcompat.widget.AppCompatImageButton
@@ -31,8 +35,10 @@ import com.swmansion.enriched.markdown.styles.CodeBlockStyle
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.common.CodeBlockHighlighter
 import com.swmansion.enriched.markdown.utils.common.CodeBlockNode
+import com.swmansion.enriched.markdown.utils.common.isReducedMotionEnabled
 import com.swmansion.enriched.markdown.utils.text.extensions.applyCodeBlockTextStyle
 import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
+import com.swmansion.enriched.markdown.views.CheckmarkGlyph
 import com.swmansion.enriched.markdown.views.ContextMenuPopup
 import com.swmansion.enriched.markdown.views.CopyGlyph
 import com.swmansion.enriched.markdown.views.WrapGlyph
@@ -95,6 +101,7 @@ class CodeBlockContainerView(
       if (field == value) return
       field = value
       copyButton.isEnabled = !value
+      if (value) resetCopyFeedback()
       // The reconciler can reuse an unchanged block without re-applying the
       // node, so re-derive here to pick up highlighting once the block closes.
       rebuildCodeText()
@@ -162,29 +169,36 @@ class CodeBlockContainerView(
       setTextColor(secondaryColor(codeBlockStyle.color))
     }
 
+  private val copyIcon =
+    CopyIconDrawable(
+      secondaryColor(codeBlockStyle.color),
+      ceil(codeBlockStyle.fontSize * HEADER_ICON_SCALE).toInt(),
+    )
+
+  // A main-looper handler rather than View.postDelayed, which defers work until attach.
+  private val copyFeedbackHandler = Handler(Looper.getMainLooper())
+  private val endCopyFeedback =
+    Runnable {
+      resetCopyFeedback()
+      if (!copyButton.isPressed) copyButton.fadeIn()
+    }
+
+  internal val showsCopyFeedback: Boolean get() = copyIcon.showsCheckmark
+
   // contentDescription reads the shared label live so a runtime label change is
   // reflected for TalkBack without a push (mirrors the live block-menu reads).
-  private val copyButton =
-    object : AppCompatImageButton(context) {
+  private val copyButton: HeaderButton =
+    object : HeaderButton(context) {
       override fun getContentDescription(): CharSequence = dynamicProps.copyLabel
     }.apply {
-      background = null
-      scaleType = ImageView.ScaleType.CENTER
-      setImageDrawable(
-        CopyIconDrawable(
-          secondaryColor(codeBlockStyle.color),
-          ceil(codeBlockStyle.fontSize * HEADER_ICON_SCALE).toInt(),
-        ),
-      )
+      setImageDrawable(copyIcon)
       setOnClickListener { copyCode() }
     }
 
   private val wrapIcon = WrapIconDrawable(codeBlockStyle.color, ceil(codeBlockStyle.fontSize * HEADER_ICON_SCALE).toInt())
 
   private val wrapButton =
-    AppCompatImageButton(context).apply {
-      background = null
-      scaleType = ImageView.ScaleType.CENTER
+    HeaderButton(context).apply {
       visibility = View.GONE
       setImageDrawable(wrapIcon)
       setOnClickListener { toggleWrap() }
@@ -240,10 +254,12 @@ class CodeBlockContainerView(
   }
 
   fun applyCodeBlockNode(node: MarkdownASTNode) {
-    code = CodeBlockNode.extractCode(node)
+    val newCode = CodeBlockNode.extractCode(node)
+    val newLanguage = CodeBlockNode.language(node)
+    if (newCode != code || newLanguage != language) resetCopyFeedback()
+    code = newCode
     fenceChar = CodeBlockNode.fenceChar(node)
 
-    val newLanguage = CodeBlockNode.language(node)
     if (newLanguage != language) {
       language = newLanguage
       languageView.text = CodeBlockNode.displayLanguageName(newLanguage)
@@ -374,7 +390,24 @@ class CodeBlockContainerView(
   private fun copyCode() {
     if (pending || code.isEmpty()) return
     copyToClipboard(code)
+    showCopyFeedback()
     dynamicProps.onCopyPress?.invoke(code, language ?: "")
+  }
+
+  private fun showCopyFeedback() {
+    copyFeedbackHandler.removeCallbacks(endCopyFeedback)
+    copyIcon.showsCheckmark = true
+    copyFeedbackHandler.postDelayed(endCopyFeedback, COPY_FEEDBACK_DURATION_MS)
+  }
+
+  private fun resetCopyFeedback() {
+    copyFeedbackHandler.removeCallbacks(endCopyFeedback)
+    copyIcon.showsCheckmark = false
+  }
+
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    resetCopyFeedback()
   }
 
   private fun handleCodeBlockPress() {
@@ -408,6 +441,49 @@ class CodeBlockContainerView(
     clipboard.setPrimaryClip(ClipData.newPlainText("Code", text))
   }
 
+  private open class HeaderButton(
+    context: Context,
+  ) : AppCompatImageButton(context) {
+    private var fade: ObjectAnimator? = null
+
+    init {
+      background = null
+      scaleType = ImageView.ScaleType.CENTER
+    }
+
+    override fun setPressed(pressed: Boolean) {
+      val changed = pressed != isPressed
+      super.setPressed(pressed)
+      if (!changed) return
+      if (pressed) dim() else brighten()
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+      super.setEnabled(enabled)
+      if (!enabled) isPressed = false
+    }
+
+    fun fadeIn() {
+      if (isReducedMotionEnabled(context)) return
+      dim()
+      brighten()
+    }
+
+    private fun dim() {
+      fade?.cancel()
+      alpha = HEADER_PRESSED_ALPHA
+    }
+
+    private fun brighten() {
+      fade =
+        ObjectAnimator.ofFloat(this, View.ALPHA, 1f).apply {
+          duration = HEADER_FADE_DURATION_MS
+          interpolator = DecelerateInterpolator()
+          start()
+        }
+    }
+  }
+
   private class CopyIconDrawable(
     color: Int,
     private val size: Int,
@@ -422,9 +498,21 @@ class CodeBlockContainerView(
       }
 
     private val glyph = CopyGlyph()
+    private val checkmarkGlyph = CheckmarkGlyph()
+
+    var showsCheckmark = false
+      set(value) {
+        if (field == value) return
+        field = value
+        invalidateSelf()
+      }
 
     override fun draw(canvas: Canvas) {
-      glyph.draw(canvas, bounds.width().toFloat(), paint)
+      if (showsCheckmark) {
+        checkmarkGlyph.draw(canvas, bounds.width().toFloat(), paint)
+      } else {
+        glyph.draw(canvas, bounds.width().toFloat(), paint)
+      }
     }
 
     override fun getIntrinsicWidth() = size
@@ -488,6 +576,9 @@ class CodeBlockContainerView(
 
   companion object {
     private const val HEADER_LABEL_SCALE = 0.85f
+    internal const val COPY_FEEDBACK_DURATION_MS = 1500L
+    internal const val HEADER_PRESSED_ALPHA = 0.2f
+    internal const val HEADER_FADE_DURATION_MS = 400L
 
     // Drawable box for the copy glyph, as a multiple of the code font size.
     // iOS sizes the SF Symbol by point size (kENRMHeaderIconScale = 0.72) but

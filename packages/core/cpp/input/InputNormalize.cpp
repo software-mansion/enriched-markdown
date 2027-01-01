@@ -27,6 +27,10 @@ std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRan
     if (range.end <= range.start) {
       continue;
     }
+    if (range.type == StyleType::Image) {
+      merged.push_back(std::move(range));
+      continue;
+    }
     const bool isLink = range.type == StyleType::Link;
     const size_t *open = nullptr;
     if (isLink) {
@@ -55,7 +59,7 @@ std::vector<FormattingRange> normalizeFormattingRanges(std::vector<FormattingRan
 namespace {
 
 bool isListItem(BlockType type) {
-  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem;
+  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem || type == BlockType::TaskListItem;
 }
 
 bool isHeading(BlockType type) {
@@ -65,10 +69,16 @@ bool isHeading(BlockType type) {
 // Which block keeps a line two blocks claim. A list item wins ("- # foo" is an
 // item holding a heading), so the list's numbering and nesting survive.
 int blockPriority(BlockType type) {
+  if (type == BlockType::CodeBlock) {
+    return 4;
+  }
   if (isListItem(type)) {
+    return 3;
+  }
+  if (isHeading(type)) {
     return 2;
   }
-  return isHeading(type) ? 1 : 0;
+  return type == BlockType::Blockquote ? 1 : 0;
 }
 
 } // namespace

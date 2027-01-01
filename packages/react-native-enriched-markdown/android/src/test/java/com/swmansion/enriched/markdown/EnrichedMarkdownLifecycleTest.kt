@@ -1,8 +1,14 @@
 package com.swmansion.enriched.markdown
 
 import android.os.Looper
+import android.text.SpannableString
+import android.widget.TextView
+import androidx.core.view.children
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.uimanager.StateWrapper
+import com.facebook.yoga.YogaMeasureOutput
+import com.swmansion.enriched.markdown.segments.RenderedSegment
+import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,6 +112,38 @@ class EnrichedMarkdownLifecycleTest {
     view.applyRenderedSegments(emptyList(), false, scheduled, "")
 
     assertEquals(setOf(EnrichedMarkdown.DirtyFlag.RECREATE_SEGMENTS), view.dirtyFlags.toSet())
+  }
+
+  // The shadow node measured the document before the view existed. Measuring again is a full parse
+  // and layout, so the first render asks for it only when it does not fit; later renders always do.
+  @Test
+  fun aFirstRenderKeepsTheMeasurementItFits() {
+    fun styledView() =
+      newView().apply {
+        id = 91328
+        setMarkdownStyle(MarkdownRenderTestSupport.exportStyleMap())
+      }
+
+    val probe = styledView()
+    probe.applyText(height = 1)
+    val contentHeight = probe.children.first { it is TextView }.measuredHeight
+    assertTrue(contentHeight > 1)
+
+    val fits = styledView()
+    assertTrue(fits.applyText(contentHeight))
+    assertFalse(fits.applyText(contentHeight))
+
+    assertFalse(styledView().applyText(contentHeight * 2))
+  }
+
+  // True when the last measurement is still there after the render.
+  private fun EnrichedMarkdown.applyText(height: Int): Boolean {
+    layout(0, 0, 300, height)
+    MeasurementStore.recordMeasured(id, 300f, YogaMeasureOutput.make(300f, height.toFloat()))
+    val text = RenderedSegment.Text(SpannableString("Hello"), emptyList(), false, 0f, signature = 1)
+    val flags = setOf(EnrichedMarkdown.DirtyFlag.FORCE_HEIGHT)
+    applyRenderedSegments(listOf(text), false, flags, "Hello")
+    return MeasurementStore.contentBoxWidthPx(id) != null
   }
 
   @Test

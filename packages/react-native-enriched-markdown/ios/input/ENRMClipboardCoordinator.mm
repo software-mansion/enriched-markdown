@@ -44,6 +44,20 @@
   return [self serializeText:plainText ranges:[self allRangesIncludingTransient] blockRanges:_blockStore.allRanges];
 }
 
+- (NSString *)plainTextWithImageAltsInRange:(NSRange)range ofText:(NSString *)fullText
+{
+  NSMutableString *plainText = [[fullText substringWithRange:range] mutableCopy];
+  NSArray<ENRMFormattingRange *> *images = [_formattingStore rangesOfType:ENRMInputStyleTypeImage];
+  for (ENRMFormattingRange *image in images.reverseObjectEnumerator) {
+    if (!NSLocationInRange(image.range.location, range) || ![image isImageOnPlaceholderInText:fullText]) {
+      continue;
+    }
+    [plainText replaceCharactersInRange:NSMakeRange(image.range.location - range.location, 1)
+                             withString:image.alt ?: @""];
+  }
+  return plainText;
+}
+
 - (nullable NSString *)serializeSelectedRange:(NSRange)selection inText:(NSString *)fullText
 {
   if (selection.length == 0) {
@@ -63,22 +77,28 @@
     NSUInteger clippedStart = MAX(rangeStart, selection.location);
     NSUInteger clippedEnd = MIN(rangeEnd, selEnd);
     NSRange shifted = NSMakeRange(clippedStart - selection.location, clippedEnd - clippedStart);
-    [clippedRanges addObject:[ENRMFormattingRange rangeWithType:range.type range:shifted url:range.url]];
+    [clippedRanges addObject:[range rangeMovedTo:shifted]];
   }
 
   NSMutableArray<ENRMBlockRange *> *clippedBlockRanges = [NSMutableArray array];
   for (ENRMBlockRange *blockRange in _blockStore.allRanges) {
     NSUInteger rangeStart = blockRange.range.location;
     NSUInteger rangeEnd = NSMaxRange(blockRange.range);
-    if (rangeEnd <= selection.location || rangeStart >= selEnd) {
+    BOOL isBeforeSelection = rangeStart < selection.location && rangeEnd <= selection.location;
+    if (isBeforeSelection || rangeStart >= selEnd) {
+      continue;
+    }
+    BOOL isPartOfTheLine =
+        selection.location >= rangeStart && selEnd <= rangeEnd && selection.length < blockRange.range.length;
+    if (blockRange.type == ENRMInputBlockTypeCodeBlock && isPartOfTheLine) {
       continue;
     }
     NSUInteger clippedStart = MAX(rangeStart, selection.location);
     NSUInteger clippedEnd = MIN(rangeEnd, selEnd);
     NSRange shifted = NSMakeRange(clippedStart - selection.location, clippedEnd - clippedStart);
-    ENRMBlockRange *clipped = [ENRMBlockRange rangeWithType:blockRange.type range:shifted level:blockRange.level];
     // The core writes the ordinal it is given, so a copy of items 3 and 4 keeps "3." and "4.".
-    clipped.ordinal = blockRange.ordinal;
+    ENRMBlockRange *clipped = [blockRange copy];
+    clipped.range = shifted;
     [clippedBlockRanges addObject:clipped];
   }
 

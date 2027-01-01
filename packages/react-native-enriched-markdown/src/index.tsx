@@ -9,6 +9,34 @@ export type {
   LinkVariantStyle,
   LinkPillStyle,
   LinkInlineIconStyle,
+  ParagraphStyle,
+  HeadingStyle as TextHeadingStyle,
+  AdmonitionColors,
+  AdmonitionsStyle,
+  BlockquoteStyle,
+  ListStyle,
+  CodeBlockSyntaxColors,
+  CodeBlockStyle,
+  LinkStyle,
+  StrongStyle,
+  EmphasisStyle,
+  StrikethroughStyle,
+  UnderlineStyle,
+  CodeStyle,
+  ImageStyle as MarkdownImageStyle,
+  VideoStyle,
+  InlineImageStyle,
+  ThematicBreakStyle,
+  TableStyle,
+  TaskListStyle,
+  MathStyle,
+  InlineMathStyle,
+  SpoilerParticlesStyle,
+  SpoilerSolidStyle,
+  SpoilerStyle,
+  SuperscriptStyle,
+  SubscriptStyle,
+  HighlightStyle,
 } from './types/MarkdownStyle';
 export type { LinkPillContent } from './types/MarkdownTextProps';
 export type {
@@ -66,6 +94,8 @@ export {
 export { createMarkdownStream } from './markdownStream';
 export { registerKaTeX } from './native/registerKaTeX';
 export type { KaTeXInstance } from './web/katex';
+export { configureCodeHighlight } from './native/configureCodeHighlight';
+export type { CodeHighlightConfig } from './web/codeHighlight';
 export type { MarkdownStream } from './markdownStream';
 export type {
   MeasureCallback,

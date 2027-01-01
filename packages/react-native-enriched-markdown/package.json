@@ -26,12 +26,14 @@
       "default": "./lib/module/index.web.js"
     },
     "./jest": "./jest.js",
+    "./web-highlight/*": "./web-highlight/*",
     "./package.json": "./package.json"
   },
   "files": [
     "src",
     "lib",
     "entry",
+    "web-highlight",
     "android",
     "ios",
     "cpp",

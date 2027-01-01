@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.input.formatting
 
 import com.swmansion.enriched.markdown.input.model.FormattingRange
+import com.swmansion.enriched.markdown.input.model.IMAGE_PLACEHOLDER
 import com.swmansion.enriched.markdown.input.model.StyleType
 import java.util.Collections
 
@@ -62,19 +63,19 @@ class FormattingStore {
   }
 
   /**
-   * Toggles [type] on the range `[start, end)`. For a selection (`start < end`),
-   * removes the style when active at `start`, otherwise strips [conflictingStyles]
-   * and adds it. For a caret (`start == end`), reports the current state without
-   * mutating — the caller manages pending-style bookkeeping.
+   * Toggles [type] on each `[start, end)` of [selections]. Removes the style when
+   * active at the first start, otherwise strips [conflictingStyles] and adds it.
+   * For a caret (`start == end`), reports the current state without mutating —
+   * the caller manages pending-style bookkeeping.
    */
   fun toggleStyle(
     type: StyleType,
-    start: Int,
-    end: Int,
+    selections: List<Pair<Int, Int>>,
     conflictingStyles: Set<StyleType>,
   ): ToggleResult {
-    val isActive = isStyleActive(type, start)
-    if (start < end) {
+    val isActive = isStyleActive(type, selections.first().first)
+    for ((start, end) in selections) {
+      if (start >= end) continue
       if (isActive) {
         removeType(type, start, end)
       } else {
@@ -103,6 +104,11 @@ class FormattingStore {
   }
 
   fun addRange(newRange: FormattingRange) {
+    if (newRange.type == StyleType.IMAGE) {
+      ranges.add(sortedInsertionIndex(ranges, newRange.start), newRange)
+      return
+    }
+
     var mergedStart = newRange.start
     var mergedEnd = newRange.end
     val mergeIndexes = mutableListOf<Int>()
@@ -158,6 +164,19 @@ class FormattingStore {
     }
   }
 
+  fun removeTextStyles(
+    start: Int,
+    end: Int,
+  ) {
+    val types =
+      ranges
+        .filter { it.type != StyleType.IMAGE && it.start < end && it.end > start }
+        .mapTo(mutableSetOf()) { it.type }
+    for (type in types) {
+      removeType(type, start, end)
+    }
+  }
+
   fun removeRange(range: FormattingRange) {
     ranges.remove(range)
   }
@@ -167,15 +186,21 @@ class FormattingStore {
     editLocation: Int,
     deletedLength: Int,
     insertedLength: Int,
+    editedText: CharSequence,
   ) {
     RangeEditAdjustment.adjustForEdit(
       ranges,
       editLocation,
       deletedLength,
       insertedLength,
-      inheritsReplacementAtStart = { it.type != StyleType.LINK },
+      inheritsReplacementAtStart = { it.type.inheritsTypedText },
     )
+    removeImagesWithoutPlaceholder(editedText)
     coalesceAdjacentSameTypeRanges()
+  }
+
+  private fun removeImagesWithoutPlaceholder(text: CharSequence) {
+    ranges.removeAll { it.type == StyleType.IMAGE && !it.coversOnePlaceholder(text) }
   }
 
   /**
@@ -191,7 +216,7 @@ class FormattingStore {
       var next = idx + 1
       while (next < ranges.size && ranges[next].start <= current.end) {
         val candidate = ranges[next]
-        if (candidate.type == current.type && candidate.url == current.url) {
+        if (current.type != StyleType.IMAGE && candidate.type == current.type && candidate.url == current.url) {
           current.end = maxOf(current.end, candidate.end)
           ranges.removeAt(next)
         } else {
@@ -202,3 +227,6 @@ class FormattingStore {
     }
   }
 }
+
+internal fun FormattingRange.coversOnePlaceholder(text: CharSequence): Boolean =
+  length == 1 && start >= 0 && start < text.length && text[start] == IMAGE_PLACEHOLDER

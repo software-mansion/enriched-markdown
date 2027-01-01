@@ -3,6 +3,7 @@
 //  2. any markdown reaches a fixed point after one round trip and keeps its text;
 //  3. text a user typed comes back as typed (the fuzz test covers random models).
 #include "FixtureFile.hpp"
+#include "InputInternal.hpp"
 #include "TestSupport.hpp"
 #include "doctest/doctest.h"
 
@@ -94,13 +95,14 @@ TEST_CASE("property 3, by example: typed text comes back as typed") {
   }
 }
 
-TEST_CASE("property 3, by example: typed text survives inside a heading, a list item and bold") {
+TEST_CASE("property 3, by example: typed text survives inside a heading, a list item, a task item, a quote and bold") {
   for (const auto &fixture : FixtureFile::load("plain-text.json")) {
     const std::u16string &text = fixture[0];
     if (text.find(u'\n') != std::u16string::npos) {
       continue;
     }
-    for (BlockType type : {BlockType::H2, BlockType::UnorderedListItem}) {
+    for (BlockType type :
+         {BlockType::H2, BlockType::UnorderedListItem, BlockType::TaskListItem, BlockType::Blockquote}) {
       const uint32_t length = static_cast<uint32_t>(text.size());
       FormattingRange bold;
       bold.type = StyleType::Strong;
@@ -113,6 +115,38 @@ TEST_CASE("property 3, by example: typed text survives inside a heading, a list 
       REQUIRE(parsed.blockRanges.size() == 1);
       CHECK(parsed.blockRanges[0].type == type);
     }
+  }
+}
+
+TEST_CASE("property 3, by example: typed text comes back as typed from a code block") {
+  for (const auto &fixture : FixtureFile::load("plain-text.json")) {
+    const std::u16string &text = fixture[0];
+    INFO("text: " << show(text));
+    const std::vector<BlockRange> lines =
+        normalizeBlockRanges(text, {block(BlockType::CodeBlock, 0, static_cast<uint32_t>(text.size()))});
+    const std::u16string markdown = serialize(text, {}, lines);
+    INFO("markdown: " << show(markdown));
+    const ParseResult parsed = parse(markdown);
+    CHECK(show(parsed.plainText) == show(text));
+    CHECK(parsed.formattingRanges.empty());
+    REQUIRE(parsed.blockRanges.size() == lines.size());
+    for (size_t i = 0; i < lines.size(); i++) {
+      CHECK(parsed.blockRanges[i].type == BlockType::CodeBlock);
+      CHECK(parsed.blockRanges[i].start == lines[i].start);
+      CHECK(parsed.blockRanges[i].end == lines[i].end);
+    }
+  }
+}
+
+TEST_CASE("a code block's language comes back as given") {
+  for (std::u16string_view language : {u"js", u"c++", u"objective-c", u"a\\b", u"&amp;", u"&#65;", u"日本", u"~~~"}) {
+    INFO("language: " << show(language));
+    BlockRange code = block(BlockType::CodeBlock, 0, 1);
+    code.language = std::u16string(language);
+    const ParseResult parsed = parse(serialize(u"x", {}, {code}));
+    CHECK(show(parsed.plainText) == show(u"x"));
+    REQUIRE(parsed.blockRanges.size() == 1);
+    CHECK(show(parsed.blockRanges[0].language) == show(language));
   }
 }
 
@@ -131,23 +165,21 @@ TEST_CASE("leading whitespace goes out as typed and comes back as text") {
   }
 }
 
-TEST_CASE("private-use characters the user typed are not taken for leading whitespace") {
-  // Leading whitespace is swapped for private-use stand-ins while md4c parses;
+TEST_CASE("rare spaces the user typed are not taken for leading whitespace") {
+  // Leading whitespace is swapped for rare spaces while md4c parses;
   // the stand-ins must not be characters the text already has.
   for (std::u16string_view text :
-       {u"\uE000x", u"\uE001y\n\uE000z", u"\t\uE000foo", u"  \uE001\uE000 bar", u"\uE000\uE001\uE002\tq"}) {
+       {u"\u1680x", u"\u2000y\n\u1680z", u"\t\u1680foo", u"  \u2000\u1680 bar", u"\u1680\u2000\u2001\tq"}) {
     INFO("text: " << show(text));
     const ParseResult parsed = parse(serialize(text, {}, {}));
     CHECK(show(parsed.plainText) == show(text));
   }
   const std::vector<BlockRange> item = {block(BlockType::UnorderedListItem, 0, 2)};
-  const ParseResult parsed = parse(serialize(u"\uE000x", {}, item));
-  CHECK(show(parsed.plainText) == show(u"\uE000x"));
+  const ParseResult parsed = parse(serialize(u"\u1680x", {}, item));
+  CHECK(show(parsed.plainText) == show(u"\u1680x"));
 }
 
 TEST_CASE("whitespace after a marker-like line in a code block comes back as text") {
-  // The code block keeps the "-" or "#" whose following whitespace import
-  // swapped for stand-ins, so they sit mid-line in the plain text.
   for (std::u16string_view markdown :
        {u"```\n-  x\n```", u"```\n#  x\n1.\t\ty\n```", u"~~~\n- \t z\n~~~", u"```\n    indented\n\tfoo\n```"}) {
     INFO("markdown: " << show(markdown));
@@ -159,9 +191,9 @@ TEST_CASE("whitespace after a marker-like line in a code block comes back as tex
   }
 }
 
-TEST_CASE("a private-use character written as a numeric reference is not taken for leading whitespace") {
-  CHECK(show(parse(u"&#xE000;x\n&#57345;y").plainText) == show(u"\uE000x\n\uE001y"));
-  CHECK(show(parse(u"  &#xe000;x").plainText) == show(u"  \uE000x"));
+TEST_CASE("a rare space written as a numeric reference is not taken for leading whitespace") {
+  CHECK(show(parse(u"&#x1680;x\n&#8192;y").plainText) == show(u"\u1680x\n\u2000y"));
+  CHECK(show(parse(u"  &#x202f;x").plainText) == show(u"  \u202Fx"));
 }
 
 TEST_CASE("link urls come back as given") {
@@ -199,6 +231,17 @@ TEST_CASE("the whitespace after a list or heading marker is kept as text") {
   CHECK(parsed.blockRanges[0].type == BlockType::UnorderedListItem);
   CHECK(parsed.blockRanges[0].end == 5);
   CHECK(parsed.blockRanges[1].type == BlockType::H1);
+  CHECK(parsed.blockRanges[1].start == 6);
+}
+
+TEST_CASE("the whitespace after a quote marker is kept as text") {
+  const std::vector<BlockRange> blocks = {block(BlockType::Blockquote, 0, 5), block(BlockType::Blockquote, 6, 10)};
+  const std::u16string markdown = serialize(u"  foo\n\tbar", {}, blocks);
+  CHECK(show(markdown) == show(u">   foo\n> \tbar"));
+  const ParseResult parsed = parse(markdown);
+  CHECK(parsed.plainText == u"  foo\n\tbar");
+  REQUIRE(parsed.blockRanges.size() == 2);
+  CHECK(parsed.blockRanges[0].type == BlockType::Blockquote);
   CHECK(parsed.blockRanges[1].start == 6);
 }
 

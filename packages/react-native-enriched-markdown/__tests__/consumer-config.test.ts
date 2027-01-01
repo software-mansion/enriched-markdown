@@ -206,6 +206,34 @@ describe('postinstall consumer config', () => {
     });
     expect(resolve(root).config).toEqual({ enableMath: false });
   });
+
+  it('ignores member opt-outs when it cannot list every member', () => {
+    write('package.json', {
+      name: 'root',
+      private: true,
+      workspaces: ['apps/web', 'apps/{mobile,shared}'],
+    });
+    write('apps/web/package.json', {
+      'name': 'web',
+      'dependencies': DEP,
+      'enriched-markdown': { enableMath: false, enableCodeHighlight: false },
+    });
+    write('apps/mobile/package.json', {
+      name: 'mobile',
+      dependencies: { 'react-native': '0.88.0', ...DEP },
+    });
+    write('apps/shared/package.json', { name: 'shared' });
+    expect(resolve(root).config).toEqual({});
+
+    // A root block still wins.
+    write('package.json', {
+      'name': 'root',
+      'private': true,
+      'workspaces': ['apps/web', 'apps/{mobile,shared}'],
+      'enriched-markdown': { enableMath: false },
+    });
+    expect(resolve(root).config).toEqual({ enableMath: false });
+  });
 });
 
 describe('postinstall web-only detection', () => {

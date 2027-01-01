@@ -94,9 +94,11 @@ class StreamingEffectsAnimator(
     runs.split(
       spannable,
       range,
-      { start, count, tints, tintAmounts, opacities -> effects.looks(start, count, time, tints, tintAmounts, opacities) },
-    ) { start, end, tint, tintAmount, opacity ->
-      val span = StreamingEffectSpan(tint, tintAmount, opacity)
+      { start, count, tints, tintAmounts, opacities, objectOpacities ->
+        effects.looks(start, count, time, tints, tintAmounts, opacities, objectOpacities)
+      },
+    ) { start, end, tint, tintAmount, opacity, objectOpacity ->
+      val span = StreamingEffectSpan(tint, tintAmount, opacity, objectOpacity)
       spannable.setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
       spans.add(span)
     }

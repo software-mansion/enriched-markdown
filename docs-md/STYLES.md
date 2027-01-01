@@ -214,6 +214,39 @@ The library provides sensible default styles for all Markdown elements out of th
 > }), []);
 > ```
 
+### Building a style from functions
+
+The type of every `MarkdownStyle` section is exported from the package root, so a theming system can build each section on its own and combine them:
+
+```tsx
+import type {
+  MarkdownStyle,
+  ParagraphStyle,
+  TextHeadingStyle,
+} from 'react-native-enriched-markdown';
+
+type Theme = { text: string; accent: string };
+
+const paragraph = (theme: Theme): ParagraphStyle => ({ color: theme.text });
+
+const heading = (theme: Theme, fontSize: number): TextHeadingStyle => ({
+  color: theme.accent,
+  fontSize,
+  marginTop: 16,
+});
+
+export const createMarkdownStyle = (theme: Theme): MarkdownStyle => ({
+  paragraph: paragraph(theme),
+  h1: heading(theme, 32),
+  h2: heading(theme, 24),
+});
+```
+
+Each type is named after its section: `BlockquoteStyle`, `ListStyle`, `CodeBlockStyle`, `TableStyle` and so on, with `StrongStyle` for `strong` and `EmphasisStyle` for `em`. Two have a prefix:
+
+- `TextHeadingStyle`, for `h1` to `h6`. The unprefixed `HeadingStyle` is the [editor's](API_REFERENCE.md#markdownstyle-1) heading type, which has only `fontSize`, `fontWeight` and `color`.
+- `MarkdownImageStyle`, for `image`. `react-native` already exports an `ImageStyle`.
+
 ## Dark Mode
 
 The library ships with light-mode color defaults. It does not include a `colorScheme` prop — just like React Native's `Text`, theming is left to the consumer.
@@ -325,7 +358,7 @@ function App() {
 
 #### `syntaxColors`
 
-Per-token foreground colors for syntax highlighting, keyed on the highlight token type. Any key you omit falls back to the default GitHub-dark palette; `operator`, `punctuation`, `variable`, and `embedded` default to the code block's base `color` (i.e. no visible recolor). Colors only take visible effect when the optional syntax highlighting module is compiled in; otherwise code blocks render uncolored.
+Per-token foreground colors for syntax highlighting, keyed on the highlight token type. Any key you omit falls back to the default GitHub-dark palette; `operator`, `punctuation`, `variable`, and `embedded` default to the code block's base `color` (i.e. no visible recolor). The default palette is made for a dark code block: with a light `backgroundColor`, set `syntaxColors` made for a light background. On iOS and Android, colors only take visible effect when the optional syntax highlighting module is compiled in; otherwise code blocks render uncolored. Web needs no module: it colors its default languages once their grammar has loaded, and a block whose grammar fails to download stays uncolored.
 
 | Property | Type | Description |
 |----------|------|-------------|

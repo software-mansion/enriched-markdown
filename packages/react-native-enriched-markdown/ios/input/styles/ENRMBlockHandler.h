@@ -36,6 +36,25 @@ NS_ASSUME_NONNULL_BEGIN
 /// than ending it (a heading). Defaults to NO when unimplemented.
 @property (nonatomic, readonly) BOOL continuesOnNewline;
 
+/// Runs after the block's attributes are applied over `range`.
+- (void)applyToTextStorage:(NSTextStorage *)textStorage range:(NSRange)range style:(ENRMInputFormatterStyle *)style;
+
 @end
+
+static inline void ENRMRecolorBaseText(NSTextStorage *textStorage, NSRange range, RCTUIColor *_Nullable color,
+                                       RCTUIColor *_Nullable baseColor)
+{
+  if (color == nil) {
+    return;
+  }
+  [textStorage enumerateAttribute:NSForegroundColorAttributeName
+                          inRange:range
+                          options:0
+                       usingBlock:^(id value, NSRange run, BOOL *stop) {
+                         if (value == nil || [value isEqual:baseColor]) {
+                           [textStorage addAttribute:NSForegroundColorAttributeName value:color range:run];
+                         }
+                       }];
+}
 
 NS_ASSUME_NONNULL_END

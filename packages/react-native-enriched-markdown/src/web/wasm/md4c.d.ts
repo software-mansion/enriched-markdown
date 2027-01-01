@@ -6,14 +6,14 @@ export interface Md4cModule {
   _free(pointer: number): void;
   // Input markdown import and export (cpp/wasm/md4c_wasm.cpp): each returns a
   // pointer to an int32 header describing its result in the heap.
-  _parseInput(markdown: number, length: number): number;
+  _parseInput(markdown: number, length: number, images: number): number;
   _serializeInput(
     text: number,
     textLength: number,
     formatting: number,
     formattingCount: number,
-    urls: number,
-    urlsLength: number,
+    strings: number,
+    stringsLength: number,
     blocks: number,
     blockCount: number
   ): number;

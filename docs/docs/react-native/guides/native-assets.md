@@ -319,7 +319,9 @@ runs. In a monorepo that is the workspace root with the shared `node_modules`, s
 the decision is global: a block in the root `package.json` wins, and when the root
 has none the postinstall reads the workspace members (npm/yarn `workspaces` or
 `pnpm-workspace.yaml`) that depend on this package and skips an asset only when
-every one of them opts out. The build flag is read from the **app's**
+every one of them opts out. If it can't list every member (such as with
+`apps/{mobile,web}`), it ignores their opt-outs and downloads everything; use a
+root block instead. The build flag is read from the **app's**
 `package.json` (the one beside `ios/` and `android/`), so each app in a monorepo
 enables or disables features independently.
 

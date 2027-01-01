@@ -34,6 +34,9 @@ static const CGFloat kENRMViewportStep = 256;
   CGFloat _drawnTop;
   CGFloat _drawnBottom;
   CGRect _appliedContentFrame;
+  // Whether the text view draws only part of its text (ENRMTextViewportView). Its class never changes,
+  // and asking each update costs more than the rest of an update that changes nothing.
+  BOOL _drawsPartly;
 #endif
 }
 
@@ -46,6 +49,7 @@ static const CGFloat kENRMViewportStep = 256;
     textView.textContainer.heightTracksTextView = NO;
     [self heldContainer].sizeHeld = YES;
     _appliedContentFrame = CGRectNull;
+    _drawsPartly = [textView conformsToProtocol:@protocol(ENRMTextViewportView)];
 #endif
   }
   return self;
@@ -128,8 +132,7 @@ static const CGFloat kENRMViewportStep = 256;
   CGFloat height = content.size.height;
   CGFloat top = 0;
   CGFloat bottom = height;
-  id<ENRMTextViewportView> drawingView =
-      [textView conformsToProtocol:@protocol(ENRMTextViewportView)] ? (id<ENRMTextViewportView>)textView : nil;
+  id<ENRMTextViewportView> drawingView = _drawsPartly ? (id<ENRMTextViewportView>)textView : nil;
   if (drawingView != nil && !CGRectIsInfinite(visible) && height > 0) {
     visible = CGRectOffset(visible, -content.origin.x, -content.origin.y);
     if (CGRectIsEmpty(visible)) {
@@ -174,7 +177,7 @@ static const CGFloat kENRMViewportStep = 256;
   _appliedContentFrame = CGRectNull;
   [self update];
   ENRMSetNeedsDisplay(textView);
-  if ([textView conformsToProtocol:@protocol(ENRMTextViewportView)]) {
+  if (_drawsPartly) {
     [(id<ENRMTextViewportView>)textView setNeedsDisplayFromGlyphIndex:0];
   }
 }

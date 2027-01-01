@@ -40,6 +40,7 @@ export {
 } from '../accessibilityLabelDefaults';
 export { createMarkdownStream } from '../markdownStream';
 export { registerKaTeX } from '../native/registerKaTeX';
+export { configureCodeHighlight } from '../native/configureCodeHighlight';
 export { DEFAULT_ADMONITION_TITLES } from '../admonitionDefaults';
 
 type AnyFn = (...args: any[]) => any;
@@ -73,6 +74,7 @@ export const EnrichedMarkdownTextInput = ({
   markdownStyle: _markdownStyle,
   cursorColor: _cursorColor,
   selectionColor: _selectionColor,
+  selectionHandleColor: _selectionHandleColor,
   autoCapitalize: _autoCapitalize,
   onChangeSelection: _onChangeSelection,
   onChangeState: _onChangeState,
@@ -125,11 +127,16 @@ export const EnrichedMarkdownTextInput = ({
       toggleHeading: spy((_level) => {}),
       toggleUnorderedList: spy(() => {}),
       toggleOrderedList: spy(() => {}),
+      toggleBlockquote: spy(() => {}),
+      toggleCodeBlock: spy(() => {}),
+      toggleTaskList: spy(() => {}),
+      toggleTaskListItemChecked: spy(() => {}),
       indentList: spy(() => {}),
       outdentList: spy(() => {}),
       setLink: spy((_url: string) => {}),
       insertLink: spy((_text: string, _url: string) => {}),
       insertText: spy((_text: string) => {}),
+      insertImage: spy((_url: string, _alt?: string) => {}),
       insertMention: spy((_displayText: string, _url: string) => {}),
       startMention: spy((_indicator: string) => {}),
       removeLink: spy(() => {}),
