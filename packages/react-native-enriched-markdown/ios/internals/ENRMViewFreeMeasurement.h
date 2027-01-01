@@ -102,6 +102,7 @@ template <typename Md4cFlagsT> static inline ENRMMd4cFlags *ENRMMd4cFlagsFromPro
   flags.hardSoftBreaks = props.hardSoftBreaks;
   flags.preserveBlankLines = props.preserveBlankLines;
   flags.admonitions = props.admonitions;
+  flags.spoilers = props.spoilers;
   return flags;
 }
 

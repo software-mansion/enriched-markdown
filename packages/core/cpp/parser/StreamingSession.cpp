@@ -14,6 +14,7 @@ RepairOptions streamingRepairOptions(const Md4cFlags &flags) {
   options.superscript = flags.superscript;
   options.subscript = flags.subscript;
   options.highlight = flags.highlight;
+  options.spoilers = flags.spoilers;
   // Escapes every single `~` in the document, not only in the unfinished tail,
   // so a paragraph would change once it is finished. The parser's flags decide
   // what `~` means.

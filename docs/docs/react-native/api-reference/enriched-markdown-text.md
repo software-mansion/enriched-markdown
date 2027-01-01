@@ -18,6 +18,7 @@ import Md4cLatexMathSrc from '!!raw-loader!@site/src/examples/react-native/api-r
 import Md4cHardSoftBreaksSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text/Md4cHardSoftBreaks';
 import Md4cPreserveBlankLinesSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text/Md4cPreserveBlankLines';
 import Md4cAdmonitionsSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text/Md4cAdmonitions';
+import Md4cSpoilersSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text/Md4cSpoilers';
 import AdmonitionTitlesSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text/AdmonitionTitles';
 import OnLinkPressSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text/OnLinkPress';
 import OnLinkLongPressSrc from '!!raw-loader!@site/src/examples/react-native/api-reference/enriched-markdown-text/OnLinkLongPress';
@@ -161,7 +162,7 @@ Markdown flavor. `'commonmark'` (default) renders the whole document as a single
 
 Toggles for md4c's parser extensions; each opts a piece of extra inline syntax in or out. Pass only the flags you want to change; the rest keep their defaults below. Where a flag enables a new inline element, tune its appearance through the matching [style property](/react-native/api-reference/style-properties).
 
-<PropInfo type="Md4cFlags" default="{ underline: false, superscript: false, subscript: false, strikethrough: false, highlight: false, latexMath: true, hardSoftBreaks: false, preserveBlankLines: false, admonitions: true }" />
+<PropInfo type="Md4cFlags" default="{ underline: false, superscript: false, subscript: false, strikethrough: false, highlight: false, latexMath: true, hardSoftBreaks: false, preserveBlankLines: false, admonitions: true, spoilers: true }" />
 
 #### `underline`
 
@@ -209,7 +210,7 @@ When `true`, parses `==text==` as highlighted spans. When disabled, double equal
 
 #### `latexMath`
 
-When `true`, parses `$...$` as inline math and `$$...$$` as display (block) math. Rendering on web uses [KaTeX](https://katex.org/) and natively [RaTeX](https://ratex.lites.dev/). Unlike the other flags on this page, `latexMath` is enabled by default - set it to `false` to treat dollar signs as plain text.
+When `true`, parses `$...$` as inline math and `$$...$$` as display (block) math. Rendering on web uses [KaTeX](https://katex.org/) and natively [RaTeX](https://ratex.lites.dev/). Like `admonitions` and `spoilers`, `latexMath` is enabled by default - set it to `false` to treat dollar signs as plain text.
 
 <PropInfo type="boolean" default="true" />
 
@@ -233,7 +234,7 @@ When `true`, preserves runs of consecutive blank lines from the source instead o
 
 #### `admonitions`
 
-Renders GitHub-style admonitions (also called alerts): a blockquote whose first line is `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, or `> [!CAUTION]` becomes a themed callout with an icon and a title header instead of a plain quote. Unlike the other flags, this one is **on by default**.
+Renders GitHub-style admonitions (also called alerts): a blockquote whose first line is `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, or `> [!CAUTION]` becomes a themed callout with an icon and a title header instead of a plain quote. This flag is **on by default**.
 
 Admonitions inherit the blockquote's geometry and override only its colors, so restyle them through [`markdownStyle.blockquote.admonitions`](/react-native/api-reference/style-properties#admonitions) - see that section for the per-type palette. To translate or rename the titles, use [`admonitionTitles`](#admonitiontitles).
 
@@ -244,6 +245,16 @@ Only takes effect with [`flavor="github"`](#flavor). Under `flavor="commonmark"`
 <PropInfo type="boolean" default="true" />
 
 <LivePreview src={Md4cAdmonitionsSrc} />
+
+#### `spoilers`
+
+When `true`, parses `||text||` as a spoiler, concealed until the reader taps it. This flag is **on by default**, under either [`flavor`](#flavor).
+
+Spoilers are in neither CommonMark nor GFM, so text written for either can lose words to them: any two `||` in a paragraph, outside inline code, form a spoiler, as in `make || make clean || echo failed`. Set the flag to `false` to keep double bars as plain text. Inside a table row each `|` then separates cells, as in GFM.
+
+<PropInfo type="boolean" default="true" />
+
+<LivePreview src={Md4cSpoilersSrc} />
 
 ### `admonitionTitles`
 

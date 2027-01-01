@@ -510,4 +510,13 @@ export interface Md4cFlags {
    * @default true
    */
   admonitions?: boolean;
+  /**
+   * Enable spoiler span parsing (||text||).
+   * When enabled, double bars are treated as spoiler markers, whatever the
+   * spaces around them: `a || b || c` conceals ` b `.
+   * When disabled, double bars are treated as plain text, as in GFM. Inside a
+   * table row each bar then separates cells.
+   * @default true
+   */
+  spoilers?: boolean;
 }

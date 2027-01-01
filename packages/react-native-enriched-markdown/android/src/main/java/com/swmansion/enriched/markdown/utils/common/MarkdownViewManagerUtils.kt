@@ -166,6 +166,7 @@ fun parseMd4cFlags(flags: ReadableMap?): Md4cFlags =
     hardSoftBreaks = flags.getBooleanOrDefault("hardSoftBreaks", false),
     preserveBlankLines = flags.getBooleanOrDefault("preserveBlankLines", false),
     admonitions = flags.getBooleanOrDefault("admonitions", true),
+    spoilers = flags.getBooleanOrDefault("spoilers", true),
   )
 
 fun parseContextMenuItems(value: ReadableArray?): List<String> =

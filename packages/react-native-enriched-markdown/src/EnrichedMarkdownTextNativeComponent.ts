@@ -454,6 +454,12 @@ export interface Md4cFlagsInternal {
    * @default true
    */
   admonitions: boolean;
+  /**
+   * Enable spoiler span parsing (||text||).
+   * When disabled, double bars are treated as plain text.
+   * @default true
+   */
+  spoilers: boolean;
 }
 
 interface StreamingConfigInternal {

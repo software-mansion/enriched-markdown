@@ -111,9 +111,9 @@ struct RepairOptions {
   bool strikethrough = true;
   LinkMode linkMode = LinkMode::Protocol;
 
-  // Closers for md4c extensions the reference does not have. Spoilers are
-  // always on in our parser; wire the others from the parser flags. With
-  // subscripts on, the single-tilde escape is skipped since `~x~` is markup.
+  // Closers for md4c extensions the reference does not have, with the parser's
+  // defaults; wire them from the parser flags. With subscripts on, the
+  // single-tilde escape is skipped since `~x~` is markup.
   bool spoilers = true;
   bool highlight = false;
   bool superscript = false;

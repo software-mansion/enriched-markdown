@@ -69,7 +69,7 @@ Some delimiters are ambiguous, and how they parse depends on your [`md4cFlags`](
 
 - **Underscores** (`__text__`, `_text_`) mean bold/italic by default. Enabling [`md4cFlags={{ underline: true }}`](/react-native/api-reference/enriched-markdown-text#underline) takes `_` away from emphasis **entirely**: `_text_` becomes underline and `__text__` becomes doubly underlined rather than bold. The `*` forms are unaffected, which is why they are the safer ones to author with - and why the "(or `__text__`)" / "(or `___text___`)" alternatives in the table above do not hold with the flag on.
 - **Tildes** (`~text~`, `~~text~~`) are both strikethrough under [`flavor="github"`](/react-native/api-reference/enriched-markdown-text#flavor) or with [`md4cFlags={{ strikethrough: true }}`](/react-native/api-reference/enriched-markdown-text#strikethrough). Otherwise, CommonMark renders them literally. Enabling [`md4cFlags={{ subscript: true }}`](/react-native/api-reference/enriched-markdown-text#subscript) takes single tildes for subscript, in either case; double tildes keep their meaning.
-- **Double pipes** (`||text||`) are always parsed as spoilers, so `a || b || c` renders `b` as a spoiler span rather than plain text.
+- **Double pipes** (`||text||`) are parsed as spoilers by default, so `a || b || c` renders `b` as a spoiler span rather than plain text. Turn that off with [`md4cFlags={{ spoilers: false }}`](/react-native/api-reference/enriched-markdown-text#spoilers).
 :::
 
 ## Nesting

@@ -23,6 +23,7 @@ Markdown::Md4cFlags allDisabled() {
   flags.latexMath = false;
   flags.permissiveAutolinks = false;
   flags.admonitions = false;
+  flags.spoilers = false;
   return flags;
 }
 

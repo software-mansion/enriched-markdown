@@ -112,11 +112,12 @@ Toggled independently, not by the flavor, and most of them off by default:
 - **Android** - `MarkdownOptions(...)`, passed as the `options` parameter. See
   [Parser extensions](/android/guides/parser-extensions).
 
-Two rows are **not** parsing switches on any target: **strikethrough color** is
+Two rows are not parsing switches like the rest: **strikethrough color** is
 a style property (`markdownStyle.strikethrough.color` in React Native, the
 `Strikethrough()` theme element on iOS, `strikethrough { color }` on Android),
-and **spoilers** are parsed unconditionally - what you configure is the
-separate spoiler overlay.
+and **spoilers** are parsed by default. React Native and web can turn them off
+with `md4cFlags={{ spoilers: false }}`; iOS and Android always parse them. What
+you configure otherwise is the separate spoiler overlay.
 
 | Feature                   |  React Native  | iOS | Android | Web |
 | ------------------------- | :------------: | :-: | :-----: | :-: |

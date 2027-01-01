@@ -426,6 +426,7 @@ static Md4cFlags md4cFlagsFromJava(JNIEnv *env, jobject flags) {
       {&Md4cFlags::hardSoftBreaks, "hardSoftBreaks"},
       {&Md4cFlags::preserveBlankLines, "preserveBlankLines"},
       {&Md4cFlags::admonitions, "admonitions"},
+      {&Md4cFlags::spoilers, "spoilers"},
   };
   constexpr size_t kFieldCount = sizeof(kFields) / sizeof(kFields[0]);
   // Looked up once: a field id stays valid while the class is loaded.

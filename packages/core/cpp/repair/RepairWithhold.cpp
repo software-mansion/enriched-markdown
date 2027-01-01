@@ -114,13 +114,13 @@ bool isFinishedRule(const RepairContext &ctx, std::string_view text) {
          ctx.text().find('\n', text.size()) != npos;
 }
 
-size_t openerRunStart(std::string_view text, const CodeLookup &code) {
+size_t openerRunStart(std::string_view text, const CodeLookup &code, bool spoilers) {
   size_t start = text.size();
   while (start > 0 && !code.inside(start - 1)) {
     const char c = text[start - 1];
     if (kOpenerChars.find(c) != npos) {
       --start;
-    } else if ((c == '|' || c == '=') && start > 1 && text[start - 2] == c) {
+    } else if (((c == '|' && spoilers) || c == '=') && start > 1 && text[start - 2] == c) {
       start -= 2;
     } else {
       break;
@@ -129,9 +129,9 @@ size_t openerRunStart(std::string_view text, const CodeLookup &code) {
   return start;
 }
 
-void withholdEmptyOpener(RepairContext &ctx) {
+void withholdEmptyOpener(RepairContext &ctx, bool spoilers) {
   const std::string_view text = body(ctx);
-  const size_t start = openerRunStart(text, ctx.code());
+  const size_t start = openerRunStart(text, ctx.code(), spoilers);
   if (start == text.size() || (start > 0 && !isJsWhitespace(codePointBefore(text, start)))) {
     return;
   }
@@ -300,7 +300,7 @@ void withhold(RepairContext &ctx, const RepairOptions &options, bool endsInText)
     if (endsInText) {
       withholdLinkLabel(ctx);
     }
-    withholdEmptyOpener(ctx);
+    withholdEmptyOpener(ctx, options.spoilers);
     withholdMarkerLine(ctx);
   } while (ctx.text().size() != size);
 }

@@ -306,6 +306,8 @@ static NSString *ENRMTableSpoilerTestMarkdown(void)
   [_window addSubview:_scrollView];
   _document = [[EnrichedMarkdown alloc] initWithFrame:CGRectMake(0, 0, kENRMBlockTestWidth, 0)];
   _document.config = [[StyleConfig alloc] init];
+  // No props reach this view, and codegen's default for every flag is off.
+  [_document setValue:[ENRMMd4cFlags defaultFlags] forKey:@"md4cFlags"];
   [_scrollView addSubview:_document];
   [self render:ENRMTableSpoilerTestMarkdown()];
 }
@@ -468,7 +470,9 @@ static NSString *ENRMTableSpoilerTestMarkdown(void)
   using namespace facebook::react;
   auto props = std::make_shared<EnrichedMarkdownProps>();
   props->markdown = std::string(markdown.UTF8String);
+  props->md4cFlags.spoilers = true;
   auto oldProps = std::make_shared<EnrichedMarkdownProps>();
+  oldProps->md4cFlags.spoilers = true;
   if (old != nil) {
     oldProps->markdown = std::string(old.UTF8String);
   }

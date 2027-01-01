@@ -904,7 +904,7 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, 
   impl_->reset(estimatedDepth);
   impl_->inputText = markdown.c_str();
 
-  unsigned flags = ENRMRKD_FLAG_NOHTMLSPANS | ENRMRKD_FLAG_SPOILERS;
+  unsigned flags = ENRMRKD_FLAG_NOHTMLSPANS;
   if (isGFM) {
     flags |= ENRMRKD_FLAG_TABLES | ENRMRKD_FLAG_TASKLISTS;
   }
@@ -937,6 +937,9 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, 
   }
   if (md4cFlags.admonitions) {
     flags |= ENRMRKD_FLAG_ADMONITIONS;
+  }
+  if (md4cFlags.spoilers) {
+    flags |= ENRMRKD_FLAG_SPOILERS;
   }
 
   // Configure MD4C parser with callbacks
