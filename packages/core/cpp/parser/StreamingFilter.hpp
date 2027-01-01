@@ -11,8 +11,8 @@ struct StreamingFilterOptions {
   StreamingBlockMode tableMode = StreamingBlockMode::Progressive;
   StreamingBlockMode codeBlockMode = StreamingBlockMode::Progressive;
   StreamingBlockMode mediaMode = StreamingBlockMode::Progressive;
-  // Whether the parser reads tables (GFM): only then may a header row show before its delimiter
-  // row arrives.
+  // Whether the parser reads tables (GFM). Without them rows of pipes are prose: the filter
+  // leaves them alone and repair does not split them into cells.
   bool tables = true;
 
   bool operator==(const StreamingFilterOptions &other) const {
