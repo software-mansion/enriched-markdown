@@ -29,7 +29,10 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
     private var renderedText: NSAttributedString?
 
     private struct CachedFit {
+        /// The width asked for.
         let width: CGFloat
+        /// The width the text took, which an unconstrained request returns.
+        let fittedWidth: CGFloat
         let text: NSAttributedString
         let height: CGFloat
     }
@@ -53,6 +56,9 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
     var onSpoilerTap: ((NSRange) -> Void)?
 
     var onCodeBlockCopy: ((CodeBlockCopy) -> Void)?
+
+    /// Called after a text change or an attachment resize, so a UIKit host can measure again. nil under SwiftUI.
+    var onLayoutInvalidated: (() -> Void)?
 
     func copyCode(_ code: String, language: String?) {
         pasteboard.string = code
@@ -336,6 +342,7 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
         // A text change alone does not schedule a layout pass, which is
         // where spoiler overlays are reconciled.
         setNeedsLayout()
+        onLayoutInvalidated?()
     }
 
     /// Without this a scrolled block snaps back on every streamed chunk.
@@ -378,18 +385,19 @@ final class MarkdownTextView: UITextView, SelectionHandleTouchReporting, Markdow
         cachedFit = nil
         invalidateIntrinsicContentSize()
         setNeedsLayout()
+        onLayoutInvalidated?()
     }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let trailingInset = trailingSpacing.inset(marginEnabled: isBottomMarginEnabled)
         if let cachedFit, cachedFit.width == size.width, cachedFit.text === renderedText {
-            return CGSize(width: size.width, height: cachedFit.height + trailingInset)
+            return CGSize(width: cachedFit.fittedWidth, height: cachedFit.height + trailingInset)
         }
         let fitted = super.sizeThatFits(size)
         borderOverhang = max(0, inlineBorderBottom() - fitted.height)
         let height = fitted.height + borderOverhang
         if let renderedText {
-            cachedFit = CachedFit(width: size.width, text: renderedText, height: height)
+            cachedFit = CachedFit(width: size.width, fittedWidth: fitted.width, text: renderedText, height: height)
         }
         return CGSize(width: fitted.width, height: height + trailingInset)
     }

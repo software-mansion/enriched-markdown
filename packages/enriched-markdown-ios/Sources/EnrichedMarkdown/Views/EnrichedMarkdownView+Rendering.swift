@@ -1,0 +1,257 @@
+import SwiftUI
+import UIKit
+
+extension EnrichedMarkdownView {
+    /// The spike's limit: half the largest table-heavy document that renders
+    /// in under 4 ms on the simulator in a Release build. Tables are the
+    /// slowest content per byte, so prose and code stay well inside it.
+    static let defaultSyncRenderThresholdBytes = 384
+
+    /// A higher limit for the first measurement of an empty view, as in a
+    /// new or reused cell. Rendering in the background there would size every
+    /// cell as empty, so a table would build far more cells than fit and
+    /// then shift as each render landed. Tables, the slowest content per
+    /// byte, render in about 2 µs a byte on the simulator, so this is a
+    /// one-off main-thread cost of about 4 ms per empty cell at most. Above
+    /// it, the first measurement is 0 and the height follows when the
+    /// render lands.
+    static let defaultFirstMeasureSyncThresholdBytes = 2048
+
+    /// What started a synchronous render.
+    enum RenderTrigger {
+        /// The batched flush on the run loop turn after a setter.
+        case runLoop
+        /// `sizeThatFits(_:)` or `intrinsicContentSize`: the caller is
+        /// measuring, so the result needs no invalidation or callback.
+        case measurement
+        /// `layoutSubviews`: no invalidation, which would lay out again, but
+        /// the host may not have measured the new text, so the size callback
+        /// still runs.
+        case layout
+    }
+
+    func setUp() {
+        textView.translatesAutoresizingMaskIntoConstraints = true
+        textView.delegate = textViewDelegate
+        textView.spoilerOverlayProvider = spoilerOverlay
+        textView.onLayoutInvalidated = { [weak self] in
+            self?.textLayoutDidInvalidate()
+        }
+        addSubview(textView)
+        controller.onUpdate = { [weak self] update in
+            self?.show(update)
+        }
+        updateLinkHandlers()
+        updateTapHandlers()
+    }
+
+    // MARK: - Content rules
+
+    func setMarkdown(_ newValue: String) {
+        if MarkdownRenderController.isBlank(newValue) {
+            baseMarkdown = ""
+            renderedMarkdown = ""
+            needsRender = false
+            inFlightInputs = nil
+            lastAppliedInputs = nil
+            isAwaitingNewDocument = false
+            controller.renderNow(MarkdownRenderInputs(markdown: "", config: textView.styleConfig))
+            return
+        }
+        guard newValue != renderedMarkdown else { return }
+        controller.reset()
+        inFlightInputs = nil
+        lastAppliedInputs = nil
+        baseMarkdown = newValue
+        renderedMarkdown = newValue
+        isAwaitingNewDocument = true
+        setNeedsRender()
+    }
+
+    // MARK: - Scheduling
+
+    /// Marks the view dirty: the change renders on the next run loop turn,
+    /// or sooner when a size is requested first.
+    func setNeedsRender() {
+        needsRender = true
+        dropRunningRenderIfStale()
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+        invalidateEnclosingCell()
+        guard !isFlushScheduled else { return }
+        isFlushScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isFlushScheduled = false
+            renderPendingChange(.runLoop)
+        }
+    }
+
+    /// Drops a running render whose inputs no longer match what the view
+    /// would render now. Its completion may already be queued on the main
+    /// thread, ahead of the flush that renders the change, and would show
+    /// the old state until the replacement lands.
+    ///
+    /// The cost: a change and its undo within one run loop turn, made while
+    /// a render runs, restart that render, although it already matched the
+    /// final state. The shown pixels are never wrong; the new content just
+    /// arrives one render later.
+    func dropRunningRenderIfStale() {
+        guard let running = inFlightInputs, runningRenderIsStale(running) else { return }
+        dropRunningRender()
+    }
+
+    func runningRenderIsStale(_ running: MarkdownRenderInputs) -> Bool {
+        // Traits not yet delivered reach the trait handlers, which compare
+        // again: resolving here must not deliver them.
+        resolvedInputs(updatingTraits: false) != running
+    }
+
+    /// A size check that ran while the render was in flight waited for it to
+    /// land. When nothing replaces it (a change back to what is shown) no
+    /// render reports, so the check runs again.
+    func dropRunningRender() {
+        controller.invalidate()
+        inFlightInputs = nil
+        scheduleSizeCheck()
+    }
+
+    /// The inputs a render would use now, resolved against the view's own
+    /// traits.
+    func resolvedInputs(updatingTraits: Bool = true) -> MarkdownRenderInputs {
+        if updatingTraits, #available(iOS 17.0, *) {
+            // Traits propagate lazily from iOS 17: an override set just now
+            // reaches `traitCollection` only at the next layout pass.
+            updateTraitsIfNeeded()
+        }
+        let layers = (usesDefaultTheme ? [MarkdownTheme.default] : []) + themes
+        return MarkdownRenderInputs(
+            markdown: baseMarkdown,
+            config: MarkdownStyleConfiguration.resolve(layers: layers, traitCollection: traitCollection),
+            options: parsingOptions,
+            imageRequestHeaders: imageRequestHeaders,
+            plugins: RenderPluginList(),
+            writingDirection: writingDirection,
+            layoutDirection: effectiveUserInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight,
+            codeBlockLayout: codeBlockLayout,
+            admonitionTitles: admonitionTitles
+        )
+    }
+
+    /// Renders a pending change: on this thread when the document is small,
+    /// in the background otherwise. Inputs equal to the running render's (or,
+    /// with none running, the shown one's) start nothing.
+    func renderPendingChange(_ trigger: RenderTrigger) {
+        if !needsRender, trigger == .measurement, supersedesInFlightRenderForFirstMeasure() { return }
+        guard needsRender else { return }
+        needsRender = false
+        guard !baseMarkdown.isEmpty else { return }
+
+        let inputs = resolvedInputs()
+        if inputs == (inFlightInputs ?? lastAppliedInputs) { return }
+        if inFlightInputs != nil, inputs == lastAppliedInputs {
+            // Changed back to what is shown: the running render is stale.
+            dropRunningRender()
+            return
+        }
+
+        inFlightInputs = inputs
+        if baseMarkdown.utf8.count <= syncThreshold(for: trigger) {
+            syncRenderCount += 1
+            renderTrigger = trigger
+            controller.renderNow(inputs)
+            renderTrigger = nil
+        } else {
+            asyncRenderCount += 1
+            controller.schedule(inputs)
+        }
+    }
+
+    /// A flush or layout pass can start a background render for a document
+    /// over the normal limit before anything measures the view. The empty
+    /// view's first measurement must not then report 0 for a document
+    /// within its higher limit: it renders the same inputs now, which drops
+    /// the background render.
+    private func supersedesInFlightRenderForFirstMeasure() -> Bool {
+        guard let inputs = inFlightInputs, controller.attributedText.length == 0,
+              baseMarkdown.utf8.count <= syncThreshold(for: .measurement)
+        else { return false }
+        syncRenderCount += 1
+        renderTrigger = .measurement
+        controller.renderNow(inputs)
+        renderTrigger = nil
+        return true
+    }
+
+    /// A measurement of an empty view gets the higher first-measurement
+    /// limit; everything else the normal one.
+    private func syncThreshold(for trigger: RenderTrigger) -> Int {
+        guard trigger == .measurement, controller.attributedText.length == 0 else { return syncRenderThresholdBytes }
+        return max(syncRenderThresholdBytes, firstMeasureSyncThresholdBytes)
+    }
+
+    // MARK: - Showing updates
+
+    func show(_ update: MarkdownRenderController.Update) {
+        switch update {
+        case .cleared:
+            textViewDelegate.menuBuilder.source = nil
+            textView.setMarkdownAttributedText(controller.attributedText)
+        case let .rendered(text, source):
+            if let inputs = inFlightInputs {
+                lastAppliedInputs = inputs
+                textView.styleConfig = inputs.config
+            }
+            inFlightInputs = nil
+            isAwaitingNewDocument = false
+            textViewDelegate.menuBuilder.source = source
+            textView.setMarkdownAttributedText(text)
+        case let .revealed(text):
+            textView.setMarkdownAttributedText(text)
+        case let .toggled(text, source):
+            if let source {
+                textViewDelegate.menuBuilder.source = source
+                renderedMarkdown = source.markdown
+            }
+            textView.setMarkdownAttributedText(text)
+            if inFlightInputs != nil {
+                // The toggle dropped the running render; render it again,
+                // now with the toggled text.
+                inFlightInputs = nil
+                setNeedsRender()
+            }
+        }
+    }
+
+    // MARK: - Handlers
+
+    func updateLinkHandlers() {
+        textViewDelegate.linkRouter.openURL = onLinkPress
+        textViewDelegate.linkRouter.onLinkLongPress = onLinkLongPress
+        textView.onLinkPress = onLinkPress ?? urlOpener
+    }
+
+    /// Task and spoiler taps go to the controller, except while a new
+    /// document is on its way: a tap on the old one must not change it.
+    func updateTapHandlers() {
+        guard !isAwaitingNewDocument else {
+            textView.onSpoilerTap = nil
+            textView.onTaskListItemTap = nil
+            return
+        }
+        textView.onSpoilerTap = { [weak self] range in
+            guard let self, !isAwaitingNewDocument else { return }
+            controller.revealSpoiler(in: range)
+        }
+        textView.onTaskListItemTap = isTaskListItemToggleEnabled ? { [weak self] hit in
+            self?.toggleTaskListItem(hit)
+        } : nil
+    }
+
+    private func toggleTaskListItem(_ hit: TaskListInteraction.Hit) {
+        guard !isAwaitingNewDocument else { return }
+        let checked = !hit.checked
+        controller.applyTaskListToggle(index: hit.index, checked: checked, config: textView.styleConfig)
+        onTaskListItemToggle?(TaskListItemToggle(index: hit.index, isChecked: checked, text: hit.itemText))
+    }
+}

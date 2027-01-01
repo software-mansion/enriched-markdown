@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Runs the package's opt-in PerformanceBenchmarks on this checkout and, with
 // --base <ref>, on that ref in a temporary worktree, then prints both with the
-// head/base ratio. Absolute numbers depend on the machine; the ratio between
+// head/base ratio. A test the base can't run (it uses API the base lacks) is
+// compared with its `<name>Reference` partner from the same run instead, and
+// the table marks those rows "ref". Absolute numbers depend on the machine; the ratio between
 // two runs on the same machine, back to back, is what to read. Each number is
 // the median of XCTest's iterations, so one stalled iteration on a busy
 // machine does not move it.
@@ -13,8 +15,11 @@
 // Options:
 //   --base <ref>         git ref to compare against (built in a worktree under the temp dir)
 //   --udid <simulator>   simulator UDID (default: $IOS_SIMULATOR_UDID, else "booted")
-//   --only <test>        one PerformanceBenchmarks test method, e.g. testRenderLongList
-//   --fail-above <ratio> exit 1 when any head/base ratio exceeds it (default: report only)
+//   --only <test>        one PerformanceBenchmarks test method, e.g. testRenderLongList,
+//                        plus its <test>Reference partner when it has one; with --base,
+//                        a test the base can't build skips the base run
+//   --fail-above <ratio> exit 1 when any head/base (or head/reference) ratio exceeds it
+//                        (default: report only)
 //   --markdown <file>    also append the report to <file> as Markdown (e.g. $GITHUB_STEP_SUMMARY)
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -23,6 +28,7 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -46,6 +52,12 @@ const cacheDir = path.join(
   'Caches',
   'enriched-markdown-ios-benchmark'
 );
+
+// A test the base can't run (it needs API the base lacks) is compared with
+// its `<name>Reference` partner from the same run instead: a test of that
+// name, or a `Reference <metric>` measurement the test reports itself.
+const referenceSuffix = 'Reference';
+const referenceMetricPrefix = 'Reference ';
 
 // Ratios inside this band are machine noise, not a change.
 const noiseBand = { faster: 0.8, slower: 1.25 };
@@ -76,9 +88,14 @@ function main(options) {
   if (options.markdown) {
     appendFileSync(options.markdown, `${markdown}\n\n`);
   }
+  if (options.only && options.failAbove && !worst) {
+    console.warn(
+      `\n${options.only} has neither a base row nor a ${referenceSuffix} partner: nothing to gate`
+    );
+  }
   if (worst?.verdict === 'fail') {
     console.error(
-      `\nhighest head/base ratio ${formatRatio(worst.ratio)} exceeds ${options.failAbove}×`
+      `\nhighest ratio ${formatRatio(worst.ratio)}, against ${worst.against}, exceeds ${options.failAbove}×`
     );
     process.exit(1);
   }
@@ -86,6 +103,19 @@ function main(options) {
 
 function runBenchmarksAt(ref, options, udid) {
   const commit = git(['rev-parse', '--verify', `${ref}^{commit}`]).trim();
+  // A test that needs API the base lacks lives outside
+  // PerformanceBenchmarks.swift, so the base can't run it; the head compares
+  // it with its reference instead, and the base needs no build at all.
+  let tests = selectedTests(options);
+  if (tests) {
+    tests = tests.filter((test) => baseDefinesTest(commit, test));
+    if (tests.length === 0) {
+      console.log(
+        `\n▷ base ${commit.slice(0, 12)}: skipped, it can't build ${options.only}`
+      );
+      return new Map();
+    }
+  }
   const worktree = path.join(workDir, `worktree-${commit.slice(0, 12)}`);
   // An interrupted run leaves the worktree registered; prune it, or the
   // directory removal alone makes the next add fail.
@@ -122,20 +152,38 @@ function runBenchmarksAt(ref, options, udid) {
       path.join(worktree, packageRelative),
       `base-${commit.slice(0, 12)}`,
       options,
-      udid
+      udid,
+      tests
     );
   } finally {
     git(['worktree', 'remove', '--force', worktree]);
   }
 }
 
-function runBenchmarks(dir, label, options, udid) {
-  const suite = options.only
-    ? `EnrichedMarkdownTests/PerformanceBenchmarks/${options.only}`
-    : 'EnrichedMarkdownTests/PerformanceBenchmarks';
+// The test methods to run: all, or `--only <test>` with its reference
+// partner, if it has one, so its ratio is never silently missing
+// (xcodebuild skips a filter that matches nothing).
+function selectedTests(options) {
+  if (!options.only) return null;
+  return options.only.endsWith(referenceSuffix)
+    ? [options.only]
+    : [options.only, `${options.only}${referenceSuffix}`];
+}
+
+function runBenchmarks(
+  dir,
+  label,
+  options,
+  udid,
+  tests = selectedTests(options)
+) {
+  const isBase = label.startsWith('base');
+  const suites = tests
+    ? tests.map((test) => `EnrichedMarkdownTests/PerformanceBenchmarks/${test}`)
+    : ['EnrichedMarkdownTests/PerformanceBenchmarks'];
   const derivedData = path.join(
     cacheDir,
-    `derived-${label.startsWith('base') ? 'base' : 'head'}`
+    `derived-${isBase ? 'base' : 'head'}`
   );
   const logFile = path.join(workDir, `${label}.log`);
   console.log(`\n▶ ${label}: ${dir}`);
@@ -151,7 +199,7 @@ function runBenchmarks(dir, label, options, udid) {
         'EnrichedMarkdown-Package',
         '-destination',
         `platform=iOS Simulator,id=${udid}`,
-        `-only-testing:${suite}`,
+        ...suites.map((suite) => `-only-testing:${suite}`),
         '-derivedDataPath',
         derivedData,
       ],
@@ -166,9 +214,18 @@ function runBenchmarks(dir, label, options, udid) {
     writeFileSync(logFile, output);
 
     const measurements = parseMeasurements(output);
-    if (result.status === 0 && measurements.size > 0) {
+    // The test --only names must measure itself: its reference partner's
+    // measurement alone would leave nothing to compare.
+    const missing = missingTests(
+      measurements,
+      (tests ?? []).filter((test) => test === options.only)
+    );
+    if (result.status === 0 && measurements.size > 0 && missing.length === 0) {
       console.log(`  ${measurements.size} measurements`);
       return measurements;
+    }
+    if (missing.length > 0) {
+      console.error(`  no measurement for ${missing.join(', ')}`);
     }
     const tail = output
       .split('\n')
@@ -186,6 +243,40 @@ function runBenchmarks(dir, label, options, udid) {
   process.exit(2);
 }
 
+// The tests in `required` that `measurements` has no row for.
+export function missingTests(measurements, required) {
+  const measured = new Set(
+    [...measurements.values()].map((measurement) => measurement.test)
+  );
+  return required.filter((test) => !measured.has(test));
+}
+
+// Whether the base run can build `test`: the base gets the head's
+// PerformanceBenchmarks.swift, so a test there counts, as does one declared
+// anywhere in the base commit's test target.
+function baseDefinesTest(commit, test) {
+  const declaration = new RegExp(`\\bfunc\\s+${test}\\s*\\(`);
+  if (
+    declaration.test(readFileSync(path.join(packageDir, benchmarkFile), 'utf8'))
+  ) {
+    return true;
+  }
+  const found = spawnSync(
+    'git',
+    [
+      'grep',
+      '--quiet',
+      '-E',
+      `func[[:space:]]+${test}[[:space:]]*\\(`,
+      commit,
+      '--',
+      path.join(packageRelative, 'Tests', 'EnrichedMarkdownTests'),
+    ],
+    { cwd: repoDir }
+  );
+  return found.status === 0;
+}
+
 // "Test Case '-[...PerformanceBenchmarks testX]' measured [Clock Monotonic Time, s]
 //  average: 0.024, relative standard deviation: 9.184%, values: [0.021, 0.022, ...], ..."
 export function parseMeasurements(output) {
@@ -193,8 +284,15 @@ export function parseMeasurements(output) {
     /PerformanceBenchmarks (\w+)\]' measured \[([^,\]]+), ([^\]]+)\] average: ([\d.]+), relative standard deviation: ([\d.]+)%(?:, values: \[([^\]]*)\])?/g;
   const measurements = new Map();
   for (const match of output.matchAll(pattern)) {
-    const [, test, metric, , average, deviation, values] = match;
-    const kind = metricKind(metric);
+    const [, name, metric, , average, deviation, values] = match;
+    // A test that times its reference itself, interleaved with its own work
+    // so neither side always runs first, reports it as `Reference <metric>`:
+    // that is the test's `<test>Reference` row.
+    const isReference = metric.startsWith(referenceMetricPrefix);
+    const test = isReference ? `${name}${referenceSuffix}` : name;
+    const kind = metricKind(
+      isReference ? metric.slice(referenceMetricPrefix.length) : metric
+    );
     if (!kind) {
       console.warn(`  ${test}: ignoring the ${metric} measurement`);
       continue;
@@ -234,32 +332,46 @@ export function report(head, base, options) {
   const rows = [];
   let worst = null;
   for (const [key, measurement] of head) {
-    const other = base?.get(key);
+    const reference = base?.get(key)
+      ? null
+      : head.get(`${measurement.test}${referenceSuffix}|${measurement.kind}`);
+    const other = base?.get(key) ?? reference;
     const ratio = other ? measurement.value / other.value : null;
     const verdict = ratio ? verdictFor(ratio, options) : null;
     const name = `${measurement.test} (${measurement.kind})`;
+    const against = reference ? 'its reference' : 'the base';
     if (ratio && (!worst || ratio > worst.ratio)) {
-      worst = { name, ratio, verdict };
+      worst = { name, ratio, verdict, against };
     }
     rows.push({
       name,
-      base: other ? format(other) : '',
+      base: other ? `${reference ? 'ref ' : ''}${format(other)}` : '',
       head: format(measurement),
       ratio,
       verdict,
+      reference: Boolean(reference),
     });
   }
 
-  const header = base
-    ? ['benchmark', 'base', 'head', 'head/base']
+  const hasReference = rows.some((row) => row.reference);
+  const compared = base || rows.some((row) => row.ratio);
+  const header = compared
+    ? [
+        'benchmark',
+        base ? (hasReference ? 'base or ref' : 'base') : 'reference',
+        'head',
+        hasReference ? (base ? 'head/base or /ref' : 'head/ref') : 'head/base',
+      ]
     : ['benchmark', 'head'];
   const cells = (row, ratioCell) =>
-    base
+    compared
       ? [row.name, row.base, row.head, ratioCell(row)]
       : [row.name, row.head];
 
   const text = [
-    base ? paint(summarize(worst, options), worst?.verdict) : null,
+    compared
+      ? paint(summarize(worst, options, hasReference), worst?.verdict)
+      : null,
     table([
       header,
       ...rows.map((row) =>
@@ -290,7 +402,9 @@ export function report(head, base, options) {
     base
       ? `### iOS benchmarks: ${headName} vs base ${baseName}`
       : `### iOS benchmarks: ${headName}`,
-    base ? `${marker(worst?.verdict)} ${summarize(worst, options)}` : null,
+    compared
+      ? `${marker(worst?.verdict)} ${summarize(worst, options, hasReference)}`
+      : null,
     [
       header,
       header.map(() => '---'),
@@ -298,7 +412,7 @@ export function report(head, base, options) {
     ]
       .map((row) => `| ${row.join(' | ')} |`)
       .join('\n'),
-    base ? legend : null,
+    compared ? legend : null,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -313,16 +427,16 @@ function verdictFor(ratio, options) {
   return 'same';
 }
 
-function summarize(worst, options) {
+function summarize(worst, options, hasReference) {
   if (!worst) return 'No measurements to compare.';
   const ratio = formatRatio(worst.ratio);
   switch (worst.verdict) {
     case 'fail':
-      return `${worst.name} is ${ratio} the base, over the ${options.failAbove}× failure threshold.`;
+      return `${worst.name} is ${ratio} ${worst.against}, over the ${options.failAbove}× failure threshold.`;
     case 'slower':
-      return `${worst.name} is ${ratio} the base.`;
+      return `${worst.name} is ${ratio} ${worst.against}.`;
     default:
-      return `No benchmark over the base beyond noise (highest ratio ${ratio}).`;
+      return `No benchmark over ${hasReference ? 'its base or reference' : 'the base'} beyond noise (highest ratio ${ratio}).`;
   }
 }
 
