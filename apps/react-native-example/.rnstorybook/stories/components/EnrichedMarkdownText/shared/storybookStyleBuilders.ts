@@ -227,6 +227,8 @@ export function toTableStyle(
     borderRadius: controls.borderRadius,
     cellPaddingHorizontal: controls.cellPaddingHorizontal,
     cellPaddingVertical: controls.cellPaddingVertical,
+    cellPaddingStart: controls.cellPaddingStart,
+    cellPaddingEnd: controls.cellPaddingEnd,
     horizontalOverflow: controls.horizontalOverflow,
     ...(controls.align ? { align: controls.align } : {}),
   };

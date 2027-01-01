@@ -951,7 +951,8 @@ object HTMLGenerator {
     val borderRadiusPx = tableStyle.borderRadius / density
     val fontSizePx = tableStyle.fontSize / scaledDensity
     val cellPaddingVerticalPx = tableStyle.cellPaddingVertical / density
-    val cellPaddingHorizontalPx = tableStyle.cellPaddingHorizontal / density
+    val cellPaddingStartPx = tableStyle.cellPaddingStart / density
+    val cellPaddingEndPx = tableStyle.cellPaddingEnd / density
     val bodyFontWeight = CachedStyles.fontWeightToCSS(tableStyle.fontWeight)
 
     return buildString(rows.size * 250) {
@@ -990,7 +991,10 @@ object HTMLGenerator {
 
           val htmlTag = if (isHeader) "th" else "td"
           append("<$htmlTag style=\"")
-          append("padding: ${cellPaddingVerticalPx.toInt()}px ${cellPaddingHorizontalPx.toInt()}px; ")
+          append(
+            "padding: ${cellPaddingVerticalPx.toInt()}px ${cellPaddingEndPx.toInt()}px " +
+              "${cellPaddingVerticalPx.toInt()}px ${cellPaddingStartPx.toInt()}px; ",
+          )
           append("text-align: $textAlignment; ")
           append("background-color: $backgroundColor; ")
           append("color: $textColor; ")

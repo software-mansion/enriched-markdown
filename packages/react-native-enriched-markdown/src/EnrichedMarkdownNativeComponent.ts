@@ -189,6 +189,8 @@ interface TableStyleInternal extends BaseBlockStyleInternal {
   borderRadius: CodegenTypes.Float;
   cellPaddingHorizontal: CodegenTypes.Float;
   cellPaddingVertical: CodegenTypes.Float;
+  cellPaddingStart: CodegenTypes.Float;
+  cellPaddingEnd: CodegenTypes.Float;
   horizontalOverflow: CodegenTypes.Float;
   align: string;
 }

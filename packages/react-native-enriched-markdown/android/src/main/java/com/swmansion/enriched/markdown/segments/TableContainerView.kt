@@ -682,15 +682,16 @@ class TableContainerView(
     height: Float,
   ) {
     val cellTextView = CellTextView(context).apply { setOnLongClickListener { view -> showContextMenu(view) } }
-    val horizontalPadding = tableStyle.cellPaddingHorizontal
+    // The start padding is on the side the cell text starts from, which is the right in a right-to-left layout.
+    val leftPadding = if (isRtl) tableStyle.cellPaddingEnd else tableStyle.cellPaddingStart
     val verticalPadding = tableStyle.cellPaddingVertical
     container.addView(
       cellTextView,
       LayoutParams(
-        (width - horizontalPadding * 2).toInt().coerceAtLeast(1),
+        (width - tableStyle.cellPaddingStart - tableStyle.cellPaddingEnd).toInt().coerceAtLeast(1),
         (height - verticalPadding * 2).toInt().coerceAtLeast(1),
       ).apply {
-        leftMargin = ceil(horizontalPadding).toInt()
+        leftMargin = ceil(leftPadding).toInt()
         topMargin = ceil(verticalPadding).toInt()
       },
     )
@@ -769,7 +770,7 @@ class TableContainerView(
     // A column animation stopped part way leaves its offset; the grid is placed at its final widths.
     text.translationX = 0f
     val params = text.layoutParams as LayoutParams
-    val textWidth = (width - tableStyle.cellPaddingHorizontal * 2).toInt().coerceAtLeast(1)
+    val textWidth = (width - tableStyle.cellPaddingStart - tableStyle.cellPaddingEnd).toInt().coerceAtLeast(1)
     val textHeight = (height - tableStyle.cellPaddingVertical * 2).toInt().coerceAtLeast(1)
     if (params.width == textWidth && params.height == textHeight) return
     params.width = textWidth
@@ -1044,7 +1045,7 @@ class TableContainerView(
       val style = config.tableStyle
       val density = context.resources.displayMetrics.density
       val (minColumnWidth, maxColumnWidth) = 60f * density to 300f * density
-      val (horizontalPadding, verticalPadding) = style.cellPaddingHorizontal * 2 to style.cellPaddingVertical * 2
+      val (horizontalPadding, verticalPadding) = style.cellPaddingStart + style.cellPaddingEnd to style.cellPaddingVertical * 2
       val paint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
           textSize = style.fontSize

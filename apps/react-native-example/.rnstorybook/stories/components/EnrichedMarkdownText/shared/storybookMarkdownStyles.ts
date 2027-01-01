@@ -227,6 +227,8 @@ export type TableStyleControls = {
   borderRadius: number;
   cellPaddingHorizontal: number;
   cellPaddingVertical: number;
+  cellPaddingStart: number;
+  cellPaddingEnd: number;
   horizontalOverflow: number;
   align: TableAlign | '';
 };
@@ -249,6 +251,8 @@ export const tableStyledDefaults: TableStyleControls = {
   borderRadius: 8,
   cellPaddingHorizontal: 12,
   cellPaddingVertical: 8,
+  cellPaddingStart: 12,
+  cellPaddingEnd: 12,
   horizontalOverflow: 0,
   align: '',
 };

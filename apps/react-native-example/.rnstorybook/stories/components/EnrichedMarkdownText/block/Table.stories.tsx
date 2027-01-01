@@ -100,6 +100,16 @@ const argTypes = {
     'markdownStyle.table.cellPaddingVertical',
     { min: 4, max: 24, step: 2 }
   ),
+  cellPaddingStart: numberControl('markdownStyle.table.cellPaddingStart', {
+    min: 0,
+    max: 24,
+    step: 2,
+  }),
+  cellPaddingEnd: numberControl('markdownStyle.table.cellPaddingEnd', {
+    min: 0,
+    max: 24,
+    step: 2,
+  }),
   horizontalOverflow: numberControl('markdownStyle.table.horizontalOverflow', {
     min: 0,
     max: 48,
@@ -146,6 +156,28 @@ export const Centered: TextStory<TableStyleControls> = {
       <EnrichedMarkdownTextStory
         title="Table Alignment"
         description="markdownStyle.table.align positions tables that are narrower than the container. Tables that overflow and scroll ignore it and start at the table's beginning."
+        {...rest}
+        style={{ table: toTableStyle(controls) }}
+      />
+    );
+  },
+};
+
+export const CellPaddingStartAndEnd: TextStory<TableStyleControls> = {
+  args: {
+    markdown: NARROW_MARKDOWN,
+    flavor: 'github',
+    ...tableStyledDefaults,
+    cellPaddingStart: 0,
+    cellPaddingEnd: 24,
+  },
+  argTypes,
+  render: (args) => {
+    const { controls, rest } = splitStyleControls(args, tableStyledDefaults);
+    return (
+      <EnrichedMarkdownTextStory
+        title="Table Cell Padding Start and End"
+        description="markdownStyle.table.cellPaddingStart and cellPaddingEnd set the padding on the side where a cell's text starts and ends. Here the text sits on the start edge of each column."
         {...rest}
         style={{ table: toTableStyle(controls) }}
       />

@@ -1134,6 +1134,16 @@ BOOL applyMarkdownStyleToConfig(StyleConfig *config, const MarkdownStyle &newSty
     changed = YES;
   }
 
+  if (newStyle.table.cellPaddingStart != oldStyle.table.cellPaddingStart) {
+    [config setTableCellPaddingStart:newStyle.table.cellPaddingStart];
+    changed = YES;
+  }
+
+  if (newStyle.table.cellPaddingEnd != oldStyle.table.cellPaddingEnd) {
+    [config setTableCellPaddingEnd:newStyle.table.cellPaddingEnd];
+    changed = YES;
+  }
+
   if (newStyle.table.horizontalOverflow != oldStyle.table.horizontalOverflow) {
     [config setTableHorizontalOverflow:newStyle.table.horizontalOverflow];
     changed = YES;
