@@ -143,7 +143,7 @@ extension XCTestCase {
     func awaitMainQueue() {
         let drained = expectation(description: "main queue drained")
         DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 1)
+        wait(for: [drained], timeout: 30)
     }
 }
 

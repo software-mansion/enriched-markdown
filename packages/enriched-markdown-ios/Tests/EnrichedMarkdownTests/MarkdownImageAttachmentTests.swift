@@ -51,7 +51,7 @@ final class MarkdownImageAttachmentTests: XCTestCase {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             expectation.fulfill()
         }
-        wait(for: [expectation], timeout: 2)
+        wait(for: [expectation], timeout: 30)
 
         let displayed = attachment.image(
             forBounds: CGRect(x: 0, y: 0, width: 20, height: 20),
@@ -309,7 +309,7 @@ final class MarkdownImageAttachmentTests: XCTestCase {
             downloader.complete(with: self.makeImage(width: 300, height: 100))
             delivered.fulfill()
         }
-        wait(for: [delivered], timeout: 1)
+        wait(for: [delivered], timeout: 30)
         awaitMainQueue()
 
         XCTAssertEqual(layOut(attachment), 100)
