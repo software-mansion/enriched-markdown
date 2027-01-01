@@ -4,6 +4,8 @@ import android.os.Build
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.CharacterStyle
+import android.text.style.ReplacementSpan
+import com.swmansion.enriched.markdown.spoiler.spoilerTextAlpha
 
 /**
  * Moves the characters' own color [tintAmount] of the way to [tint], then multiplies their
@@ -13,6 +15,7 @@ class StreamingEffectSpan(
   private val tint: Int,
   private val tintAmount: Float,
   private val opacity: Float,
+  internal val objectOpacity: Float = opacity,
 ) : CharacterStyle() {
   override fun updateDrawState(tp: TextPaint) {
     tp.color = look(tp.color)
@@ -60,3 +63,26 @@ internal fun streamingVisibility(
   }
   return (1 - hidden / (end - start)).coerceIn(0f, 1f)
 }
+
+internal fun streamingMarkerVisibility(
+  text: CharSequence?,
+  start: Int,
+): Float {
+  val startsWithObject =
+    text is Spanned && text.getSpans(start, start + 1, ReplacementSpan::class.java).any { text.getSpanStart(it) == start }
+  return if (startsWithObject) streamingObjectOpacity(text, start) else streamingVisibility(text, start, start + 1)
+}
+
+internal fun streamingObjectOpacity(
+  text: CharSequence?,
+  start: Int,
+): Float =
+  (text as? Spanned)
+    ?.getSpans(start, start + 1, StreamingEffectSpan::class.java)
+    ?.minOfOrNull { it.objectOpacity } ?: 1f
+
+internal fun objectVisibility(
+  text: CharSequence?,
+  start: Int,
+  end: Int,
+): Float = ((text as? Spanned)?.spoilerTextAlpha(start, end) ?: 1f) * streamingObjectOpacity(text, start)

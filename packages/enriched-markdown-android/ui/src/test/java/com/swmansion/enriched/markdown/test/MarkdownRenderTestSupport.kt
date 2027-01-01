@@ -1,9 +1,12 @@
+@file:OptIn(InternalPluginApi::class)
+
 package com.swmansion.enriched.markdown.test
 
 import android.content.Context
 import android.text.Spannable
 import androidx.test.core.app.ApplicationProvider
 import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+import com.swmansion.enriched.markdown.plugin.InternalPluginApi
 import com.swmansion.enriched.markdown.plugin.PluginSnapshot
 import com.swmansion.enriched.markdown.renderer.Renderer
 import com.swmansion.enriched.markdown.segments.MarkdownSegment
@@ -103,6 +106,19 @@ object MarkdownRenderTestSupport {
     return copyOfDefault(
       paragraphStyle = base.paragraphStyle.copy(textAlign = textAlign),
       headingStyles = base.headingStyles.map { it?.copy(textAlign = textAlign) }.toTypedArray(),
+    )
+  }
+
+  /** [defaultStyle] with [marginTop] on paragraphs, headings and blockquotes, and [blockquotePadding] on blockquotes. */
+  fun styleWithBlockMarginTop(
+    marginTop: Float,
+    blockquotePadding: Float = defaultStyle.blockquoteStyle.padding,
+  ): StyleConfig {
+    val base = defaultStyle
+    return copyOfDefault(
+      paragraphStyle = base.paragraphStyle.copy(marginTop = marginTop),
+      headingStyles = base.headingStyles.map { it?.copy(marginTop = marginTop) }.toTypedArray(),
+      blockquoteStyle = base.blockquoteStyle.copy(marginTop = marginTop, padding = blockquotePadding),
     )
   }
 

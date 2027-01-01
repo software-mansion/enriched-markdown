@@ -300,6 +300,11 @@ export const EnrichedMarkdownTextInput = forwardRef<
       toggleHeading: (level) => run(() => live()?.toggleHeading(level)),
       toggleUnorderedList: () => run(() => live()?.toggleUnorderedList()),
       toggleOrderedList: () => run(() => live()?.toggleOrderedList()),
+      toggleBlockquote: () => run(() => live()?.toggleBlockquote()),
+      toggleCodeBlock: () => run(() => live()?.toggleCodeBlock()),
+      toggleTaskList: () => run(() => live()?.toggleTaskList()),
+      toggleTaskListItemChecked: () =>
+        run(() => live()?.toggleTaskListItemChecked()),
       indentList: () => run(() => live()?.indentList()),
       outdentList: () => run(() => live()?.outdentList()),
       undo: () => run(() => live()?.undo()),
@@ -307,6 +312,7 @@ export const EnrichedMarkdownTextInput = forwardRef<
 
       setLink: notImplemented('setLink'),
       insertLink: notImplemented('insertLink'),
+      insertImage: (url, alt = '') => run(() => live()?.insertImage(url, alt)),
       removeLink: notImplemented('removeLink'),
       insertMention: notImplemented('insertMention'),
       startMention: notImplemented('startMention'),

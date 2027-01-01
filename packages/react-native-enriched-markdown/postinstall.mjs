@@ -242,7 +242,8 @@ function listWorkspaceDirs(root) {
 /**
  * The `enriched-markdown` block that governs this install's downloads: the block of
  * the directory the install ran from, else the flags every consuming workspace
- * member agrees on. `{}` means download everything.
+ * member agrees on. `{}` means download everything, also when the members can't
+ * all be listed, since a missed member may need what the others opt out of.
  */
 function resolveConsumerConfig(initCwd) {
   if (!initCwd) return {};
@@ -250,7 +251,9 @@ function resolveConsumerConfig(initCwd) {
   const rootConfig = configOf(rootPkg);
   if (rootConfig) return rootConfig;
 
-  const consumers = listWorkspaceDirs(initCwd)
+  const workspace = inspectWorkspace(initCwd);
+  if (!workspace.complete) return {};
+  const consumers = workspace.dirs
     .map((dir) => readJson(path.join(dir, 'package.json')))
     .filter(dependsOnPackage);
   if (consumers.length === 0) return {};

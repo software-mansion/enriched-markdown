@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.input.formatting
 
 import android.text.Spannable
+import android.text.Spanned
 import android.text.style.CharacterStyle
 import com.facebook.react.views.text.TextAttributes
 import com.swmansion.enriched.markdown.input.model.BlockRange
@@ -8,16 +9,21 @@ import com.swmansion.enriched.markdown.input.model.BlockType
 import com.swmansion.enriched.markdown.input.model.FormattingRange
 import com.swmansion.enriched.markdown.input.model.InputFormatterStyle
 import com.swmansion.enriched.markdown.input.model.StyleType
+import com.swmansion.enriched.markdown.input.spans.InputImageLoader
 import com.swmansion.enriched.markdown.input.spans.InputListItemSpacingSpan
 import com.swmansion.enriched.markdown.input.styles.BlockHandler
+import com.swmansion.enriched.markdown.input.styles.BlockquoteBlockHandler
 import com.swmansion.enriched.markdown.input.styles.BoldStyleHandler
+import com.swmansion.enriched.markdown.input.styles.CodeBlockHandler
 import com.swmansion.enriched.markdown.input.styles.HeadingBlockHandler
+import com.swmansion.enriched.markdown.input.styles.ImageStyleHandler
 import com.swmansion.enriched.markdown.input.styles.ItalicStyleHandler
 import com.swmansion.enriched.markdown.input.styles.LinkStyleHandler
 import com.swmansion.enriched.markdown.input.styles.OrderedListBlockHandler
 import com.swmansion.enriched.markdown.input.styles.SpoilerStyleHandler
 import com.swmansion.enriched.markdown.input.styles.StrikethroughStyleHandler
 import com.swmansion.enriched.markdown.input.styles.StyleHandler
+import com.swmansion.enriched.markdown.input.styles.TaskListBlockHandler
 import com.swmansion.enriched.markdown.input.styles.UnderlineStyleHandler
 import com.swmansion.enriched.markdown.input.styles.UnorderedListBlockHandler
 
@@ -25,7 +31,9 @@ import com.swmansion.enriched.markdown.input.styles.UnorderedListBlockHandler
  * Marker interface so we only remove spans we created, leaving
  * system spans (IME underline, selection highlight) untouched.
  */
-interface MarkdownSpan
+interface MarkdownSpan {
+  val identity: Any? get() = null
+}
 
 /**
  * @property displayDensity px-per-dp of the host display, handed to the list block
@@ -35,6 +43,7 @@ interface MarkdownSpan
  */
 class InputFormatter(
   private val displayDensity: Float = 1f,
+  imageLoader: InputImageLoader? = null,
 ) {
   val handlers: Map<StyleType, StyleHandler> =
     mapOf(
@@ -44,6 +53,7 @@ class InputFormatter(
       StyleType.STRIKETHROUGH to StrikethroughStyleHandler(),
       StyleType.LINK to LinkStyleHandler(),
       StyleType.SPOILER to SpoilerStyleHandler(),
+      StyleType.IMAGE to ImageStyleHandler(displayDensity, imageLoader),
     )
 
   /**
@@ -58,6 +68,9 @@ class InputFormatter(
       for (type in BlockType.HEADINGS) put(type, heading)
       put(BlockType.UNORDERED_LIST_ITEM, UnorderedListBlockHandler(displayDensity))
       put(BlockType.ORDERED_LIST_ITEM, OrderedListBlockHandler(displayDensity))
+      put(BlockType.BLOCKQUOTE, BlockquoteBlockHandler(displayDensity))
+      put(BlockType.CODE_BLOCK, CodeBlockHandler(displayDensity))
+      put(BlockType.TASK_LIST_ITEM, TaskListBlockHandler(displayDensity))
     }
 
   fun handlerForBlock(type: BlockType): BlockHandler? = blockHandlers[type]
@@ -93,13 +106,13 @@ class InputFormatter(
       spannable.removeSpan(span as CharacterStyle)
     }
 
-    val desired = mutableListOf<SpanDescriptor>()
+    val desired = mutableListOf<Pair<SpanDescriptor, CharacterStyle>>()
     for (range in ranges) {
       if (range.start >= range.end || range.start < 0 || range.end > spannable.length) continue
+      if (range.type == StyleType.IMAGE && !range.coversOnePlaceholder(spannable)) continue
       val handler = handlers[range.type] ?: continue
-      val spans = handler.createSpans(range, currentStyle)
-      for (span in spans) {
-        desired.add(SpanDescriptor(range.start, range.end, span::class.java, range.url))
+      for (span in handler.createSpans(range, currentStyle)) {
+        desired.add(descriptor(span, range.start, range.end) to span)
       }
     }
 
@@ -107,15 +120,11 @@ class InputFormatter(
       existingSpans
         .filter { span -> span !in existingLinkSpans }
         .map { span ->
-          SpanDescriptor(
-            spannable.getSpanStart(span as CharacterStyle),
-            spannable.getSpanEnd(span as CharacterStyle),
-            span::class.java,
-            null,
-          ) to (span as CharacterStyle)
+          span as CharacterStyle
+          descriptor(span, spannable.getSpanStart(span), spannable.getSpanEnd(span)) to span
         }
 
-    val desiredSet = desired.toSet()
+    val desiredSet = desired.map { it.first }.toSet()
     val existingSet = existing.map { it.first }.toSet()
 
     if (desiredSet == existingSet) return
@@ -126,23 +135,9 @@ class InputFormatter(
       }
     }
 
-    for (desc in desired) {
+    for ((desc, span) in desired) {
       if (desc !in existingSet) {
-        val handler =
-          handlers.values.firstOrNull { h ->
-            h.spanClasses().any { it == desc.spanClass }
-          } ?: continue
-        val dummyRange = FormattingRange(handler.styleType, desc.start, desc.end, desc.url)
-        val newSpans = handler.createSpans(dummyRange, currentStyle)
-        val matchingSpan = newSpans.firstOrNull { it::class.java == desc.spanClass }
-        if (matchingSpan != null) {
-          spannable.setSpan(
-            matchingSpan,
-            desc.start,
-            desc.end,
-            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
-          )
-        }
+        spannable.setSpan(span, desc.start, desc.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
       }
     }
   }
@@ -184,11 +179,12 @@ class InputFormatter(
       spannable
         .getSpans(start, end, Any::class.java)
         .filter { span -> span is MarkdownSpan && blockSpanClasses.any { it.isInstance(span) } }
+        .filter { span -> spannable.getSpanEnd(span) > start || spannable.getSpanStart(span) >= start }
     for (span in existingBlockSpans) {
       spannable.removeSpan(span)
     }
 
-    for (range in blockRanges) {
+    for ((index, range) in blockRanges.withIndex()) {
       val isAnchor = range.length == 0 && range.type in BlockType.ANCHORED
       if (!isAnchor && (range.start >= range.end || range.start < 0 || range.end > spannable.length)) continue
       if (isAnchor && (range.start < 0 || range.start > spannable.length)) continue
@@ -203,9 +199,18 @@ class InputFormatter(
       // the Layout gives the empty line the block's metrics. At the very end of
       // text the span stays zero-length; the view-level paint override handles
       // cursor height for that edge case.
-      val anchorEnd = if (isAnchor && range.start < spannable.length) range.start + 1 else range.end
-      val flags = if (isAnchor) Spannable.SPAN_INCLUSIVE_INCLUSIVE else Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-      for (span in handler.createSpans(range, currentStyle, bodyTextAttributes)) {
+      val coversLineBreak = isAnchor && range.start < spannable.length
+      val anchorEnd = if (coversLineBreak) range.start + 1 else range.end
+      val growth =
+        when {
+          coversLineBreak -> Spannable.SPAN_INCLUSIVE_EXCLUSIVE
+          isAnchor -> Spannable.SPAN_INCLUSIVE_INCLUSIVE
+          else -> Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        }
+      val flags = growth or (handler.spanPriority shl Spanned.SPAN_PRIORITY_SHIFT)
+      val startsRun = blockRanges.getOrNull(index - 1)?.let { it.type == range.type && it.end + 1 == range.start } != true
+      val endsRun = blockRanges.getOrNull(index + 1)?.let { it.type == range.type && range.end + 1 == it.start } != true
+      for (span in handler.createSpans(range, currentStyle, bodyTextAttributes, startsRun, endsRun)) {
         // A LineHeightSpan (list-item spacing) must cover only the item's first
         // character so it spaces just the first visual line, not wrapped lines.
         val spanEnd =
@@ -232,10 +237,16 @@ class InputFormatter(
       it.bodyTextAttributes = bodyTextAttributes
     }
 
+  private fun descriptor(
+    span: CharacterStyle,
+    start: Int,
+    end: Int,
+  ) = SpanDescriptor(start, end, span::class.java, (span as? MarkdownSpan)?.identity)
+
   private data class SpanDescriptor(
     val start: Int,
     val end: Int,
     val spanClass: Class<*>,
-    val url: String?,
+    val identity: Any?,
   )
 }

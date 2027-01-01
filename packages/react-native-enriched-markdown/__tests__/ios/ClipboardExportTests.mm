@@ -30,6 +30,23 @@
   XCTAssertTrue([html containsString:@"a &amp; b<br>c &lt;d&gt;"], @"%@", html);
 }
 
+- (void)testTableHTMLDeclaresItsEncoding
+{
+  NSAttributedString *text = [[NSAttributedString alloc] initWithString:@"한글 표"];
+  NSString *html = generateTableHTML(@[ @[ @{@"attributedText" : text} ] ], [[StyleConfig alloc] init]);
+  XCTAssertTrue([html containsString:@"<meta charset=\"UTF-8\">"], @"%@", html);
+
+  // No NSCharacterEncodingDocumentAttribute: a paste gets only the bytes, so the markup has to name their encoding.
+  NSError *error = nil;
+  NSAttributedString *pasted =
+      [[NSAttributedString alloc] initWithData:[html dataUsingEncoding:NSUTF8StringEncoding]
+                                       options:@{NSDocumentTypeDocumentAttribute : NSHTMLTextDocumentType}
+                            documentAttributes:nil
+                                         error:&error];
+  XCTAssertNotNil(pasted, @"%@", error);
+  XCTAssertTrue([pasted.string containsString:@"한글 표"], @"%@", pasted.string);
+}
+
 - (NSString *)htmlForMarkdown:(NSString *)markdown
 {
   MarkdownASTNode *ast = [[[ENRMMarkdownParser alloc] init] parseMarkdown:markdown

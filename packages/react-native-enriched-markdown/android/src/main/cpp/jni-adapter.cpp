@@ -797,26 +797,31 @@ JNIEXPORT jlong JNICALL Java_com_swmansion_enriched_markdown_utils_text_Streamin
 // The looks of `count` characters from `start`, in one call per frame.
 JNIEXPORT void JNICALL Java_com_swmansion_enriched_markdown_utils_text_StreamingEffects_nativeLooks(
     JNIEnv *env, jclass, jlong handle, jint start, jint count, jdouble time, jintArray tints, jfloatArray tintAmounts,
-    jfloatArray opacities) {
+    jfloatArray opacities, jfloatArray objectOpacities) {
   if (count <= 0) {
     return;
   }
   if (env->GetArrayLength(tints) < count || env->GetArrayLength(tintAmounts) < count ||
-      env->GetArrayLength(opacities) < count) {
+      env->GetArrayLength(opacities) < count || env->GetArrayLength(objectOpacities) < count) {
     return;
   }
   // Written in place: lookAt makes no JNI calls and does not block.
   auto *tintValues = static_cast<jint *>(env->GetPrimitiveArrayCritical(tints, nullptr));
   auto *amountValues = static_cast<jfloat *>(env->GetPrimitiveArrayCritical(tintAmounts, nullptr));
   auto *opacityValues = static_cast<jfloat *>(env->GetPrimitiveArrayCritical(opacities, nullptr));
-  if (tintValues && amountValues && opacityValues) {
+  auto *objectValues = static_cast<jfloat *>(env->GetPrimitiveArrayCritical(objectOpacities, nullptr));
+  if (tintValues && amountValues && opacityValues && objectValues) {
     auto *effects = effectsOf(handle);
     for (jint i = 0; i < count; i++) {
       Markdown::CharacterLook look = effects->lookAt(static_cast<size_t>(start + i), time);
       tintValues[i] = argbOf(look.tint);
       amountValues[i] = look.tintAmount;
       opacityValues[i] = look.opacity;
+      objectValues[i] = look.objectOpacity;
     }
+  }
+  if (objectValues) {
+    env->ReleasePrimitiveArrayCritical(objectOpacities, objectValues, 0);
   }
   if (opacityValues) {
     env->ReleasePrimitiveArrayCritical(opacities, opacityValues, 0);

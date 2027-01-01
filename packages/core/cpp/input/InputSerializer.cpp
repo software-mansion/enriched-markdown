@@ -29,6 +29,8 @@ const char16_t *openingDelimiter(StyleType type) {
       return u"[";
     case StyleType::Spoiler:
       return u"||";
+    case StyleType::Image:
+      return u"![";
   }
   return u"";
 }
@@ -90,6 +92,23 @@ std::u16string linkDestination(std::u16string_view url) {
   return wrapped;
 }
 
+std::u16string imageDescription(std::u16string_view alt) {
+  std::u16string escaped;
+  escaped.reserve(alt.size());
+  for (size_t i = 0; i < alt.size(); i++) {
+    const char16_t c = alt[i];
+    if (c == u'\n' || c == u'\r') {
+      escaped.push_back(u' ');
+      continue;
+    }
+    if (needsInlineEscape(alt, i, alt.size())) {
+      escaped.push_back(u'\\');
+    }
+    escaped.push_back(c);
+  }
+  return escaped;
+}
+
 // For styles over the same text, lower is outer. Links and spoilers go outside
 // font styles: "[**docs**](u)s" parses, "**[docs](u)**s" does not.
 int nestingPriority(StyleType type) {
@@ -106,15 +125,17 @@ int nestingPriority(StyleType type) {
       return 4;
     case StyleType::Strikethrough:
       return 5;
+    case StyleType::Image:
+      return 6;
   }
-  return 6;
+  return 7;
 }
 
 // The part of a range on one line, trimmed of whitespace so its delimiters
 // flank.
 struct Segment {
   StyleType type;
-  const std::u16string *url;
+  const FormattingRange *range;
   size_t start;
   size_t end;
 };
@@ -124,7 +145,7 @@ struct Event {
   size_t position;
   bool isOpening;
   StyleType type;
-  const std::u16string *url;
+  const FormattingRange *range;
   size_t segment; // index into the segment list
 };
 
@@ -160,7 +181,7 @@ size_t lineAt(const std::vector<size_t> &lineStarts, size_t position) {
 // Inline runs can't cross lines ("- **a\n- b**" is not one bold run), so each
 // range is split into one segment per line. Sorted by start.
 std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<FormattingRange> &ranges,
-                                  const std::vector<size_t> &lineStarts) {
+                                  const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines) {
   const auto lineEnd = [&](size_t line) { return lineEndOf(text, lineStarts, line); };
   std::vector<Segment> segments;
   bool sorted = true;
@@ -173,6 +194,9 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
     if (start >= rangeEnd) {
       continue;
     }
+    if (range.type == StyleType::Image && (range.end - range.start != 1 || text[start] != kImagePlaceholder)) {
+      continue;
+    }
     if (start < lineStarts[cursor]) {
       cursor = lineAt(lineStarts, start);
     }
@@ -181,6 +205,10 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
     }
     for (size_t line = cursor; start < rangeEnd; line++) {
       const size_t end = std::min(lineEnd(line), rangeEnd);
+      if (line < codeLines.size() && codeLines[line] && range.type != StyleType::Image) {
+        start = end + 1;
+        continue;
+      }
       size_t from = start;
       size_t to = end;
       while (from < to && isWhitespaceAt(text, from)) {
@@ -191,7 +219,7 @@ std::vector<Segment> lineSegments(std::u16string_view text, const std::vector<Fo
       }
       if (from < to) {
         sorted = sorted && (segments.empty() || segments.back().start <= from);
-        segments.push_back({range.type, &range.url, from, to});
+        segments.push_back({range.type, &range, from, to});
       }
       start = end + 1;
     }
@@ -230,7 +258,7 @@ std::vector<Event> nestedEvents(std::u16string_view text, const std::vector<Segm
         const size_t index = stack.back();
         stack.pop_back();
         const Segment &segment = segments[index];
-        events.push_back({position, false, segment.type, segment.url, index});
+        events.push_back({position, false, segment.type, segment.range, index});
         if (segment.end > position) {
           opening.push_back(index);
         }
@@ -253,7 +281,7 @@ std::vector<Event> nestedEvents(std::u16string_view text, const std::vector<Segm
     for (size_t index : opening) {
       stack.push_back(index);
       const Segment &segment = segments[index];
-      events.push_back({openAt, true, segment.type, segment.url, index});
+      events.push_back({openAt, true, segment.type, segment.range, index});
     }
     opening.clear();
   }
@@ -302,7 +330,7 @@ Neighbor neighborAfter(std::u16string_view text, const std::vector<Event> &event
 // against the parser:
 // - "*", "**": CommonMark left/right flanking.
 // - "_", "~~": not inside a word.
-// - "||" and links: always.
+// - "||", links and images: always.
 bool isFlanking(StyleType type, bool isOpening, Neighbor before, Neighbor after) {
   const Neighbor inner = isOpening ? after : before;
   const Neighbor outer = isOpening ? before : after;
@@ -315,6 +343,7 @@ bool isFlanking(StyleType type, bool isOpening, Neighbor before, Neighbor after)
       return inner != Neighbor::Whitespace && outer != Neighbor::Word;
     case StyleType::Spoiler:
     case StyleType::Link:
+    case StyleType::Image:
       return true;
   }
   return true;
@@ -327,7 +356,7 @@ std::vector<char> unflankedSegments(std::u16string_view text, const std::vector<
   any = false;
   for (size_t i = 0; i < events.size(); i++) {
     const Event &event = events[i];
-    if (event.type != StyleType::Link && event.type != StyleType::Spoiler &&
+    if (event.type != StyleType::Link && event.type != StyleType::Spoiler && event.type != StyleType::Image &&
         !isFlanking(event.type, event.isOpening, neighborBefore(text, events, i), neighborAfter(text, events, i))) {
       unflanked[event.segment] = 1;
       any = true;
@@ -339,8 +368,9 @@ std::vector<char> unflankedSegments(std::u16string_view text, const std::vector<
 // Drops segments md4c wouldn't read back ("**Note:**text") and retries: losing
 // a style beats leaving literal delimiters in the text.
 std::vector<Event> inlineEvents(std::u16string_view text, const std::vector<FormattingRange> &ranges,
-                                const std::vector<size_t> &lineStarts, std::vector<Segment> &segments) {
-  segments = lineSegments(text, ranges, lineStarts);
+                                const std::vector<size_t> &lineStarts, const std::vector<char> &codeLines,
+                                std::vector<Segment> &segments) {
+  segments = lineSegments(text, ranges, lineStarts, codeLines);
   while (true) {
     std::vector<Event> events = nestedEvents(text, segments);
     bool any = false;
@@ -389,15 +419,36 @@ std::vector<uint32_t> withImageMarkerEscapes(std::vector<uint32_t> escapes, std:
   return merged;
 }
 
-// `linePrefixes` is indexed like `lineStarts`. A marker goes before its line's
-// first character, ahead of any delimiter opening there.
+std::vector<uint32_t> withoutEscapesOnCodeLines(const std::vector<uint32_t> &escapes,
+                                                const std::vector<size_t> &lineStarts,
+                                                const std::vector<char> &codeLines) {
+  std::vector<uint32_t> kept;
+  kept.reserve(escapes.size());
+  size_t line = 0;
+  for (uint32_t at : escapes) {
+    while (line + 1 < lineStarts.size() && lineStarts[line + 1] <= at) {
+      line++;
+    }
+    if (line >= codeLines.size() || !codeLines[line]) {
+      kept.push_back(at);
+    }
+  }
+  return kept;
+}
+
+// `linePrefixes` and `codeLines` are indexed like `lineStarts`. A marker goes
+// before its line's first character, ahead of any delimiter opening there.
 std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> &events,
-                             const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes) {
+                             const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes,
+                             const std::vector<char> &codeLines) {
   std::u16string markdown;
   markdown.reserve(text.size() + text.size() / 8 + 16);
   size_t written = 0;
   size_t nextLine = 0;
-  const std::vector<uint32_t> escapes = withImageMarkerEscapes(markdownEscapePositions(text), text, events);
+  std::vector<uint32_t> escapes = withImageMarkerEscapes(markdownEscapePositions(text), text, events);
+  if (!codeLines.empty()) {
+    escapes = withoutEscapesOnCodeLines(escapes, lineStarts, codeLines);
+  }
   size_t nextEscape = 0;
   const auto copyText = [&](size_t end) {
     for (; nextEscape < escapes.size() && escapes[nextEscape] < end; nextEscape++) {
@@ -425,9 +476,13 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
     copyTo(event.position);
     if (event.isOpening) {
       markdown.append(openingDelimiter(event.type));
-    } else if (event.type == StyleType::Link) {
+      if (event.type == StyleType::Image) {
+        markdown.append(imageDescription(event.range->alt));
+        written = event.position + 1;
+      }
+    } else if (event.type == StyleType::Link || event.type == StyleType::Image) {
       markdown.append(u"](");
-      markdown.append(linkDestination(*event.url));
+      markdown.append(linkDestination(event.range->url));
       markdown.push_back(u')');
     } else {
       markdown.append(openingDelimiter(event.type));
@@ -438,19 +493,54 @@ std::u16string writeMarkdown(std::u16string_view text, const std::vector<Event> 
 }
 
 std::u16string serializeEvents(std::u16string_view text, const std::vector<FormattingRange> &ranges,
-                               const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes) {
+                               const std::vector<size_t> &lineStarts, const std::vector<std::u16string> &linePrefixes,
+                               const std::vector<char> &codeLines) {
   std::vector<Segment> segments;
   const std::vector<Event> events =
-      ranges.empty() ? std::vector<Event>() : inlineEvents(text, ranges, lineStarts, segments);
-  return writeMarkdown(text, events, lineStarts, linePrefixes);
+      ranges.empty() ? std::vector<Event>() : inlineEvents(text, ranges, lineStarts, codeLines, segments);
+  return writeMarkdown(text, events, lineStarts, linePrefixes, codeLines);
+}
+
+std::u16string codeFence(std::u16string_view text, const std::vector<size_t> &lineStarts, size_t firstLine,
+                         size_t lastLine) {
+  size_t longest = 2;
+  for (size_t line = firstLine; line <= lastLine; line++) {
+    const size_t end = lineEndOf(text, lineStarts, line);
+    size_t at = lineStarts[line];
+    while (at < end && (text[at] == u' ' || text[at] == u'\t')) {
+      at++;
+    }
+    size_t run = at;
+    while (run < end && text[run] == u'`') {
+      run++;
+    }
+    longest = std::max(longest, run - at);
+  }
+  return std::u16string(longest + 1, u'`');
+}
+
+std::u16string fenceInfo(std::u16string_view language) {
+  std::u16string info;
+  for (size_t i = 0; i < language.size(); i++) {
+    const char16_t c = language[i];
+    if (c == u'`' || isJsWhitespace(c)) {
+      continue;
+    }
+    if (c == u'\\' || (c == u'&' && startsEntity(language, i, language.size()))) {
+      info.push_back(u'\\');
+    }
+    info.push_back(c);
+  }
+  return info;
 }
 
 bool isListItem(BlockType type) {
-  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem;
+  return type == BlockType::UnorderedListItem || type == BlockType::OrderedListItem || type == BlockType::TaskListItem;
 }
 
 // Width of "- " or "1. ", the narrowest markers a list item can carry.
 constexpr int kSingleDigitMarkerWidth = 3;
+constexpr size_t kTaskMarkWidth = 4;
 
 // A nested item is indented to its parent's content column ("1. " and "10. "
 // differ) or it de-nests. Depth is clamped so it can't turn into a code block.
@@ -478,6 +568,8 @@ std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColu
       }
       return prefix + u". ";
     }
+    case BlockType::TaskListItem:
+      return listIndent(block.level, parentContentColumn) + (block.checked ? u"- [x] " : u"- [ ] ");
     case BlockType::H1:
     case BlockType::H2:
     case BlockType::H3:
@@ -486,12 +578,16 @@ std::u16string markdownLinePrefix(const BlockRange &block, int parentContentColu
     case BlockType::H6:
       // The level comes from the type, not from `level`.
       return std::u16string(static_cast<size_t>(block.type) - static_cast<size_t>(BlockType::H1) + 1, u'#') + u" ";
+    case BlockType::Blockquote:
+      return u"> ";
+    case BlockType::CodeBlock:
+      return {};
   }
   return {};
 }
 
 std::u16string serializeInline(std::u16string_view text, const std::vector<FormattingRange> &ranges) {
-  return serializeEvents(text, ranges, ranges.empty() ? std::vector<size_t>() : lineStartsOf(text), {});
+  return serializeEvents(text, ranges, ranges.empty() ? std::vector<size_t>() : lineStartsOf(text), {}, {});
 }
 
 // Markers and delimiters are written in one sweep, which relies on no delimiter
@@ -508,8 +604,13 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
     const size_t lineCount = lineStarts.size();
     const auto lineEnd = [&](size_t line) { return lineEndOf(text, lineStarts, line); };
     std::vector<std::u16string> linePrefixes(lineCount);
-    // Per line: its item's depth, INT_MAX for a heading, -1 for a paragraph.
+    // Per line: its item's depth, INT_MAX for a heading, a quote or code, -1 for
+    // a paragraph.
     std::vector<int> lineDepths(lineCount, -1);
+    std::vector<char> quoteLines(lineCount, 0);
+    std::vector<char> itemLines(lineCount, 0);
+    std::vector<char> codeLines(lineCount, 0);
+    std::vector<const std::u16string *> codeLanguages(lineCount, nullptr);
     // A marker-only line is an empty item unless it continues paragraph text
     // above it ("a\n-" is a setext underline).
     const auto startsEmptyItem = [&](size_t line, int depth) {
@@ -524,12 +625,15 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
 
     for (const BlockRange &block : blockRanges) {
       const bool item = isListItem(block.type);
+      const bool task = block.type == BlockType::TaskListItem;
+      const bool quote = block.type == BlockType::Blockquote;
+      const bool code = block.type == BlockType::CodeBlock;
       const int depth = item ? std::min<int>(block.level, kMaxListDepth) : 0;
       const std::u16string prefix = markdownLinePrefix(block, depth == 0 ? 0 : listContentColumns[depth - 1]);
       if (item) {
-        listContentColumns[depth] = static_cast<int>(prefix.size());
+        listContentColumns[depth] = static_cast<int>(prefix.size() - (task ? kTaskMarkWidth : 0));
       }
-      if (prefix.empty()) {
+      if (prefix.empty() && !code) {
         continue;
       }
 
@@ -558,15 +662,75 @@ std::u16string serialize(std::u16string_view plainText, const std::vector<Format
           break;
         }
         lineDepths[line] = item ? depth : INT_MAX;
-        // Leave bare an empty item md4c wouldn't read back as one.
-        if (item && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
+        if (code) {
+          codeLines[line] = 1;
+          if (codeLanguages[line] == nullptr || codeLanguages[line]->empty()) {
+            codeLanguages[line] = &block.language;
+          }
           continue;
         }
-        linePrefixes[line] = prefix + linePrefixes[line];
+        // Leave bare an empty item md4c wouldn't read back as one.
+        if (item && !task && lineEnd(line) == lineStart && !startsEmptyItem(line, depth)) {
+          continue;
+        }
+        quoteLines[line] = quoteLines[line] || quote;
+        itemLines[line] = itemLines[line] || item;
+        const bool emptyQuoteLine = quote && lineEnd(line) == lineStart;
+        linePrefixes[line] = (emptyQuoteLine ? std::u16string(u">") : prefix) + linePrefixes[line];
       }
     }
 
-    return serializeEvents(text, formattingRanges, lineStarts, linePrefixes);
+    std::u16string closingFence;
+    for (size_t line = 0; line < lineCount; line++) {
+      if (!codeLines[line]) {
+        continue;
+      }
+      const size_t first = line;
+      const std::u16string *language = codeLanguages[line];
+      for (; line + 1 < lineCount && codeLines[line + 1]; line++) {
+        if (language->empty()) {
+          language = codeLanguages[line + 1];
+        }
+      }
+      for (size_t codeLine = first; codeLine <= line; codeLine++) {
+        linePrefixes[codeLine].clear();
+        quoteLines[codeLine] = 0;
+        itemLines[codeLine] = 0;
+      }
+      const std::u16string fence = codeFence(text, lineStarts, first, line);
+      linePrefixes[first] = fence + fenceInfo(*language) + u"\n";
+      if (line + 1 < lineCount) {
+        linePrefixes[line + 1] = fence + u"\n" + linePrefixes[line + 1];
+      } else {
+        closingFence = u"\n" + fence;
+      }
+    }
+
+    const auto isBlankLine = [&](size_t line) {
+      for (size_t i = lineStarts[line]; i < lineEnd(line); i++) {
+        if (text[i] != u' ' && text[i] != u'\t') {
+          return false;
+        }
+      }
+      return true;
+    };
+    const auto continuesItem = [&](size_t line) {
+      return itemContinuationIndentOf(text.substr(lineStarts[line]), {u'\t', u' '}) == kItemContinuationIndent;
+    };
+    for (size_t line = 1; line < lineCount; line++) {
+      if ((!quoteLines[line - 1] && !itemLines[line - 1]) || quoteLines[line] || itemLines[line]) {
+        continue;
+      }
+      size_t next = line;
+      while (next < lineCount && linePrefixes[next].empty() && isBlankLine(next)) {
+        next++;
+      }
+      if (next < lineCount && linePrefixes[next].empty() && (quoteLines[line - 1] || !continuesItem(next))) {
+        linePrefixes[line] = u"\n";
+      }
+    }
+
+    return serializeEvents(text, formattingRanges, lineStarts, linePrefixes, codeLines) + closingFence;
   } catch (...) {
     return std::u16string(plainText);
   }

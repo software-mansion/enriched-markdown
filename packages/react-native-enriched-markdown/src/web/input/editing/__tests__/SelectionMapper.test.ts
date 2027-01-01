@@ -4,7 +4,10 @@
 import { DomRenderer } from '../../render/DomRenderer';
 import { projectParagraphs } from '../../render/InputProjection';
 import { createBlockRange as block } from '../../model/blocks';
-import { createFormattingRange as range } from '../../model/inlineStyles';
+import {
+  createFormattingRange as range,
+  createImageRange as image,
+} from '../../model/inlineStyles';
 import type { BlockRange } from '../../model/blocks';
 import type { FormattingRange } from '../../model/inlineStyles';
 import { SelectionMapper, textLengthBefore } from '../SelectionMapper';
@@ -224,5 +227,58 @@ describe('textLengthBefore', () => {
     } finally {
       createRange.mockRestore();
     }
+  });
+});
+
+describe('SelectionMapper with images', () => {
+  it.each([
+    ['between text', 'ab\uFFFCcd', [2]],
+    ['at the line start', '\uFFFCcd', [0]],
+    ['at the line end', 'ab\uFFFC', [2]],
+    ['alone on a line', 'a\n\uFFFC\nb', [2]],
+    ['next to each other', 'ab\uFFFC\uFFFCcd', [2, 3]],
+  ] as const)('round-trips every offset with an image %s', (_, text, at) => {
+    expectRoundTrip(
+      text,
+      at.map((position) => image(position, 'u', 'a'))
+    );
+  });
+
+  it('puts a caret beside an image in the line, never inside the image', () => {
+    const { root, mapper } = mount('ab\uFFFC', [image(2, 'u', 'a')]);
+    const line = root.firstElementChild!;
+
+    expect(mapper.domPositionFromModelOffset(3)).toEqual({
+      node: line,
+      offset: 2,
+    });
+  });
+
+  it('puts a caret before an image at the end of the text before it', () => {
+    const { root, mapper } = mount('ab\uFFFC', [image(2, 'u', 'a')]);
+
+    expect(mapper.domPositionFromModelOffset(2)).toEqual({
+      node: root.querySelector('span')!.firstChild,
+      offset: 2,
+    });
+  });
+
+  it('reads a point on the image itself as before or after it', () => {
+    const { root, mapper } = mount('ab\uFFFCcd', [image(2, 'u', 'a')]);
+    const drawn = root.querySelector('img')!;
+
+    expect(mapper.modelOffsetFromDom(drawn, 0)).toBe(2);
+    expect(mapper.modelOffsetFromDom(drawn, 1)).toBe(3);
+  });
+
+  it('counts an image inside a foreign wrapper', () => {
+    const { root, mapper } = mount('\uFFFCcd', [image(0, 'u', 'a')]);
+    const line = root.firstElementChild!;
+    const wrapper = document.createElement('b');
+    wrapper.appendChild(line.firstChild!);
+    line.insertBefore(wrapper, line.firstChild);
+
+    expect(mapper.modelOffsetFromDom(line, 1)).toBe(1);
+    expect(mapper.modelOffsetFromDom(wrapper, 1)).toBe(1);
   });
 });

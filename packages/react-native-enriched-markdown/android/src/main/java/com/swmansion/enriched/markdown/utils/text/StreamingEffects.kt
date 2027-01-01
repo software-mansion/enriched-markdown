@@ -1,6 +1,8 @@
 package com.swmansion.enriched.markdown.utils.text
 
 import android.content.Context
+import android.text.Spanned
+import android.text.style.ReplacementSpan
 import android.util.Log
 import com.facebook.react.bridge.ColorPropConverter
 import com.facebook.react.bridge.ReadableMap
@@ -44,7 +46,7 @@ class StreamingEffects {
   ) {
     if (handle == 0L) return
     val clampedEnd = end.coerceAtMost(text.length)
-    val added = if (start < clampedEnd) text.substring(start, clampedEnd) else ""
+    val added = if (start < clampedEnd) withObjectsMarked(text, start, clampedEnd) else ""
     val previous = if (start in 1..text.length) text[start - 1] else ' '
     nativeNoteArrival(handle, start, clampedEnd, time, added, previous)
   }
@@ -65,7 +67,7 @@ class StreamingEffects {
     return start until start + length
   }
 
-  /** The looks of [count] characters from [start]: each tint (ARGB), its amount and the opacity. */
+  /** The looks of [count] characters from [start]: each tint (ARGB), its amount, the opacity and an object's opacity. */
   fun looks(
     start: Int,
     count: Int,
@@ -73,8 +75,9 @@ class StreamingEffects {
     tints: IntArray,
     tintAmounts: FloatArray,
     opacities: FloatArray,
+    objectOpacities: FloatArray,
   ) {
-    if (handle != 0L) nativeLooks(handle, start, count, time, tints, tintAmounts, opacities)
+    if (handle != 0L) nativeLooks(handle, start, count, time, tints, tintAmounts, opacities, objectOpacities)
   }
 
   /** Frees the core's object; later calls do nothing. */
@@ -135,6 +138,23 @@ class StreamingEffects {
       }
     }
 
+    private const val OBJECT_CHARACTER = '\uFFFC'
+
+    internal fun withObjectsMarked(
+      text: CharSequence,
+      start: Int,
+      end: Int,
+    ): String {
+      val added = text.substring(start, end)
+      if (text !is Spanned) return added
+      val marked = StringBuilder(added)
+      for (span in text.getSpans(start, end, ReplacementSpan::class.java)) {
+        val at = text.getSpanStart(span) - start
+        if (at in marked.indices) marked.setCharAt(at, OBJECT_CHARACTER)
+      }
+      return marked.toString()
+    }
+
     fun now(): Double = System.nanoTime() / 1e9
 
     @JvmStatic private external fun nativeCreate(): Long
@@ -184,6 +204,7 @@ class StreamingEffects {
       tints: IntArray,
       tintAmounts: FloatArray,
       opacities: FloatArray,
+      objectOpacities: FloatArray,
     )
   }
 }

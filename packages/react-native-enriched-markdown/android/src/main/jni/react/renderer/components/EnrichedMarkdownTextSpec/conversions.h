@@ -99,6 +99,8 @@ inline folly::dynamic toDynamic(const EnrichedMarkdownTextInputProps &props) {
   serializedProps["fontWeight"] = props.fontWeight;
   serializedProps["fontFamily"] = props.fontFamily;
   serializedProps["lineHeight"] = props.lineHeight;
+  // Without it, headings are measured as body text.
+  serializedProps["markdownStyle"] = toDynamic(props.markdownStyle);
 
   return serializedProps;
 }

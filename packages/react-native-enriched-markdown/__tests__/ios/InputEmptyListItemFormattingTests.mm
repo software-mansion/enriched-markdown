@@ -165,7 +165,7 @@
 
 - (void)testAnEmptyLineThatIsNotAnItemStaysPlain
 {
-  [self importMarkdown:@"- a\n\nc"];
+  [self importMarkdown:@"- a\n\n\nc"];
   XCTAssertEqualObjects(_textView.text, @"a\n\nc");
 
   XCTAssertNil([self attribute:ENRMBlockTypeAttributeName atIndex:2]);

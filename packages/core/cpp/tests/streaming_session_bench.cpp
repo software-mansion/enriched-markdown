@@ -68,6 +68,7 @@ int main() {
       {"lines of links", repeat("see [l](https://e.com/x)\n", size)},
       {"open destinations", repeat("[x](", size) + " z"},
       {"destinations with text", repeat("[x](a", size) + " z"},
+      {"nested images", repeat("![", size / 3) + "a" + repeat("](u)", size / 3 * 2) + " z"},
   };
   double base = sessionMicros(baseline);
   int failures = 0;

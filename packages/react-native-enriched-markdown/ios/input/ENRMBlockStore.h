@@ -29,6 +29,15 @@ NS_ASSUME_NONNULL_BEGIN
     forParagraphRange:(NSRange)range
                inText:(NSString *)text;
 
+- (void)removeBlock:(ENRMBlockRange *)block;
+
+- (void)setBlockType:(ENRMInputBlockType)type
+                level:(NSInteger)level
+             language:(nullable NSString *)language
+              checked:(BOOL)checked
+    forParagraphRange:(NSRange)range
+               inText:(NSString *)text;
+
 /// Clears any block on the paragraphs the given range touches (reverting them to
 /// the implicit paragraph default).
 - (void)removeBlockInParagraphRange:(NSRange)range inText:(NSString *)text;
@@ -50,6 +59,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// represent orphan nesting). Call after adjustForEditAtLocation: once text is
 /// final. Idempotent.
 - (void)normalizeToLineBoundsInText:(NSString *)text;
+
+/// Same, but leaves list depths and numbers alone when `recomputesListMetadata`
+/// is NO: an edit that will add a list item on a new line normalizes before the
+/// item exists, and clamping then would lift the items nested below it.
+- (void)normalizeToLineBoundsInText:(NSString *)text recomputingListMetadata:(BOOL)recomputesListMetadata;
 
 @end
 

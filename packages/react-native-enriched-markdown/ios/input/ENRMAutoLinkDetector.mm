@@ -1,6 +1,7 @@
 #import "ENRMAutoLinkDetector.h"
 
 #import "ENRMFormattingRange.h"
+#import "ENRMInputBlockType.h"
 #import "InputStylePropsUtils.h"
 
 static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutomaticLink";
@@ -94,7 +95,15 @@ static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutoma
 - (void)clearAutoLinkInRange:(NSRange)range
 {
   NSTextStorage *textStorage = _textStorage;
-  if (textStorage == nil || NSMaxRange(range) > textStorage.length) {
+  if (textStorage == nil || range.length == 0 || NSMaxRange(range) > textStorage.length) {
+    return;
+  }
+  NSRange run;
+  id link = [textStorage attribute:ENRMAutomaticLinkAttributeName
+                           atIndex:range.location
+             longestEffectiveRange:&run
+                           inRange:range];
+  if (link == nil && NSEqualRanges(run, range)) {
     return;
   }
   [textStorage removeAttribute:ENRMAutomaticLinkAttributeName range:range];
@@ -120,6 +129,11 @@ static NSAttributedStringKey const ENRMAutomaticLinkAttributeName = @"ENRMAutoma
   }
 
   if (NSMaxRange(wordRange) > textStorage.length) {
+    return nil;
+  }
+
+  if (wordRange.length > 0 && ENRMIsCodeLineAtIndex(textStorage, wordRange.location)) {
+    [self clearAutoLinkInRange:wordRange];
     return nil;
   }
 

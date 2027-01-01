@@ -222,7 +222,7 @@ describe('serialize', () => {
     const blocks = [createBlockRange('ordered-list-item', 7, 12)];
     const bold = [{ type: 'strong' as const, start: 7, end: 12 }];
 
-    expect(serialize(text, bold, blocks)).toBe('Rebase\n1. **fetch**\nmerge');
+    expect(serialize(text, bold, blocks)).toBe('Rebase\n1. **fetch**\n\nmerge');
   });
 
   // The shape the block store produces: an emptied heading or list item keeps
@@ -257,7 +257,7 @@ describe('serialize', () => {
       serialize('h\n', [], [createBlockRange('h1', 0, 1, 1), item(2)])
     ).toBe('# h\n1. ');
     expect(serialize('a\n\n', [], [item(3)])).toBe('a\n\n1. ');
-    expect(serialize('\nb', [], [item(0)])).toBe('1. \nb');
+    expect(serialize('\nb', [], [item(0)])).toBe('1. \n\nb');
   });
 
   // "- a\n  -" makes "a" a setext heading inside the item.
@@ -281,7 +281,7 @@ describe('serialize', () => {
     const link = [range('link', 7, 12, 'https://a.example/a\nb')];
 
     expect(serialize(text, link, blocks)).toBe(
-      '# Rebase\n- [fetch](https://a.example/a%0Ab)\nmerge'
+      '# Rebase\n- [fetch](https://a.example/a%0Ab)\n\nmerge'
     );
   });
 

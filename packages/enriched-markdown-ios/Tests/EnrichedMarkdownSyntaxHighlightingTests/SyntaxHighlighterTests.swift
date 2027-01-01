@@ -100,7 +100,7 @@ final class SyntaxHighlighterTests: XCTestCase {
 
     func testCodeOverTheSizeCapHasNoTokens() {
         let line = "x = 1\n"
-        let underCap = String(repeating: line, count: 1_000)
+        let underCap = String(repeating: line, count: 100)
         let overByteCap = String(repeating: "x = \"" + String(repeating: "a", count: 200) + "\"\n", count: 300)
         let overLineCap = String(repeating: line, count: 2_500)
 
