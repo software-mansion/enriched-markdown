@@ -42,6 +42,8 @@
 //   for display math.
 // - The single-underscore counter applies the same open/close flanking rule
 //   as the asterisk counter (`_a_ b_` does not reopen).
+// - A `_` after a word character opens no italic, whatever follows it
+//   (`w_{ij}`). The reference skips it only between two word characters.
 // - The handlers that erase instead of closing (an incomplete link URL, an
 //   incomplete image, a tag that starts a line) apply the same block rule:
 //   left open in an earlier block, the construct is literal and the text

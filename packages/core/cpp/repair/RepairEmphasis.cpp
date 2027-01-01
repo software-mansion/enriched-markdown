@@ -97,7 +97,7 @@ DelimiterCount countSingleUnderscores(std::string_view text, const MathLookup &m
     if (skip) {
       return false;
     }
-    const bool canOpen = next != kNoCodePoint && !isSpaceTabNewline(next);
+    const bool canOpen = next != kNoCodePoint && !isSpaceTabNewline(next) && !isWordCharUnit(prev);
     const bool canClose = prev != kNoCodePoint && !isSpaceTabNewline(prev);
     if ((canClose && count % 2 == 1) || canOpen) {
       ++count;
@@ -174,7 +174,7 @@ size_t findFirstSingleUnderscoreIndex(std::string_view text, const MathLookup &m
     if (prevByte == '_' || nextByte == '_' || prevByte == '\\' || math.inside(i) || lines.insideLinkUrl(i)) {
       return false;
     }
-    if (isWordCharUnit(codePointBefore(text, i)) && isWordCharUnit(codePointAt(text, i + 1))) {
+    if (isWordCharUnit(codePointBefore(text, i))) {
       return false;
     }
     found = i;
