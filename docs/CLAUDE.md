@@ -39,6 +39,7 @@ introduction/         (10)  getting-started.mdx (slug: /getting-started, the
                             homepage), core-concepts, supported-features
 ios/                  (20)  basics/ (10)        installation, your-first-screen
                             api-reference/ (20) enriched-markdown-text,
+                                                enriched-markdown-view,
                                                 markdown-theme, style-properties,
                                                 element-structure
                             guides/ (30)        parser-extensions, latex-math,
@@ -98,9 +99,11 @@ misc/                 (60)  compatibility.mdx, breaking-changes,
   a `latex-math` guide. Both ship code-block syntax highlighting as an
   optional add-on with its own guide: iOS as the
   `EnrichedMarkdownSyntaxHighlighting` product (`ios/guides/syntax-highlighting`),
-  Android as the `code-highlight` artifact (`android/guides/code-highlighting`). iOS exposes behavior through SwiftUI view
-  modifiers rather than composable parameters, so it gets a `uikit-interop`
-  guide where Android gets `compose-interop`. iOS's fallback renderer emits a
+  Android as the `code-highlight` artifact (`android/guides/code-highlighting`). iOS has two public views, the SwiftUI
+  `EnrichedMarkdownText` (view modifiers) and the UIKit `EnrichedMarkdownView`
+  (properties), each with its own `api-reference/` page; the `uikit-interop`
+  guide leads with `EnrichedMarkdownView` and covers hosting the SwiftUI view
+  second, where Android gets `compose-interop`. iOS's fallback renderer emits a
   node's **children**, so unsupported syntax loses styling, not text; Android's
   emits only a node's own text, which today bites only a table nested inside a
   list item or blockquote (it is not rendered).
@@ -267,7 +270,7 @@ The API-reference pages also use a few small MDX components registered in
 compact fixed-width table (`<PropInfo type="boolean" default="true" />`, or
 `required`) instead of a Markdown table. The same module exports
 `ComingSoonBadge`, an iconless amber badge for something documented but not
-released yet (currently unused), and `ExperimentalBadge`, an iconless violet
+released yet (used for `EnrichedMarkdownView` until it ships), and `ExperimentalBadge`, an iconless violet
 badge for a released feature whose API may still break, with an explanatory
 tooltip on hover/focus. Keep `ExperimentalBadge` out of `##`/`###` headings:
 its tooltip text would end up in the table of contents. The matching sidebar

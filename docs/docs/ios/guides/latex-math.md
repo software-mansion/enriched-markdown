@@ -30,6 +30,8 @@ struct FormulaView: View {
 
 Like every other modifier, it reads from the environment, so applying it to a container enables math for every `EnrichedMarkdownText` beneath it.
 
+On the UIKit [`EnrichedMarkdownView`](/ios/api-reference/enriched-markdown-view#enablelatex), call `enableLaTeX()` on the view instead. It takes the same `accessibilityLabel:` template or closure as the modifier.
+
 ## What renders
 
 - **`$…$`** typesets inline, at the size of the surrounding text.
@@ -113,7 +115,7 @@ EnrichedMarkdownText(content)
   .markdownLaTeX { latex in myLocalizedSpeech(for: latex) }
 ```
 
-The closure receives the raw source and runs on the render queue, so keep it cheap and free of main-thread work.
+The closure receives the raw source and runs on the render queue, so keep it cheap and free of main-thread work. On `EnrichedMarkdownView`, which renders short documents on the main thread, it may run on either - see [`enableLaTeX`](/ios/api-reference/enriched-markdown-view#enablelatex).
 
 ## Rendering without a view {#rendering-without-a-view}
 

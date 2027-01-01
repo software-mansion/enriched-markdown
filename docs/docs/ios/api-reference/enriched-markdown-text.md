@@ -13,6 +13,8 @@ public struct EnrichedMarkdownText: View {
 }
 ```
 
+This is the SwiftUI view; for UIKit, see [`EnrichedMarkdownView`](/ios/api-reference/enriched-markdown-view).
+
 The initializer takes the document and the parser options. **Everything else is a view modifier** reading from the SwiftUI environment, so a handler or a theme set on a container applies to every `EnrichedMarkdownText` beneath it:
 
 ```swift
@@ -659,6 +661,7 @@ EnrichedMarkdownText(content)
 
 ## See also
 
+- [`EnrichedMarkdownView`](/ios/api-reference/enriched-markdown-view) - the same renderer as a UIKit `UIView`, configured through properties.
 - [Style properties](/ios/api-reference/style-properties) - every styleable element and modifier.
 - [`MarkdownTheme`](/ios/api-reference/markdown-theme) - providing and layering themes.
 - [Element structure](/ios/api-reference/element-structure) - what each Markdown construct renders as.

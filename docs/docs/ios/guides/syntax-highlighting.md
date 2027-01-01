@@ -45,6 +45,8 @@ VStack {
 
 It combines freely with [`.markdownLaTeX()`](/ios/guides/latex-math) and [`.markdownCodeBlockLayout(_:)`](/ios/api-reference/enriched-markdown-text#markdowncodeblocklayout).
 
+On the UIKit [`EnrichedMarkdownView`](/ios/api-reference/enriched-markdown-view#enablesyntaxhighlighting), call `enableSyntaxHighlighting()` on the view instead, and `disableSyntaxHighlighting()` to turn it off.
+
 ## Which grammar a block gets {#languages}
 
 The grammar comes from the fence's **info string** - its first word, matched case-insensitively. Anything after the first word is ignored: a fence opened with `py title="setup.py"` selects Python. These are the bundled grammars and the names that select them:

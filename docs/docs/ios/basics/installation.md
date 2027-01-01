@@ -8,7 +8,7 @@ import TabItem from '@theme/TabItem';
 
 # Installation
 
-`enriched-markdown-ios` is a **standalone Swift package** - a SwiftUI view that renders Markdown as native text. You add it the way you add any other Swift package. The Markdown parser is C and C++ compiled from source into the package; the one prebuilt binary it references is the math engine behind the optional LaTeX product (see [The products](#products)).
+`enriched-markdown-ios` is a **standalone Swift package** - a SwiftUI view (and, from the next release, a UIKit view) that renders Markdown as native text. You add it the way you add any other Swift package. The Markdown parser is C and C++ compiled from source into the package; the one prebuilt binary it references is the math engine behind the optional LaTeX product (see [The products](#products)).
 
 :::caution
 `enriched-markdown-ios` is **pre-1.0**. Until it reaches a stable release the API can still change between versions: modifiers get renamed, defaults get retuned, and elements can move. On a 0.x version a minor bump can break your build, so depend on `.upToNextMinor(from:)` (or pin an exact version with `.package(url:, exact:)`) rather than a plain `from:`, and check [Breaking changes](/misc/breaking-changes) before upgrading.
@@ -23,7 +23,7 @@ These pages are written against the current release and kept in step with it by 
 | **Deployment target** | iOS 16.0 |
 | **Platforms** | iOS only - iPhone and iPad. Not macOS, watchOS, or tvOS |
 | **Swift tools** | 5.9 (Xcode 15 or newer) |
-| **UI framework** | SwiftUI - the package exports a `View`, rendered through UIKit underneath |
+| **UI framework** | SwiftUI (`EnrichedMarkdownText`, a `View`) and UIKit (`EnrichedMarkdownView`, a `UIView`; coming in the next release), both rendered through UIKit underneath |
 | **Dependency manager** | Swift Package Manager only - there is no CocoaPods or Carthage distribution |
 
 For the supported versions, see [Compatibility](/misc/compatibility).
@@ -79,11 +79,11 @@ The package is iOS-only because it renders through UIKit (`UITextView` and TextK
 
 | Product | What it is | Add it? |
 | --- | --- | --- |
-| `EnrichedMarkdown` | `EnrichedMarkdownText`, the theme DSL, the parser, and `MarkdownRenderer` for rendering into an `NSAttributedString` from UIKit code | **Yes** - this is the package |
+| `EnrichedMarkdown` | `EnrichedMarkdownText` (SwiftUI), `EnrichedMarkdownView` (UIKit, coming in the next release), the theme DSL, the parser, and `MarkdownRenderer` for rendering into an `NSAttributedString` | **Yes** - this is the package |
 | `EnrichedMarkdownSyntaxHighlighting` | Syntax coloring for fenced code blocks, built on tree-sitter with 14 bundled grammars (about 8 MB of app size) | Only if you want highlighted code - see [Syntax highlighting](/ios/guides/syntax-highlighting) |
 | `EnrichedMarkdownLaTeX` | `$…$` and `$$…$$` typesetting, plus the two math theme elements. Links a prebuilt typesetting engine and the KaTeX font files (about 3-5 MB of app size) | Only if you render math - see [LaTeX math](/ios/guides/latex-math) |
 
-The optional products are not switched on by being linked. Each one needs its `import` and a modifier on the view (or on a container above it):
+The optional products are not switched on by being linked. Each one needs its `import` and a modifier on the view (or on a container above it) - or, on the UIKit `EnrichedMarkdownView` (coming in the next release), a method call such as `enableLaTeX()`:
 
 ```swift
 import EnrichedMarkdown
