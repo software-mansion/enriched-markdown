@@ -62,7 +62,8 @@ import com.swmansion.enriched.markdown.utils.text.view.OnSelectionCopy
 import com.swmansion.enriched.markdown.utils.text.view.SelectionCopyFormat
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.text.view.TextPressHost
-import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColor
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 import com.swmansion.enriched.markdown.utils.text.view.emitImagePressEvent
 import com.swmansion.enriched.markdown.utils.text.view.emitStreamingEndEvent
 import com.swmansion.enriched.markdown.utils.text.view.emitTextPressEvent
@@ -271,8 +272,6 @@ class EnrichedMarkdown(
   private val blockSlotReveal =
     BlockSlotRevealController(durationScale = { animatorDurationScale(context) }) { stepBlockSlotReveal() }
   private var selectable: Boolean = true
-  private var selectionColor: Int? = null
-  private var selectionHandleColor: Int? = null
   private var selectionMenuConfig = SelectionMenuConfig()
   private var accessibilityLabels = AccessibilityLabels()
   private var textBreakStrategy: String = BreakStrategyUtils.DEFAULT_STRATEGY
@@ -564,15 +563,15 @@ class EnrichedMarkdown(
   }
 
   fun setSelectionColor(color: Int?) {
-    if (selectionColor == color) return
-    selectionColor = color
-    applySelectionColorsToSegments()
+    if (dynamicProps.selectionColor == color) return
+    dynamicProps.selectionColor = color
+    forEachTextView { it.applySelectionColor(color) }
   }
 
   fun setSelectionHandleColor(color: Int?) {
-    if (selectionHandleColor == color) return
-    selectionHandleColor = color
-    applySelectionColorsToSegments()
+    if (dynamicProps.selectionHandleColor == color) return
+    dynamicProps.selectionHandleColor = color
+    forEachTextView { it.applySelectionHandleColor(color) }
   }
 
   fun setTextBreakStrategy(strategy: String) {
@@ -587,12 +586,6 @@ class EnrichedMarkdown(
     }
     dirtyFlags += DirtyFlag.FORCE_HEIGHT
     renderPending = true
-  }
-
-  private fun applySelectionColorsToSegments() {
-    segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
-      it.applySelectionColors(selectionColor, selectionHandleColor)
-    }
   }
 
   fun setOnLinkPressCallback(callback: (String) -> Unit) {
@@ -1006,8 +999,6 @@ class EnrichedMarkdown(
       selectionMenuConfig = selectionMenuConfig,
       textBreakStrategy = textBreakStrategy,
       selectable = selectable,
-      selectionColor = selectionColor,
-      selectionHandleColor = selectionHandleColor,
       contextMenuItemTexts = contextMenuItemTexts,
       dynamicProps = dynamicProps,
       onLinkPress = onLinkPressCallback,

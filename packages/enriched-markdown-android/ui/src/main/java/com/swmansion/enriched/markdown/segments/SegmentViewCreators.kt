@@ -13,7 +13,8 @@ import com.swmansion.enriched.markdown.spoiler.SpoilerOverlay
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.utils.text.interaction.TaskListHitTestResult
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
-import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColor
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 
 @InternalPluginApi
 data class SegmentViewConfig(
@@ -51,7 +52,8 @@ object SegmentViewCreators {
       lastElementMarginBottom = segment.lastElementMarginBottom
       applyStyledText(segment.styledText)
       registerWithSpans(segment.styledText)
-      applySelectionColors(config.selectionColor, config.selectionHandleColor)
+      config.selectionColor?.let { applySelectionColor(it) }
+      config.selectionHandleColor?.let { applySelectionHandleColor(it) }
     }
 
   fun updateTextView(

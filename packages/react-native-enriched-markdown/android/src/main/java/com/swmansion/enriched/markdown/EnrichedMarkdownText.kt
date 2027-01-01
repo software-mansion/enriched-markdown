@@ -55,7 +55,8 @@ import com.swmansion.enriched.markdown.utils.text.view.LinkLongPressMovementMeth
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.utils.text.view.TextPressHost
 import com.swmansion.enriched.markdown.utils.text.view.applySelectableState
-import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionColor
+import com.swmansion.enriched.markdown.utils.text.view.applySelectionHandleColor
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForCheckboxTap
 import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
 import com.swmansion.enriched.markdown.utils.text.view.createSelectionActionModeCallback
@@ -204,8 +205,6 @@ class EnrichedMarkdownText
     private var mdEllipsizeMode: String = EllipsizeUtils.DEFAULT_MODE
     private var mdSelectable: Boolean = true
 
-    private var selectionColor: Int? = null
-    private var selectionHandleColor: Int? = null
     private var selectionMenuConfig = SelectionMenuConfig()
     private var baseHorizontalPaddingLeft = 0
     private var baseHorizontalPaddingRight = 0
@@ -596,8 +595,6 @@ class EnrichedMarkdownText
         previousTextLength = if (isStreaming) styledText.length else 0
         streamEnding = false
       }
-
-      applySelectionColors(selectionColor, selectionHandleColor)
     }
 
     // Trailing bottom margin included in the shadow-node measurement — must be
@@ -622,17 +619,9 @@ class EnrichedMarkdownText
       applyInteractivity()
     }
 
-    fun setSelectionColor(color: Int?) {
-      if (selectionColor == color) return
-      selectionColor = color
-      applySelectionColors(selectionColor, selectionHandleColor)
-    }
+    fun setSelectionColor(color: Int?) = applySelectionColor(color)
 
-    fun setSelectionHandleColor(color: Int?) {
-      if (selectionHandleColor == color) return
-      selectionHandleColor = color
-      applySelectionColors(selectionColor, selectionHandleColor)
-    }
+    fun setSelectionHandleColor(color: Int?) = applySelectionHandleColor(color)
 
     fun setTextBreakStrategy(strategy: String) {
       MeasurementStore.updateBreakStrategy(id, strategy)
