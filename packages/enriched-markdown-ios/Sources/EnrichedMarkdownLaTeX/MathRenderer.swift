@@ -79,6 +79,7 @@ final class MathRenderer: NodeRenderer {
     ) -> MathTypesetResult? {
         // One-time font registration, kept off the main thread's first draw.
         _ = RaTeXFontLoader.ensureLoaded()
+        let color = clampedToSRGB(color)
         guard let displayList = displayList(for: latex, displayMode: displayMode, color: color) else {
             return nil
         }
@@ -93,6 +94,16 @@ final class MathRenderer: NodeRenderer {
         }
         result.image = raster(for: result, key: "\(fontSize)|\(layoutKey(latex, displayMode: displayMode, color: color))")
         return result
+    }
+
+    /// RaTeX fails on a color part outside 0...1, and the formula would show
+    /// as source text. Wide colors have such parts, and so has `label` in
+    /// dark mode: UIKit converts its gray white to 1.0000001.
+    private static func clampedToSRGB(_ color: UIColor) -> UIColor {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
+        func clamped(_ part: CGFloat) -> CGFloat { min(max(part, 0), 1) }
+        return UIColor(red: clamped(red), green: clamped(green), blue: clamped(blue), alpha: clamped(alpha))
     }
 
     private static let displayListCache: NSCache<NSString, DisplayListBox> = {
