@@ -79,6 +79,39 @@ bool startsTopLevelBlock(std::string_view line);
 // a fence at the start of a line is skipped; other code that looks like one counts.
 bool mayDefineLinkReference(std::string_view markdown);
 
+// Reads a document line by line and finds the lines that begin a block, as far as lines can tell: fences,
+// lists and everything else that stands behind a blank line at the top level. finishedBlocksEnd() knows
+// fewer of them. Only the parser knows for sure, so callers ask it before they rely on one.
+class BlockScan {
+public:
+  enum class Line {
+    Other,
+    Block, // begins a block that is no list
+    List,  // begins a list after something that is none, or is a rule made of list markers
+    Item,  // begins another item of that list
+  };
+
+  // `latexMath`: a block between `$$` lines may hold blank lines.
+  explicit BlockScan(bool latexMath) : latexMath_(latexMath) {}
+
+  // `line` without its line break; `ended` when it had one, and only then more may be read. What begins a
+  // block stays so, whatever the line goes on with.
+  Line read(std::string_view line, bool ended);
+
+private:
+  bool latexMath_;
+  bool isAfterBlank_ = true; // or at the start of the document
+  bool isInMath_ = false;
+  std::string_view htmlCloser_; // while an HTML block that may hold blank lines is open
+  size_t itemColumn_ = 0;       // where the content of the item starts that the lines belong to, 0 outside a list
+  struct {
+    char ch = 0; // 0 when none is open
+    size_t length = 0;
+    size_t quotes = 0;
+    size_t indent = 0;
+  } fence_;
+};
+
 StreamingBlockMode streamingBlockModeFromName(const std::string &name); // "hidden" | anything else
 
 } // namespace Markdown
