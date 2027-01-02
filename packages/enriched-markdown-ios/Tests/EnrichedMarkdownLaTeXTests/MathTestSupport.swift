@@ -40,3 +40,12 @@ extension XCTestCase {
         return !pixels.contains { $0 > 0 }
     }
 }
+
+extension UIView {
+    func firstSubview<T: UIView>(of type: T.Type) -> T? {
+        for subview in subviews {
+            if let match = subview as? T ?? subview.firstSubview(of: type) { return match }
+        }
+        return nil
+    }
+}
