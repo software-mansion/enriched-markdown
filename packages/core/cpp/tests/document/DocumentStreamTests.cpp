@@ -544,6 +544,13 @@ TEST_CASE("a changed block is not taken for one that looks like it further on") 
   document.replace(0, "# New\n\nOne\n\n***\n\nThree", false);
   CHECK(document.blocks()[1].id == ids[1]);
   CHECK(document.blocks()[2].id == ids[2]);
+
+  // Also among blocks that are all there more than once.
+  document = withText(repeated("One\n\nTwo\n\n", 3) + "End");
+  const std::vector<uint64_t> before = idsOf(document);
+  document.replace(0, "# New\n\nTwo\n\n" + repeated("One\n\nTwo\n\n", 2) + "Another end", false);
+  const std::vector<uint64_t> now = idsOf(document);
+  CHECK(std::equal(now.begin() + 1, now.end(), before.begin() + 1, before.end()));
 }
 
 TEST_CASE("a new definition changes the blocks that use it and no others") {
