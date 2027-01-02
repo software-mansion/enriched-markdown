@@ -105,6 +105,52 @@ BOOL ENRMParagraphIsRTL(NSParagraphStyle *style)
   return [[RCTI18nUtil sharedInstance] isRTL];
 }
 
+NSAttributedString *ENRMClampEllipsisAfterText(NSTextStorage *storage, NSRange text)
+{
+  // An image has no look of its own: TextKit gives it Helvetica 12.
+  NSRange run;
+  NSDictionary *look = [storage attributesAtIndex:text.length > 0 ? NSMaxRange(text) - 1 : text.location
+                                   effectiveRange:&run];
+  while (look[NSAttachmentAttributeName] != nil && run.location > 0) {
+    look = [storage attributesAtIndex:run.location - 1 effectiveRange:&run];
+  }
+  NSArray *keys = @[ NSFontAttributeName, NSForegroundColorAttributeName ];
+  NSMutableDictionary *attributes = [[look dictionaryWithValuesForKeys:keys] mutableCopy];
+  [attributes removeObjectsForKeys:[attributes allKeysForObject:NSNull.null]];
+  return [[NSAttributedString alloc] initWithString:@"…" attributes:attributes];
+}
+
+NSAttributedString *ENRMMissingClampEllipsis(NSLayoutManager *layoutManager, NSRange *lineText)
+{
+  NSTextContainer *container = layoutManager.textContainers.firstObject;
+  if (container.maximumNumberOfLines == 0 || container.lineBreakMode != NSLineBreakByTruncatingTail) {
+    return nil;
+  }
+  NSRange shown = [layoutManager glyphRangeForTextContainer:container];
+  if (shown.length == 0) {
+    return nil;
+  }
+  NSTextStorage *storage = layoutManager.textStorage;
+  NSString *string = storage.string;
+  NSCharacterSet *visible = NSCharacterSet.whitespaceAndNewlineCharacterSet.invertedSet;
+  NSUInteger hiddenStart = NSMaxRange([layoutManager characterRangeForGlyphRange:shown actualGlyphRange:NULL]);
+  NSRange hidden = NSMakeRange(hiddenStart, string.length - hiddenStart);
+  NSUInteger lastGlyph = NSMaxRange(shown) - 1;
+  if ([string rangeOfCharacterFromSet:visible options:0 range:hidden].location == NSNotFound ||
+      [layoutManager truncatedGlyphRangeInLineFragmentForGlyphAtIndex:lastGlyph].location != NSNotFound) {
+    return nil;
+  }
+
+  NSRange lineGlyphs;
+  [layoutManager lineFragmentRectForGlyphAtIndex:lastGlyph effectiveRange:&lineGlyphs];
+  NSRange line = [layoutManager characterRangeForGlyphRange:lineGlyphs actualGlyphRange:NULL];
+  NSRange lastVisible = [string rangeOfCharacterFromSet:visible options:NSBackwardsSearch range:line];
+  line.length = lastVisible.location == NSNotFound ? 0 : NSMaxRange(lastVisible) - line.location;
+  *lineText = line;
+
+  return ENRMClampEllipsisAfterText(storage, line);
+}
+
 void ENRMApplyWritingDirectionMode(NSMutableAttributedString *output, ENRMWritingDirectionMode mode,
                                    NSWritingDirection layoutDirection)
 {

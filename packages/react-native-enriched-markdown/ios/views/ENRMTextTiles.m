@@ -74,7 +74,8 @@ static void ENRMDrawObject(NSLayoutManager *layoutManager, NSUInteger index, CGP
   CGRect line = [layoutManager lineFragmentRectForGlyphAtIndex:glyphs.location effectiveRange:NULL];
   CGFloat left = CGRectGetMinX(line) + [layoutManager locationForGlyphAtIndex:glyphs.location].x;
   CGSize size = [layoutManager attachmentSizeForGlyphAtIndex:glyphs.location];
-  CGRect bounds = CGRectMake(origin.x + left, origin.y + CGRectGetMinY(line), size.width, CGRectGetHeight(line));
+  CGRect bounds = CGRectMake(left, CGRectGetMinY(line), size.width, CGRectGetHeight(line));
+  bounds = CGRectOffset(ENRMDrawnRect(layoutManager, bounds), origin.x, origin.y);
   CGContextRef context = UIGraphicsGetCurrentContext();
   CGContextSaveGState(context);
   CGContextClipToRect(context, CGRectIntegral(CGRectInset(bounds, 0, -MAX(0, size.height))));

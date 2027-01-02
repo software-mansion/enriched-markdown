@@ -27,4 +27,21 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// Where `rect`, as TextKit laid it out in the container, is drawn: a clamp's last line can move or lose
+/// characters to its "…". Only a rect within that line changes.
+CGRect ENRMDrawnRect(NSLayoutManager *layoutManager, CGRect rect);
+/// The "…" added to a clamp, as high as its line, when all of `characters` come after the text it follows;
+/// CGRectZero otherwise.
+CGRect ENRMClampEllipsisRect(NSLayoutManager *layoutManager, NSRange characters);
+/// Where TextKit laid out what is drawn at `point` of the container.
+CGPoint ENRMLaidOutPoint(NSLayoutManager *layoutManager, CGPoint point);
+
+#ifdef __cplusplus
+}
+#endif
+
 NS_ASSUME_NONNULL_END

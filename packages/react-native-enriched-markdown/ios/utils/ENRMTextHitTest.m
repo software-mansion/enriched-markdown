@@ -1,11 +1,12 @@
 #import "ENRMTextHitTest.h"
+#import "TextViewLayoutManager.h"
 
 NSUInteger ENRMCharacterIndexAtPoint(ENRMPlatformTextView *textView, CGPoint point)
 {
   NSLayoutManager *layoutManager = textView.layoutManager;
   CGPoint adjusted = CGPointMake(point.x - textView.textContainerInset.left, point.y - textView.textContainerInset.top);
 
-  NSUInteger index = [layoutManager characterIndexForPoint:adjusted
+  NSUInteger index = [layoutManager characterIndexForPoint:ENRMLaidOutPoint(layoutManager, adjusted)
                                            inTextContainer:textView.textContainer
                   fractionOfDistanceBetweenInsertionPoints:NULL];
 

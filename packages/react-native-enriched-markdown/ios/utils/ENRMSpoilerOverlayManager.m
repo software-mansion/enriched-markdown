@@ -1,6 +1,7 @@
 #import "ENRMSpoilerOverlayManager.h"
 #import "ENRMSpoilerOverlayView.h"
 #import "ENRMSpoilerTapUtils.h"
+#import "TextViewLayoutManager.h"
 
 static NSString *overlayKey(NSRange charRange, CGRect frame)
 {
@@ -186,6 +187,7 @@ static NSString *overlayKey(NSRange charRange, CGRect frame)
                                                CGRect textRect =
                                                    [layoutManager boundingRectForGlyphRange:intersect
                                                                             inTextContainer:textContainer];
+                                               textRect = ENRMDrawnRect(layoutManager, textRect);
                                                CGRect frame = CGRectMake(textRect.origin.x + origin.x,
                                                                          textRect.origin.y + origin.y,
                                                                          textRect.size.width, textRect.size.height);
