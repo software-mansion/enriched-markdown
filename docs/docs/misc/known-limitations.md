@@ -253,9 +253,10 @@ These apply to the standalone Android library,
   the system theme.
 - **Nested tables are not rendered.** A table inside a list item or blockquote
   is dropped; only top-level tables are drawn.
-- **Videos are not rendered.** An HTML `<video>` block is left out, and the text
-  around it shows. Up to 0.3.0 such a block makes the whole document render
-  empty, so do not feed one to those versions.
+- **Videos are not rendered.** An HTML `<video>` block is left out, up to
+  the next blank line, and the text before and after it shows. Up to 0.3.0 such
+  a block makes the whole document render empty, so do not feed one to those
+  versions.
 - **The Compose wrapper does not expose** selection colors, font scaling, the
   copy actions, label localization or break strategy.
 - **Accessibility labels are hard-coded English**, with no override at any
