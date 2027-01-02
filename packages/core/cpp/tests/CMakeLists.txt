@@ -90,6 +90,13 @@ target_include_directories(enriched_markdown_input PRIVATE "${CPP_ROOT}/enrmrkd"
 set_source_files_properties(${INPUT_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic")
 set_target_properties(enriched_markdown_input PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 
+# The streamed document: everything in parser/ that is no binding, with repair and the vendored parser.
+file(GLOB DOCUMENT_SOURCES CONFIGURE_DEPENDS "${CPP_ROOT}/parser/*.cpp")
+add_library(enriched_markdown_document STATIC ${DOCUMENT_SOURCES} ${REPAIR_SOURCES} ${ENRMRKD_SOURCES})
+target_include_directories(enriched_markdown_document PUBLIC "${CPP_ROOT}/parser")
+target_include_directories(enriched_markdown_document PRIVATE "${CPP_ROOT}/repair" "${CPP_ROOT}/enrmrkd")
+set_target_properties(enriched_markdown_document PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+
 # Highlighting with every vendored grammar; skipped without node or the grammars
 # restored by `node vendor/vendor-grammars.mjs`.
 set(HIGHLIGHT_VENDOR "${CPP_ROOT}/highlight/vendor")
@@ -147,6 +154,11 @@ endif()
 add_core_test(repair enriched_markdown_repair)
 add_core_test(latex enriched_markdown_latex)
 add_core_test(effects enriched_markdown_effects)
+add_core_test(document enriched_markdown_document)
+# The long run of the same checks, started by hand: document_fuzz <first seed> <count> [file...]
+add_executable(document_fuzz EXCLUDE_FROM_ALL document_fuzz.cpp document/TestedParser.cpp)
+target_include_directories(document_fuzz PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/document")
+target_link_libraries(document_fuzz PRIVATE enriched_markdown_document)
 add_core_test(input enriched_markdown_input)
 target_compile_definitions(input_tests PRIVATE INPUT_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/input")
 if(TARGET enriched_markdown_highlight)

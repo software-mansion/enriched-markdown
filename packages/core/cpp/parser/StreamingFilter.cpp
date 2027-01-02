@@ -782,6 +782,95 @@ FinishedListItems finishedListItems(std::string_view markdown, bool latexMath) {
   return items;
 }
 
+namespace {
+
+// Whether `line`, which is not indented and begins no item, begins a block. One that has not `ended` only does
+// once it cannot turn into an item.
+bool startsOtherBlock(std::string_view line, bool ended) {
+  if (line[0] == '[' || startsTopLevelBlock(line))
+    return true;
+  size_t marker = 0;
+  while (marker < line.size() && std::isdigit(static_cast<unsigned char>(line[marker])))
+    marker++;
+  if (marker < line.size() && std::string_view(marker == 0 ? "-*+" : ".)").find(line[marker]) != npos)
+    marker++;
+  else if (marker > 0 && marker < line.size())
+    return true;
+  return marker > 0 && (marker < line.size() ? !isWhitespace(line[marker]) : ended);
+}
+
+} // namespace
+
+BlockScan::Line BlockScan::read(std::string_view line, bool ended) {
+  Quoted quoted = stripQuotes(line);
+  std::string_view body = quoted.body;
+  bool canStart = isAfterBlank_;
+  isAfterBlank_ = false;
+  if (!htmlCloser_.empty()) {
+    if (containsIgnoringCase(body, htmlCloser_))
+      htmlCloser_ = {};
+    return Line::Other;
+  }
+  if (isInMath_) {
+    isInMath_ = trim(body) != "$$";
+    return Line::Other;
+  }
+
+  size_t lead = indentColumns(body);
+  if (fence_.ch != 0) {
+    // As in scanFences(): a fence closes with what it stands in.
+    bool isOpen =
+        (quoted.depth >= fence_.quotes && (isBlank(body) || lead >= fence_.indent)) || (!ended && isBlank(line));
+    if (isOpen) {
+      FenceMarker marker;
+      if (quoted.depth == fence_.quotes && parseFenceMarker(afterIndent(body, fence_.indent), marker) &&
+          marker.ch == fence_.ch && marker.length >= fence_.length && isBlank(marker.info))
+        fence_.ch = 0;
+      return Line::Other;
+    }
+    fence_.ch = 0;
+  }
+  if (isBlank(line)) {
+    isAfterBlank_ = true;
+    return Line::Other;
+  }
+
+  Line kind = Line::Other;
+  size_t column = indentColumns(line), width = listMarkerWidth(line);
+  // A marker alone may still become something else.
+  if (width == line.size() && !ended && !isWhitespace(line.back()))
+    width = 0;
+  if (itemColumn_ == 0 || column < itemColumn_) {
+    if (width != 0) {
+      bool isRule = isThematicBreak(line);
+      if (itemColumn_ == 0)
+        kind = canStart ? Line::List : Line::Other;
+      else if (!isRule)
+        kind = Line::Item;
+      itemColumn_ = isRule ? 0 : width;
+    } else if (canStart) {
+      itemColumn_ = 0;
+      if (!isWhitespace(line[0]) && startsOtherBlock(line, ended))
+        kind = Line::Block;
+    }
+  }
+
+  size_t itemWidth = listMarkerWidth(body);
+  size_t indent = itemWidth != 0 ? itemWidth : itemColumn_ != 0 && lead >= itemColumn_ ? itemColumn_ : 0;
+  FenceMarker marker;
+  if (parseFenceMarker(itemWidth != 0 ? body.substr(itemWidth) : afterIndent(body, indent), marker)) {
+    fence_ = {marker.ch, marker.length, quoted.depth, indent};
+    if (column < itemColumn_ && width == 0)
+      itemColumn_ = 0; // it ends the paragraph, and with it the list
+  } else if (latexMath_ && trim(body) == "$$") {
+    isInMath_ = true;
+  } else if (std::string_view closer = htmlBlockCloser(body); !closer.empty()) {
+    if (!containsIgnoringCase(body.substr(body.find('<') + 2), closer))
+      htmlCloser_ = closer;
+  }
+  return kind;
+}
+
 StreamingBlockMode streamingBlockModeFromName(const std::string &name) {
   return name == "hidden" ? StreamingBlockMode::Hidden : StreamingBlockMode::Progressive;
 }

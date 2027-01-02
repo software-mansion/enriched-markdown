@@ -108,6 +108,14 @@ fi
   "${store_objects[@]}" -lpthread -o "$WORK/document-store-test"
 "$WORK/document-store-test"
 
+echo "==> Checking that blocks can be read while their document goes on"
+"$CXX_BIN" -O1 -std=c++17 -Wall $tsan_flag -I "$CPP_ROOT/enrmrkd" -I "$CPP_ROOT/parser" -I "$CPP_ROOT/repair" \
+  "$TESTS_DIR/document_threads_test.cpp" \
+  "$CPP_ROOT"/parser/*.cpp \
+  "$CPP_ROOT"/repair/*.cpp \
+  "${store_objects[@]}" -lpthread -o "$WORK/document-threads-test"
+"$WORK/document-threads-test"
+
 echo "==> Checking the host string conversions"
 "$CXX_BIN" -O1 -std=c++17 -Wall -I "$CPP_ROOT/parser" "$TESTS_DIR/utf16_test.cpp" -o "$WORK/utf16-test"
 "$WORK/utf16-test"
