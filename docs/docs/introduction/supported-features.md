@@ -79,9 +79,9 @@ On iOS and Android, **admonitions** are a parsing switch, off by default:
 On Android, a table nested inside a list item or blockquote is not rendered.
 
 :::warning
-Neither standalone SDK renders videos. iOS drops the `<video>` block; on
-Android a `<video>` block currently prevents the **whole document** from
-rendering, so do not feed one to the Android `EnrichedMarkdownText`.
+Neither standalone SDK renders videos. Both leave the `<video>` block out and
+show the text around it. On Android, versions up to 0.3.0 render the **whole
+document** empty instead, so do not feed one to those.
 :::
 
 Two things commonly filed under GFM are **not** gated by the flavor:
