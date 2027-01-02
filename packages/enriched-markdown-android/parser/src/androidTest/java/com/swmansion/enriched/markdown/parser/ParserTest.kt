@@ -233,8 +233,40 @@ class ParserTest {
   }
 
   @Test
-  fun nodeTypeEnumCountMatches() {
-    assertEquals(33, MarkdownASTNode.NodeType.entries.size)
+  fun videoKeepsTheTextAroundIt() {
+    val ast = requireNotNull(parser.parseMarkdown("before\n\n<video src=\"https://example.com/a.mp4\"></video>\n\nafter"))
+
+    assertEquals(
+      listOf(MarkdownASTNode.NodeType.Paragraph, MarkdownASTNode.NodeType.Video, MarkdownASTNode.NodeType.Paragraph),
+      ast.children.map { it.type },
+    )
+    assertEquals("https://example.com/a.mp4", ast.children[1].getAttribute("url"))
+    assertEquals(listOf("before", "after"), ast.allOfType(MarkdownASTNode.NodeType.Text).map { it.content })
+  }
+
+  @Test
+  fun everyNativeNodeTypeIsConverted() {
+    val markdown =
+      listOf(
+        "# h",
+        "**b** *e* ~~s~~ `c` [l](u) ![i](u) ||x|| H~2~O x^2^ ==m== \$y\$",
+        "a\\\nb\nc",
+        "> q",
+        "- u",
+        "1. o",
+        "```\ncode\n```",
+        "---",
+        "| a |\n| - |\n| b |",
+        "\$\$z\$\$",
+        "> [!NOTE]\n> n",
+        "<video src=\"v.mp4\"></video>",
+      ).joinToString("\n\n")
+    val flags =
+      Md4cFlags(latexMath = true, superscript = true, subscript = true, highlight = true, preserveBlankLines = true, admonitions = true)
+    val ast = requireNotNull(parser.parseMarkdown(markdown, flags))
+
+    val missing = MarkdownASTNode.NodeType.entries.filter { ast.firstOfType(it) == null }
+    assertEquals(listOf(MarkdownASTNode.NodeType.Underline), missing)
   }
 
   @Test
