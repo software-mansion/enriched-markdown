@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { MarkdownStyleInternal } from '../types/MarkdownStyle.web';
+import type { MarkdownStyleInternal } from '../types/WebMarkdownStyle';
 import {
   linkVariantForUrl,
   normalizeLineHeight,

@@ -11,7 +11,7 @@ import type {
 } from './markdownBlocks';
 import type { CSSProperties, HTMLAttributes } from 'react';
 import type { Md4cFlags } from './MarkdownStyle';
-import type { MarkdownStyle } from './MarkdownStyle.web';
+import type { MarkdownStyle } from './WebMarkdownStyle';
 import type {
   LinkPressEvent,
   LinkLongPressEvent,

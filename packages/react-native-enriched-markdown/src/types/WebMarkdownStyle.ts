@@ -27,8 +27,9 @@ type WithCssLineHeights<Style> = {
 };
 
 /**
- * On web a block's `lineHeight` is also any CSS `line-height` string, such as
- * `'1.5rem'` or `'1.5'`. A number is in pixels, as on native.
+ * On web a block's `lineHeight` is also a CSS length, percentage or multiple of
+ * the font size, as a string: `'1.5rem'`, `'150%'` or `'1.5'`. A number is in
+ * pixels, as on native.
  */
 export type MarkdownStyle = WithCssLineHeights<NativeMarkdownStyle>;
 

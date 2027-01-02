@@ -1,7 +1,7 @@
 import type {
   MarkdownStyle,
   MarkdownStyleInternal,
-} from './types/MarkdownStyle.web';
+} from './types/WebMarkdownStyle';
 import type {
   BlockTextAlign,
   EmphasisFontStyle,

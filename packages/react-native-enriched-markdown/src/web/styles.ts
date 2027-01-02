@@ -3,7 +3,7 @@ import type {
   BlockTextAlign,
   LinkPillInternal,
 } from '../types/MarkdownStyleInternal';
-import type { MarkdownStyleInternal } from '../types/MarkdownStyle.web';
+import type { MarkdownStyleInternal } from '../types/WebMarkdownStyle';
 import {
   ENRM_CHECKMARK_COLOR_VAR,
   ENRM_CHECKMARK_SHAPE_VAR,

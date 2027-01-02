@@ -13,7 +13,7 @@ import {
   COPY_ICON_PATH,
   WRAP_ICON_PATH,
 } from './codeBlockIcons';
-import type { MarkdownStyleInternal } from '../../types/MarkdownStyle.web';
+import type { MarkdownStyleInternal } from '../../types/WebMarkdownStyle';
 import type {
   ASTNode,
   RenderCapabilities,
