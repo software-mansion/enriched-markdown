@@ -8,6 +8,7 @@
 #import "ENRMTextLinkAttributes.h"
 #import "ENRMUIKit.h"
 #import "HighlightRenderer.h"
+#import "MarkdownASTSerializer.h"
 #include <TargetConditionals.h>
 #if ENRICHED_MARKDOWN_MATH
 #import "ENRMMathInlineAttachment.h"
@@ -123,7 +124,7 @@ static void buildInlineDelimiters(BOOL isBold, BOOL isItalic, BOOL isMonospace, 
   }
   if (linkURL) {
     [open insertString:@"[" atIndex:0];
-    [close appendFormat:@"](%@)", linkURL];
+    [close appendFormat:@"](%@)", ENRMLinkDestination(linkURL)];
   }
   if (isHighlight) {
     [open insertString:@"==" atIndex:0];

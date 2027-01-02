@@ -85,6 +85,7 @@ public:
   std::vector<std::shared_ptr<MarkdownASTNode>> nodeStack;
   std::string currentText;
   const char *inputText = nullptr;
+  std::unordered_map<const MarkdownASTNode *, size_t> *taskMarkerOffsets = nullptr;
   bool inHtmlBlock = false;
   std::string htmlBlockContent;
 
@@ -236,6 +237,8 @@ public:
         if (detail) {
           auto *li = static_cast<ENRMRKD_BLOCK_LI_DETAIL *>(detail);
           if (li->is_task) {
+            if (impl->taskMarkerOffsets)
+              (*impl->taskMarkerOffsets)[node.get()] = li->task_mark_offset;
             node->setAttribute(ATTR_IS_TASK, "true");
             node->setAttribute(ATTR_TASK_CHECKED, (li->task_mark == 'x' || li->task_mark == 'X') ? "true" : "false");
           }
@@ -879,14 +882,26 @@ void promoteVideosFromListItems(MarkdownASTNode &node) {
   }
 }
 
+void collectTaskMarkerOffsets(const MarkdownASTNode &node,
+                              const std::unordered_map<const MarkdownASTNode *, size_t> &offsets,
+                              std::vector<size_t> &result) {
+  auto offset = offsets.find(&node);
+  if (node.type == NodeType::ListItem && offset != offsets.end())
+    result.push_back(offset->second);
+  for (const auto &child : node.children)
+    collectTaskMarkerOffsets(*child, offsets, result);
+}
+
 } // anonymous namespace
 
 MD4CParser::MD4CParser() : impl_(std::make_unique<Impl>()) {}
 
 MD4CParser::~MD4CParser() = default;
 
-std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, const Md4cFlags &md4cFlags,
-                                                   bool isGFM) {
+std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, const Md4cFlags &md4cFlags, bool isGFM,
+                                                   std::vector<size_t> *taskMarkerOffsets) {
+  if (taskMarkerOffsets)
+    taskMarkerOffsets->clear();
   if (markdown.empty()) {
     return std::make_shared<MarkdownASTNode>(NodeType::Document);
   }
@@ -902,6 +917,8 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, 
   }
 
   impl_->reset(estimatedDepth);
+  std::unordered_map<const MarkdownASTNode *, size_t> taskOffsetsByNode;
+  impl_->taskMarkerOffsets = taskMarkerOffsets ? &taskOffsetsByNode : nullptr;
   impl_->inputText = markdown.c_str();
 
   unsigned flags = ENRMRKD_FLAG_NOHTMLSPANS | ENRMRKD_FLAG_SPOILERS;
@@ -950,7 +967,10 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, 
   // Parse the markdown
   int result = enrmrkd_parse(markdown.c_str(), static_cast<ENRMRKD_SIZE>(markdown.size()), &parser, impl_.get());
 
+  impl_->taskMarkerOffsets = nullptr;
   if (result != 0) {
+    if (taskMarkerOffsets)
+      taskMarkerOffsets->clear();
     // Parsing failed, return empty document
     return std::make_shared<MarkdownASTNode>(NodeType::Document);
   }
@@ -961,6 +981,8 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown, 
     promoteDisplayMathFromParagraphs(*impl_->root);
     wrapListItemInlineRuns(*impl_->root);
     promoteVideosFromListItems(*impl_->root);
+    if (taskMarkerOffsets)
+      collectTaskMarkerOffsets(*impl_->root, taskOffsetsByNode, *taskMarkerOffsets);
   }
 
   return impl_->root ? impl_->root : std::make_shared<MarkdownASTNode>(NodeType::Document);

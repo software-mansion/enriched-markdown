@@ -1,4 +1,5 @@
 #import "TaskListTapUtils.h"
+#import "ENRMMarkdownParser.h"
 #import "ENRMSpoilerTapUtils.h"
 #import "ENRMUIKit.h"
 #import "LastElementUtils.h"
@@ -123,28 +124,23 @@ BOOL handleTaskListTap(ENRMPlatformTextView *textView, ENRMTapRecognizer *recogn
 
 NSString *toggleTaskListItemAtIndex(NSString *markdown, NSInteger targetIndex, BOOL checked)
 {
-  // Must find the same tasks as the renderer, in order, or the toggle rewrites another item.
-  // [0-9] rather than \d, which also matches other scripts' digits.
-  NSRegularExpression *regex = [NSRegularExpression
-      regularExpressionWithPattern:@"^((?:[ \\t]*>)*[ \\t]*(?:[-*+]|[0-9]{1,9}[.)])[ \\t]+)\\[[ xX]\\](?=[ \\t\\r]|$)"
-                           options:NSRegularExpressionAnchorsMatchLines
-                             error:nil];
+  return toggleTaskListItemAtIndexWithFlags(markdown, targetIndex, checked, [ENRMMd4cFlags defaultFlags], YES);
+}
 
-  NSArray<NSTextCheckingResult *> *matches = [regex matchesInString:markdown
-                                                            options:0
-                                                              range:NSMakeRange(0, markdown.length)];
-
-  if (targetIndex < 0 || targetIndex >= (NSInteger)matches.count) {
+NSString *toggleTaskListItemAtIndexWithFlags(NSString *markdown, NSInteger targetIndex, BOOL checked,
+                                             ENRMMd4cFlags *flags, BOOL isGFM)
+{
+  NSUInteger offset = [[ENRMMarkdownParser new] taskMarkerOffsetInMarkdown:markdown
+                                                                     index:targetIndex
+                                                                     flags:flags
+                                                                     isGFM:isGFM];
+  if (offset == NSNotFound || offset >= markdown.length)
     return [markdown copy];
-  }
-
-  NSTextCheckingResult *match = matches[targetIndex];
-  NSRange prefixRange = [match rangeAtIndex:1];
-  NSString *prefix = [markdown substringWithRange:prefixRange];
-  NSString *replacement = [NSString stringWithFormat:@"%@[%@]", prefix, checked ? @"x" : @" "];
-
+  unichar marker = [markdown characterAtIndex:offset];
+  if (marker != ' ' && marker != 'x' && marker != 'X')
+    return [markdown copy];
   NSMutableString *result = [markdown mutableCopy];
-  [result replaceCharactersInRange:match.range withString:replacement];
+  [result replaceCharactersInRange:NSMakeRange(offset, 1) withString:checked ? @"x" : @" "];
   return [result copy];
 }
 
@@ -234,17 +230,28 @@ BOOL handleTaskListTapWithSharedLogic(ENRMPlatformTextView *textView, ENRMTapRec
                                       void (^eventEmitterBlock)(NSInteger index, BOOL checked, NSString *itemText),
                                       void (^renderBlock)(NSString *updatedMarkdown))
 {
-  return handleTaskListTap(textView, recognizer, ^(NSInteger index, BOOL checked, NSString *itemText) {
-    BOOL newChecked = !checked;
+  return handleTaskListTapWithSharedLogicWithFlags(textView, recognizer, cachedMarkdown, config,
+                                                   [ENRMMd4cFlags defaultFlags], YES, eventEmitterBlock, renderBlock);
+}
 
-    NSString *updatedMarkdown = toggleTaskListItemAtIndex(*cachedMarkdown, index, newChecked);
-    *cachedMarkdown = updatedMarkdown;
-
-    if (updateTaskListItemCheckedState(textView, index, newChecked, config)) {
-      eventEmitterBlock(index, newChecked, itemText);
-    } else {
-      renderBlock(updatedMarkdown);
-      eventEmitterBlock(index, newChecked, itemText);
-    }
-  });
+BOOL handleTaskListTapWithSharedLogicWithFlags(ENRMPlatformTextView *textView, ENRMTapRecognizer *recognizer,
+                                               NSString *__strong *cachedMarkdown, StyleConfig *config,
+                                               ENRMMd4cFlags *flags, BOOL isGFM,
+                                               void (^eventEmitterBlock)(NSInteger index, BOOL checked,
+                                                                         NSString *itemText),
+                                               void (^renderBlock)(NSString *updatedMarkdown))
+{
+  TaskListHitTestResult hit = taskListHitTest(textView, recognizer);
+  if (!hit.found)
+    return NO;
+  BOOL newChecked = !hit.checked;
+  NSString *updatedMarkdown = toggleTaskListItemAtIndexWithFlags(*cachedMarkdown, hit.index, newChecked, flags, isGFM);
+  if ([updatedMarkdown isEqualToString:*cachedMarkdown])
+    return NO;
+  NSString *itemText = taskListItemText(textView, hit.itemRange);
+  *cachedMarkdown = updatedMarkdown;
+  if (!updateTaskListItemCheckedState(textView, hit.index, newChecked, config))
+    renderBlock(updatedMarkdown);
+  eventEmitterBlock(hit.index, newChecked, itemText);
+  return YES;
 }

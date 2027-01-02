@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /// Serializes an AST node (and its children) back to markdown syntax.
-/// Handles inline elements: strong, emphasis, strikethrough, underline, code, links, images.
+/// Handles inline elements and preserves block syntax for documents and lists.
 NSString *markdownFromASTNode(MarkdownASTNode *node);
 
 /// Serializes only the children of a node to markdown (skipping the node itself).
@@ -34,6 +34,9 @@ NSString *plainTextWithMarkdownLinksFromASTNode(MarkdownASTNode *node);
 
 /// `[label](url)`, escaping only what would break the link; an autolink (the label is the URL) stays as its label.
 NSString *ENRMMarkdownLink(NSString *label, NSString *url);
+
+/// Encodes one raw destination for a Markdown link or image.
+NSString *ENRMLinkDestination(NSString *url);
 
 #ifdef __cplusplus
 }

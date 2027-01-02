@@ -52,7 +52,7 @@
       return;
     NSAttributedString *text = owner->_textView.textStorage;
     ENRMCopySelection([text attributedSubstringFromRange:range], range,
-                      extractMarkdownFromAttributedString(text, range), owner -> _config, owner.onSelectionCopy);
+                      extractMarkdownFromAttributedString(text, range), owner->_config, owner.onSelectionCopy);
   };
 #if !TARGET_OS_OSX
   ENRMMarkdownTextView *markdownTextView = [[ENRMMarkdownTextView alloc] init];

@@ -2,14 +2,33 @@
 #import "../../ios/attachments/ENRMLinkPillAttachment.h"
 #import "../../ios/attachments/ENRMLinkPillText.h"
 #include "../../ios/internals/MeasurementCache.h"
+#import "../../ios/parser/ENRMMarkdownParser.h"
+#import "../../ios/parser/MarkdownASTNode.h"
+#import "../../ios/segments/ENRMListContainerView.h"
+#import "../../ios/segments/RenderedMarkdownSegment.h"
 #import "../../ios/styles/StyleConfig.h"
 #import "../../ios/utils/HTMLGenerator.h"
+#import "../../ios/views/EnrichedMarkdownInternalText.h"
 #import <XCTest/XCTest.h>
 #include <react/renderer/components/EnrichedMarkdownTextSpec/Props.h>
 
 // Where a failed load lands: the attachment gives up its slot.
 @interface ENRMLinkIconAttachment (ENRMLinkInlineIconTesting)
 - (void)iconDidSettle:(nullable UIImage *)icon;
+@end
+
+@interface ENRMListContainerView (ENRMListInlineIconTesting)
+- (void)textTapped:(UITapGestureRecognizer *)tap;
+@end
+
+@interface ENRMListInlineIconTap : UITapGestureRecognizer
+@property (nonatomic, assign) CGPoint point;
+@end
+@implementation ENRMListInlineIconTap
+- (CGPoint)locationInView:(UIView *)view
+{
+  return self.point;
+}
 @end
 
 @interface ENRMLinkInlineIconTests : XCTestCase
@@ -113,6 +132,43 @@
   index = [self rangeOf:@"\u2060"].location;
   ENRMStringByExpandingLinkPillsAtIndex(_text, &index);
   XCTAssertEqual([text characterAtIndex:index], 't');
+}
+
+- (void)testNativeListTextPressExpandsPillsAndRemovesIcons
+{
+  MarkdownASTNode *document =
+      [[[ENRMMarkdownParser alloc] init] parseMarkdown:@"- Before\n\n  | value |\n  |---|\n  | 1 |\n"
+                                                 flags:[ENRMMd4cFlags defaultFlags]
+                                                 isGFM:YES];
+  ENRMListSegment *segment = [ENRMListSegment new];
+  segment.node = document.children.firstObject;
+  ENRMListContainerView *list = [[ENRMListContainerView alloc] initWithConfig:_config];
+  [list applyListSegment:segment];
+  ENRMContainerNodeView *item = (ENRMContainerNodeView *)list.segmentViews.firstObject;
+  EnrichedMarkdownInternalText *leaf = (EnrichedMarkdownInternalText *)item.segmentViews.firstObject;
+  XCTAssertNotNil(leaf);
+  if (!leaf)
+    return;
+  leaf.textView.attributedText = _text;
+  list.frame = CGRectMake(0, 0, 400, [list measureHeight:400]);
+  [list layoutIfNeeded];
+  NSLayoutManager *manager = leaf.textView.layoutManager;
+  [manager ensureLayoutForTextContainer:leaf.textView.textContainer];
+  NSRange glyph = [manager glyphRangeForCharacterRange:[self rangeOf:@"."] actualCharacterRange:NULL];
+  CGRect rect = [manager boundingRectForGlyphRange:glyph inTextContainer:leaf.textView.textContainer];
+  ENRMListInlineIconTap *tap = [ENRMListInlineIconTap new];
+  tap.point = CGPointMake(CGRectGetMinX(rect) + rect.size.width / 4 + leaf.textView.textContainerInset.left,
+                          CGRectGetMidY(rect) + leaf.textView.textContainerInset.top);
+  [leaf.textView addGestureRecognizer:tap];
+  __block NSString *pressedText;
+  __block NSInteger pressedIndex = -1;
+  list.onTextPress = ^(NSInteger index, NSString *text) {
+    pressedText = text;
+    pressedIndex = index;
+  };
+  [list textTapped:tap];
+  XCTAssertEqualObjects(pressedText, @"See title and pill.");
+  XCTAssertEqual(pressedIndex, (NSInteger)[@"See title and pill." length] - 1);
 }
 
 // A new icon changes the measured width, so it must change the cached-measurement key.

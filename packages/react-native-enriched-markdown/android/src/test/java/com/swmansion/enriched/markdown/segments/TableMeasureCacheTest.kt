@@ -1,6 +1,7 @@
 package com.swmansion.enriched.markdown.segments
 
 import android.content.Context
+import android.text.Layout
 import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.yoga.YogaMeasureMode
 import com.swmansion.enriched.markdown.MeasurementStore
@@ -9,7 +10,9 @@ import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
 import com.swmansion.enriched.markdown.styles.StyleConfig
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport
 import com.swmansion.enriched.markdown.test.TestAstFactory.image
+import com.swmansion.enriched.markdown.test.TestAstFactory.listItem
 import com.swmansion.enriched.markdown.test.TestAstFactory.text
+import com.swmansion.enriched.markdown.test.TestAstFactory.unorderedList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -200,6 +203,51 @@ class TableMeasureCacheTest {
 
     assertNotNull(cells.take(key("a")))
     assertEquals(BlockquoteContainerView.measureBlockquoteNodeHeight(quote, style(), context, 1000f), kept)
+  }
+
+  @Test
+  fun tablesInsideListsAndQuotesReuseTheViewsMeasuredCells() {
+    fun quote(child: MarkdownASTNode) = MarkdownASTNode(NodeType.Blockquote, children = listOf(child))
+    val table = table(listOf("Name"), listOf("a"))
+    val list = unorderedList(listItem(table))
+    val blocks = listOf(list, quote(list), unorderedList(listItem(quote(table))), unorderedList(listItem(quote(list))))
+    for (block in blocks) {
+      views.clear()
+
+      fun measure(cells: TableContainerView.MeasuredCells? = null): Float {
+        val style = style()
+        val document = MarkdownASTNode(NodeType.Document, children = listOf(block))
+        val rendered = MarkdownSegmentRenderer.render(splitASTIntoSegments(document), style, context, null, null)
+        return SegmentHeightMeasurer
+          .measureRootStack(
+            rendered,
+            style,
+            context,
+            1000f,
+            style.paragraphStyle.fontSize,
+            Layout.BREAK_STRATEGY_SIMPLE,
+            false,
+            { 0f },
+            tableCells = cells,
+          ).heightPx
+      }
+      val fresh = measure()
+      val first = TableContainerView.MeasuredCells.forDocument(views, VIEW, LAYOUT)
+      try {
+        assertEquals(fresh, measure(first))
+      } finally {
+        first.finishDocument()
+      }
+      val kept = cells().take(key("a"))
+      assertNotNull("The nested table must use the view's cell cache", kept)
+      val second = TableContainerView.MeasuredCells.forDocument(views, VIEW, LAYOUT)
+      try {
+        assertEquals(fresh, measure(second))
+      } finally {
+        second.finishDocument()
+      }
+      assertSame(kept, cells().take(key("a")))
+    }
   }
 
   // A new style per measure, as MeasurementStore builds one.

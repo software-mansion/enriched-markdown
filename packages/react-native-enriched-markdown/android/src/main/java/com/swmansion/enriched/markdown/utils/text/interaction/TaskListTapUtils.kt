@@ -267,7 +267,7 @@ object TaskListTapUtils {
 
   // A spoiler conceals its text by fading the paint, so it has to run after every span that sets a
   // color. The color spans just added come later in span order, so the spoilers move back behind them.
-  private fun keepSpoilersLast(
+  internal fun keepSpoilersLast(
     spannable: Spannable,
     start: Int,
     end: Int,
