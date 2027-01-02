@@ -1,6 +1,10 @@
 import type { CSSProperties } from 'react';
-import type { MarkdownStyleInternal } from '../types/MarkdownStyleInternal';
-import { linkVariantForUrl } from './styles';
+import type { MarkdownStyleInternal } from '../types/WebMarkdownStyle';
+import {
+  linkVariantForUrl,
+  normalizeLineHeight,
+  raiseLineHeight,
+} from './styles';
 import type { ASTNode } from './types';
 import { extractNodeText } from './utils';
 
@@ -57,11 +61,20 @@ export function withPillLineHeight(
   blockStyle: CSSProperties | undefined,
   style: MarkdownStyleInternal,
   node: ASTNode,
-  blockLineHeight: number
+  blockLineHeight: number | string
 ): CSSProperties | undefined {
   const pillLineHeight = pillLineHeightIn(style, node);
-  return pillLineHeight > blockLineHeight
-    ? { ...blockStyle, lineHeight: `${pillLineHeight}px` }
+  const isRaised =
+    typeof blockLineHeight === 'string'
+      ? pillLineHeight > 0
+      : pillLineHeight > blockLineHeight;
+  return isRaised
+    ? {
+        ...blockStyle,
+        lineHeight: normalizeLineHeight(
+          raiseLineHeight(blockLineHeight, pillLineHeight)
+        ),
+      }
     : blockStyle;
 }
 

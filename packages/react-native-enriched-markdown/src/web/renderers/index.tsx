@@ -6,7 +6,7 @@ import type {
   RenderCapabilities,
   RendererMap,
 } from '../types';
-import type { MarkdownStyleInternal } from '../../types/MarkdownStyleInternal';
+import type { MarkdownStyleInternal } from '../../types/WebMarkdownStyle';
 import type { Styles } from '../styles';
 import { blockRenderers } from './BlockRenderers';
 import { inlineRenderers } from './InlineRenderers';

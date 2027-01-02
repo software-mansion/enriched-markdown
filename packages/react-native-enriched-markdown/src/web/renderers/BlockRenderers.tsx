@@ -13,14 +13,14 @@ import {
   COPY_ICON_PATH,
   WRAP_ICON_PATH,
 } from './codeBlockIcons';
-import type { MarkdownStyleInternal } from '../../types/MarkdownStyleInternal';
+import type { MarkdownStyleInternal } from '../../types/WebMarkdownStyle';
 import type {
   ASTNode,
   RenderCapabilities,
   RendererProps,
   RendererMap,
 } from '../types';
-import { toHeadingLevel } from '../styles';
+import { lineHeightOutside, toHeadingLevel } from '../styles';
 import { withPillLineHeight } from '../linkPills';
 import { KaTeXRenderer } from './KaTeXRenderer';
 import { SpoilerParticles } from './SpoilerParticles';
@@ -401,10 +401,16 @@ function BlankLineRenderer({ node, style }: RendererProps) {
   const count = Number.parseInt(node.attributes?.count ?? '0', 10);
   const lines = Number.isFinite(count) ? Math.max(0, count) : 0;
   if (lines === 0) return null;
+  const lineHeight = lineHeightOutside(style.paragraph);
   return (
     <div
       aria-hidden="true"
-      style={{ height: lines * style.paragraph.lineHeight }}
+      style={{
+        height:
+          typeof lineHeight === 'string'
+            ? `calc(${lines} * (${lineHeight}))`
+            : lines * lineHeight,
+      }}
     />
   );
 }

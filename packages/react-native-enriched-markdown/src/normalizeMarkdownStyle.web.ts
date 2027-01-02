@@ -1,9 +1,12 @@
-import type { MarkdownStyle } from './types/MarkdownStyle';
+import type {
+  MarkdownStyle,
+  MarkdownStyleInternal,
+} from './types/WebMarkdownStyle';
 import type {
   BlockTextAlign,
   EmphasisFontStyle,
   LinkVariantEntryInternal,
-  MarkdownStyleInternal,
+  MarkdownStyleInternal as DefaultStyleInternal,
 } from './types/MarkdownStyleInternal';
 import { isStyleEqual, mergeSubStyle, passthroughColor } from './styleUtils';
 import {
@@ -40,7 +43,7 @@ const baseHeader: {
   textAlign: 'auto',
 };
 
-export const DEFAULT_NORMALIZED_STYLE: MarkdownStyleInternal = Object.freeze({
+export const DEFAULT_NORMALIZED_STYLE: DefaultStyleInternal = Object.freeze({
   paragraph: {
     fontSize: 16,
     fontFamily: SYSTEM_FONT,

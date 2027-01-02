@@ -217,6 +217,8 @@ These properties are shared by every block element - set any of them on a `parag
 
 `lineHeight` is likewise per block, not shared: `24`/`26` is the paragraph value, headings run `36`/`38` down to `20`/`22` for a code block.
 
+On web, `lineHeight` also accepts a string: a CSS length (`'1.5rem'`), a percentage (`'150%'`) or a multiple of the font size (`'1.5'`), so lines can follow the text size set in the browser. A number is in pixels.
+
 :::caution
 The `codeBlock` default color is a near-white `#F3F4F6`, paired with the dark `#1F2937` code background. If you lighten `codeBlock.backgroundColor` without also setting `codeBlock.color`, the code turns invisible.
 :::

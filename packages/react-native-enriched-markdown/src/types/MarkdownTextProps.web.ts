@@ -10,7 +10,8 @@ import type {
   MarkdownRenderers,
 } from './markdownBlocks';
 import type { CSSProperties, HTMLAttributes } from 'react';
-import type { MarkdownStyle, Md4cFlags } from './MarkdownStyle';
+import type { Md4cFlags } from './MarkdownStyle';
+import type { MarkdownStyle } from './WebMarkdownStyle';
 import type {
   LinkPressEvent,
   LinkLongPressEvent,
