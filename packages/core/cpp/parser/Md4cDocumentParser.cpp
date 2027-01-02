@@ -2,6 +2,7 @@
 #include "MD4CParser.hpp"
 #include "TextScan.hpp"
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 
 namespace Markdown {
