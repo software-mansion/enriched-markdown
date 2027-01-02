@@ -11,8 +11,8 @@
 
 <link rel="icon" type="image/png" href="/enriched-markdown/img/favicon.png">
 <script>!function(){try{var e=location.pathname;if([].some(function(t){return e===t||0===e.indexOf(t+"/")}))return;var t=localStorage.getItem("swm.topbarbanner.v1.enriched-topbar-1.ea15c4216158c4097b65fe6504a4b3b7");if(!t)return;var r=JSON.parse(t);if(!r||"number"!=typeof r.height||r.height<5)return;if(Date.now()-r.timestamp>=2592e6)return;var n=document.documentElement;n.style.setProperty("--banner-height-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.height+"px"),"string"==typeof r.bgColor&&n.style.setProperty("--banner-bg-enriched-topbar-1-ea15c4216158c4097b65fe6504a4b3b7",r.bgColor)}catch(e){}}()</script><link rel="stylesheet" href="/enriched-markdown/assets/css/styles.9863f435.css">
-<script src="/enriched-markdown/assets/js/runtime~main.d23fa785.js" defer="defer"></script>
-<script src="/enriched-markdown/assets/js/main.3442215f.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/runtime~main.df513aaa.js" defer="defer"></script>
+<script src="/enriched-markdown/assets/js/main.080e1f82.js" defer="defer"></script>
 </head>
 <body class="navigation-with-keyboard">
 <svg style="display: none;"><defs>
@@ -254,9 +254,10 @@ the default token palette is made for a dark code block and does not follow
 the system theme.</li>
 <li class=""><strong>Nested tables are not rendered.</strong> A table inside a list item or blockquote
 is dropped; only top-level tables are drawn.</li>
-<li class=""><strong>An HTML <code>&lt;video&gt;</code> block makes the whole document render empty.</strong> The shared
-parser emits a video node that the Android parser has no node type for, so
-parsing fails and the view shows nothing. Do not feed it one.</li>
+<li class=""><strong>Videos are not rendered.</strong> An HTML <code>&lt;video&gt;</code> block is left out, up to
+the next blank line, and the text before and after it shows. Up to 0.3.0 such
+a block makes the whole document render empty, so do not feed one to those
+versions.</li>
 <li class=""><strong>The Compose wrapper does not expose</strong> selection colors, font scaling, the
 copy actions, label localization or break strategy.</li>
 <li class=""><strong>Accessibility labels are hard-coded English</strong>, with no override at any
