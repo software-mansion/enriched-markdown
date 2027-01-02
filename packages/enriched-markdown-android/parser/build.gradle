@@ -48,6 +48,12 @@ android {
   testOptions {
     unitTests {
       includeAndroidResources = true
+      // NodeTypeTest compares the Kotlin node types with the C++ ones.
+      all {
+        def nodeTypes = file("../../core/cpp/parser/MarkdownASTNode.hpp")
+        inputs.file(nodeTypes).withPathSensitivity(PathSensitivity.NONE)
+        systemProperty("nodeTypesHeader", nodeTypes.absolutePath)
+      }
     }
   }
 
@@ -64,6 +70,7 @@ dependencies {
   // Prefab for CMake only; runtime .so files are packaged via externalNativeBuild.
   compileOnly("com.facebook.fbjni:fbjni:0.7.0")
 
+  testImplementation("junit:junit:4.13.2")
   androidTestImplementation("junit:junit:4.13.2")
   androidTestImplementation("androidx.test:core:1.6.1")
   androidTestImplementation("androidx.test.ext:junit:1.2.1")

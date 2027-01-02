@@ -28,6 +28,8 @@ static_assert(static_cast<int>(NodeType::BlankLine) == 31,
               "NodeType enum must stay in sync with Kotlin MarkdownASTNode.NodeType");
 static_assert(static_cast<int>(NodeType::Admonition) == 32,
               "NodeType enum must stay in sync with Kotlin MarkdownASTNode.NodeType");
+static_assert(static_cast<int>(NodeType::Video) == 33,
+              "NodeType enum must stay in sync with Kotlin MarkdownASTNode.NodeType");
 
 local_ref<JMarkdownASTNode> createJavaNode(const std::shared_ptr<MarkdownASTNode> &node) {
   if (!node) {
@@ -56,9 +58,8 @@ local_ref<JMarkdownASTNode> createJavaNode(const std::shared_ptr<MarkdownASTNode
 } // namespace
 
 local_ref<JNodeType> JNodeType::fromOrdinal(jint ordinal) {
-  static const auto valuesMethod = javaClassStatic()->getStaticMethod<local_ref<JArrayClass<JNodeType>>()>("values");
-  auto values = valuesMethod(javaClassStatic());
-  return values->getElement(ordinal);
+  static const auto fromOrdinalMethod = javaClassStatic()->getStaticMethod<local_ref<JNodeType>(jint)>("fromOrdinal");
+  return fromOrdinalMethod(javaClassStatic(), ordinal);
 }
 
 local_ref<JMarkdownASTNode> JMarkdownASTNode::create(alias_ref<JNodeType> type, alias_ref<JString> content,

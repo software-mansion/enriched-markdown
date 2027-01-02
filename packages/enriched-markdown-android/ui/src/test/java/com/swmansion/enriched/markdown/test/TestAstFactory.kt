@@ -112,6 +112,9 @@ object TestAstFactory {
       children = if (alt.isEmpty()) emptyList() else listOf(text(alt)),
     )
 
+  /** A `<video src>` block. */
+  fun video(url: String): MarkdownASTNode = MarkdownASTNode(NodeType.Video, attributes = mapOf("url" to url))
+
   fun thematicBreak(): MarkdownASTNode = MarkdownASTNode(NodeType.ThematicBreak)
 
   fun table(

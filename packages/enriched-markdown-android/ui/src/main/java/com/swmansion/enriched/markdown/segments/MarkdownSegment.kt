@@ -58,6 +58,12 @@ fun splitASTIntoSegments(
         segments.add(MarkdownSegment.Table(child))
       }
 
+      // There is no video player yet. Left out rather than rendered as nothing: a text segment of
+      // its own, between two tables for example, would be an empty line.
+      child.type == MarkdownASTNode.NodeType.Video && child.type !in plugins.nodeRenderers -> {
+        continue
+      }
+
       // A plugin's own code block renderer only runs in a text segment.
       child.type == MarkdownASTNode.NodeType.CodeBlock &&
         codeBlockLayout == CodeBlockLayout.Scrollable &&

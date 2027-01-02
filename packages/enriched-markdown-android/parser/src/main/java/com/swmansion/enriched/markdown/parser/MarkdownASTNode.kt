@@ -40,6 +40,20 @@ data class MarkdownASTNode(
     SoftBreak,
     BlankLine,
     Admonition,
+
+    /** A `<video src>` block. There is no player yet, so it shows nothing, as on iOS. */
+    Video,
+    ;
+
+    companion object {
+      /**
+       * Called from JNI with the C++ node type. A type this enum does not know yet becomes a
+       * [Document], which shows only its children: throwing here would lose the whole text.
+       */
+      @JvmStatic
+      @JvmName("fromOrdinal")
+      internal fun fromOrdinal(ordinal: Int): NodeType = entries.getOrElse(ordinal) { Document }
+    }
   }
 
   fun getAttribute(key: String): String? = attributes[key]
