@@ -6,9 +6,9 @@ on:
   pull_request:
     branches:
       - main
-      # The UIKit view stack: its upper PRs target these branches until the one
-      # below merges. Drop once the stack is in.
-      - 'ios/uikit-*'
+      # The stacks of the new core: an upper PR targets the branch of the one below
+      # until that merges. Drop once they are in.
+      - 'core-engine/**'
   merge_group:
     types:
       - checks_requested
