@@ -33,7 +33,8 @@ export type {
   MarkdownImageSource,
   MarkdownLinkOccurrence,
 } from './types/markdownBlocks';
-export type { MarkdownStyle, Md4cFlags } from './types/MarkdownStyle';
+export type { Md4cFlags } from './types/MarkdownStyle';
+export type { MarkdownStyle } from './types/MarkdownStyle.web';
 export type {
   AdmonitionTitles,
   AdmonitionType,

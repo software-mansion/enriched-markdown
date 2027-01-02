@@ -27,7 +27,6 @@ import {
   ORDERED_MARKER_NUMBER_STYLE,
   ORDERED_MARKER_SIZER_STYLE,
   TASK_CHECKBOX_INERT_STYLE,
-  toHeadingLevel,
 } from '../styles';
 import { pillLineHeightIn, withPillLineHeight } from '../linkPills';
 
@@ -194,45 +193,22 @@ function isNestedList(child: ASTNode): boolean {
   return NESTED_LIST_TYPES.has(child.type);
 }
 
-/** Half of how far the pills in `node` raise its lines past `lineHeight`. */
-function halfPillRaise(
-  style: RendererProps['style'],
-  node: ASTNode,
-  lineHeight: number | string
-): number {
-  if (typeof lineHeight !== 'number') return 0;
-  return Math.max(0, pillLineHeightIn(style, node) - lineHeight) / 2;
-}
-
-function offsetMarkerTop(
-  top: number | string,
-  offset: number
-): number | string {
-  if (typeof top === 'number') return top + offset;
-  if (offset === 0) return top;
-  return `calc(${top} + ${offset}px)`;
-}
-
 function markerTop(
   style: RendererProps['style'],
   item: ASTNode
 ): number | string {
   const first = item.children?.[0];
   // A pill raises the item's lines (and so the marker's), and a heading's.
-  const itemRaise = halfPillRaise(style, item, style.list.lineHeight);
+  const itemPillLineHeight = pillLineHeightIn(style, item);
   if (first?.type === 'CodeBlock') {
-    return offsetMarkerTop(leadingCodeBlockMarkerTop(style), -itemRaise);
+    return leadingCodeBlockMarkerTop(style, itemPillLineHeight);
   }
   if (first?.type === 'Heading') {
-    const level = first.attributes?.level ?? '1';
-    const headingRaise = halfPillRaise(
+    return leadingHeadingMarkerTop(
       style,
-      first,
-      style[toHeadingLevel(level)].lineHeight
-    );
-    return offsetMarkerTop(
-      leadingHeadingMarkerTop(style, level),
-      headingRaise - itemRaise
+      first.attributes?.level ?? '1',
+      pillLineHeightIn(style, first),
+      itemPillLineHeight
     );
   }
   return 0;

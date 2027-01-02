@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
-import type { MarkdownStyleInternal } from '../types/MarkdownStyleInternal';
+import type { MarkdownStyleInternal } from '../types/MarkdownStyle.web';
 import type { Styles } from './styles';
 import type {
   LinkPressEvent,

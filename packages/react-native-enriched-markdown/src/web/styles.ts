@@ -2,8 +2,8 @@ import type { CSSProperties } from 'react';
 import type {
   BlockTextAlign,
   LinkPillInternal,
-  MarkdownStyleInternal,
 } from '../types/MarkdownStyleInternal';
+import type { MarkdownStyleInternal } from '../types/MarkdownStyle.web';
 import {
   ENRM_CHECKMARK_COLOR_VAR,
   ENRM_CHECKMARK_SHAPE_VAR,
@@ -41,10 +41,42 @@ const normalizeTextAlign = (
   value: BlockTextAlign
 ): CSSProperties['textAlign'] => (value === 'auto' ? undefined : value);
 
-const normalizeLineHeight = (
-  value: number | string
-): CSSProperties['lineHeight'] =>
+export const normalizeLineHeight = (value: number | string): string =>
   typeof value === 'string' ? value : `${value}px`;
+
+// A multiple of the font size ('1.5', '1.5em', '150%') is written against
+// `fontSize`: in `top` or `height`, or on an element with another font size,
+// it would be invalid or mean another length.
+function toCssLength(value: number | string, fontSize = '1em'): string {
+  const [, multiple, unit] =
+    /^\s*(\d*\.?\d+)(em|%)?\s*$/i.exec(normalizeLineHeight(value)) ?? [];
+  if (!multiple) return normalizeLineHeight(value);
+  const factor = Number(multiple) / (unit === '%' ? 100 : 1);
+  return `${factor} * ${fontSize}`;
+}
+
+/** `lineHeight` raised to at least `minimum` px. */
+export function raiseLineHeight(
+  lineHeight: number | string,
+  minimum: number,
+  fontSize?: string
+): number | string {
+  if (typeof lineHeight !== 'string') return Math.max(lineHeight, minimum);
+  const length = toCssLength(lineHeight, fontSize);
+  return minimum > 0 ? `max(${length}, ${minimum}px)` : length;
+}
+
+/** A block's line height for use outside the block, where `em` is its parent's. */
+export function lineHeightOutside(
+  block: Pick<BaseBlock, 'fontSize' | 'lineHeight'>,
+  minimum = 0
+): number | string {
+  return raiseLineHeight(
+    block.lineHeight,
+    minimum,
+    toCssLength(block.fontSize)
+  );
+}
 
 // 'default' is an AST sentinel for "unspecified column alignment"; it follows
 // the cell's direction so RTL cells right-align.
@@ -721,39 +753,47 @@ export function listMarkerStyle(
   };
 }
 
+// Centers the marker's line on the first line of the block that leads the item.
+function centeredMarkerTop(
+  firstLineHeight: number | string,
+  markerLineHeight: number | string,
+  firstLineTop = 0
+): number | string {
+  if (
+    typeof firstLineHeight === 'number' &&
+    typeof markerLineHeight === 'number'
+  ) {
+    return firstLineTop + (firstLineHeight - markerLineHeight) / 2;
+  }
+  return `calc(${firstLineTop}px + (${normalizeLineHeight(firstLineHeight)} - ${normalizeLineHeight(markerLineHeight)}) / 2)`;
+}
+
 export function leadingCodeBlockMarkerTop(
-  style: MarkdownStyleInternal
+  style: MarkdownStyleInternal,
+  itemPillLineHeight: number
 ): number | string {
   const codeBlock = style.codeBlock;
   const codeTop =
     codeBlock.borderWidth +
     codeBlockHeaderHeight(codeBlock) +
     codeBlockCodeGap(codeBlock);
-  const codeLineHeight: number | string = codeBlock.lineHeight;
-  const listLineHeight: number | string = style.list.lineHeight;
-  if (
-    typeof codeLineHeight === 'number' &&
-    typeof listLineHeight === 'number'
-  ) {
-    return codeTop + (codeLineHeight - listLineHeight) / 2;
-  }
-  return `calc(${codeTop}px + (${normalizeLineHeight(codeLineHeight)} - ${normalizeLineHeight(listLineHeight)}) / 2)`;
+  return centeredMarkerTop(
+    lineHeightOutside(codeBlock),
+    raiseLineHeight(style.list.lineHeight, itemPillLineHeight),
+    codeTop
+  );
 }
 
 export function leadingHeadingMarkerTop(
   style: MarkdownStyleInternal,
-  level: string
+  level: string,
+  headingPillLineHeight: number,
+  itemPillLineHeight: number
 ): number | string {
-  const headingLineHeight: number | string =
-    style[toHeadingLevel(level)].lineHeight;
-  const listLineHeight: number | string = style.list.lineHeight;
-  if (
-    typeof headingLineHeight === 'number' &&
-    typeof listLineHeight === 'number'
-  ) {
-    return (headingLineHeight - listLineHeight) / 2;
-  }
-  return `calc((${normalizeLineHeight(headingLineHeight)} - ${normalizeLineHeight(listLineHeight)}) / 2)`;
+  return centeredMarkerTop(
+    lineHeightOutside(style[toHeadingLevel(level)], headingPillLineHeight),
+    raiseLineHeight(style.list.lineHeight, itemPillLineHeight)
+  );
 }
 
 export const ORDERED_MARKER_NUMBER_STYLE: CSSProperties = { gridArea: '1 / 1' };

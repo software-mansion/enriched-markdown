@@ -1,5 +1,3 @@
-import type { MarkdownStyle } from './types/MarkdownStyle';
-
 // No `react-native` import here: the web build shares this file. Native color
 // processing lives in `normalizeColor.ts` and is passed in by the native callers.
 
@@ -80,14 +78,14 @@ function isSubStyleEqual(
   return true;
 }
 
-export function isStyleEqual(
-  a: MarkdownStyle,
-  b: MarkdownStyle,
+export function isStyleEqual<Style extends object>(
+  a: Style,
+  b: Style,
   referenceKeys: readonly string[]
 ): boolean {
   for (const key of referenceKeys) {
-    const subA = a[key as keyof MarkdownStyle];
-    const subB = b[key as keyof MarkdownStyle];
+    const subA = a[key as keyof Style];
+    const subB = b[key as keyof Style];
     if (subA === subB) continue;
     if (!subA || !subB) return false;
     if (
