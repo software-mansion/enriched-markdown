@@ -120,6 +120,42 @@ private:
   std::vector<std::pair<std::string, std::string>> parts_;
 };
 
+// Whether blocks an edit did not touch keep id and version: from the start of the document, from its end, and
+// between the two what is there once before and now, unless some of it changed its order.
+inline std::string checkIds(const std::vector<DocumentBlock> &before, const std::vector<DocumentBlock> &after) {
+  auto isKept = [](const DocumentBlock &was, const DocumentBlock &now) {
+    return was.id == now.id && was.version == now.version;
+  };
+  size_t head = 0, oldEnd = before.size(), newEnd = after.size();
+  for (; head < oldEnd && head < newEnd && Markdown::isSameNode(*before[head].node, *after[head].node); head++)
+    if (!isKept(before[head], after[head]))
+      return "block " + std::to_string(head) + " is the same and has another id";
+  for (; oldEnd > head && newEnd > head && Markdown::isSameNode(*before[oldEnd - 1].node, *after[newEnd - 1].node);
+       oldEnd--, newEnd--)
+    if (!isKept(before[oldEnd - 1], after[newEnd - 1]))
+      return "block " + std::to_string(newEnd - 1) + ", at the end, is the same and has another id";
+
+  std::map<std::string, std::vector<size_t>> was, now;
+  for (size_t i = head; i < oldEnd; i++)
+    was[written(*before[i].node)].push_back(i);
+  for (size_t i = head; i < newEnd; i++)
+    now[written(*after[i].node)].push_back(i);
+  std::string wrong;
+  size_t last = head;
+  for (size_t i = head; i < newEnd; i++) {
+    const std::string text = written(*after[i].node);
+    const std::vector<size_t> &old = was[text];
+    if (old.size() != 1 || now[text].size() != 1)
+      continue;
+    if (old[0] < last)
+      return {};
+    last = old[0];
+    if (wrong.empty() && !isKept(before[last], after[i]))
+      wrong = "block " + std::to_string(i) + ", between two edits, is the same and has another id";
+  }
+  return wrong;
+}
+
 // A document together with what it said before. Every step returns what is wrong, or nothing.
 class CheckedDocument {
 public:
@@ -280,6 +316,7 @@ private:
         return "block " + std::to_string(i) + " has the wrong id for its place and kind";
       if (!isEdit && !isNew && (i >= before.size() || before[i].id != block.id))
         return "a block moved without an edit";
+      movedCount += !isNew && (i >= before.size() || before[i].id != block.id);
     }
     used_.insert(ids.begin(), ids.end());
     if (update.changed != changed)
@@ -296,7 +333,7 @@ private:
     wasEnded_ = step == Step::Finish || step == Step::ReplaceAll;
 
     if (isEdit)
-      if (std::string wrong = checkEdit(before); !wrong.empty())
+      if (std::string wrong = checkIds(before, blocks_); !wrong.empty())
         return wrong;
     if (update.sameItems.id != 0) {
       sameItemsCount++;
@@ -329,50 +366,6 @@ private:
       if (last != update.grown.paragraph.get())
         return "what grew is not at the end of the block";
     }
-    return {};
-  }
-
-  // Blocks an edit did not touch keep id and version, from the start of the document and from its end.
-  std::string checkEdit(const std::vector<DocumentBlock> &before) {
-    size_t head = 0;
-    while (head < before.size() && head < blocks_.size() &&
-           Markdown::isSameNode(*before[head].node, *blocks_[head].node)) {
-      if (before[head].id != blocks_[head].id || before[head].version != blocks_[head].version)
-        return "block " + std::to_string(head) + " is the same and has another id";
-      head++;
-    }
-    for (size_t tail = 1; head + tail <= before.size() && head + tail <= blocks_.size(); tail++) {
-      const DocumentBlock &was = before[before.size() - tail], &now = blocks_[blocks_.size() - tail];
-      if (!Markdown::isSameNode(*was.node, *now.node))
-        break;
-      if (was.id != now.id || was.version != now.version)
-        return "block " + std::to_string(tail) + " from the end is the same and has another id";
-      movedCount += before.size() != blocks_.size();
-    }
-    // Between the two, what is there once before and now: as many keep them as there are, when all of these still
-    // stand in the same order.
-    std::map<std::string, std::vector<const DocumentBlock *>> was, now;
-    for (const DocumentBlock &block : before)
-      was[written(*block.node)].push_back(&block);
-    for (const DocumentBlock &block : blocks_)
-      now[written(*block.node)].push_back(&block);
-    size_t kept = 0, stayed = 0;
-    const DocumentBlock *last = nullptr;
-    for (const DocumentBlock &block : blocks_) {
-      const std::string text = written(*block.node);
-      const auto &old = was[text];
-      kept += std::any_of(old.begin(), old.end(), [&](const DocumentBlock *one) {
-        return one->id == block.id && one->version == block.version;
-      });
-      if (old.size() != 1 || now[text].size() != 1)
-        continue;
-      if (last != nullptr && old[0] < last)
-        return {};
-      last = old[0];
-      stayed++;
-    }
-    if (kept < stayed)
-      return std::to_string(stayed) + " blocks are the same, and only " + std::to_string(kept) + " keep their id";
     return {};
   }
 

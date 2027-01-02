@@ -13,15 +13,16 @@ constexpr size_t largestForLinks = 64 * 1024; // a larger text may not have more
 
 // The most that the links of `text` can refer to: what md4c counts of `definitions` for each of them. It stops to
 // resolve links when that comes to 16 times the size of what it parses, or to 1 MB. So a part of a text needs to
-// be as large as half of that asks for. Half, since what is shown can be shorter than the source.
-size_t sizeForLinks(size_t linkEnds, std::string_view definitions) {
+// be as large as half of that asks for. Half, since what is shown can be shorter than the source. The product can be
+// more than the 32 bits of a size on some phones.
+uint64_t sizeForLinks(size_t linkEnds, std::string_view definitions) {
   size_t longest = 0;
   for (size_t at = 0; at < definitions.size();) {
     size_t end = std::min(definitions.find('\n', at), definitions.size());
     longest = std::max(longest, end - at);
     at = end + 1;
   }
-  return linkEnds * longest / 8;
+  return static_cast<uint64_t>(linkEnds) * longest / 8;
 }
 
 size_t countLinkEnds(std::string_view text) {
@@ -328,9 +329,9 @@ Md4cDocumentParser::Nodes Md4cDocumentParser::parse(const std::string &markdown,
       const size_t shortest = std::strlen("<!---->\n") + isAfterBlank;
       size_t padding = needsOffset ? (start - text.size() - shortest) % 256 : 0;
       const size_t size = text.size() + shortest + padding + markdown.size();
-      const size_t needed = definitions.empty() ? 0 : sizeForLinks(countLinkEnds(markdown), definitions);
+      const uint64_t needed = definitions.empty() ? 0 : sizeForLinks(countLinkEnds(markdown), definitions);
       if (needed > size)
-        padding += (needed - size + 255) / 256 * 256;
+        padding += static_cast<size_t>((needed - size + 255) / 256 * 256);
       text.append("<!--").append(padding, ' ').append("-->\n");
     }
     text.append(isAfterBlank ? "\n" : "");

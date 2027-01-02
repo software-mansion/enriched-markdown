@@ -135,14 +135,22 @@ std::vector<size_t> findOrigins(const std::vector<DocumentBlock> &before, const 
   size_t old = head, now = head;
   for (const Pair &next : pairs) {
     auto isSame = [&](size_t a, size_t b) { return a < next.old && b < next.now && was.at(a) == is.at(b); };
+    auto countSame = [&](size_t a, size_t b) {
+      size_t count = 0;
+      while (isSame(a + count, b + count))
+        count++;
+      return count;
+    };
     for (; old < next.old && now < next.now; old++, now++) {
-      if (!isSame(old, now) && !isSame(old + 1, now + 1)) {
+      if (!isSame(old, now)) {
+        // Moved only when more blocks in a row are the same then. What is counted is not looked at again.
         const size_t added = is.distanceTo(was.at(old), now, next.now);
         const size_t removed = was.distanceTo(is.at(now), old, next.old);
+        const size_t stay = countSame(old + 1, now + 1);
         if (added != npos && added <= removed)
-          now += added;
+          now += countSame(old, now + added) > stay ? added : 0;
         else if (removed != npos)
-          old += removed;
+          old += countSame(old + removed, now) > stay ? removed : 0;
       }
       origins[now] = old;
     }

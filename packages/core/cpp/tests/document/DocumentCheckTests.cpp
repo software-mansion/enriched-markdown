@@ -161,6 +161,28 @@ TEST_CASE("the checks find a parser that is not right") {
               })) != "");
 }
 
+TEST_CASE("the checks find a block that lost its id") {
+  auto blocks = [](const std::vector<std::pair<std::string, uint64_t>> &contents) {
+    Blocks blocks;
+    for (const auto &[content, id] : contents) {
+      auto node = std::make_shared<MarkdownASTNode>(documents::NodeType::Paragraph);
+      node->content = content;
+      blocks.push_back({id, 0, false, node});
+    }
+    return blocks;
+  };
+  const Blocks before = blocks({{"Start", 1}, {"X", 2}, {"X", 3}, {"A", 4}, {"End", 5}});
+  CHECK(documents::checkIds(before, blocks({{"New", 1}, {"X", 2}, {"X", 3}, {"A", 4}, {"New end", 5}})) == "");
+  // The blocks that are there twice do not make up for it.
+  CHECK(documents::checkIds(before, blocks({{"New", 1}, {"X", 2}, {"X", 3}, {"A", 6}, {"New end", 5}})) != "");
+  CHECK(documents::checkIds(before, blocks({{"Start", 6}, {"A", 4}, {"End", 5}})) != "");
+  CHECK(documents::checkIds(before, blocks({{"New", 1}, {"A", 4}, {"End", 6}})) != "");
+  // A new version is no better than a new id.
+  Blocks after = blocks({{"New", 1}, {"A", 4}, {"New end", 5}});
+  after[1].version = 1;
+  CHECK(documents::checkIds(before, after) != "");
+}
+
 TEST_CASE("the checks find a node that was changed after it was handed out") {
   documents::CheckedDocument checked(makeParser, {});
   CHECK(checked.append("One\n\nTwo") == "");

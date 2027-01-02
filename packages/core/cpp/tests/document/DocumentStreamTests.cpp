@@ -538,6 +538,14 @@ TEST_CASE("blocks that changed their order keep as many ids as they can") {
   CHECK(idsOf(checked.document())[0] == ids[2]);
 }
 
+TEST_CASE("equal blocks keep their ids when one in front of them goes") {
+  BlockDocument document = withText("Gone\n\nSame\n\nSame\n");
+  document.replace(0, "Same\n\nSame\n\nNew\n", false);
+  CHECK(idsOf(document) == std::vector<uint64_t>{2, 3, 4});
+  CHECK(document.blocks()[0].version == 0);
+  CHECK(document.blocks()[1].version == 0);
+}
+
 TEST_CASE("a changed block is not taken for one that looks like it further on") {
   BlockDocument document = withText("***\n\nOne\n\n***\n\nTwo");
   const std::vector<uint64_t> ids = idsOf(document);

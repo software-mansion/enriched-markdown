@@ -78,7 +78,7 @@ public:
 
   // The text is the first `keepBytes` bytes of text() and then `utf8`, and complete when it `ended`. Also
   // after finish(). Blocks that come out the same keep id and version, also when others came or went in front
-  // of them.
+  // of them. Of equal blocks, and of blocks that changed their order, some may get new ones.
   DocumentUpdate replace(size_t keepBytes, std::string_view utf8, bool ended);
 
   // A new document without text. Ids go on.
