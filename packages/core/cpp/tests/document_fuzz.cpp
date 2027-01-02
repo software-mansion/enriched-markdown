@@ -8,22 +8,37 @@
  */
 #include "DocumentRuns.hpp"
 #include "TestedParser.hpp"
-#include <cstdlib>
+#include <charconv>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 
+namespace {
+
+bool readNumber(const char *text, unsigned &number) {
+  const char *end = text + std::strlen(text);
+  auto [read, error] = std::from_chars(text, end, number);
+  return error == std::errc() && read == end;
+}
+
+} // namespace
+
 int main(int argc, char **argv) {
-  if (argc < 3) {
+  unsigned first = 0, count = 0;
+  if (argc < 3 || !readNumber(argv[1], first) || !readNumber(argv[2], count) || count == 0) {
     std::cerr << "usage: document-fuzz <first seed> <count> [file...]\n";
     return 2;
   }
-  unsigned first = static_cast<unsigned>(std::atoi(argv[1]));
-  unsigned count = static_cast<unsigned>(std::atoi(argv[2]));
   std::vector<std::string> files;
   for (int i = 3; i < argc; i++) {
-    std::ifstream file(argv[i]);
+    std::ifstream file(argv[i], std::ios::binary);
     files.emplace_back(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    // A folder opens, and then cannot be read.
+    if (!file.is_open() || file.bad() || files.back().empty()) {
+      std::cerr << "cannot read " << argv[i] << ", or nothing is in it\n";
+      return 2;
+    }
   }
   documents::Totals totals;
   size_t failures = 0;

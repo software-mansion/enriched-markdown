@@ -94,9 +94,9 @@ bool grew(const MarkdownASTNode &was, const NodePtr &now, TextRun look, Growth &
       return false;
   if (!grew(last, now->children[count - 1], look, growth))
     return false;
-  // Another item, row or paragraph is more than text.
+  // Another item, row or paragraph is more than text, and so is text behind a block in an item.
   for (size_t i = count; i < now->children.size(); i++)
-    if (!collectRuns(*now->children[i], look, growth.added))
+    if (!(holdsText(was.type) || isMark(was.type)) || !collectRuns(*now->children[i], look, growth.added))
       return false;
   return true;
 }

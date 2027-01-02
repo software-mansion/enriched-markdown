@@ -50,7 +50,7 @@ public:
           break;
         case 5:
           if (below(3) == 0)
-            document += definition();
+            document += below(8) == 0 ? longDefinition() : definition();
           break;
         default:
           document += block() + "\n";
@@ -60,7 +60,9 @@ public:
     if (below(8) == 0)
       document += pick(
           {"[a]: http://la", "[b", "[b]:", "[c]: /c \"ti", "Text [a", "```", "$$", "| a", "- ", "1", "\r", "> ```"});
-    return below(10) == 0 ? withCarriageReturns(document) : document;
+    if (below(10) == 0)
+      document = withCarriageReturns(document);
+    return below(6) == 0 ? withReferences(document) : document;
   }
 
   // Text cut into pieces, also inside characters. `size` 0: pieces of many sizes.
@@ -97,15 +99,56 @@ public:
   }
 
 private:
+  // A character reference: for md4c text, whatever it stands for, and letters only behind the parser. Above all for
+  // what a parser may write into a text or look for in it, and some that are none.
+  std::string reference() {
+    return pick({"&#120;",  "&#120;",     "&#x78;",   "&#X78;", "&#0120;", "&#96;",       "&grave;",   "&#126;",
+                 "&#91;",   "&lbrack;",   "&#93;",    "&#x5D;", "&#58;",   "&colon;",     "&lt;",      "&#60;",
+                 "&gt;",    "&#62;",      "&#45;",    "&#42;",  "&ast;",   "&#124;",      "&vert;",    "&#10;",
+                 "&#xA;",   "&NewLine;",  "&#13;",    "&#9;",   "&Tab;",   "&#32;",       "&nbsp;",    "&amp;",
+                 "&#38;",   "&bsol;",     "&dollar;", "&num;",  "&quot;",  "&#33;",       "&#0;",      "&#xD800;",
+                 "&fjlig;", "&#x10FFFF;", "&#120",    "&#;",    "&#x;",    "&#x78",       "&x;",       "&nosuch;",
+                 "&",       "&#",         "&#x",      "&#12",   "&copy",   "&#99999999;", "&amp;#120;"});
+  }
+
+  // HTML that stays open, where only md4c takes it for HTML: behind a tab.
+  std::string unseenHtml() {
+    return below(2) == 0 ? ""
+                         : pick({"\t<pre", "\t<!--", "    <?", "\t<script>", "\t<div>"}) + "\n\nb" +
+                               pick({"", "\n\n</pre>", "\n\n-->", "\n\nc\n\n?>"});
+  }
+
+  // Some or all of the characters as references to them.
+  std::string withReferences(const std::string &text) {
+    std::string out;
+    const size_t rate = below(4) == 0 ? 1 : 2 + below(30);
+    for (char ch : text) {
+      const unsigned code = static_cast<unsigned char>(ch);
+      if ((code & 0xC0) != 0x80 && below(60) == 0)
+        out += reference();
+      if ((code & 0xC0) != 0x80 && below(300) == 0)
+        out += '\0'; // md4c leaves it out
+      if (code >= 0x80 || ch == '\n' || ch == '\r' || below(rate) != 0)
+        out += ch;
+      else if (below(2) == 0)
+        out += "&#" + std::to_string(code) + ";";
+      else
+        out += std::string("&#x") + "0123456789abcdef"[code / 16] + "0123456789abcdef"[code % 16] + ";";
+    }
+    return out;
+  }
+
   // Syntax without sense.
   std::string noise() {
     std::string out;
     for (size_t count = below(150); count > 0; count--)
-      out += pick({" ",   " ",   "  ",   "    ", "\n",  "\n",   "\n",  "\n\n",        "- ",    "* ",     "-",
-                   "1. ", "2)",  "`",    "```",  "~~~", "> ",   ">",   "|",           "| a |", "|---|",  "[",
-                   "]",   "[a]", "[a]:", "(",    ")",   ":",    "#",   "# ",          "a",     "b c",    "$",
-                   "$$",  "~",   "_",    "**",   "<",   "<!--", "-->", "<div>",       "<pre>", "</pre>", "!",
-                   "\t",  "\\",  "\"",   "=",    "===", "||",   "ż",   "👩‍👧", "x\n",   "\r\n"});
+      out += below(12) == 0
+                 ? reference()
+                 : pick({" ",   " ",   "  ",   "    ", "\n",  "\n",   "\n",  "\n\n",        "- ",    "* ",     "-",
+                         "1. ", "2)",  "`",    "```",  "~~~", "> ",   ">",   "|",           "| a |", "|---|",  "[",
+                         "]",   "[a]", "[a]:", "(",    ")",   ":",    "#",   "# ",          "a",     "b c",    "$",
+                         "$$",  "~",   "_",    "**",   "<",   "<!--", "-->", "<div>",       "<pre>", "</pre>", "!",
+                         "\t",  "\\",  "\"",   "=",    "===", "||",   "ż",   "👩‍👧", "x\n",   "\r\n"});
     return out;
   }
 
@@ -137,13 +180,16 @@ private:
   std::string shortLines() {
     std::string out;
     for (size_t count = 2 + below(12); count > 0; count--) {
+      if (below(8) == 0)
+        out += reference() + pick({"\n", "\n\n", "", "x\n\n"});
       out += std::string(pick({"", "", "", " ", "  ", "  ", "   ", "    ", "      "}));
       for (size_t markers = below(3); markers > 0; markers--)
         out += pick({"- ", "- ", "- ", "* ", "1. ", "2. ", "3) ", "> ", "-   "});
       out += pick({"",        "",    "",      "a",     "b c",        "x",     "[ ]",    "[x] t",
                    "[ ] u",   "```", "```",   "~~~",   "# h",        "***",   "---",    "| a |",
                    "|---|",   "$$",  "$$y$$", "<div>", "<!-- c -->", "<pre>", "</pre>", "<video src=\"v\">",
-                   "[a]: /x", "[a]", "===",   "**b",   "`c",         "1986."}) +
+                   "[a]: /x", "[a]", "===",   "**b",   "`c",         "1986.", "\t<pre", "\t<!--",
+                   "<?",      "-->"}) +
              "\n";
       if (below(3) == 0)
         out += pick({"\n", "\n", "\n\n", " \n"});
@@ -152,6 +198,8 @@ private:
   }
 
   std::string inlineText() {
+    if (below(15) == 0)
+      return pick({"", "", "x", "a "}) + reference() + pick({"", "", "x", " b"});
     return pick({"one",
                  "a **b** c",
                  "`x`",
@@ -192,6 +240,9 @@ private:
   }
 
   std::string block() {
+    if (below(15) == 0)
+      return pick({"", "", "", "x"}) + reference() + pick({"", "", "x", "&#120;"}) + pick({"", "", "\n\n", "\n"}) +
+             unseenHtml();
     return pick({"Text here.",
                  "A paragraph with **bold**, `code` and a [link](https://e.com/x).",
                  "# Head",
@@ -304,7 +355,29 @@ private:
     return out;
   }
 
+  // md4c stops to resolve links when what they refer to is much more than the text, and takes a table with many
+  // columns and hardly any cells for none.
+  std::string longDefinition() {
+    std::string out = "[a]: http://e.com/" + std::string(below(1500), 'p') + "\n\n";
+    for (size_t count = below(70); count > 0; count--)
+      out += pick({"[a] ", "[a]", "[x][a] ", "- [a]\n", "\n\n"});
+    return out + "\n";
+  }
+  std::string sparseTable() {
+    std::string out = "|", line = "|";
+    for (size_t columns = 30 + below(20); columns > 0; columns--) {
+      out += "a|";
+      line += "-|";
+    }
+    out += "\n" + line + "\n";
+    for (size_t rows = 80 + below(80); rows > 0; rows--)
+      out += pick({"|\n", "|a\n", "|a|b|\n"});
+    return out;
+  }
+
   std::string table() {
+    if (below(60) == 0)
+      return sparseTable();
     size_t columns = 1 + below(4), rows = below(12);
     auto row = [&](size_t count, bool pipes) {
       std::string line = pipes ? "|" : "";
@@ -375,7 +448,14 @@ private:
                  "[b]:   http://b   \n",
                  "[a]: /x\n===\n",
                  "[a]: /x\n---\n",
-                 "[a]: /x\n- item\n"});
+                 "[a]: /x\n- item\n",
+                 "[&#120;]: /x\n",
+                 "[&nbsp;]: /x\n",
+                 "[a&#93;: /x\n",
+                 "&#91;a]: /x\n",
+                 "[a]&#58; /x\n",
+                 "[a]: /&#120;?a&amp;b \"&quot;\"\n",
+                 "[a]: /x &quot;t&quot;\n"});
   }
 
   std::string withCarriageReturns(const std::string &text) {

@@ -2,6 +2,7 @@
 
 #include "DocumentRuns.hpp"
 #include "TestedParser.hpp"
+#include <algorithm>
 
 using documents::BlockDocument;
 using documents::CheckedDocument;
@@ -81,13 +82,31 @@ TEST_CASE("texts that are hard to take apart") {
   DocumentOptions hiddenTables = plain;
   hiddenTables.blocks.tableMode = Markdown::StreamingBlockMode::Hidden;
   struct Case {
-    const char *what;
+    std::string what;
     const DocumentOptions &options;
     std::string text;
   };
+  const std::string address = "[a]: http://e.com/" + std::string(400, 'p') + "\n\n";
+  const std::string links = repeated("[a] ", 60), filler = repeated("Some words that fill the text.\n\n", 200);
   const std::vector<Case> cases = {
       {"text inside code that an item began", plain, "*\n ```\n1\n\nn"},
       {"a paragraph that looks like the probe of the parser", plain, "x\n\t<pre\n\nb\n\n</pre>\n\nc"},
+      {"a reference that shows the probe", plain, "&#120;\n\t<pre\n\nb\n\n</pre>\n\nc"},
+      {"a hexadecimal one", plain, "&#x78;\n\t<pre\n\nb\n\n</pre>\n\nc"},
+      {"several of them", plain, "&#120;&#X78;&#0120;\n\t<!--\n\nb\n\n-->\n\nc"},
+      {"some beside letters", plain, "x&#120;x&#x78;\n\t<!--\n\nb\n\n-->\n\nc"},
+      {"one that is text", plain, "&amp;#120;\n\t<pre\n\nb\n\n</pre>\n\nc"},
+      {"references in items, rows and code", plain,
+       "- &#120;\n- &#45; x\n- &#96;\n- &#91;a]\n- b\n\n| a |\n|---|\n| &#124; |\n| &#120; |\n| &#10; |\n| b "
+       "|\n\n```\n&#120;\n&#10;\n```\n"},
+      {"references in what looks like a definition", plain,
+       "[a&#93;: /x\n\n&#91;b]: /x\n\n[c]&#58; /x\n\n[&#120;]: /&#120; \"&quot;\"\n\n[&#120;] [x] [a] [b] [c]\n"},
+      // md4c stops to resolve links when they come to more than 16 times the text it gets.
+      {"links to a long address in a short paragraph of a long text", plain, address + filler + links + "\n\nEnd"},
+      {"links to a long address in a list of a long text", plain,
+       address + filler + "- a\n- b\n- " + links + "\n- c\n- d\n- e\n\nEnd"},
+      {"links to a long address in a short text", plain, address + repeated("[a] [a] [a] [a]\n\n", 30)},
+      {"links to a long address in a text that grows", plain, address + links + "\n\n" + filler + "End"},
       {"a backtick behind an item whose code has not closed", plain, "- <v>\n  ```\n\n  ```\n\n`"},
       {"an item that only md4c sees", plain, "- ```\n`- i\n  - a\n-\n- b\n"},
       {"an item that only md4c sees, with text behind it", plain, " - ```\n`- i\n  - |\n- c\n- d\n"},
@@ -167,11 +186,15 @@ TEST_CASE("texts that are hard to take apart") {
       {"a video behind the text of an item", plain, "- a\n\n- b\n- c\n  <video src=\"v\">\n- d\n"},
       {"HTML between the texts of an item", plain, "- a\n  <!-->\n  b\n- c\n- d\n\n- e\n"},
       {"HTML in the last item of a loose list", plain, "- a\n\n- b\n- c\n- d\n  <!-->\n  e\n"},
+      {"an item with nothing but a zero byte in a loose list", plain, std::string("- a\n\n- b\n- c\n- d\n- \0\n", 21)},
       {"a task behind a quote", plain, "- > q\n- [ ] g\n- a\n- b\n"},
 
       {"a table that ends without a blank line", plain, "| a |\n|---|\n| 1 |\n| 2 |\n| 3 |\n| 4 |\nno pipes\n- item\n"},
       {"a table behind a comment", plain, "<!-- c -->\n|-|\n|-|\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n"},
       {"a table with a spoiler in its head", plain, "| ||s|| |\n|---|\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n\nText"},
+      // For md4c a table of many columns with nothing in them is none.
+      {"a wide table with next to nothing in it", plain,
+       repeated("|a", 40) + "|\n" + repeated("|-", 40) + "|\n" + repeated("|\n", 130) + "\nText"},
       {"a table of pipes only", plain, "$\n|-\n|\n~~~\n~~~\n\nb"},
       {"rows of pipes that are no table", plain, "| a |\n| b |\n| c |\n| d |\n| e |\n\nText"},
       {"rows of pipes without tables", noTables, "| a |\n|---|\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n"},
@@ -208,7 +231,7 @@ TEST_CASE("texts that are hard to take apart") {
 
 TEST_CASE("edits that are hard to follow") {
   struct Case {
-    const char *what;
+    std::string what;
     std::vector<documents::Edit> edits;
   };
   const std::vector<Case> cases = {
@@ -226,6 +249,10 @@ TEST_CASE("edits that are hard to follow") {
       {"a start that the parser did not agree to", {{"-     e\n\n  n\n\n- h\n- t\n*\n\n\n"}, {"e", 25}}},
       {"a start that the parser did not agree to, in front of what is open",
        {{"-     e\n\n  n\n\n- h\n- t\n- u\n- v\n- w\n- x"}, {"w\n- y\n\nText\n\n", 36}, {"z\n\nText\n\n", 36}}},
+      {"links to a long address go",
+       {{"[a]: http://e.com/" + std::string(400, 'p') + "\n\n" + repeated("Some words that fill the text.\n\n", 200)},
+        {repeated("[a] ", 200)},
+        {"End", 800}}},
       {"a block becomes another behind a kept list", {{"- a\n- b\n- c\n- d\n\nText\n\nMore"}, {"- e\n- f\n- g", 17}}},
   };
   for (const Case &test : cases) {
@@ -310,6 +337,11 @@ TEST_CASE("what grows keeps its marks") {
   // Another item is more than text at the end.
   document = withText("- one");
   document.append("\n- two");
+  CHECK(document.update().grown.id == 0);
+
+  // And so is a space behind the code of an item, which is no paragraph there.
+  document = withText("- a\n  - b\n    ```\n    c");
+  document.append("d\n  &#32;");
   CHECK(document.update().grown.id == 0);
 }
 
@@ -459,6 +491,53 @@ TEST_CASE("blocks between two edits are found again") {
   CHECK(later == now);
 }
 
+TEST_CASE("blocks keep their ids however many come in front of them") {
+  std::string text, added;
+  for (int i = 0; i < 10; i++)
+    text += "Text " + std::to_string(i) + "\n\n***\n\n";
+  for (int i = 0; i < 200; i++)
+    added += (i % 100 == 0 ? "***" : "New " + std::to_string(i)) + "\n\n";
+  for (bool isInFront : {true, false}) {
+    CAPTURE(isInFront);
+    // And the end changes as well.
+    BlockDocument document = withText((isInFront ? "" : added) + text + "End");
+    std::vector<uint64_t> ids = idsOf(document);
+    document.replace(0, (isInFront ? added : "") + text + "Another end", false);
+    std::vector<uint64_t> now = idsOf(document);
+    REQUIRE(std::max(ids.size(), now.size()) == 221);
+    std::vector<uint64_t> &longer = isInFront ? now : ids;
+    longer.erase(longer.begin(), longer.begin() + 200);
+    ids.pop_back();
+    now.pop_back();
+    CHECK(now == ids);
+  }
+
+  // Also when none of them is there only once.
+  BlockDocument document = withText(repeated("One\n\nTwo\n\n# Three\n\n", 20) + "End");
+  std::vector<uint64_t> ids = idsOf(document);
+  document.replace(0, added + repeated("One\n\nTwo\n\n# Three\n\n", 20) + "Another end", false);
+  std::vector<uint64_t> now = idsOf(document);
+  ids.pop_back();
+  now.pop_back();
+  now.erase(now.begin(), now.begin() + 200);
+  CHECK(now == ids);
+}
+
+TEST_CASE("blocks that changed their order keep as many ids as they can") {
+  CheckedDocument checked(makeParser, DocumentOptions{});
+  CHECK(checked.append("Start\n\nA\n\nB\n\nC\n\nD\n\nEnd") == "");
+  std::vector<uint64_t> ids = idsOf(checked.document());
+  CHECK(checked.replace(0, "New start\n\nB\n\nC\n\nD\n\nA\n\nNew end", false) == "");
+  std::vector<uint64_t> now = idsOf(checked.document());
+  CHECK(std::equal(ids.begin() + 2, ids.begin() + 5, now.begin() + 1));
+
+  // Lists in each other are not the same the other way round.
+  CHECK(checked.replace(0, "Start\n\n- 1. a\n\nB\n\nEnd", false) == "");
+  ids = idsOf(checked.document());
+  CHECK(checked.replace(0, "B\n\n1. - a\n\nNew end", false) == "");
+  CHECK(idsOf(checked.document())[0] == ids[2]);
+}
+
 TEST_CASE("a changed block is not taken for one that looks like it further on") {
   BlockDocument document = withText("***\n\nOne\n\n***\n\nTwo");
   const std::vector<uint64_t> ids = idsOf(document);
@@ -517,7 +596,7 @@ TEST_CASE("an update costs what is open, not what is there") {
     steps += number + ". **Step " + number + "**\n\n   ```bash\n   run --now\n   ```\n\n";
   }
   struct Case {
-    const char *what;
+    std::string what;
     std::string text;
   };
   for (const Case &test : std::vector<Case>{

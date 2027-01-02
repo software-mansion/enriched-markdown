@@ -93,8 +93,11 @@ bool hasBareMarker(std::string_view text) {
   return false;
 }
 
-// Whether a line begins with HTML. In the items of a tight list the text around it runs together.
-bool hasHtml(std::string_view text) {
+// Whether `text` has what its nodes do not tell: a line that begins with HTML, since in the items of a tight list
+// the text around it runs together, or a zero byte, which the parser leaves out.
+bool hasUnseen(std::string_view text) {
+  if (text.find('\0') != npos)
+    return true;
   while (!text.empty()) {
     size_t start = text.find_first_not_of(" \t>-+*.)0123456789");
     if (start < text.size() && text[start] == '<')
@@ -162,22 +165,23 @@ void Md4cDocumentParser::keepItems() {
 }
 
 // Keeps the first open item, when `next` begins another one of the same list. The parser has the last word on
-// that: it gets the item, and the next one with an x for its text.
+// that: it gets the item, and the next one with the probe for its text.
 bool Md4cDocumentParser::keepItem(size_t next) {
   std::string item = source_.substr(place_.openStart, next - place_.openStart);
-  if (hasHtml(item))
+  if (hasUnseen(item))
     return false;
   size_t marker = source_.find_first_not_of(' ', next);
   size_t markerEnd = source_.find_first_of(" \t\r\n", marker);
-  Nodes nodes = parse(item + source_.substr(next, markerEnd - next) + " x\n", place_.openStart, place_.isAfterBlank,
-                      definitions_);
+  const std::string probe = probeFor(item);
+  Nodes nodes = parse(item + source_.substr(next, markerEnd - next) + " " + probe + "\n", place_.openStart,
+                      place_.isAfterBlank, definitions_);
   if (nodes.size() != 1 || !isList(*nodes[0]) || nodes[0]->children.size() < 2)
     return false;
   MarkdownASTNode &list = *nodes[0];
-  const MarkdownASTNode *probe = list.children.back().get();
-  while (probe->children.size() == 1)
-    probe = probe->children[0].get();
-  if (probe->type != NodeType::Text || probe->content != "x")
+  const MarkdownASTNode *last = list.children.back().get();
+  while (last->children.size() == 1)
+    last = last->children[0].get();
+  if (last->type != NodeType::Text || last->content != probe)
     return false;
   std::optional<bool> isListLoose = isLoose(list);
   if (!isListLoose)
@@ -209,6 +213,10 @@ void Md4cDocumentParser::keepRows() {
   size_t head = place_.blockStart, body = endOfLine(source_, endOfLine(source_, head));
   size_t delimiter = endOfLine(source_, head);
   std::string_view second = std::string_view(source_).substr(delimiter, body - delimiter);
+  // With more columns than that md4c also looks how full they are, in all rows together.
+  constexpr std::ptrdiff_t mostColumns = 32;
+  if (std::count(second.begin(), second.end(), '|') >= mostColumns)
+    return;
   if (second.find('-') == npos || second.find_first_not_of("|-: \t\r\n") != npos || source_[head] == '<')
     return;
   std::vector<size_t> ends;
@@ -325,7 +333,7 @@ bool Md4cDocumentParser::joinKept(Nodes &nodes) {
   if (!isRestLoose)
     return false;
   const bool loose = place_.keptIsLoose || *isRestLoose;
-  if (loose != *isRestLoose && hasHtml(std::string_view(source_).substr(place_.openStart)))
+  if (loose != *isRestLoose && hasUnseen(std::string_view(source_).substr(place_.openStart)))
     return false;
   first.attributes = listAttributes_;
   if (loose != keptShowsLoose_) {

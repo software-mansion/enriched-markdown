@@ -9,16 +9,23 @@ namespace Markdown {
 namespace {
 
 constexpr size_t npos = std::string::npos;
+constexpr size_t largestForLinks = 64 * 1024; // a larger text may not have more links for md4c
 
-// A paragraph put behind `text` to see whether everything in it is closed: only then it comes back as a block of
-// its own (as in DocumentStore). The text has none like it.
-std::string probeFor(std::string_view text) {
-  size_t longest = 0, run = 0;
-  for (char ch : text) {
-    run = ch == 'x' ? run + 1 : 0;
-    longest = std::max(longest, run);
+// The most that the links of `text` can refer to: what md4c counts of `definitions` for each of them. It stops to
+// resolve links when that comes to 16 times the size of what it parses, or to 1 MB. So a part of a text needs to
+// be as large as half of that asks for. Half, since what is shown can be shorter than the source.
+size_t sizeForLinks(size_t linkEnds, std::string_view definitions) {
+  size_t longest = 0;
+  for (size_t at = 0; at < definitions.size();) {
+    size_t end = std::min(definitions.find('\n', at), definitions.size());
+    longest = std::max(longest, end - at);
+    at = end + 1;
   }
-  return std::string(longest + 1, 'x');
+  return linkEnds * longest / 8;
+}
+
+size_t countLinkEnds(std::string_view text) {
+  return static_cast<size_t>(std::count(text.begin(), text.end(), ']'));
 }
 
 bool takeProbe(std::vector<std::shared_ptr<MarkdownASTNode>> &nodes, const std::string &probe) {
@@ -126,6 +133,10 @@ ParsedBlocks Md4cDocumentParser::replace(size_t keepBytes, std::string_view text
   place_ = places_.empty() ? Place() : places_.back();
   if (place_.openStart == place_.blockStart)
     dropKept();
+  if (keepBytes < linkEndsSeen_) {
+    linkEnds_ -= countLinkEnds(std::string_view(source_).substr(keepBytes, linkEndsSeen_ - keepBytes));
+    linkEndsSeen_ = keepBytes;
+  }
   keptItems_.resize(place_.keptItems);
   keptCode_.resize(place_.keptCode);
   found_.resize(place_.definitions);
@@ -138,6 +149,14 @@ ParsedBlocks Md4cDocumentParser::replace(size_t keepBytes, std::string_view text
 }
 
 // ---- what is final
+
+// A paragraph put behind `text` to see whether everything in it is closed: only then it comes back as a block of
+// its own (as in DocumentStore). Longer than all the x that `text` can show, also those that are written as a
+// reference: `&#120;`.
+std::string Md4cDocumentParser::probeFor(std::string_view text) {
+  auto canBeX = [](char ch) { return ch == 'x' || ch == '&'; };
+  return std::string(static_cast<size_t>(std::count_if(text.begin(), text.end(), canBeX)) + 1, 'x');
+}
 
 // Goes on settling the text, and adds the blocks that became final to `final`. Returns the index of the first
 // one; 0 also when a new definition made all of them be parsed again, and nothing when only a parse of the whole
@@ -158,6 +177,14 @@ std::optional<size_t> Md4cDocumentParser::settle(Nodes &final) {
     definitions_ = found_;
     first = from = 0;
     isAfterBlank = false;
+  }
+  if (!definitions_.empty()) {
+    linkEnds_ += countLinkEnds(std::string_view(source_).substr(linkEndsSeen_));
+    linkEndsSeen_ = source_.size();
+    if (sizeForLinks(linkEnds_, definitions_) >= std::min(scanned_, largestForLinks)) {
+      isStale_ = true; // more text may allow them again
+      return std::nullopt;
+    }
   }
   // So far they were parsed without the definitions: where a block ends does not depend on them. Only when a link
   // crosses a superscript, md4c leaves a mark open that swallows the blocks behind it.
@@ -278,12 +305,11 @@ std::optional<Md4cDocumentParser::Nodes> Md4cDocumentParser::blocksUpTo(size_t e
   if ((first == '`' || first == '~') &&
       parse(open + first + "\n", start, place_.isAfterBlank, {}).size() != nodes.size() + 1)
     return std::nullopt;
-  if (!joinKept(nodes)) {
-    nodes = parse(source_.substr(place_.blockStart, end - place_.blockStart) + probe + "\n", place_.blockStart,
-                  place_.isAfterBlank, {});
-    takeProbe(nodes, probe);
-  }
-  return nodes;
+  if (joinKept(nodes))
+    return nodes;
+  const std::string block = source_.substr(place_.blockStart, end - place_.blockStart), blockProbe = probeFor(block);
+  nodes = parse(block + blockProbe + "\n", place_.blockStart, place_.isAfterBlank, {});
+  return takeProbe(nodes, blockProbe) ? std::optional<Nodes>(nodes) : std::nullopt;
 }
 
 // Parses `markdown`, which stands at `start` in the document, as md4c parses it there. `isAfterBlank`: the block
@@ -301,6 +327,10 @@ Md4cDocumentParser::Nodes Md4cDocumentParser::parse(const std::string &markdown,
       // A comment ends the definitions, takes as much room as it should and leaves nothing behind.
       const size_t shortest = std::strlen("<!---->\n") + isAfterBlank;
       size_t padding = needsOffset ? (start - text.size() - shortest) % 256 : 0;
+      const size_t size = text.size() + shortest + padding + markdown.size();
+      const size_t needed = definitions.empty() ? 0 : sizeForLinks(countLinkEnds(markdown), definitions);
+      if (needed > size)
+        padding += (needed - size + 255) / 256 * 256;
       text.append("<!--").append(padding, ' ').append("-->\n");
     }
     text.append(isAfterBlank ? "\n" : "");

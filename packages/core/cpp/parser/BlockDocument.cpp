@@ -1,6 +1,7 @@
 #include "BlockDocument.hpp"
 #include "Md4cDocumentParser.hpp"
 #include <algorithm>
+#include <unordered_map>
 
 namespace Markdown {
 
@@ -30,37 +31,125 @@ size_t countSameParts(const MarkdownASTNode &was, const MarkdownASTNode &now) {
 using Nodes = std::vector<std::shared_ptr<MarkdownASTNode>>;
 constexpr size_t npos = static_cast<size_t>(-1);
 
+// The same for nodes that are the same, and as good as never for others.
+uint64_t hashOf(const MarkdownASTNode &node) {
+  const std::hash<std::string> hash;
+  auto mix = [](uint64_t value) {
+    value = (value ^ (value >> 32)) * 0x9E3779B97F4A7C15u;
+    return value ^ (value >> 29);
+  };
+  uint64_t attributes = 0; // in any order
+  for (const auto &[key, value] : node.attributes)
+    attributes += mix(mix(hash(key)) + hash(value));
+  uint64_t result = mix(mix(mix(static_cast<uint64_t>(node.type)) + hash(node.content)) + attributes);
+  for (const auto &child : node.children)
+    result = mix(result + hashOf(*child));
+  return result;
+}
+
+// A stretch of blocks by what is in them.
+class Contents {
+public:
+  // `nodeAt`: the node at an index.
+  template <typename NodeAt> Contents(size_t start, size_t end, NodeAt nodeAt) : start_(start) {
+    for (size_t i = start; i < end; i++) {
+      hashes_.push_back(hashOf(nodeAt(i)));
+      places_[hashes_.back()].push_back(i);
+    }
+  }
+  uint64_t at(size_t index) const {
+    return hashes_[index - start_];
+  }
+  // The place of a content that is there once; npos for others.
+  size_t onlyPlaceOf(uint64_t content) const {
+    auto found = places_.find(content);
+    return found == places_.end() || found->second.size() != 1 ? npos : found->second[0];
+  }
+  // How far it is from `from` to the next place of a content before `end`; npos when there is none.
+  size_t distanceTo(uint64_t content, size_t from, size_t end) const {
+    auto found = places_.find(content);
+    if (found == places_.end())
+      return npos;
+    auto next = std::lower_bound(found->second.begin(), found->second.end(), from);
+    return next == found->second.end() || *next >= end ? npos : *next - from;
+  }
+
+private:
+  size_t start_;
+  std::vector<uint64_t> hashes_;
+  std::unordered_map<uint64_t, std::vector<size_t>> places_;
+};
+
+struct Pair {
+  size_t old, now;
+};
+
+// Of pairs in the order of `now`, as many as also are in the order of `old`.
+std::vector<Pair> inOrder(const std::vector<Pair> &pairs) {
+  // For each length the pair with the smallest `old` that such a row can end with, and the one in front of each.
+  std::vector<size_t> ends, previous(pairs.size(), npos);
+  for (size_t i = 0; i < pairs.size(); i++) {
+    auto end = std::lower_bound(ends.begin(), ends.end(), pairs[i].old,
+                                [&](size_t pair, size_t old) { return pairs[pair].old < old; });
+    if (end != ends.begin())
+      previous[i] = *(end - 1);
+    if (end == ends.end())
+      ends.push_back(i);
+    else
+      *end = i;
+  }
+  std::vector<Pair> row;
+  for (size_t i = ends.empty() ? npos : ends.back(); i != npos; i = previous[i])
+    row.push_back(pairs[i]);
+  std::reverse(row.begin(), row.end());
+  return row;
+}
+
 // For each of `nodes` the block of `before` that it is now, after an edit: the same one, also when others came or
 // went in front of it, or the one that stood at its place. npos for a new one.
 std::vector<size_t> findOrigins(const std::vector<DocumentBlock> &before, const Nodes &nodes) {
   std::vector<size_t> origins(nodes.size(), npos);
-  size_t oldEnd = before.size(), newEnd = nodes.size();
-  auto isSame = [&](size_t old, size_t now) {
-    return old < oldEnd && now < newEnd && isSameNode(*before[old].node, *nodes[now]);
-  };
-  size_t head = 0;
-  for (; isSame(head, head); head++)
+  size_t oldEnd = before.size(), newEnd = nodes.size(), head = 0;
+  for (; head < oldEnd && head < newEnd && isSameNode(*before[head].node, *nodes[head]); head++)
     origins[head] = head;
-  while (oldEnd > head && newEnd > head && isSame(oldEnd - 1, newEnd - 1))
+  while (oldEnd > head && newEnd > head && isSameNode(*before[oldEnd - 1].node, *nodes[newEnd - 1]))
     origins[--newEnd] = --oldEnd;
+  if (oldEnd == head || newEnd == head)
+    return origins;
+  if (oldEnd == head + 1 && newEnd == head + 1) {
+    origins[head] = head;
+    return origins;
+  }
 
-  // How far away a block is looked for between the two: more than one edit puts in as a rule, and few enough for
-  // a text in which all blocks are others.
-  constexpr size_t reach = 64;
-  for (size_t old = head, now = head; now < newEnd && old < oldEnd; old++, now++) {
-    if (!isSame(old, now) && !isSame(old + 1, now + 1)) {
-      for (size_t n = 1; n <= reach; n++) {
-        if (isSame(old, now + n)) {
-          now += n;
-          break;
-        }
-        if (isSame(old + n, now)) {
-          old += n;
-          break;
-        }
+  // Between the two, first what is there once before and now.
+  const Contents was(head, oldEnd, [&](size_t i) -> const MarkdownASTNode & { return *before[i].node; });
+  const Contents is(head, newEnd, [&](size_t i) -> const MarkdownASTNode & { return *nodes[i]; });
+  std::vector<Pair> pairs;
+  for (size_t now = head; now < newEnd; now++)
+    if (is.onlyPlaceOf(is.at(now)) != npos && was.onlyPlaceOf(is.at(now)) != npos)
+      pairs.push_back({was.onlyPlaceOf(is.at(now)), now});
+  pairs = inOrder(pairs);
+  pairs.push_back({oldEnd, newEnd});
+
+  // And between these, in turn, what is the same next.
+  size_t old = head, now = head;
+  for (const Pair &next : pairs) {
+    auto isSame = [&](size_t a, size_t b) { return a < next.old && b < next.now && was.at(a) == is.at(b); };
+    for (; old < next.old && now < next.now; old++, now++) {
+      if (!isSame(old, now) && !isSame(old + 1, now + 1)) {
+        const size_t added = is.distanceTo(was.at(old), now, next.now);
+        const size_t removed = was.distanceTo(is.at(now), old, next.old);
+        if (added != npos && added <= removed)
+          now += added;
+        else if (removed != npos)
+          old += removed;
       }
+      origins[now] = old;
     }
-    origins[now] = old;
+    if (next.now != newEnd)
+      origins[next.now] = next.old;
+    old = next.old + 1;
+    now = next.now + 1;
   }
   return origins;
 }

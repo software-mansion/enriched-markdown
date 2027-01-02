@@ -136,6 +136,13 @@ inline std::string runEdits(const MakeParser &make, unsigned seed, const std::ve
       else
         rest = next(100) + rest;
       edit.added = std::move(rest);
+      // Many blocks in front, and the end another one.
+      if (random.below(150) == 0) {
+        edit = {"", 0, false};
+        for (size_t i = random.below(100); i > 0; i--)
+          edit.added += "new " + std::to_string(i) + "\n\n";
+        edit.added += now.substr(0, now.size() - std::min(now.size(), back)) + "another end";
+      }
     }
     wrong = edit.apply(checked);
     edits.push_back(std::move(edit));

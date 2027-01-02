@@ -6,6 +6,7 @@
  */
 #include "BlockDocument.hpp"
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <mutex>
@@ -104,10 +105,18 @@ int main() {
       show(document.replace(at - 50, "edited\n" + text.substr(at - 40), false));
     show(document.finish());
   }
+  // On a busy machine the readers may not have had their turn.
+  const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (reads < 100 && std::chrono::steady_clock::now() < limit)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
   isDone = true;
   for (std::thread &reader : readers)
     reader.join();
-  if (failures != 0 || reads < 100) {
+  if (reads < 100) {
+    std::cerr << "FAIL: only " << reads << " states read within 30 seconds\n";
+    return 1;
+  }
+  if (failures != 0) {
     std::cerr << "FAIL: " << failures << " of " << reads << " states that were handed out changed\n";
     return 1;
   }

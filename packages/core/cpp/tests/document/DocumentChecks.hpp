@@ -5,6 +5,7 @@
 // compared with.
 
 #include "BlockDocument.hpp"
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <random>
@@ -348,6 +349,30 @@ private:
         return "block " + std::to_string(tail) + " from the end is the same and has another id";
       movedCount += before.size() != blocks_.size();
     }
+    // Between the two, what is there once before and now: as many keep them as there are, when all of these still
+    // stand in the same order.
+    std::map<std::string, std::vector<const DocumentBlock *>> was, now;
+    for (const DocumentBlock &block : before)
+      was[written(*block.node)].push_back(&block);
+    for (const DocumentBlock &block : blocks_)
+      now[written(*block.node)].push_back(&block);
+    size_t kept = 0, stayed = 0;
+    const DocumentBlock *last = nullptr;
+    for (const DocumentBlock &block : blocks_) {
+      const std::string text = written(*block.node);
+      const auto &old = was[text];
+      kept += std::any_of(old.begin(), old.end(), [&](const DocumentBlock *one) {
+        return one->id == block.id && one->version == block.version;
+      });
+      if (old.size() != 1 || now[text].size() != 1)
+        continue;
+      if (last != nullptr && old[0] < last)
+        return {};
+      last = old[0];
+      stayed++;
+    }
+    if (kept < stayed)
+      return std::to_string(stayed) + " blocks are the same, and only " + std::to_string(kept) + " keep their id";
     return {};
   }
 

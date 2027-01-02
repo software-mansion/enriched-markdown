@@ -57,6 +57,7 @@ private:
   bool readLines(Nodes &final);
   void endBlocks(size_t end, bool isList, Nodes &final);
   std::optional<Nodes> blocksUpTo(size_t end);
+  static std::string probeFor(std::string_view text);
   void startBlock();
   void parseWhole();
   ParsedBlocks blocksOfWhole(bool ended);
@@ -96,6 +97,9 @@ private:
   // those found, and those the blocks were parsed with.
   std::string found_;
   std::string definitions_;
+  // How many `]` are in the first `linkEndsSeen_` bytes: no more links than that.
+  size_t linkEnds_ = 0;
+  size_t linkEndsSeen_ = 0;
   bool isStale_ = false; // the last result was a parse of the whole text, so all final blocks have to come again
 
   // Of the open block.
